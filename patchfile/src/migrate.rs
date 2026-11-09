@@ -8,7 +8,7 @@ use std::borrow::Cow;
 
 use serde_json::Value;
 
-use crate::{FORMAT, SavedPatch};
+use crate::{FORMAT, SavedCombines, SavedPatch};
 
 /// The patch as this format has it: itself where it was saved in this format or a later one,
 /// and otherwise taken through every step since its own.
@@ -44,6 +44,9 @@ pub fn migrated(saved: &SavedPatch) -> Cow<'_, SavedPatch> {
     if patch.calmsynth < 10 {
         to_format_10(&mut patch);
     }
+    if patch.calmsynth < 11 {
+        to_format_11(&mut patch);
+    }
     patch.calmsynth = FORMAT;
     Cow::Owned(patch)
 }
@@ -71,6 +74,93 @@ pub fn module_now(saved: &SavedPatch, module: &str) -> String {
         name = "master".into();
     }
     name
+}
+
+/// From format 10 to format 11, the change of 10 November 2026: an Airwindows effect of the
+/// library hears each parameter in what the plugin shows for it, a choice by its option's number,
+/// a number in its unit, where it heard the plugin's knob from 0 to 1
+/// (calmsynth_engine::modules::airwindows::library::Scale). A parameter shown as its knob is
+/// left. Each other's rest becomes what the plugin showed at it, the knob a new one has where the
+/// file does not say; and each modulation into it, adding, has its minimum and maximum made what
+/// they moved the knob to, from where it rested, so that each end sounds as it did, the way
+/// between in straight lines in the new units; multiplying, the share of what the rest shows they
+/// moved it to. What modulates such a modulation's minimum or maximum, adding, is scaled by the
+/// new ends' reach over the old's, and so on down. A plain connection into one, from sound, is
+/// left: it adds to the unit now as it added to the knob.
+fn to_format_11(patch: &mut SavedPatch) {
+    use calmsynth_engine::modules::airwindows::library::scale;
+    let mut converted = Vec::new();
+    for module in &mut patch.modules {
+        for (input, rest) in module.rests.iter_mut() {
+            let Some((scale, default)) = scale(&module.kind, input) else { continue };
+            if *scale == calmsynth_engine::modules::airwindows::library::Scale::Plain {
+                continue;
+            }
+            let knob = rest.as_f64().map_or(default, |value| value as f32);
+            *rest = Value::from(scale.shown(knob));
+            converted.push((module.name.clone(), input.clone(), scale, knob));
+        }
+    }
+    for (module, input, scale, knob) in converted {
+        let shown = |knob: f32| scale.shown(knob);
+        let modulations: Vec<(String, SavedCombines)> = patch
+            .connections
+            .iter()
+            .filter(|c| c.to.0 == module && c.to.1 == input && c.from.1 == "modulation")
+            .filter(|c| patch.modules.iter().any(|m| m.name == c.from.0 && m.kind == "modulation"))
+            .map(|c| (c.from.0.clone(), c.combines))
+            .collect();
+        for (modulation, combines) in modulations {
+            let Some(ends) = ends_of(patch, &modulation) else { continue };
+            let new = ends.map(|end| match combines {
+                SavedCombines::Adds => shown(knob + end) - shown(knob),
+                SavedCombines::Multiplies if shown(knob) != 0.0 => shown(knob * end) / shown(knob),
+                SavedCombines::Multiplies => end,
+            });
+            let reach =
+                if ends[1] != ends[0] { (new[1] - new[0]) / (ends[1] - ends[0]) } else { shown(1.0) - shown(0.0) };
+            set_ends(patch, &modulation, new);
+            if combines == SavedCombines::Adds {
+                scale_what_moves(patch, &modulation, reach, 0);
+            }
+        }
+    }
+}
+
+/// A modulation's minimum and maximum as the file has them, or nothing where it says neither.
+fn ends_of(patch: &SavedPatch, modulation: &str) -> Option<[f32; 2]> {
+    let module = patch.modules.iter().find(|m| m.name == modulation)?;
+    let end = |name: &str| module.rests.get(name).and_then(Value::as_f64).map(|value| value as f32);
+    Some([end("minimum")?, end("maximum")?])
+}
+
+fn set_ends(patch: &mut SavedPatch, modulation: &str, ends: [f32; 2]) {
+    if let Some(module) = patch.modules.iter_mut().find(|m| m.name == modulation) {
+        module.rests.insert("minimum".into(), Value::from(ends[0]));
+        module.rests.insert("maximum".into(), Value::from(ends[1]));
+    }
+}
+
+/// Every modulation adding to a modulation's minimum or maximum, and to theirs in turn, its ends
+/// times `by`; `depth` stops a ring of them.
+fn scale_what_moves(patch: &mut SavedPatch, modulation: &str, by: f32, depth: usize) {
+    if depth > 16 {
+        return;
+    }
+    let moving: Vec<String> = patch
+        .connections
+        .iter()
+        .filter(|c| c.to.0 == modulation && (c.to.1 == "minimum" || c.to.1 == "maximum"))
+        .filter(|c| c.combines == SavedCombines::Adds && c.from.1 == "modulation")
+        .filter(|c| patch.modules.iter().any(|m| m.name == c.from.0 && m.kind == "modulation"))
+        .map(|c| c.from.0.clone())
+        .collect();
+    for other in moving {
+        if let Some(ends) = ends_of(patch, &other) {
+            set_ends(patch, &other, ends.map(|end| end * by));
+            scale_what_moves(patch, &other, by, depth + 1);
+        }
+    }
 }
 
 /// From format 9 to format 10, the change of 9 November 2026: a kind's shortname is what it is

@@ -3,7 +3,8 @@
 //! its inputs moved as it plays and in every option of each choice, heard, and finite; and each
 //! is named in its branch of the airwindows ports category, in the order of Surge's menu. And the
 //! library's, every Airwindows effect (engine/src/modules/airwindows/library.rs): each a kind in
-//! its branch, described by Chris Johnson's post, the same whatever the blocks, and finite.
+//! its branch, described by Chris Johnson's post, the same whatever the blocks, and finite; its
+//! parameters in what the plugin shows, each knob shown and set again the knob it was.
 
 use std::sync::Arc;
 
@@ -183,4 +184,66 @@ fn every_library_effect_is_the_same_whatever_the_blocks() {
         }
     }
     assert!(silent.len() * 20 < listed.len(), "silent: {silent:?}");
+}
+
+/// Each library parameter is heard in what the plugin shows for it (Rory, 10 November 2026):
+/// Distortion's input and output in dB from -12 to 12, its mode a choice of Chris's five, and its
+/// dry/wet the knob itself.
+#[test]
+fn a_library_effect_s_parameters_are_in_what_the_plugin_shows() {
+    use calmsynth_engine::modules::airwindows::library::{Scale, scale};
+    let (input, knob) = scale("Distortion (Airwindows)", "input").unwrap();
+    assert!(matches!(input, Scale::Linear { unit: "dB", .. }), "{input:?}");
+    assert_eq!((input.shown(0.0), input.shown(knob), input.shown(1.0)), (-12.0, 0.0, 12.0));
+    let (mode, _) = scale("Distortion (Airwindows)", "mode").unwrap();
+    let Scale::Choice { options, .. } = mode else { panic!("{mode:?}") };
+    assert_eq!(*options, ["Density", "Drive", "Spiral", "Mojo", "Dyno"]);
+    // Chris's switch is floor(knob * 4.999): Drive from 0.2001 to 0.4001.
+    assert_eq!(mode.shown(0.3), 1.0);
+    assert!((0.2001..0.4001).contains(&mode.knob(1.0)));
+    assert_eq!(*scale("Distortion (Airwindows)", "dry/wet").unwrap().0, Scale::Plain);
+    let made = kinds().iter().find(|kind| kind.key == "Distortion (Airwindows)").unwrap();
+    let inputs = (made.make)().inputs();
+    let mode = inputs.iter().find(|i| i.name == "mode").unwrap();
+    assert_eq!(mode.options, ["Density", "Drive", "Spiral", "Mojo", "Dyno"]);
+    assert_eq!(inputs.iter().find(|i| i.name == "output").unwrap().unit, "dB");
+}
+
+/// Every library parameter's knob, at each of its 201 places read, shown in its units and set
+/// from them again, is the knob it was, or in the same step or option: so a patch from before its
+/// units, its rests turned into them, sets every effect as it did (patchfile/src/migrate.rs, the
+/// step to format 11).
+#[test]
+fn every_library_parameter_shown_and_set_again_is_where_its_knob_was() {
+    use calmsynth_engine::modules::airwindows::library::{Scale, scale};
+    let mut counts = [0usize; 5];
+    for kind in kinds().iter().filter(|kind| kind.origin() == "Airwindows" && !kind.is_port()) {
+        let effect = (kind.make)();
+        for input in effect.inputs().iter().skip(1).filter(|input| !input.name.starts_with("minimixer")) {
+            let (scale, _) = scale(kind.key, input.name).unwrap();
+            counts[match scale {
+                Scale::Plain => 0,
+                Scale::Linear { .. } => 1,
+                Scale::Curve { .. } => 2,
+                Scale::Steps { .. } => 3,
+                Scale::Choice { .. } => 4,
+            }] += 1;
+            for k in 0..=200 {
+                let knob = k as f32 / 200.0;
+                let again = scale.knob(scale.shown(knob));
+                let same = match scale {
+                    Scale::Steps { .. } | Scale::Choice { .. } => scale.shown(again) == scale.shown(knob),
+                    // A curve shown in whole numbers stands still along each; set from one, the
+                    // knob is in its middle, which the plugin shows alike.
+                    Scale::Curve { .. } => (again - knob).abs() < 1e-4 || scale.shown(again) == scale.shown(knob),
+                    _ => (again - knob).abs() < 1e-4,
+                };
+                assert!(same, "{} {}: knob {knob} shown {} set {again}", kind.key, input.name, scale.shown(knob));
+            }
+            let (lowest, highest) = input.automation_range();
+            assert!(lowest <= input.rest && input.rest <= highest, "{} {}", kind.key, input.name);
+        }
+    }
+    // Most show their knob; many a unit; some words, steps, or curves.
+    assert!(counts.iter().all(|&count| count > 0), "{counts:?}");
 }

@@ -398,3 +398,53 @@ fn every_patch_comes_to_have_midi_notes() {
     let loaded = load(&then).unwrap();
     assert!(loaded.modules().any(|(_, spec)| spec.name() == "MIDI notes"));
 }
+
+/// A patch as format 10 wrote it: Airwindows' Distortion from the library, its parameters at the
+/// plugin's knobs, a modulation adding to its input, and another to that one's maximum.
+const FORMAT_10: &str = r#"{
+  "calmsynth": 10,
+  "name": "Knobs",
+  "modules": [
+    { "kind": "output", "name": "master", "voicing": "global", "settings": {}, "rests": {} },
+    { "kind": "MIDI notes", "name": "MIDI notes", "voicing": "per_input_note", "settings": {}, "rests": {} },
+    { "kind": "Distortion (Airwindows)", "name": "dist", "voicing": "global", "settings": {},
+      "rests": { "input": 0.75, "mode": 0.3, "output": 0.5, "dry/wet": 0.8 } },
+    { "kind": "basic waves", "name": "lfo", "voicing": "global", "settings": {}, "rests": {} },
+    { "kind": "modulation", "name": "mod1", "voicing": "follow",
+      "settings": { "lowest": 0.0, "highest": 1.0 }, "rests": { "minimum": 0.0, "maximum": 0.25 } },
+    { "kind": "modulation", "name": "mod2", "voicing": "follow",
+      "settings": { "lowest": 0.0, "highest": 1.0 }, "rests": { "minimum": 0.0, "maximum": 0.1 } }
+  ],
+  "connections": [
+    { "from": ["dist", "audio"], "to": ["master", "audio"], "delayed": false, "combines": "adds" },
+    { "from": ["lfo", "audio"], "to": ["mod1", "signal"], "delayed": false, "combines": "adds" },
+    { "from": ["mod1", "modulation"], "to": ["dist", "input"], "delayed": false, "combines": "adds" },
+    { "from": ["lfo", "audio"], "to": ["mod2", "signal"], "delayed": false, "combines": "adds" },
+    { "from": ["mod2", "modulation"], "to": ["mod1", "maximum"], "delayed": false, "combines": "adds" }
+  ],
+  "tables": []
+}"#;
+
+/// Rory, 10 November 2026: the library's parameters are in what the plugin shows, so a patch
+/// from before has its knobs turned into it. Distortion's input at a knob of 0.75 is 6 dB, its
+/// mode at 0.3 Drive, the second option; its dry/wet, shown as its knob, is left. The modulation
+/// that took the input from 0.75 to 1 takes it from 6 dB to 12, 0 to 6 dB from the rest; and what
+/// moved that modulation's maximum by 0.1 of the knob moves it by 2.4 dB, 24 dB to the knob's 1.
+#[test]
+fn a_library_effects_knobs_become_what_the_plugin_shows() {
+    let saved = from_text(FORMAT_10).unwrap();
+    let now = migrated(&saved);
+    assert_eq!(now.calmsynth, FORMAT);
+    let near = |a: Option<f64>, b: f64| (a.unwrap() - b).abs() < 1e-4;
+    assert!(near(rest(&now, "dist", "input"), 6.0));
+    assert!(near(rest(&now, "dist", "output"), 0.0));
+    assert_eq!(rest(&now, "dist", "mode"), Some(1.0));
+    assert!(near(rest(&now, "dist", "dry/wet"), 0.8));
+    assert!(near(rest(&now, "mod1", "minimum"), 0.0));
+    assert!(near(rest(&now, "mod1", "maximum"), 6.0));
+    assert!(near(rest(&now, "mod2", "maximum"), 2.4));
+    let document = load(&saved).unwrap();
+    let dist = document.modules().find(|(id, _)| document.name(*id) == Some("dist")).unwrap().0;
+    let mode = document.module(dist).unwrap().inputs().iter().position(|input| input.name == "mode").unwrap();
+    assert_eq!(document.rest(dist.port(mode)), Some(1.0));
+}

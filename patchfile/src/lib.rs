@@ -57,7 +57,7 @@ pub use migrate::{input_now, migrated, module_now};
 /// and 8 since the same day, when every patch came to have MIDI notes (section 2); and 9 since 5
 /// November 2026, when a kind was saved by its category and name, "filters/surge xt/korg 35";
 /// and 10 since 9 November 2026, when by its name and origin, "Korg 35 (Surge XT)".
-pub const FORMAT: u32 = 10;
+pub const FORMAT: u32 = 11;
 
 /// What a patch says of itself: who made it, in full, the tag their patch files end with, and
 /// what the patch is, in lines the player wrote or an import's report. Any may be absent. It
