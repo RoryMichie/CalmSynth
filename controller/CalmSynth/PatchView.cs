@@ -2445,9 +2445,9 @@ internal sealed partial class PatchView(
         if (flow is not null && RecentFlows.Load() is { Count: > 0 } flows)
             roots.Add(new KindNode("My flows", null,
                 [.. flows.Select(path => new KindNode(RecentFlows.Title(path), null, []) { FlowPath = path })]));
-        var tree = new KindTreeView(dialog, "Module", roots, browser);
+        var tree = new KindTreeView(dialog, "", roots, browser);
         // Tab reaches what the line under the cursor is, with its details, a fact to a line.
-        var about = new EditBox(dialog, "About", "", multiline: true) { ReadOnly = true };
+        var about = new EditBox(dialog, null, "", multiline: true) { ReadOnly = true };
         void Moved() => about.Text = KindBrowser.About(tree.SelectedNode).Replace("\r\n", "\n").Replace("\n", "\r\n");
         tree.Moved += Moved;
         Moved();

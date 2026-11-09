@@ -4,7 +4,7 @@ The dialogs the patch tree opens (docs/controller/tree.md has the tree, its keys
 
 ## 1. Choosing a kind
 
-Every insert and Replace asks for a kind in a dialog holding a tree named "Module" (`AskKind`), built from the catalogue and the tags the plugin's hello carried (engine/src/kinds.rs, docs/engine/graph.md). The tree looks like categories, but every branch is a tag, made as it is entered (`KindBrowser`, `KindTreeView`; Rory, 9 November 2026: browse by tag and description, the categories themselves tags).
+Every insert and Replace asks for a kind in a dialog holding a tree with no name, the dialog's title saying enough (`AskKind`), built from the catalogue and the tags the plugin's hello carried (engine/src/kinds.rs, docs/engine/graph.md). The tree looks like categories, but every branch is a tag, made as it is entered (`KindBrowser`, `KindTreeView`; Rory, 9 November 2026: browse by tag and description, the categories themselves tags).
 
 ### 1.1. Tags
 
@@ -21,7 +21,7 @@ Typeahead searches inward, then outward (SRUI's `TreeView.TypeaheadScope`; Rory,
 
 ### 1.3. What a line is
 
-* Tab reaches a read-only box of many lines, "About", saying what the line under the cursor is: a kind's description, from engine/src/about.rs, then a blank line, then its details, a fact to a line (`Entry::details`): "Origin:" (CalmSynth, Surge XT, Serum, or for Airwindows, Chris's own code or ported to Rust from Surge XT's), "Tags:" the others, "Shortcut to:" the kind and what it chooses, "Inputs:" and "Outputs:" (so many sound and so many parameters, or modulation), "Settings:" where it has any, "Voicing:", "Latency:" in samples at 48 kHz and milliseconds where it has any, and "Shortname:", what commands and patches call it. A tag's says what the tag means and how many kinds it holds. It follows the cursor.
+* Tab reaches a read-only box of many lines, with no name, saying what the line under the cursor is: a kind's description, from engine/src/about.rs, then a blank line, then its details, a fact to a line (`Entry::details`): "Origin:" (CalmSynth, Surge XT, Serum, or for Airwindows, Chris's own code or ported to Rust from Surge XT's), "Tags:" the others, "Shortcut to:" the kind and what it chooses, "Inputs:" and "Outputs:" (so many sound and so many parameters, or modulation), "Settings:" where it has any, "Voicing:", "Latency:" in samples at 48 kHz and milliseconds where it has any, and "Shortname:", what commands and patches call it. A tag's says what the tag means and how many kinds it holds. It follows the cursor.
 * Alt+Space says the line's description in one go: a kind's, or what a tag means. Alt+Shift+Space shows it in a read-only box of many lines.
 * Tab again reaches a button, "From a patch" (section 4), in the dialogs of every insert and of Replace, and "Flow" after it where flows may be inserted.
 

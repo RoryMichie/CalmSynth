@@ -861,7 +861,7 @@ public sealed partial class PatchTreeTests
         var (ui, link) = Start();
         using var _ui = ui;
         ui.Press("ctrl+f");
-        ui.Expect("Module tree view all modules (2)");
+        ui.Expect("tree view all modules (2)");
         ui.Press("down");
         ui.Expect("mixing (1)");
         ui.Press("enter");
@@ -919,7 +919,7 @@ public sealed partial class PatchTreeTests
         var (ui, link) = StartTagged();
         using var _ui = ui;
         ui.Press("ctrl+f");
-        ui.Expect("Module tree view all modules (5)");
+        ui.Expect("tree view all modules (5)");
         ui.Press("down");
         ui.Expect("effects (3)");
         ui.Press("right");
@@ -1003,11 +1003,11 @@ public sealed partial class PatchTreeTests
         ui.Press("ctrl+f");
         ui.Press("down");
         ui.Press("tab");
-        ui.Expect("About edit read only multi line Effects on a whole sound.");
+        ui.Expect("edit read only multi line Effects on a whole sound.");
         ui.Press("shift+tab");
         ui.Press("right");
         ui.Press("tab");
-        ui.Expect("About edit read only multi line A chorus.");
+        ui.Expect("edit read only multi line A chorus.");
         ui.Press("down");
         ui.Expect("blank");
         ui.Press("down");
@@ -1035,7 +1035,7 @@ public sealed partial class PatchTreeTests
         ui.Press("ctrl+d");
         ui.Press("escape");
         ui.Press("ctrl+f");
-        ui.Expect("Module tree view favourites (1)");
+        ui.Expect("tree view favourites (1)");
         ui.Press("down");
         ui.Expect("all modules (5)");
         ui.Press("end");
@@ -1046,7 +1046,7 @@ public sealed partial class PatchTreeTests
         ui.Press("ctrl+f");
         ui.Type("huge");
         ui.Press("enter");
-        ui.Expect("Module tree view Galactic");
+        ui.Expect("tree view Galactic");
         ui.Press("left");
         ui.Expect("search: huge (1)");
         ui.Press("enter");
@@ -1056,7 +1056,7 @@ public sealed partial class PatchTreeTests
         // At the top a kind is found in the first branch holding it:
         // recently used, then favourites, then all modules.
         ui.Press("ctrl+f");
-        ui.Expect("Module tree view recently used (1)");
+        ui.Expect("tree view recently used (1)");
         ui.Type("g");
         ui.Expect("Galactic");
         ui.Press("left");
