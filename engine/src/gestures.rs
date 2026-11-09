@@ -9,7 +9,7 @@ use std::collections::BTreeSet;
 use std::sync::Arc;
 
 use crate::document::{ConnectionId, Document, EditError, End, ModuleId, Side};
-use crate::module::{Half, ModuleSpec};
+use crate::module::{Half, ModuleSpec, Voicing};
 
 /// Where a new module goes.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -818,6 +818,50 @@ fn sound_out(spec: &dyn ModuleSpec) -> Option<usize> {
     spec.outputs().iter().position(|output| output.audio)
 }
 
+/// Whether a module may be swapped or moved: not a modulation, a flow, or core, but for the voice
+/// sum, which a module is swapped with or moved across to go from the voices to after them.
+fn may_rearrange(document: &Document, module: ModuleId, spec: &dyn ModuleSpec) -> bool {
+    !(document.is_core(module) && !spec.sums_voices()) && !document.is_flow(module) && !spec.is_modulation()
+}
+
+/// Which side of the voice sum a module is on: whether it would be per voice were it following
+/// its inputs.
+fn among_voices(document: &Document, module: ModuleId) -> bool {
+    let mut following = document.clone();
+    following.set_voicing(module, Voicing::Follow).is_ok() && following.per_voice().contains(&module)
+}
+
+/// The modules a swap or a move of `moved` may take across the voice sum, each with its side
+/// before: those moved, or, where the sum is among them, every module told a side of its own.
+fn sides_before(document: &Document, moved: &[ModuleId]) -> Vec<(ModuleId, bool)> {
+    let sum_moves = moved.iter().any(|&id| document.module(id).is_some_and(|spec| spec.sums_voices()));
+    let told = |id: &ModuleId| {
+        document.module(*id).is_some_and(|spec| !spec.voicing_is_fixed() && sound_in(spec).is_some())
+            && document.voicing(*id) != Some(Voicing::Follow)
+    };
+    let modules: Vec<ModuleId> =
+        if sum_moves { document.modules().map(|(id, _)| id).filter(told).collect() } else { moved.to_vec() };
+    modules.into_iter().map(|id| (id, among_voices(document, id))).collect()
+}
+
+/// Each module of `modules` that a swap or a move took across the voice sum, into the voices or
+/// out of them, is made to follow its inputs, so that it plays as its new side does (Rory, 10
+/// November 2026: a filter after the sum to hear it global). Kept as it was, a module per voice
+/// after the sum heard the whole sum in every voice, as many times over as voices sounded, and
+/// one for all voices before it took no part in each voice's envelope. One that stays on its
+/// side keeps what it was told; one with no sound in, an oscillator, is where its voices begin.
+fn follow_across(document: &mut Document, modules: &[(ModuleId, bool)]) {
+    for &(module, was) in modules {
+        let Some(spec) = document.module(module) else { continue };
+        if spec.voicing_is_fixed() || sound_in(spec).is_none() || document.voicing(module) == Some(Voicing::Follow) {
+            continue;
+        }
+        if among_voices(document, module) != was {
+            let _ = document.set_voicing(module, Voicing::Follow);
+        }
+    }
+}
+
 /// Swaps two modules' places in the sound (Rory, 5 November 2026): what came into the sound in
 /// of each comes into the other's, and where the sound out of each went the other's goes, each
 /// connection keeping its number, side, and how it combines, so that osc to drive to filter to
@@ -826,15 +870,17 @@ fn sound_out(spec: &dyn ModuleSpec) -> Option<usize> {
 /// LFO on a filter's cutoff goes where the filter goes, and so does a follower listening to its
 /// sound out. Each needs sound out, and the one with
 /// no sound in, an oscillator say, is swapped only with another, or with a module nothing comes
-/// into; a modulation, a flow, and a core module are not swapped. Refused where it would make a
-/// loop of connections that was not there.
+/// into; a modulation, a flow, and a core module but the voice sum are not swapped. A filter
+/// swapped with the voice sum goes after it, and a module so taken across the sum follows its
+/// inputs, playing as its new side does ([`follow_across`]). Refused where it would make a loop
+/// of connections that was not there.
 pub fn swap_modules(document: &mut Document, a: ModuleId, b: ModuleId) -> Result<(), EditError> {
     if a == b {
         return Err(EditError::AlreadyThere);
     }
     let ports = |module: ModuleId| -> Result<(Option<End>, End), EditError> {
         let spec = spec(document, module)?;
-        if document.is_core(module) || document.is_flow(module) || spec.is_modulation() {
+        if !may_rearrange(document, module, spec) {
             return Err(EditError::CannotSwap);
         }
         let out = sound_out(spec).ok_or(EditError::CannotSwap)?;
@@ -864,10 +910,12 @@ pub fn swap_modules(document: &mut Document, a: ModuleId, b: ModuleId) -> Result
             changes.push((id, from, to, connection.side));
         }
     }
+    let sides = sides_before(document, &[a, b]);
     whole(document, |document| {
         if !document.reroute(&changes)?.is_empty() {
             return Err(EditError::MakesLoop);
         }
+        follow_across(document, &sides);
         Ok(())
     })
 }
@@ -876,15 +924,17 @@ pub fn swap_modules(document: &mut Document, a: ModuleId, b: ModuleId) -> Result
 /// was as deleting it would (what fed its sound in joined to where its sound out went), and put
 /// into a connection, as inserting between does, or before an input for sound, taking up what
 /// came into it, as inserting before does. One with no sound in, an oscillator say, goes beside
-/// what is there, which stays. What else it hears or moves stays with it. Refused where it is
-/// already there, and where it would make a loop of connections that was not there.
+/// what is there, which stays. What else it hears or moves stays with it. The voice sum moves as
+/// any module does, and a module taken across it follows its inputs ([`follow_across`]). Refused
+/// where it is already there, and where it would make a loop of connections that was not there.
 pub fn move_module(document: &mut Document, module: ModuleId, to: Insert) -> Result<(), EditError> {
     let moving = spec(document, module)?;
-    if document.is_core(module) || document.is_flow(module) || moving.is_modulation() {
+    if !may_rearrange(document, module, moving) {
         return Err(EditError::CannotMove);
     }
     let out = module.port(sound_out(moving).ok_or(EditError::CannotMove)?);
     let input = sound_in(moving).map(|port| module.port(port));
+    let sums = moving.sums_voices();
     match to {
         Insert::Between(id) => {
             let into = document.connection(id).ok_or(EditError::NoSuchConnection)?;
@@ -902,6 +952,7 @@ pub fn move_module(document: &mut Document, module: ModuleId, to: Insert) -> Res
         }
         _ => return Err(EditError::CannotMove),
     }
+    let sides = sides_before(document, &[module]);
     whole(document, |document| {
         let delayed = delayed_now(document);
         let arriving: Vec<(ConnectionId, crate::Connection)> = match input {
@@ -914,8 +965,14 @@ pub fn move_module(document: &mut Document, module: ModuleId, to: Insert) -> Res
             document.connections().filter(|(_, c)| c.from == out && !through_modulation(document, c)).collect();
         let per_voice = document.per_voice();
         let went: Vec<crate::Connection> = leaving.iter().map(|&(_, c)| c).collect();
-        let joins: Vec<(crate::Connection, Vec<crate::Connection>)> =
-            arriving.iter().map(|&(_, came)| (came, joinable(document, &per_voice, came.from, &went))).collect();
+        // The voice sum moved closes up behind it whatever the voices: what fed it goes on to where
+        // it went, as it goes on through it again from its new place.
+        let joins: Vec<(crate::Connection, Vec<crate::Connection>)> = arriving
+            .iter()
+            .map(|&(_, came)| {
+                (came, if sums { went.clone() } else { joinable(document, &per_voice, came.from, &went) })
+            })
+            .collect();
         for &(id, _) in arriving.iter().chain(&leaving) {
             document.disconnect(id)?;
         }
@@ -962,7 +1019,9 @@ pub fn move_module(document: &mut Document, module: ModuleId, to: Insert) -> Res
             }
             _ => unreachable!("checked"),
         }
-        no_new_loops(document, &delayed, &kept)
+        no_new_loops(document, &delayed, &kept)?;
+        follow_across(document, &sides);
+        Ok(())
     })
 }
 

@@ -181,7 +181,8 @@ pub enum EditError {
     /// Two modules swap only where each takes up what the other had: both sound out, and
     /// sound in on both or on neither, or nothing coming into the one that has it.
     CannotSwap,
-    /// A module moves only where it has sound out and is not a modulation, a flow, or core.
+    /// A module moves only where it has sound out and is not a modulation, a flow, or core but for
+    /// the voice sum.
     CannotMove,
 }
 
@@ -210,8 +211,10 @@ impl fmt::Display for EditError {
             Self::VoicingByFlow => "its flow plays it for all voices",
             Self::MakesLoop => "that would make a feedback loop",
             Self::AlreadyThere => "it is already there",
-            Self::CannotSwap => "only two modules with sound out, and sound in on both or neither, can swap",
-            Self::CannotMove => "only a module with sound out can move, and not a flow",
+            Self::CannotSwap => {
+                "only two modules with sound out, and sound in on both or neither, can swap; not a modulation, a flow, the note, or the output"
+            }
+            Self::CannotMove => "only a module with sound out can move; not a modulation, a flow, the note, or the output",
             Self::NoSuchSetting => "the module has no such setting",
             Self::WrongKindOfValue => "that setting takes another kind of value",
             Self::OutOfRange => "that setting does not go so far",
@@ -672,9 +675,19 @@ impl Document {
         let follows = |id: &ModuleId, copied: &BTreeMap<ModuleId, Copies>| {
             self.modules[id].voicing == Voicing::Follow && !copied.contains_key(id) && !for_all_voices.contains(id)
         };
-        // The voices, each group's.
+        // A chain of partials is one module played per voice where any member is
+        // (`Document::with_partials`), so a join of partials within a group carries the voices
+        // either way, whatever a member says of itself: a spectral echo told to play for all
+        // voices after a per-voice source is per voice with it, and so is the render after it,
+        // which had been settled for all voices and so added once past the voice sum's
+        // amplitude, louder by as much as that took away (Rory, 10 November 2026).
+        let partials_join = |connection: &Connection| {
+            !connection.delayed
+                && crate::partials::gives(&*self.modules[&connection.from.module].spec, connection.from.port)
+                && group[&connection.from.module] == group[&connection.to.module]
+        };
         loop {
-            let joining: Vec<ModuleId> = self
+            let mut joining: Vec<ModuleId> = self
                 .connections
                 .values()
                 .filter(|connection| {
@@ -684,6 +697,19 @@ impl Document {
                 })
                 .map(|connection| connection.to.module)
                 .collect();
+            for connection in self.connections.values().filter(|connection| partials_join(connection)) {
+                for (from, to) in
+                    [(connection.from.module, connection.to.module), (connection.to.module, connection.from.module)]
+                {
+                    if copied.get(&from) == Some(&Copies::Voices(group[&to]))
+                        && !copied.contains_key(&to)
+                        && !for_all_voices.contains(&to)
+                        && !joining.contains(&to)
+                    {
+                        joining.push(to);
+                    }
+                }
+            }
             if joining.is_empty() {
                 break;
             }

@@ -181,6 +181,32 @@ fn a_chain_is_per_voice_where_any_member_is() {
     assert!((level(both, hertz_of(64)) - 1.0).abs() < 2e-3);
 }
 
+/// A member told to play for all voices in a chain per voice, a spectral echo after harmonics,
+/// leaves the render after it per voice too, so its sound goes through the voice sum's amplitude
+/// as every voice's does. Until 10 November 2026 the render was settled for all voices by the
+/// echo before it and its sound added once past the sum, 12 dB louder at an amplitude of 0.25
+/// (Rory: "everything is just louder").
+#[test]
+fn a_chain_with_a_member_for_all_voices_goes_through_the_sums_amplitude() {
+    use calmsynth_engine::modules::{SpectralDelay, SummedVoices};
+    let mut patch = Document::new();
+    let source = patch.add(Harmonics::of(HarmonicShape::Sine, 1));
+    let echo = patch.add(SpectralDelay::default());
+    patch.set_voicing(echo, Voicing::Global).unwrap();
+    let renderer = patch.add(Render::default());
+    let sum = patch.add(SummedVoices { amplitude: 0.25 });
+    let output = patch.output();
+    patch.connect(source.port(0), echo.port(0)).unwrap();
+    patch.connect(echo.port(0), renderer.port(Render::PARTIALS)).unwrap();
+    patch.connect(renderer.port(0), sum.port(SummedVoices::AUDIO)).unwrap();
+    patch.connect(sum.port(0), output.port(0)).unwrap();
+    assert!(patch.per_voice().contains(&renderer));
+    // Mix 0 is the dry list alone, so the sine is the harmonic as it came, at the sum's 0.25.
+    patch.set_rest(echo.port(SpectralDelay::MIX), 0.0).unwrap();
+    let heard = render(&patch, CONFIG, &[24_000], &[pressed(0, 57)]);
+    assert!((level(&heard.left[4_800..], hertz_of(57)) - 0.25).abs() < 2e-3);
+}
+
 // Shapers: each heard through a source and the render.
 
 use calmsynth_engine::modules::{

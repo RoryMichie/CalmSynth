@@ -38,6 +38,8 @@ A module starts as its kind usually is: an oscillator following the keyboard and
 
 A flow set to all voices makes everything within it global, whatever its own voicing says (docs/engine/flows.md, section 1).
 
+A chain of partials is played per voice where any member is (docs/engine/partials.md, section 2), so in settling the voices a join of partials within a group carries them either way, whatever a member says of itself: a spectral echo told to play for all voices after harmonics per voice is per voice with them, and so is the render after it. Until 10 November 2026 the render was settled for all voices by the echo before it, and its sound, played per voice by the chain, was added once past the voice sum's amplitude, 12 dB louder at 0.25 (Rory: "everything is just louder").
+
 Followers are settled when a plan is made (`Document::per_voice`): starting with every follower global, each that hears a signal for every voice by any connection, delayed or not, is made per voice, over and over until none changes. A connection brings a signal for every voice if its module is per voice, is not the summed voices, and the output it starts from is not in a whole half. So followers that feed only one another in a ring are global.
 
 The default of follow exists because a gain that was global by default, placed between a per-voice oscillator and a per-voice envelope, heard every voice's oscillator summed and gave that sum to every voice: each new chord began with the last one in it.

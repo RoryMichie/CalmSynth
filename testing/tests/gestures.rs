@@ -910,3 +910,52 @@ fn what_a_moved_module_s_sound_moves_goes_with_it() {
     assert_eq!(chain_from(&patch, osc), [osc, b, c, a, output]);
     assert!(patch.connections().any(|(_, c)| c.from == a.port(0) && c.to.module == modulation));
 }
+
+/// osc per voice into a gain into the voice sum into the output.
+fn gain_before_the_sum(voicing: Voicing) -> (Document, ModuleId, ModuleId, ModuleId) {
+    let mut patch = Document::new();
+    let osc = patch.add(Oscillator::hertz(220.0));
+    patch.set_voicing(osc, Voicing::PerVoice).unwrap();
+    let gain = patch.add(Gain { amplitude: 0.5 });
+    patch.set_voicing(gain, voicing).unwrap();
+    let sum = patch.add(SummedVoices { amplitude: 1.0 });
+    let output = patch.output();
+    patch.connect(osc.port(0), gain.port(Gain::AUDIO)).unwrap();
+    patch.connect(gain.port(0), sum.port(SummedVoices::AUDIO)).unwrap();
+    patch.connect(sum.port(0), output.port(0)).unwrap();
+    (patch, osc, gain, sum)
+}
+
+/// Rory, 10 November 2026: a filter swapped with the voice sum to hear it global, which was
+/// refused, the sum being core. It swaps and moves as any module, and what crosses it follows its
+/// inputs: a gain per voice taken after the sum is for all voices, not the whole sum heard in
+/// every voice and summed again.
+#[test]
+fn a_module_swapped_or_moved_across_the_voice_sum_plays_as_its_new_side() {
+    let (mut patch, osc, gain, sum) = gain_before_the_sum(Voicing::PerVoice);
+    gestures::swap_modules(&mut patch, gain, sum).unwrap();
+    assert_eq!(chain_from(&patch, osc), [osc, sum, gain, patch.output()]);
+    assert_eq!(patch.voicing(gain), Some(Voicing::Follow));
+    assert!(!patch.per_voice().contains(&gain));
+    gestures::move_module(&mut patch, gain, Insert::Before(sum.port(SummedVoices::AUDIO))).unwrap();
+    assert_eq!(chain_from(&patch, osc), [osc, gain, sum, patch.output()]);
+    assert!(patch.per_voice().contains(&gain));
+    // The sum itself moves too, and one told to be for all voices taken into the voices follows.
+    let (mut patch, osc, gain, sum) = gain_before_the_sum(Voicing::PerVoice);
+    let into = patch.connections().find(|(_, c)| c.to.module == gain).map(|(id, _)| id).unwrap();
+    gestures::move_module(&mut patch, sum, Insert::Between(into)).unwrap();
+    assert_eq!(chain_from(&patch, osc), [osc, sum, gain, patch.output()]);
+    assert!(!patch.per_voice().contains(&gain));
+}
+
+#[test]
+fn a_module_moved_on_its_own_side_of_the_voice_sum_keeps_its_voicing() {
+    // A gain told to be for all voices before the sum, moved to before the same sum's input
+    // another way, is still told so: only crossing changes it.
+    let (mut patch, osc, gain, sum) = gain_before_the_sum(Voicing::Global);
+    let other = patch.add(Gain { amplitude: 0.5 });
+    patch.connect(osc.port(0), other.port(Gain::AUDIO)).unwrap();
+    patch.connect(other.port(0), sum.port(SummedVoices::AUDIO)).unwrap();
+    gestures::move_module(&mut patch, gain, Insert::Before(other.port(Gain::AUDIO))).unwrap();
+    assert_eq!(patch.voicing(gain), Some(Voicing::Global));
+}
