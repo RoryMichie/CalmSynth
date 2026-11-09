@@ -20,7 +20,7 @@ use crate::modules::{
     Multiband, Nimbus, Noise, NoiseColour, NoteSignals, Oscillator, Oversampling, Pan, PhaseInverter, Phaser, Pickup,
     PitchDetector, PitchShifter, PlateReverb, PolySequencer, ProbabilityGate, Probe, QuadChorusEffect, Resonator, ResonatorKind,
     Retrigger, Reverb, Reverb1, Reverb2, RingModulator, SampleAndHold, SaturatingLadderFilter, ScreamFilter,
-    ShaperTable, SpectralCompressor, SpectralMatch, Splitter, SpreadPhaserEffect, SpringReverb, Stack, StagePhaserFilter,
+    ShaperTable, SpectralCompressor, SpectralMatch, Autotune, Splitter, SpreadPhaserEffect, SpringReverb, Stack, StagePhaserFilter,
     StaticPhaser, StepSequencer, StringResonator, SummedVoices, Superfilter, Supertap, SweepFlangerEffect, TapeMachine,
     ThreeBandCompressor, HostInputSignals, TransportSignals, Tube, UnisonEffect, Vocoder, VowelFilter, WavetableOscillator, Width,
     SampleInterleaver, FilterWheel, Whipcrack, SurgeClassic, SurgeEnvelopeModule, SurgeLfo, SurgeFm2, SurgeFm3, SurgeSampleHold, SurgeSine, SurgeWavetable,
@@ -821,6 +821,12 @@ pub fn kinds() -> &'static [Kind] {
             title: "spectral match",
             insertable: true,
             make: || Arc::new(SpectralMatch::default()),
+        },
+        Kind {
+            key: "effects/autotune",
+            title: "autotune",
+            insertable: true,
+            make: || Arc::new(Autotune::default()),
         },
         Kind {
             key: "effects/pitch shifter",

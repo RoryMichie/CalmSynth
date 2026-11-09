@@ -157,6 +157,7 @@ impl ModuleSpec for SpectralMatch {
                 count: 0,
                 bands: [Band::default(); 3],
                 seeds: [0x9E37_79B9 ^ made, 0x85EB_CA6B ^ made.rotate_left(16)],
+                first_seeds: [0x9E37_79B9 ^ made, 0x85EB_CA6B ^ made.rotate_left(16)],
                 coefficients: [1.0; 3],
                 heard: Follower::default(),
                 made_level: Follower::default(),
@@ -226,6 +227,8 @@ struct MatchVoice {
     count: u32,
     bands: [Band; 3],
     seeds: [u32; 2],
+    /// The seeds as made, for forgetting.
+    first_seeds: [u32; 2],
     /// The followers' rise and fall per sample, and the hold in samples.
     coefficients: [f32; 3],
     heard: Follower,
@@ -311,12 +314,15 @@ impl Voice for MatchVoice {
     }
 
     fn ended(&mut self) {
+        // As it was when made.
         self.core.clear();
         self.late.fill([0.0; 3]);
+        self.at = 0;
+        self.count = 0;
+        self.bands = [Band::default(); 3];
+        self.seeds = self.first_seeds;
+        self.coefficients = [1.0; 3];
         self.heard = Follower::default();
         self.made_level = Follower::default();
-        for band in &mut self.bands {
-            band.state = [[0.0; 2]; 2];
-        }
     }
 }

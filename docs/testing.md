@@ -34,6 +34,7 @@ And over random patches, built of the kinds whose interplay the engine most need
 
 * about.rs: every kind described whole, every part with words of its own and nothing described it lacks; an ignored `print_parts` lists every part with its rest, unit, and nudge.
 * allocation.rs: the counting allocator counts; a module takes the memory it declares; running and installing never allocate or free.
+* autotune.rs: the autotune (engine/src/modules/effects/autotune.rs), a flat note moved onto the scale as late as the host is told with its pitch and shift given out, a target from the input followed, noise passed as it came, and the same in any blocks and split. The core's own tests are in dsp/src/autotune.rs.
 * convolver.rs: the convolver's impulse response, mix and gain, blocks, and saving.
 * document.rs: the rule of cycles, what a new connection starts as, which modules are per voice.
 * edits.rs: an edit builds only what it added, and what was sounding goes on; a patch loaded over another takes nothing from it.

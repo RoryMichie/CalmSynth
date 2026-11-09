@@ -4676,6 +4676,31 @@ static ABOUT: &[About] = &[
         ],
     },
     About {
+        name: "effects/autotune",
+        text: "Corrects the pitch of a voice or a single instrument, moving each note towards the nearest note of a scale, or towards a target pitch you give it. It is made for one voice at a time: a chord has no single pitch to correct.\n\nThe retune speed sets the character. At 0 the pitch snaps to each note at once, the hard, stepped sound of pop vocals. Between 20 and 100 ms the correction arrives more gently, so slides and vibrato survive and it sounds natural. Amount sets how far towards the target it goes.\n\nWith the target set to input, the target input says the pitch in semitones from the A at 440 Hz, as the note module's pitch gives it. Connect a note module's pitch to it, and the keys you hold decide which note you sing.\n\nIt moves the pitch by cutting the voice into grains, one per cycle of its pitch, and laying them closer together or further apart. So the voice keeps its own formants, and moving it up does not make it sound like a chipmunk. Breath and consonants, which have no pitch, pass through unchanged. The clarity input sets how pitched a sound must be to be corrected.\n\nTranspose moves the corrected voice by semitones, for a harmony line or an octave effect.\n\nIt delays the sound by 2 divided by the lowest frequency, about 29 ms at the default of 70 Hz, and tells the host so playback stays in time. Set the lowest just below the bottom of the voice to keep the delay short.",
+        inputs: &[
+            ("audio", "The voice to correct."),
+            ("target", "With the target set to input, the pitch to correct to, in semitones from the A at 440 Hz."),
+            ("amount", "How far towards the target the pitch is moved, from 0 to 1."),
+            ("retune speed", "How long the correction takes to arrive, in seconds. 0 snaps at once."),
+            ("transpose", "Semitones added after the correction."),
+            ("clarity", "How pitched the sound must be to be corrected, from 0 to 1. Lower it if a breathy voice is left uncorrected; raise it if noise is being moved."),
+            ("mix", "How much of the corrected voice against the voice as it came, from 0 to 1, both delayed alike."),
+        ],
+        outputs: &[
+            ("audio", "The corrected voice."),
+            ("pitch", "The pitch it hears, in semitones from the A at 440 Hz."),
+            ("shift", "How far it is moving the pitch right now, in semitones, transposition included."),
+        ],
+        settings: &[
+            ("target", "Scale corrects to the nearest note of the key and scale. Input corrects to the target input."),
+            ("key", "The key the scale starts from."),
+            ("scale", "Which notes it corrects to: chromatic (every semitone), major, natural minor, harmonic minor, major pentatonic, or minor pentatonic. The note it is on is kept until the voice is more than 0.6 of a semitone from it."),
+            ("lowest", "The lowest pitch it listens for, in Hz. The delay is 2 divided by this, so set it just below the bottom of the voice."),
+            ("highest", "The highest pitch it listens for, in Hz."),
+        ],
+    },
+    About {
         name: "effects/spectral match",
         text: "Brings a sound towards the tone of a reference sound, frame by frame. Connect the sound to change to audio, and the sound whose tone you want to the reference. Where the reference is louder at a frequency, the sound is turned up there; where it is quieter, the sound is turned down. The sound keeps its own phases, so it stays itself and only its tone changes.\n\nIt has two modes. Bins compares the two spectra directly, each smoothed over the width in octaves. A narrow width copies the reference's every peak onto the sound, close to a vocoder; a wide one copies only its broad tone. Cepstral compares the two spectral envelopes, the smooth outline of formants and tone colour without the individual harmonics. The sound keeps its own harmonics and pitch and takes on the reference's formants. Detail sets how fine that outline is: low values give a broad tilt, higher values follow individual formants.\n\nMatching can only reshape what the sound already has. If the sound has nothing at 8 kHz, it cannot gain the reference's sibilance there. The three noise bands add band-passed noise into the sound before matching, which gives the match something to shape. The match then lets the noise through only where and when the reference has energy there. Each band starts at -150 dB, which is silent.\n\nWith follow on, the result's level also follows the reference's level, quickly, using the attack, hold, and release. The spectral matching works in frames of about 40 ms and smooths over time, so follow adds back the fast level detail of the reference.\n\nWith nothing at the reference, the sound is turned down by the cut. The sound comes out 2047 samples late at 44.1 or 48 kHz, about 43 ms, which the host is told about.",
         inputs: &[

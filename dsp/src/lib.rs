@@ -18,6 +18,7 @@ pub mod additive;
 pub mod air;
 pub mod airwindows;
 pub mod analog;
+pub mod autotune;
 pub mod binaural;
 pub mod chamberlin;
 pub mod clouds;

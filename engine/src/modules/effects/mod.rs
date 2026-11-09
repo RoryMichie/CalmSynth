@@ -9,6 +9,7 @@
 //! flanger's voice; surge.rs, what Surge's reverbs share. Most effects that keep a line or a tail
 //! are global when made, so that a patch does not quietly keep one for every voice.
 
+mod autotune;
 mod buffer_glitch;
 mod chorus;
 mod classic_reverb;
@@ -42,6 +43,7 @@ mod three_band_compressor;
 mod unison_effect;
 mod vocoder;
 
+pub use autotune::Autotune;
 pub use buffer_glitch::BufferGlitch;
 pub use chorus::Chorus;
 pub use classic_reverb::Reverb1;
