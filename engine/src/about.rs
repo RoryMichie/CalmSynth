@@ -2502,12 +2502,12 @@ static ABOUT: &[About] = &[
     },
     About {
         name: "debugging/probe",
-        text: "It passes a signal through untouched and speaks what it hears: the last value, the mean, the lowest and highest, the peak or RMS level in decibels, or the value read as a note or as hertz. It speaks once, at regular intervals, or whenever its trigger opens. Use it to check what a patch is doing without having to listen: how loud a sound is, or how far an LFO reaches.\n\nIt does not detect pitch. Note and frequency read the signal itself as a pitch, so probe a pitch signal, such as the note module's pitch, not the sound of an oscillator.\n\nAs a per-voice module, it speaks of the note most lately pressed, or of every voice. A new probe put into a path of sound reads its peak.",
+        text: "It passes a signal through untouched and speaks what it hears: the last value, the mean, the lowest and highest, the peak or RMS level in decibels, or the value read as a note or as hertz. It speaks once, at regular intervals, or whenever its trigger opens. Use it to check what a patch is doing without having to listen: how loud a sound is, or how far an LFO reaches.\n\nIt does not detect pitch. Note and frequency read the signal itself as a pitch, so probe a pitch signal, such as the note module's pitch, not the sound of an oscillator.\n\nAs a per-voice module, it speaks of the note most lately pressed, or of every voice. On a source of notes, such as the pitch detector or a sequencer, the latest note is the source's own latest, not the keyboard's. A new probe put into a path of sound reads its peak.",
         inputs: &[
             ("audio", "The signal to be measured, passed through untouched."),
             (
                 "trigger",
-                "When it speaks at trigger, it speaks a reading each time this gate opens, summing up everything since the last.",
+                "When it speaks at trigger, it speaks a reading each time this gate opens, summing up everything since the last. When it speaks once or every interval, the gate opening starts it again, as a new note does, so its windup counts from there. Connected straight from a source's gate, such as the pitch detector's or a sequencer's, every new note counts as an opening, even with no gap before it.",
             ),
         ],
         outputs: &[("audio", "The signal, untouched.")],

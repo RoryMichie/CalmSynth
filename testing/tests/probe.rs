@@ -229,3 +229,97 @@ fn it_tells_the_same_whatever_the_blocks_and_however_the_voices_are_split() {
         assert_eq!(ordered(&serial.readings), whole, "{tasks} tasks, in turn");
     }
 }
+
+/// A beat at 120 a minute, in samples, and a sixteenth.
+const BEAT: usize = 24_000;
+const STEP: usize = BEAT / 4;
+
+/// Readings in the order of their times, then their voices.
+fn ordered(readings: &[Reading]) -> Vec<Reading> {
+    let mut sorted = readings.to_vec();
+    sorted.sort_by_key(|reading| (reading.time, reading.report.voice));
+    sorted
+}
+
+/// The same readings whatever the blocks and however the channels are split.
+fn told_everywhere(patch: &Document, played: &[Event], length: usize) -> Vec<Reading> {
+    let whole = ordered(&render(patch, CONFIG, &[length], played).readings);
+    let blocks = [1, 31, 64, 7, 513, 128, 1, 1, 1000, length - 1777];
+    assert_eq!(ordered(&render(patch, CONFIG, &blocks, played).readings), whole);
+    for tasks in [2, 3] {
+        assert_eq!(ordered(&render_split(patch, CONFIG, &[length], played, tasks, &Threads).readings), whole);
+        assert_eq!(ordered(&render_split(patch, CONFIG, &blocks, played, tasks, &Serial).readings), whole);
+    }
+    whole
+}
+
+/// A step sequencer of steps with no gap between them, its pitch probed and its gate into the
+/// probe's trigger.
+fn on_a_sequencer(probe: Probe) -> (Document, ModuleId) {
+    use calmsynth_engine::modules::StepSequencer;
+    let mut patch = Document::new();
+    let sequencer = patch.add(StepSequencer::default());
+    patch.set_rest(sequencer.port(StepSequencer::GATE_LENGTH), 1.0).unwrap();
+    let probe = patch.add(probe);
+    let output = patch.output();
+    patch.connect(sequencer.port(StepSequencer::PITCH), probe.port(Probe::AUDIO)).unwrap();
+    patch.connect(sequencer.port(StepSequencer::GATE), probe.port(Probe::TRIGGER)).unwrap();
+    patch.connect(probe.port(0), output.port(0)).unwrap();
+    (patch, probe)
+}
+
+#[test]
+fn a_source_s_gate_into_the_trigger_is_heard_note_by_note_with_no_gap_between() {
+    // At trigger: a reading at each step's first sample, of that step's pitch, its note the
+    // source's latest; the key that starts the sequencer is pressed once.
+    let probe = Probe { reads: ProbeReads::Value, when: ProbeWhen::Trigger, windup: 0.0, ..Probe::default() };
+    let (patch, _) = on_a_sequencer(probe);
+    let readings = told_everywhere(&patch, &[pressed(0, 60)], 5 * STEP - 10);
+    assert_eq!(times(&readings), [0, STEP as u64, 2 * STEP as u64, 3 * STEP as u64, 4 * STEP as u64]);
+    let values: Vec<f32> = readings.iter().map(|reading| reading.report.left[0]).collect();
+    assert_eq!(values, [-9.0, -6.0, -2.0, 3.0, -9.0]);
+    // Once, the windup counts from each new number, as from a note.
+    let probe = Probe { reads: ProbeReads::Value, when: ProbeWhen::Once, windup: 0.01, ..Probe::default() };
+    let (patch, _) = on_a_sequencer(probe);
+    let readings = told_everywhere(&patch, &[pressed(0, 60)], 3 * STEP);
+    let windup = 480;
+    assert_eq!(times(&readings), [windup, STEP as u64 + windup, 2 * STEP as u64 + windup]);
+}
+
+#[test]
+fn among_a_source_s_channels_the_latest_note_is_the_one_begun_last_by_its_own_gate() {
+    use calmsynth_engine::modules::{PolySequencer, SequencedNote};
+    // A long note on the first channel from beat 0, and a short one on the second from beat 1:
+    // the second is the latest from its first sample, after its end too, until the first
+    // channel begins again.
+    let sequencer = PolySequencer {
+        notes: vec![SequencedNote::new(0.0, 2.0, 0), SequencedNote::new(1.0, 0.5, 7)].into(),
+        loop_length: 4.0,
+        ..PolySequencer::default()
+    };
+    let mut patch = Document::new();
+    let module = patch.add(sequencer);
+    let probe = patch.add(Probe {
+        reads: ProbeReads::Value,
+        when: ProbeWhen::Every,
+        windup: 0.0,
+        interval: 0.125,
+        every_voice: false,
+    });
+    let output = patch.output();
+    patch.connect(module.port(PolySequencer::PITCH), probe.port(Probe::AUDIO)).unwrap();
+    patch.connect(probe.port(0), output.port(0)).unwrap();
+    let readings = told_everywhere(&patch, &[pressed(0, 60)], 4 * BEAT - 100);
+    let told: Vec<(u64, Option<usize>, f32)> =
+        readings.iter().map(|reading| (reading.time, reading.report.voice, reading.report.left[0])).collect();
+    let quarter = BEAT as u64 / 4;
+    for &(time, voice, value) in &told {
+        if time < BEAT as u64 {
+            assert_eq!((voice, value), (Some(0), -9.0), "at {time}");
+        } else {
+            assert_eq!((voice, value), (Some(1), -2.0), "at {time}");
+        }
+    }
+    // Every quarter beat, one reading: the latest channel's alone.
+    assert_eq!(times(&readings), (0..16).map(|k| k * quarter).collect::<Vec<_>>());
+}

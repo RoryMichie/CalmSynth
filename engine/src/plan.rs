@@ -498,6 +498,10 @@ pub struct Plan {
     /// The groups that play the notes their cables bring, and the first phase of what runs
     /// after their notes are found; every phase where there are none.
     cabled: Vec<Cabled>,
+    /// For each group of a source's channels other than the keys, its source's gate, the output
+    /// that gives note numbers, where it has one: read after each span, so that the engine knows
+    /// which of its channels began a note last (`Handover::source_gate`).
+    source_gates: Vec<Option<Tap>>,
     split_phase: usize,
     /// The semitones the pitch wheel bends at its ends.
     bend_range: f32,
@@ -1305,6 +1309,17 @@ impl Handover {
             shard.steady[buffer].unwrap_or(shard.outputs[buffer][at])
         };
         Some(if tap.channels == 1 { of(0) } else { (of(0) + of(1)) * 0.5 })
+    }
+
+    /// What the gate of the source whose channels are group `group` gave on channel `lane` at
+    /// sample `at` of the span just run; nothing where the group is no source's channels, or
+    /// its source has no gate.
+    pub(crate) fn source_gate(&self, group: usize, lane: usize, at: usize) -> Option<f32> {
+        let tap = (*self.plan.source_gates.get(group)?)?;
+        let shards = self.plan.shards;
+        let (shard, own) = (&self.shards[lane % shards], lane / shards);
+        let buffer = tap.first + own;
+        Some(shard.steady[buffer].unwrap_or(shard.outputs[buffer][at]))
     }
 
     /// Runs the phases `phases` over the samples `from..to` of the span.
@@ -3700,6 +3715,16 @@ impl Planner {
         for (group, blocks) in stacks {
             voice_groups[group].blocks = blocks;
         }
+        // Each source's gate, the output that gives note numbers, for the channels it copies.
+        let gate_ports: Vec<Option<(usize, usize)>> = voice_groups
+            .iter()
+            .map(|group| {
+                let source = group.notes.filter(|_| !group.keys)?;
+                let module = *index_of.get(&source)?;
+                let port = specs[module].outputs().iter().position(|output| output.numbers)?;
+                output_body.get(module)?.get(port).copied()
+            })
+            .collect();
         // What comes after a group that plays its cables' notes runs after its notes are found,
         // in pieces cut where they begin and end: its voices and everything they reach. A group
         // whose cables come from after itself, or another such, cannot have them, and hears the
@@ -4305,6 +4330,8 @@ impl Planner {
                 taps: ports.map(|port| port.map(|(body, output)| taps[slot_of[body]][output])),
             })
             .collect();
+        let source_gates: Vec<Option<Tap>> =
+            gate_ports.iter().map(|port| port.map(|(body, output)| taps[slot_of[body]][output])).collect();
         let prepared = 2 * sources.len() + by_note_prepared;
         memory += (main_inputs + main_outputs + 2 + prepared) * size_of::<Buffer>()
             + by_note_held * size_of::<f32>()
@@ -4358,6 +4385,7 @@ impl Planner {
                 output: output.module,
                 voice_groups,
                 cabled,
+                source_gates,
                 split_phase,
                 bend_range: document.bend_range(),
                 wheel_start: document.wheel_start(),

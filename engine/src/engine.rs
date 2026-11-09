@@ -130,6 +130,8 @@ pub struct Engine {
     keys: Keys,
     /// The groups that are sources of notes, as the plan has them.
     sources: Sources,
+    /// Which channel of each source other than the keys began a note last, by its own gate.
+    source_notes: Box<SourceNotes>,
     /// What modules have told the player and nobody has yet taken, in room made when the engine
     /// was; and how many were dropped for want of it.
     readings: Vec<Reading>,
@@ -1038,6 +1040,7 @@ impl Engine {
             host: Host::new(),
             keys: Keys::new(),
             sources: Sources::NONE,
+            source_notes: Box::new(SourceNotes::new()),
             readings: Vec::with_capacity(MOST_READINGS),
             dropped: 0,
             unsound: Vec::with_capacity(MOST_UNSOUND),
@@ -1109,6 +1112,9 @@ impl Engine {
         }
         self.groups = groups;
         self.sources = Sources::of(plan, groups);
+        // The groups may have moved: every channel's gate is heard afresh, a note sounding
+        // taken as begun where the next span starts.
+        *self.source_notes = SourceNotes::new();
         self.keys.root_count = self.sources.channels.iter().copied().max().unwrap_or(0);
         let (held, count) = (self.keys.sounding, self.keys.count);
         for (place, group) in plan.voice_groups().iter().enumerate().take(groups) {
@@ -1378,15 +1384,18 @@ impl Engine {
                     self.now,
                 );
             }
+            self.source_notes.hear(running, self.sources, span);
             gather(
                 &mut self.readings,
                 &mut self.dropped,
                 &self.boards[..groups],
                 &self.keys,
                 self.sources,
+                &self.source_notes,
                 running,
                 self.now,
             );
+            self.source_notes.end_span();
             let (unsound, readings, now) = (&mut self.unsound, &mut self.readings, self.now);
             running.unsound(now, &mut |module| {
                 if unsound.len() < unsound.capacity() {
@@ -1939,22 +1948,111 @@ fn tell_taps(
     }
 }
 
+/// The most notes the channels of the sources other than the keys begin in one span, together;
+/// past it, the last are not heard as beginning until a later note does.
+const MOST_SOURCE_BEGUN: usize = 512;
+
+/// Which channel of each source other than the keys began a note last, by the source's own gate
+/// as the engine hears a group's cables (section 2.2 of docs/engine/voices.md): a gate turning to
+/// anything other than what was last heard, and not to 0, is a note begun; at one sample, notes
+/// begin in the order of their numbers, then of their channels. Numbers are never compared but
+/// within a sample, as they start again from 1 after the last a gate carries, and a source may
+/// count each channel's apart. Heard after each span, so that a report made at a sample is told
+/// only where its channel had begun the latest note by then.
+struct SourceNotes {
+    heard: [[f32; MOST_LANES]; MOST_GROUPS],
+    /// The channel that began a note last before the span, for each group.
+    latest: [Option<u8>; MOST_GROUPS],
+    /// The span's beginnings in order: group, sample, channel.
+    begun: [(u8, u8, u8); MOST_SOURCE_BEGUN],
+    count: usize,
+}
+
+impl SourceNotes {
+    fn new() -> Self {
+        Self {
+            heard: [[0.0; MOST_LANES]; MOST_GROUPS],
+            latest: [None; MOST_GROUPS],
+            begun: [(0, 0, 0); MOST_SOURCE_BEGUN],
+            count: 0,
+        }
+    }
+
+    /// Hears every source's gate over the span just run.
+    fn hear(&mut self, running: &Handover, sources: Sources, span: usize) {
+        self.count = 0;
+        for (group, &channels) in sources.channels.iter().enumerate() {
+            if channels == 0 || running.source_gate(group, 0, 0).is_none() {
+                continue;
+            }
+            for at in 0..span {
+                let mut now = [(0u32, 0u8); MOST_LANES];
+                let mut beginning = 0;
+                for lane in 0..channels.min(MOST_LANES) {
+                    let is = running.source_gate(group, lane, at).unwrap_or(0.0);
+                    let was = &mut self.heard[group][lane];
+                    if is.to_bits() != was.to_bits() {
+                        *was = is;
+                        if is != 0.0 {
+                            now[beginning] = (is as u32, lane as u8);
+                            beginning += 1;
+                        }
+                    }
+                }
+                now[..beginning].sort_unstable();
+                for &(_, lane) in &now[..beginning] {
+                    if self.count < MOST_SOURCE_BEGUN {
+                        self.begun[self.count] = (group as u8, at as u8, lane);
+                        self.count += 1;
+                    }
+                }
+            }
+        }
+    }
+
+    /// The channel of `group` that had begun the latest note by sample `at` of the span.
+    fn latest_at(&self, group: usize, at: usize) -> Option<usize> {
+        self.begun[..self.count]
+            .iter()
+            .rev()
+            .find(|&&(of, when, _)| usize::from(of) == group && usize::from(when) <= at)
+            .map(|&(_, _, lane)| lane)
+            .or(self.latest[group])
+            .map(usize::from)
+    }
+
+    /// Carries each group's last beginning in the span over to the next.
+    fn end_span(&mut self) {
+        for &(group, _, lane) in &self.begun[..self.count] {
+            self.latest[usize::from(group)] = Some(lane);
+        }
+        self.count = 0;
+    }
+}
+
 /// Takes what the modules have to tell after a span that began at `now`. A per-voice report
 /// that asks for the latest note only is kept only where its voice plays the key most lately
-/// pressed; a global module's has no voice, and is kept only while a voice sounds.
+/// pressed, or, among a source's channels, where its channel began the source's latest note by
+/// the report's sample; a global module's has no voice, and is kept only while a voice sounds.
+#[allow(clippy::too_many_arguments)]
 fn gather(
     readings: &mut Vec<Reading>,
     dropped: &mut u64,
     boards: &[VoiceBoard],
     keys: &Keys,
     sources: Sources,
+    source_notes: &SourceNotes,
     running: &mut Handover,
     now: u64,
 ) {
     let notes_group = sources.keys;
     running.report(&mut |module, per_voice, group, mut report| {
         let voices = &boards[group];
-        if per_voice {
+        if per_voice && report.latest_only && sources.channels[group] > 0 {
+            if source_notes.latest_at(group, report.at) != report.voice {
+                return;
+            }
+        } else if per_voice {
             let voice = report.voice.unwrap_or(0);
             let (began, latest) = if Some(group) == notes_group {
                 (keys.began[voice], keys.pressed.checked_sub(1))

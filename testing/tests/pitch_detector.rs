@@ -209,3 +209,40 @@ fn a_group_plays_the_notes_it_hears_and_each_is_the_same_in_any_blocks_as_the_re
         );
     }
 }
+
+#[test]
+fn a_probe_on_it_reads_each_sung_note_with_no_key_pressed() {
+    use calmsynth_engine::modules::{Probe, ProbeReads, ProbeWhen};
+    // At its gate, of the latest note: the source's own, as no key is pressed.
+    let mut patch = detecting(PitchDetector::default(), PitchDetector::PITCH);
+    let detector = patch.modules().find(|(_, spec)| spec.name() == "notes/pitch detector").unwrap().0;
+    let probe = patch.add(Probe {
+        reads: ProbeReads::Note,
+        when: ProbeWhen::Trigger,
+        windup: 0.0,
+        interval: 1.0,
+        every_voice: false,
+    });
+    patch.connect(detector.port(PitchDetector::PITCH), probe.port(Probe::AUDIO)).unwrap();
+    patch.connect(detector.port(PitchDetector::GATE), probe.port(Probe::TRIGGER)).unwrap();
+    let sound = [
+        silence(0.1),
+        steady(220.0, 0.3, 0.3),
+        silence(0.2),
+        steady(329.6, 0.3, 0.3),
+        silence(0.2),
+        steady(440.0, 0.3, 0.3),
+    ]
+    .concat();
+    let rendered = render_with_input(&patch, CONFIG, &[sound.len()], &[], &[sound.clone(), sound.clone()]);
+    let told: Vec<f32> = rendered
+        .readings
+        .iter()
+        .filter(|reading| reading.module == probe)
+        .map(|reading| reading.report.left[0])
+        .collect();
+    assert_eq!(told.len(), 3, "{told:?}");
+    for (heard, frequency) in told.iter().zip([220.0, 329.6, 440.0]) {
+        assert!((heard - semitones(frequency)).abs() < 0.1, "{told:?}");
+    }
+}

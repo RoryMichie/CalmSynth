@@ -1,6 +1,8 @@
 //! The probe: passes its signal through untouched, to the bit, and tells the player what it heard,
 //! spoken by the controller: a value, a mean, a range, a peak or RMS level, a note, or a frequency,
-//! once, every interval, or at each opening of a trigger. It is for finding out what a patch is
+//! once, every interval, or at each opening of a trigger; in once and every interval, the trigger
+//! opening begins it again as a note does, and a source's gate connected straight to it opens it at
+//! every new note number, as an envelope's gate hears them. It is for finding out what a patch is
 //! doing without having to hear it: how loud a sound is, how far an LFO reaches, what pitch a signal
 //! carries. It does not detect pitch: a note is the signal read as semitones from the A at 440 Hz, as
 //! the note module's pitch gives it. Its input is taken straight (docs/engine/graph.md), so a
@@ -14,7 +16,7 @@
 //! Tested in testing/tests/probe.rs: the sound through untouched; once at the windup after the note;
 //! every interval summing the interval before; the first window's mean counted back as far as the
 //! note; peak and RMS of a sine; a summary over what is not finite not a number; at a trigger from
-//! the windup on; latest note against every voice; a global probe without a voice and silent while
+//! the windup on; latest note against every voice; a source's gate into the trigger heard note by note with no gap between, as a new note in once; the latest of a source's channels by its own gate; a global probe without a voice and silent while
 //! none sounds; the same readings to the bit in any blocks and among 2 to 8 shards, on threads or in
 //! turn. controller/CalmSynth.Tests/CalmSynthTests.cs holds the speech.
 //!
@@ -185,6 +187,10 @@ struct ProbeVoice {
     from: u64,
     next: u64,
     trigger: Gate,
+    /// Whether the trigger hears note numbers, as from a source's gate, and the number it last
+    /// heard: a change to another that is not 0 is a new note, as the gate opening is.
+    numbered: bool,
+    heard: f32,
     tallies: [Tally; 2],
     kept: [Option<Report>; Probe::KEPT],
 }
@@ -306,7 +312,7 @@ impl ModuleSpec for Probe {
         vec![
             // Taken as it is, so that a modulator connected to it is heard in its own units.
             Input { straight: true, ..Input::audio("audio") },
-            Input::gate("trigger", 0.0, Combines::Adds).used(self.when == ProbeWhen::Trigger),
+            Input::gate("trigger", 0.0, Combines::Adds),
         ]
     }
 
@@ -341,6 +347,8 @@ impl ModuleSpec for Probe {
                 from: 0,
                 next: 0,
                 trigger: Gate::default(),
+                numbered: numbering.hears_numbers(Probe::TRIGGER),
+                heard: 0.0,
                 tallies: [Tally::EMPTY; 2],
                 kept: [None; Probe::KEPT],
             };
@@ -359,7 +367,21 @@ impl Voice for ProbeVoice {
         out_left.copy_from_slice(left);
         out_right.copy_from_slice(right);
         for at in 0..left.len() {
-            let opened = self.trigger.hear(trigger[at]) && self.when == ProbeWhen::Trigger;
+            let mut opened = self.trigger.hear(trigger[at]);
+            if self.numbered {
+                opened |= trigger[at] != self.heard && trigger[at] != 0.0 && self.heard != 0.0;
+                self.heard = trigger[at];
+            }
+            // Opened, it tells at a trigger, and otherwise begins again as at a note.
+            let opened = match self.when {
+                ProbeWhen::Trigger => opened,
+                ProbeWhen::Once | ProbeWhen::Every => {
+                    if opened {
+                        self.start();
+                    }
+                    false
+                }
+            };
             if self.clock >= self.from {
                 self.tallies[0].hear(left[at]);
                 self.tallies[1].hear(right[at]);

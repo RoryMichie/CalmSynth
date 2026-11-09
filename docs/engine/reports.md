@@ -13,7 +13,7 @@ A module whose spec says it reports (`ModuleSpec::reports`) keeps what it has to
 
 The engine asks every reporting module after every span, a per-voice one shard by shard (`Handover::report`), and stamps each report with its module and the sample of the stream it was made at (`Reading`):
 
-* a per-voice report asking for the latest note is kept only where its voice plays the key most lately pressed;
+* a per-voice report asking for the latest note is kept only where its voice plays the key most lately pressed; among a source's channels other than the keys, only where its channel began the source's latest note by the report's sample. The engine hears every such source's gate (the output that gives note numbers, `Handover::source_gate`) after each span, as it hears a group's cables: a gate turning to anything but what was last heard, and not to 0, is a note begun, notes at one sample in the order of their numbers, then their channels (`SourceNotes`). Numbers are never compared otherwise: they start again from 1 after the last a gate carries, and a source may count each channel apart (Rory, 9 November 2026: "are numbers reused like this?");
 * a global module's report has no voice, and is dropped while no voice sounds;
 * the engine keeps at most 256 readings (`MOST_READINGS`) until they are taken (`Engine::take_readings`); more are dropped and counted.
 
