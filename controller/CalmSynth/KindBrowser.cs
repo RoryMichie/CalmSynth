@@ -193,25 +193,72 @@ internal sealed class KindTreeView : TreeView<KindNode>
             Refresh();
     }
 
-    /// <summary>Typeahead searches the lines beside the cursor; at the
-    /// top, the tags, then every kind, which a landing enters "all modules"
-    /// for, then what is inside the branches that are no tags, the
-    /// modules from patches and the flows.</summary>
+    /// <summary>Typeahead searches inward, then outward (Rory, 9 November
+    /// 2026: "anything in this branch? No, ok, anything in the subbranches?
+    /// First subbranch no..."): the lines beside the cursor, from it on;
+    /// then, breadth first, what is inside each of their tags in turn,
+    /// level by level; then the same from the level of each branch the
+    /// cursor is in, out to the top. A line is offered once, where it is
+    /// first reached, a kind by its title and a tag by its name, so at the
+    /// top a kind is found in "recently used" before "favourites" before
+    /// "all modules". The tags reached are made for the search, and
+    /// forgotten again by the pruning after the landing.</summary>
     private IReadOnlyList<KindNode> Scope(KindNode cursor)
     {
-        if (cursor.Parent is { } parent)
-            return parent.Children;
-        var all = Roots.FirstOrDefault(node => node.Branch?.Name == KindBrowser.All);
-        if (all is not null)
+        var result = new List<KindNode>();
+        var seen = new HashSet<string>();
+        var filled = false;
+        static string KeyOf(KindNode node) => node.Branch is { } branch ? "tag:" + branch.Name : "line:" + node.Value;
+
+        // The level's own lines from the one walked from on, as a list's
+        // typeahead goes; then what is inside them, from the first down.
+        void Breadth(IReadOnlyList<KindNode> level, int start)
         {
-            _browser.Fill(all);
-            Refresh();
+            var offered = new HashSet<KindNode>(ReferenceEqualityComparer.Instance);
+            for (var i = 0; i < level.Count; i++)
+                if (level[(start + i) % level.Count] is var node && seen.Add(KeyOf(node)))
+                {
+                    result.Add(node);
+                    offered.Add(node);
+                }
+            var queue = new Queue<KindNode>(level.Where(offered.Contains));
+            while (queue.TryDequeue(out var node))
+            {
+                if (node.Branch is not null && node.Children.Count == 0)
+                {
+                    _browser.Fill(node);
+                    filled = true;
+                }
+                foreach (var child in node.Children)
+                    if (seen.Add(KeyOf(child)))
+                    {
+                        result.Add(child);
+                        queue.Enqueue(child);
+                    }
+            }
         }
-        return [
-            .. Roots,
-            .. all?.Children.Where(node => node.Kind is not null) ?? [],
-            .. Roots.Where(node => node.Branch is null).SelectMany(node => node.Children),
-        ];
+
+        // The cursor's own line is known, and its branches are those walked out of.
+        for (var node = cursor.Parent; node is not null; node = node.Parent)
+            seen.Add(KeyOf(node));
+        var siblings = cursor.Parent?.Children ?? Roots;
+        Breadth(siblings, Math.Max(0, IndexIn(siblings, cursor)));
+        for (var node = cursor.Parent; node is not null; node = node.Parent)
+        {
+            var level = node.Parent?.Children ?? Roots;
+            Breadth(level, Math.Max(0, IndexIn(level, node)));
+        }
+        if (filled)
+            Refresh();
+        return result;
+    }
+
+    private static int IndexIn(IReadOnlyList<KindNode> nodes, KindNode node)
+    {
+        for (var i = 0; i < nodes.Count; i++)
+            if (ReferenceEquals(nodes[i], node))
+                return i;
+        return -1;
     }
 
     protected override bool OnInput(in InputEvent input)

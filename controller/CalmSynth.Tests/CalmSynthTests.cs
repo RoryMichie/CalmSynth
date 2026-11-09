@@ -956,10 +956,9 @@ public sealed partial class PatchTreeTests
 
     /// <summary>Right on a kind goes to the first of the tags after the
     /// kinds, so that tags below a long list are a key away; typeahead
-    /// finds only what is beside the cursor, and at the top, the tags and
-    /// then every kind.</summary>
+    /// searches what is beside the cursor, then inside it, then outward.</summary>
     [Fact]
-    public void RightOnAKindGoesToTheTagsAndTypeaheadKeepsToTheTagsChosen()
+    public void RightOnAKindGoesToTheTagsAndTypeaheadSearchesInwardThenOut()
     {
         var (ui, _) = StartTagged();
         using var _ui = ui;
@@ -971,10 +970,17 @@ public sealed partial class PatchTreeTests
         ui.Expect("Airwindows (1)");
         ui.Type("g");
         ui.Expect("Galactic");
-        // The ladder is a filter, not beside the cursor: nothing.
+        // Nothing in effects or the tags inside it begins "gl".
         ui.Type("l");
         ui.ExpectNoSpeech();
+        // Searched inward, then out: Korg 35 is no effect, so it is found
+        // from the top, in the first branch holding it, all modules.
+        ui.Wait(2000);
+        ui.Type("k");
+        ui.Expect("Korg 35 low pass");
         ui.Press("left");
+        ui.Expect("all modules (5)");
+        ui.Press("down");
         ui.Expect("effects (3)");
         // At the top, a tag before a kind, and a kind where no tag is called so.
         ui.Type("f");
@@ -1047,6 +1053,19 @@ public sealed partial class PatchTreeTests
         ui.Press("enter");
         Assert.Equal(new Insert(new Free(), "Galactic (Airwindows)"), Assert.Single(link.Sent));
         Assert.Equal(["Galactic (Airwindows)"], KindLists.Load().Recent);
+        // At the top a kind is found in the first branch holding it:
+        // recently used, then favourites, then all modules.
+        ui.Press("ctrl+f");
+        ui.Expect("Module tree view recently used (1)");
+        ui.Type("g");
+        ui.Expect("Galactic");
+        ui.Press("left");
+        ui.Expect("recently used (1)");
+        ui.Wait(2000);
+        ui.Type("c");
+        ui.Expect("chorus");
+        ui.Press("left");
+        ui.Expect("favourites (1)");
     }
 
     [Fact]

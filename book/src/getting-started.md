@@ -167,7 +167,7 @@ The top of the list starts with "recently used" and "favourites", once you have 
 * Press Right on a module to jump to the first of those tags.
 * Press Left to go back out.
 
-Typing searches the modules and tags beside the cursor. At the top of the list, typing also finds any module by its name.
+Typing searches the modules and tags beside the cursor first, then the tags inside them, then outward towards the top of the list, so any module can be found by its name. A module is found in the first place that holds it, so at the top of the list, recently used comes before favourites, and favourites before all modules.
 
 Two modules can have the same name, such as the chorus of CalmSynth and the chorus of Surge XT. Then the one that is not CalmSynth's own has where it came from after it, as in "chorus (Surge XT)".
 

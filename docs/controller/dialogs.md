@@ -17,7 +17,7 @@ Every insert and Replace asks for a kind in a dialog holding a tree named "Modul
 
 ### 1.2. Typeahead
 
-Typeahead searches the lines beside the cursor alone (SRUI's `TreeView.TypeaheadScope`): within a tag, its kinds and the tags after them, and nothing outside the tags chosen. At the top, the tags, then every kind, which a landing enters "all modules" for, then the entries of From patches and My flows, so typing a patch's name finds what was inserted from it.
+Typeahead searches inward, then outward (SRUI's `TreeView.TypeaheadScope`; Rory, 9 November 2026): the lines beside the cursor, from it on; then, breadth first, what is inside each of their tags and branches, from the first down, level by level; then the same from the level of each branch the cursor is in, out to the top. A line is offered once, where it is first reached, a kind by its title and a tag by its name, so at the top a kind is found in "recently used" before "favourites" before "all modules", and typing a patch's name finds what was inserted from it under From patches. The tags searched are made for the search and forgotten after the landing, as every tag off the way to the cursor is.
 
 ### 1.3. What a line is
 
