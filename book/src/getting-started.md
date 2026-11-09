@@ -159,7 +159,7 @@ There are four ways to insert a module. Each one is in the command palette and h
 
 Each of these opens a list of module kinds. The list is sorted by tags. Every module has a few tags: what it does, such as filters; sometimes what kind of thing it is, such as reverb; and where it came from, such as Surge XT.
 
-The top of the list has a tag for each of the things modules do, and "all modules". Each tag says how many modules it holds, for example "filters (177)".
+The top of the list starts with "recently used" and "favourites", once you have any, then "all modules", then a tag for each of the things modules do. Each tag says how many modules it holds, for example "filters (177)".
 
 * Press Right or Enter on a tag to go into it.
 * Inside a tag, its modules come first, in alphabetical order.

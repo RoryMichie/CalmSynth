@@ -461,11 +461,13 @@ public sealed class ControllerTests
 /// Enter, and the palette's commands, with the plugin played by the test.</summary>
 public sealed partial class PatchTreeTests
 {
-    /// <summary>Each test begins with nothing from patches.</summary>
+    /// <summary>Each test begins with nothing from patches, and no
+    /// favourite or recently used module.</summary>
     public PatchTreeTests()
     {
         File.Delete(RecentFromPatches.TestPath!);
         File.Delete(RecentFlows.TestPath!);
+        File.Delete(KindLists.TestPath!);
     }
 
     private sealed class FakeLink : ILink
@@ -1027,11 +1029,11 @@ public sealed partial class PatchTreeTests
         ui.Press("ctrl+d");
         ui.Press("escape");
         ui.Press("ctrl+f");
-        ui.Expect("Module tree view all modules (5)");
+        ui.Expect("Module tree view favourites (1)");
+        ui.Press("down");
+        ui.Expect("all modules (5)");
         ui.Press("end");
         ui.Expect("filters (2)");
-        ui.Press("up");
-        ui.Expect("favourites (1)");
         // Searched within effects, for what its description says.
         ui.Press("up");
         ui.Press("right");
@@ -1311,7 +1313,9 @@ public sealed partial class PatchTreeTests
         // On osc 1's output connection to gain 1: between.
         ui.Press("right");
         ui.Press("right");
+        // Gain now heads "recently used", at the top; then lfo will.
         ui.Press("ctrl+t");
+        ui.Press("down");
         ui.Press("enter");
         ui.Press("enter");
         Assert.Equal(new Insert(new Between(10), "lfo"), link.Sent[^1]);

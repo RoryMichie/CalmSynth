@@ -40,18 +40,24 @@ internal sealed class KindBrowser
     /// <summary>The player's lists changed: a favourite added or taken out.</summary>
     public void Reload(KindListsDocument lists) => _lists = lists;
 
-    /// <summary>The top of the list, alphabetical.</summary>
+    /// <summary>The top of the list: recently used and favourites where
+    /// there are any, then "all modules" (Rory, 9 November 2026: "recently
+    /// used and favourites should come before all modules, in that order"),
+    /// then the tags, alphabetical.</summary>
     public List<KindNode> Roots()
     {
-        var roots = new List<KindNode> { Node(All, _kinds, [], "Every module.") };
-        foreach (var tag in _tags.Values.Where(tag => tag.Top))
-            if (_kinds.Where(kind => kind.Tags.Contains(tag.Name)).ToList() is { Count: > 0 } matching)
-                roots.Add(Node(tag.Name, matching, [tag.Name], tag.Description));
-        if (FavouritesOf(_kinds) is { Count: > 0 } favourites)
-            roots.Add(Node(Favourites, favourites, [Favourites], "The modules you made favourites, with Ctrl+D."));
+        var roots = new List<KindNode>();
         if (RecentOf(_kinds) is { Count: > 0 } recent)
             roots.Add(Node(Recent, recent, [Recent], "The modules you inserted most recently, newest first."));
-        roots.Sort((a, b) => string.Compare(a.Branch!.Name, b.Branch!.Name, StringComparison.OrdinalIgnoreCase));
+        if (FavouritesOf(_kinds) is { Count: > 0 } favourites)
+            roots.Add(Node(Favourites, favourites, [Favourites], "The modules you made favourites, with Ctrl+D."));
+        roots.Add(Node(All, _kinds, [], "Every module."));
+        var tags = new List<KindNode>();
+        foreach (var tag in _tags.Values.Where(tag => tag.Top))
+            if (_kinds.Where(kind => kind.Tags.Contains(tag.Name)).ToList() is { Count: > 0 } matching)
+                tags.Add(Node(tag.Name, matching, [tag.Name], tag.Description));
+        tags.Sort((a, b) => string.Compare(a.Branch!.Name, b.Branch!.Name, StringComparison.OrdinalIgnoreCase));
+        roots.AddRange(tags);
         return roots;
     }
 
