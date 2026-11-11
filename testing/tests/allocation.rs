@@ -137,6 +137,13 @@ fn a_module_takes_the_memory_it_declares() {
                 .warped(calmsynth_dsp::warp::PhaseWarp::Remap(2))
         }));
     }
+    // Modules begun again by a trigger, whose wrapper keeps each voice's trigger and number.
+    listed.push(std::sync::Arc::new(Envelope { retrigger: Retrigger::Trigger, ..envelope }));
+    listed.push(std::sync::Arc::new(WavetableOscillator {
+        retrigger: Retrigger::Trigger,
+        oversampling: Oversampling::Two,
+        ..WavetableOscillator::ratio(calmsynth_testing::test_table(), 1.0)
+    }));
     // Each engine of the twist oscillator, which allocate as their models need.
     for engine in 0..16 {
         let twist = calmsynth_engine::modules::SurgeTwist { engine, ..Default::default() };

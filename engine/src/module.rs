@@ -1981,8 +1981,11 @@ pub struct Triggered {
     /// The trigger's input, by the module's own number.
     port: usize,
     /// Each voice's trigger, as heard, and the note number it last heard where it hears them.
+    /// The numbers are there whether it hears them or not: whether it does is a matter of what
+    /// is connected, which a spec declaring its memory does not know.
     heard: Box<[Gate]>,
-    numbers: Option<Box<[f32]>>,
+    numbers: Box<[f32]>,
+    numbered: bool,
 }
 
 impl Triggered {
@@ -1998,7 +2001,8 @@ impl Triggered {
             inner,
             port,
             heard: vec![Gate::default(); voices].into_boxed_slice(),
-            numbers: numbered.then(|| vec![0.0; voices].into_boxed_slice()),
+            numbers: vec![0.0; voices].into_boxed_slice(),
+            numbered,
         })
     }
 
@@ -2021,10 +2025,8 @@ impl Triggered {
         voices.sounding().iter().all(|&voice| {
             let gate = self.heard[voice];
             steady(inputs.mono(self.port, voice)).is_some_and(|value| {
-                let same = self
-                    .numbers
-                    .as_ref()
-                    .is_none_or(|numbers| numbers[voice] == value || value == 0.0 || numbers[voice] == 0.0);
+                let number = self.numbers[voice];
+                let same = !self.numbered || number == value || value == 0.0 || number == 0.0;
                 same && if gate.open { value >= GATE_CLOSES } else { value < GATE_OPENS }
             })
         })
@@ -2045,7 +2047,7 @@ impl Module for Triggered {
             let mut cut = span;
             for &voice in voices.sounding() {
                 let (mut gate, trigger) = (self.heard[voice], inputs.mono(self.port, voice));
-                let mut number = self.numbers.as_ref().map(|numbers| numbers[voice]);
+                let mut number = self.numbered.then(|| self.numbers[voice]);
                 if let Some(at) = (listened..cut).find(|&n| Self::hear(&mut gate, number.as_mut(), trigger[n])) {
                     cut = at;
                 }
@@ -2053,11 +2055,8 @@ impl Module for Triggered {
             for &voice in voices.sounding() {
                 let trigger = inputs.mono(self.port, voice);
                 for &sample in &trigger[listened..cut] {
-                    Self::hear(
-                        &mut self.heard[voice],
-                        self.numbers.as_mut().map(|numbers| &mut numbers[voice]),
-                        sample,
-                    );
+                    let number = self.numbered.then(|| &mut self.numbers[voice]);
+                    Self::hear(&mut self.heard[voice], number, sample);
                 }
             }
             if cut > played {
@@ -2068,7 +2067,7 @@ impl Module for Triggered {
                 return;
             }
             for &voice in voices.sounding() {
-                let number = self.numbers.as_mut().map(|numbers| &mut numbers[voice]);
+                let number = self.numbered.then(|| &mut self.numbers[voice]);
                 if Self::hear(&mut self.heard[voice], number, inputs.mono(self.port, voice)[cut]) {
                     self.inner.restart(voice);
                 }
@@ -2104,9 +2103,7 @@ impl Module for Triggered {
     /// The voice's trigger is forgotten with it, so that its next note hears the trigger afresh.
     fn voice_ended(&mut self, voice: usize) {
         self.heard[voice] = Gate::default();
-        if let Some(numbers) = &mut self.numbers {
-            numbers[voice] = 0.0;
-        }
+        self.numbers[voice] = 0.0;
         self.inner.voice_ended(voice);
     }
 
