@@ -41,6 +41,7 @@ pub mod formant;
 pub mod grains;
 pub mod hall;
 pub mod hilbert;
+pub mod hologram;
 pub mod hyper;
 pub mod imager;
 pub mod ladder;
