@@ -47,23 +47,29 @@
 //! g, and such frequencies are rate / speed apart, so the nearest is never far ([`snap`]); its
 //! harmonics then fold to g's own, so the tone is heard as a tone, down to any bass.
 //!
-//! A prototype (Rory, 12 November 2026: "It might be easier to make a module in Rust rather than
-//! use the code module"): no module plays it yet, and render/examples/hologram.rs renders it.
-//! Tested below: any sample at any time, seeds apart, and bounded.
+//! Three things read it. A [`Reader`] gives the piece's sound at a time, and remembers what it
+//! worked out for the notes sounding and the section it is in, so that reading on costs the
+//! sines and little more; it reads the same whatever it remembers. A [`Player`] steps through the
+//! piece at the speed, which may move as it plays, making its samples at the controls' rate,
+//! where they fold, and giving them at the host's by a windowed sinc of 16 samples, so that a
+//! hologram is the same sound at any host rate, 8 samples late. And [`Hologram::sample`] is any
+//! sample at any time, remembering nothing. A sine is a polynomial of the eleventh degree, within
+//! 4 millionths of libm's, as sines are most of the cost.
+//!
+//! The hologram kit plays it (engine/src/modules/kits/hologram.rs), and render/examples/
+//! hologram.rs renders it. Tested below: any sample at any time, a reader that remembers reading
+//! as one that does not, a player at another rate as loud, a snapped note heard where asked,
+//! seeds apart, and bounded.
 
 use std::f64::consts::TAU;
 
-use libm::{exp, floor, pow, sin};
+use libm::{exp, pow};
 
-/// What a hologram is made from.
+/// What moves as a hologram plays.
 #[derive(Clone, Copy, Debug, PartialEq)]
-pub struct Settings {
-    /// Which piece.
-    pub seed: u64,
+pub struct Controls {
     /// How many times too fast the piece is read.
     pub speed: f64,
-    /// Where in the piece the first sample is, in seconds of the piece.
-    pub position: f64,
     /// The samples a second it is made at; what folds, folds about half of it.
     pub rate: f64,
     /// How far sections differ in loudness, 0 to 1; at 0 none is louder than another, and none
@@ -77,10 +83,19 @@ pub struct Settings {
     pub pitches: [f64; 4],
 }
 
-impl Default for Settings {
+impl Default for Controls {
     fn default() -> Self {
-        Self { seed: 0, speed: 356.0, position: 0.0, rate: 44100.0, dynamics: 0.4, bed: 0.3, humanize: 0.5, pitches: [0.0; 4] }
+        Self { speed: 356.0, rate: 44100.0, dynamics: 0.4, bed: 0.3, humanize: 0.5, pitches: [0.0; 4] }
     }
+}
+
+/// What a hologram is made from: a piece, where in it the first sample is, in seconds of the
+/// piece, and its controls.
+#[derive(Clone, Copy, Debug, Default, PartialEq)]
+pub struct Settings {
+    pub seed: u64,
+    pub position: f64,
+    pub controls: Controls,
 }
 
 /// splitmix64's finalizer.
@@ -127,6 +142,25 @@ impl Draw {
     }
 }
 
+/// The sine of so many cycles: the cycles brought within a quarter either side of nothing, and
+/// Taylor's series to the eleventh power, within 4 millionths.
+#[inline(always)]
+fn wave(cycles: f64) -> f64 {
+    let x = cycles - (cycles + 0.5).floor();
+    let x = if x > 0.25 {
+        0.5 - x
+    } else if x < -0.25 {
+        -0.5 - x
+    } else {
+        x
+    };
+    let y = TAU * x;
+    let y2 = y * y;
+    y * (1.0
+        + y2 * (-1.0 / 6.0
+            + y2 * (1.0 / 120.0 + y2 * (-1.0 / 5040.0 + y2 * (1.0 / 362_880.0 - y2 / 39_916_800.0)))))
+}
+
 const SCALES: [&[i32]; 8] = [
     &[0, 2, 4, 5, 7, 9, 11],
     &[0, 2, 3, 5, 7, 8, 10],
@@ -148,8 +182,8 @@ fn degree(scale: &[i32], d: i32) -> i32 {
 /// which speed * f is a whole number of the rate above g, or below it.
 fn snap(f: f64, g: f64, speed: f64, rate: f64) -> f64 {
     let x = speed * f;
-    let above = (floor((x - g) / rate + 0.5) * rate + g) / speed;
-    let below = (floor((x + g) / rate + 0.5) * rate - g) / speed;
+    let above = (((x - g) / rate + 0.5).floor() * rate + g) / speed;
+    let below = (((x + g) / rate + 0.5).floor() * rate - g) / speed;
     let nearer = if (above - f).abs() <= (below - f).abs() { above } else { below };
     if nearer > 0.0 { nearer } else { above.max(below) }
 }
@@ -166,6 +200,8 @@ enum Kind {
 
 const INSTRUMENTS: [Kind; 9] =
     [Kind::Drone, Kind::Drone, Kind::Pad, Kind::Pad, Kind::Melody, Kind::Melody, Kind::Arpeggio, Kind::Bell, Kind::Bass];
+/// How many of them are drones, the first.
+const DRONES: usize = 2;
 
 /// Beats in a movement of the piece's own length, for each of its `sections`, and in the shortest
 /// section a movement is cut into.
@@ -174,10 +210,17 @@ const SHORTEST: f64 = 8.0;
 /// How much louder a sudden loud section is than its own loudness: 4 dB (Rory, 12 November 2026,
 /// of 12 dB: "they can still exist, but they should be... only a bit louder").
 const BUMP: f64 = 1.585;
+/// The most partials of a note, and copies of it.
+const PARTIALS: usize = 12;
+const COPIES: usize = 3;
+/// The piece's own highest partial, in hertz.
+const HIGHEST: f64 = 18000.0;
+/// The movement a drone's sound is drawn for: none, as it is the piece's.
+const ALWAYS: u64 = u64::MAX;
 
 /// A value from 0 to 1 that wanders without coming round, a new one each whole number of x.
 fn wander(key: u64, x: f64) -> f64 {
-    let whole = floor(x);
+    let whole = x.floor();
     let at = |i: f64| Draw::of(key, [i as i64 as u64, 0, 0, 0]).unit();
     let u = x - whole;
     let (a, b) = (at(whole), at(whole + 1.0));
@@ -192,15 +235,9 @@ struct Section {
     start: f64,
     end: f64,
 }
-/// The most partials of a note, and copies of it.
-const PARTIALS: usize = 12;
-const COPIES: usize = 3;
-/// The piece's own highest partial, in hertz.
-const HIGHEST: f64 = 18000.0;
-/// The movement a drone's sound is drawn for: none, as it is the piece's.
-const ALWAYS: u64 = u64::MAX;
 
 /// How an instrument sounds through a movement.
+#[derive(Clone, Copy)]
 struct Sound {
     plays: bool,
     partials: usize,
@@ -226,9 +263,38 @@ struct Sound {
     wanders: Option<u64>,
 }
 
-/// A hologram: a piece, and where and how fast it is read.
-pub struct Hologram {
-    settings: Settings,
+/// A note of the piece, all of it that does not move as it sounds.
+#[derive(Clone, Copy)]
+struct Playing {
+    sound: Sound,
+    bell: bool,
+    /// When it begins on the grid, how far off it at a humanize of 1, and how long it is held.
+    start: f64,
+    off: f64,
+    length: f64,
+    /// Its frequency as written, and how fast it bends, as a share of it a second.
+    f: f64,
+    bend: f64,
+    level: f64,
+    /// For a pad, which of the pitches asked for it goes to, 0 up to 1 among them, and in which
+    /// octave, as a ratio.
+    goes: Option<(f64, f64)>,
+}
+
+/// A tone asked for: a drone's sound, and how far its copies are apart and how fast its tremolo
+/// wanders, in hertz as heard.
+#[derive(Clone, Copy)]
+struct Tone {
+    sound: Sound,
+    f: f64,
+    apart: [f64; COPIES],
+    tremolo: f64,
+}
+
+/// A piece: all of it that is the seed's alone.
+#[derive(Clone)]
+pub struct Piece {
+    seed: u64,
     /// Middle C, in hertz.
     c4: f64,
     key: i32,
@@ -238,16 +304,16 @@ pub struct Hologram {
     sections: i64,
     /// Beats to a note, for each instrument.
     beats: [f64; INSTRUMENTS.len()],
-    drones: [bool; 2],
-    /// How many pitches are asked for, and which of the settings' they are.
-    asked: usize,
-    places: [usize; 4],
+    /// The drones that play, each with its frequency.
+    drones: [Option<(Sound, f64)>; DRONES],
+    tones: [Tone; 4],
 }
 
-impl Hologram {
-    pub fn new(settings: Settings) -> Self {
-        let mut d = Draw::of(settings.seed, [0, 0, 0, 0]);
+impl Piece {
+    pub fn new(seed: u64) -> Self {
+        let mut d = Draw::of(seed, [0, 0, 0, 0]);
         let a4 = 440.0 * pow(2.0, d.range(-0.5, 0.5) / 12.0);
+        let c4 = a4 * pow(2.0, -9.0 / 12.0);
         let key = d.pick(12) as i32;
         let scale = d.pick(SCALES.len());
         let beat = d.log(0.35, 1.4);
@@ -262,139 +328,30 @@ impl Hologram {
                 Kind::Bell | Kind::Bass => d.among(&[2.0, 4.0, 8.0]),
             };
         }
-        let drones = [d.chance(0.7), d.chance(0.7)];
-        let (mut asked, mut places) = (0, [0; 4]);
-        for (place, &pitch) in settings.pitches.iter().enumerate() {
-            if pitch > 0.0 {
-                places[asked] = place;
-                asked += 1;
+        let plays = [d.chance(0.7), d.chance(0.7)];
+        let at = |semitones: i32| c4 * pow(2.0, f64::from(semitones) / 12.0);
+        let drones = [0, 1].map(|drone| {
+            let sound = sound(seed, Kind::Drone, drone as u64, ALWAYS);
+            plays[drone].then(|| (sound, at(key + [0, 7][drone] + 12 * sound.octave)))
+        });
+        let tones = [0, 1, 2, 3].map(|tone| {
+            let sound = sound(seed, Kind::Drone, 40 + tone, ALWAYS);
+            let mut d = Draw::of(seed, [41, tone, 0, 0]);
+            let mut apart = [0.0; COPIES];
+            for apart in &mut apart[1..sound.copies] {
+                *apart = d.range(-3.0, 3.0);
             }
-        }
-        Self { asked, places, settings, c4: a4 * pow(2.0, -9.0 / 12.0), key, scale, beat, sections, beats, drones }
-    }
-
-    fn sound(&self, kind: Kind, instrument: u64, movement: u64) -> Sound {
-        let mut d = Draw::of(self.settings.seed, [1, instrument, movement, 0]);
-        let cents = |c: f64| pow(2.0, c / 1200.0);
-        let mut s = Sound {
-            plays: true,
-            partials: 1,
-            amps: [0.0; PARTIALS],
-            ratios: [0.0; PARTIALS],
-            copies: 1,
-            detune: [1.0; COPIES],
-            pan: [0.5; COPIES],
-            vibrato_rate: 5.0,
-            vibrato: 0.0,
-            tremolo_rate: 1.0,
-            tremolo: 0.0,
-            attack: 0.003,
-            release: 0.1,
-            decay: 0.0,
-            level: 0.5,
-            octave: 0,
-            rests: 0.0,
-            motif: 1,
-            wanders: (kind == Kind::Drone).then(|| mix(self.settings.seed ^ mix(instrument))),
-        };
-        let (tilt, stretch);
-        match kind {
-            Kind::Drone => {
-                s.partials = 3 + d.pick(8);
-                tilt = d.range(0.8, 1.8);
-                stretch = 1.0;
-                s.copies = 1 + d.pick(3);
-                s.tremolo_rate = d.log(0.03, 0.5);
-                s.tremolo = d.range(0.0, 0.5);
-                s.octave = -2 + d.pick(3) as i32;
-            }
-            Kind::Pad => {
-                s.plays = d.chance(0.8);
-                s.partials = 2 + d.pick(9);
-                tilt = d.range(1.0, 2.2);
-                stretch = 1.0;
-                s.copies = 2 + d.pick(2);
-                s.vibrato_rate = d.range(4.0, 6.0);
-                s.vibrato = cents(d.range(0.0, 6.0)) - 1.0;
-                s.tremolo_rate = d.log(0.3, 6.0);
-                s.tremolo = d.range(0.0, 0.4);
-                s.attack = d.log(0.3, 4.0);
-                s.release = d.log(0.5, 5.0);
-                s.level = 0.6;
-                s.octave = -1 + d.pick(3) as i32;
-                s.rests = 0.15;
-                s.motif = d.among(&[1, 2, 4]);
-            }
-            Kind::Melody => {
-                s.plays = d.chance(0.6);
-                s.partials = 1 + d.pick(8);
-                tilt = d.range(0.8, 2.0);
-                stretch = 1.0;
-                s.copies = 1 + d.pick(2);
-                s.vibrato_rate = d.range(4.5, 7.0);
-                s.vibrato = cents(d.range(0.0, 30.0)) - 1.0;
-                s.tremolo_rate = d.log(2.0, 9.0);
-                s.tremolo = d.range(0.0, 0.3);
-                s.attack = d.log(0.01, 0.3);
-                s.release = d.log(0.1, 1.5);
-                s.octave = d.pick(3) as i32;
-                s.rests = 0.25;
-                s.motif = d.among(&[2, 3, 4, 6, 8]);
-            }
-            Kind::Arpeggio => {
-                s.plays = d.chance(0.5);
-                s.partials = 1 + d.pick(6);
-                tilt = d.range(1.0, 2.0);
-                stretch = 1.0;
-                s.decay = d.log(0.08, 0.6);
-                s.octave = d.pick(3) as i32;
-                s.rests = 0.1;
-                s.motif = d.among(&[3, 4, 6, 8]);
-            }
-            Kind::Bell => {
-                s.plays = d.chance(0.5);
-                s.partials = 4 + d.pick(5);
-                tilt = d.range(0.3, 1.2);
-                stretch = d.range(1.2, 2.0);
-                s.decay = d.log(0.8, 6.0);
-                s.level = 0.6;
-                s.octave = 1 + d.pick(3) as i32;
-                s.rests = 0.4;
-                s.motif = d.among(&[2, 3, 5]);
-            }
-            Kind::Bass => {
-                s.plays = d.chance(0.6);
-                s.partials = 2 + d.pick(5);
-                tilt = d.range(1.2, 2.5);
-                stretch = 1.0;
-                s.attack = 0.02;
-                s.release = d.log(0.1, 0.8);
-                s.level = 0.7;
-                s.octave = -3 + d.pick(2) as i32;
-                s.rests = 0.1;
-                s.motif = d.among(&[1, 2, 4]);
-            }
-        }
-        let odd = d.chance(0.3);
-        for k in 0..s.partials {
-            let h = (k + 1) as f64;
-            s.ratios[k] = pow(h, stretch);
-            s.amps[k] = pow(h, -tilt) * d.range(0.4, 1.0) * if odd && k % 2 == 1 { 0.05 } else { 1.0 };
-        }
-        let spread = d.range(2.0, 15.0);
-        for c in 0..s.copies {
-            s.detune[c] = if c == 0 { 1.0 } else { cents(spread * d.range(-1.0, 1.0)) };
-            s.pan[c] = if s.copies == 1 { d.range(0.3, 0.7) } else { d.unit() };
-        }
-        s
+            Tone { sound, f: at(key + 12 * sound.octave), apart, tremolo: d.range(0.2, 4.0) }
+        });
+        Self { seed, c4, key, scale, beat, sections, beats, drones, tones }
     }
 
     /// The section the piece is in at t.
     fn section(&self, t: f64) -> Section {
-        let seed = self.settings.seed;
+        let seed = self.seed;
         let length = SECTION * self.sections as f64 * self.beat;
         let edge = |k: f64| (k + 0.8 * Draw::of(seed, [10, k as i64 as u64, 0, 0]).unit()) * length;
-        let k = floor(t / length);
+        let k = (t / length).floor();
         let k = if t < edge(k) { k - 1.0 } else { k };
         let movement = k as i64 as u64;
         let (mut start, mut end, mut id) = (edge(k), edge(k + 1.0), mix(movement));
@@ -415,7 +372,7 @@ impl Hologram {
 
     /// A movement's key, in semitones from C, and its scale.
     fn movement(&self, movement: u64) -> (i32, usize) {
-        let mut d = Draw::of(self.settings.seed, [2, movement, 0, 0]);
+        let mut d = Draw::of(self.seed, [2, movement, 0, 0]);
         let key = self.key + d.among(&[0, 0, 0, 0, 5, 7, 2, -3, -5, 1]);
         let scale = if d.chance(0.7) { self.scale } else { d.pick(SCALES.len()) };
         (key, scale)
@@ -423,74 +380,31 @@ impl Hologram {
 
     /// A section's chord, as the degree it stands on.
     fn chord(&self, section: u64) -> i32 {
-        Draw::of(self.settings.seed, [3, section, 0, 0]).among(&[0, 0, 3, 4, 5, 1, 2])
+        Draw::of(self.seed, [3, section, 0, 0]).among(&[0, 0, 3, 4, 5, 1, 2])
     }
 
     /// A section's own loudness, as a gain.
-    fn loud(&self, section: u64) -> f64 {
-        let mut d = Draw::of(self.settings.seed, [4, section, 0, 0]);
-        let gain = pow(10.0, -18.0 * self.settings.dynamics * d.unit() / 20.0);
-        if d.chance(0.03 * self.settings.dynamics) { BUMP * gain } else { gain }
+    fn loud(&self, section: u64, dynamics: f64) -> f64 {
+        let mut d = Draw::of(self.seed, [4, section, 0, 0]);
+        let gain = pow(10.0, -18.0 * dynamics * d.unit() / 20.0);
+        if d.chance(0.03 * dynamics) { BUMP * gain } else { gain }
     }
 
-    /// The loudness at t, running from the section's own to the next's.
-    fn loudness(&self, t: f64) -> f64 {
-        let section = self.section(t);
-        let next = self.section(section.end + 1e-6);
-        let (from, to) = (self.loud(section.id), self.loud(next.id));
-        from + (to - from) * (t - section.start) / (section.end - section.start)
-    }
-
-    /// Adds what a note sounds like at t, tau seconds after it began.
-    #[allow(clippy::too_many_arguments)]
-    fn sing(sound: &Sound, bell: bool, f: f64, bend: f64, level: f64, t: f64, tau: f64, out: &mut (f64, f64)) {
-        let turn = sound.tremolo_rate * t;
-        let tremolo = 1.0 - sound.tremolo * sound.wanders.map_or(0.5 + 0.5 * sin(TAU * turn), |key| wander(key, turn));
-        let wobble = sound.vibrato / (TAU * sound.vibrato_rate) * sin(TAU * sound.vibrato_rate * t);
-        let gain = level * tremolo / (sound.copies as f64).sqrt();
-        for c in 0..sound.copies {
-            let (mut sum, base) = (0.0, f * sound.detune[c]);
-            for k in 0..sound.partials {
-                let fk = base * sound.ratios[k];
-                if fk > HIGHEST {
-                    break;
-                }
-                let cycles = fk * (tau + 0.5 * bend * tau * tau + wobble);
-                let ring = if bell { exp(-tau * k as f64 * 0.5 / sound.decay) } else { 1.0 };
-                sum += sound.amps[k] * ring * sin(TAU * (cycles - floor(cycles)));
-            }
-            out.0 += gain * sum * (1.0 - sound.pan[c]).sqrt();
-            out.1 += gain * sum * sound.pan[c].sqrt();
-        }
-    }
-
-    /// Adds an instrument's note of a number, if it sounds at t.
-    fn note(&self, instrument: usize, i: i64, t: f64, out: &mut (f64, f64)) {
+    /// An instrument's note of a number, if there is one.
+    fn note(&self, instrument: usize, i: i64) -> Option<Playing> {
         let kind = INSTRUMENTS[instrument];
         let length = self.beats[instrument] * self.beat;
         let start = i as f64 * length;
         let section = self.section(start + 1e-9);
-        let sound = self.sound(kind, instrument as u64, section.movement);
+        let sound = sound(self.seed, kind, instrument as u64, section.movement);
         if !sound.plays {
-            return;
+            return None;
         }
-        let place = (i - floor(section.start / length) as i64).rem_euclid(sound.motif);
-        let off = Draw::of(self.settings.seed, [30 + instrument as u64, i as u64, 0, 0]);
-        let tau = t - start - self.settings.humanize * length * { off }.range(-0.5, 0.5);
-        if tau < 0.0 {
-            return;
-        }
-        let held = if sound.decay > 0.0 {
-            (tau / sound.attack).min(1.0) * exp(-tau / sound.decay)
-        } else {
-            (tau / sound.attack).min(1.0) * if tau > length { exp(-(tau - length) / sound.release) } else { 1.0 }
-        };
-        if held < 1e-4 {
-            return;
-        }
-        let mut d = Draw::of(self.settings.seed, [5 + instrument as u64, section.id, place as u64, 0]);
+        let place = (i - (section.start / length).floor() as i64).rem_euclid(sound.motif);
+        let off = Draw::of(self.seed, [30 + instrument as u64, i as u64, 0, 0]).range(-0.5, 0.5) * length;
+        let mut d = Draw::of(self.seed, [5 + instrument as u64, section.id, place as u64, 0]);
         if d.chance(sound.rests) {
-            return;
+            return None;
         }
         let chord = self.chord(section.id);
         let (key, scale) = self.movement(section.movement);
@@ -510,57 +424,363 @@ impl Hologram {
             Kind::Bass => chord,
         };
         let semitones = key + degree(SCALES[scale], step) + 12 * octave;
-        let mut f = self.c4 * pow(2.0, f64::from(semitones) / 12.0);
-        if kind == Kind::Pad && self.asked > 0 {
-            let g = self.settings.pitches[self.places[d.pick(self.asked)]] * d.among(&[1.0, 2.0]);
-            f = snap(f, g, self.settings.speed, self.settings.rate);
+        let f = self.c4 * pow(2.0, f64::from(semitones) / 12.0);
+        let level = sound.level * d.range(0.5, 1.0);
+        let goes = (kind == Kind::Pad).then(|| (d.unit(), d.among(&[1.0, 2.0])));
+        Some(Playing { sound, bell: kind == Kind::Bell, start, off, length, f, bend, level, goes })
+    }
+}
+
+/// How an instrument sounds through a movement.
+fn sound(seed: u64, kind: Kind, instrument: u64, movement: u64) -> Sound {
+    let mut d = Draw::of(seed, [1, instrument, movement, 0]);
+    let cents = |c: f64| pow(2.0, c / 1200.0);
+    let mut s = Sound {
+        plays: true,
+        partials: 1,
+        amps: [0.0; PARTIALS],
+        ratios: [0.0; PARTIALS],
+        copies: 1,
+        detune: [1.0; COPIES],
+        pan: [0.5; COPIES],
+        vibrato_rate: 5.0,
+        vibrato: 0.0,
+        tremolo_rate: 1.0,
+        tremolo: 0.0,
+        attack: 0.003,
+        release: 0.1,
+        decay: 0.0,
+        level: 0.5,
+        octave: 0,
+        rests: 0.0,
+        motif: 1,
+        wanders: (kind == Kind::Drone).then(|| mix(seed ^ mix(instrument))),
+    };
+    let (tilt, stretch);
+    match kind {
+        Kind::Drone => {
+            s.partials = 3 + d.pick(8);
+            tilt = d.range(0.8, 1.8);
+            stretch = 1.0;
+            s.copies = 1 + d.pick(3);
+            s.tremolo_rate = d.log(0.03, 0.5);
+            s.tremolo = d.range(0.0, 0.5);
+            s.octave = -2 + d.pick(3) as i32;
         }
-        let level = sound.level * held * d.range(0.5, 1.0);
-        Self::sing(&sound, kind == Kind::Bell, f, bend, level, t, tau, out);
+        Kind::Pad => {
+            s.plays = d.chance(0.8);
+            s.partials = 2 + d.pick(9);
+            tilt = d.range(1.0, 2.2);
+            stretch = 1.0;
+            s.copies = 2 + d.pick(2);
+            s.vibrato_rate = d.range(4.0, 6.0);
+            s.vibrato = cents(d.range(0.0, 6.0)) - 1.0;
+            s.tremolo_rate = d.log(0.3, 6.0);
+            s.tremolo = d.range(0.0, 0.4);
+            s.attack = d.log(0.3, 4.0);
+            s.release = d.log(0.5, 5.0);
+            s.level = 0.6;
+            s.octave = -1 + d.pick(3) as i32;
+            s.rests = 0.15;
+            s.motif = d.among(&[1, 2, 4]);
+        }
+        Kind::Melody => {
+            s.plays = d.chance(0.6);
+            s.partials = 1 + d.pick(8);
+            tilt = d.range(0.8, 2.0);
+            stretch = 1.0;
+            s.copies = 1 + d.pick(2);
+            s.vibrato_rate = d.range(4.5, 7.0);
+            s.vibrato = cents(d.range(0.0, 30.0)) - 1.0;
+            s.tremolo_rate = d.log(2.0, 9.0);
+            s.tremolo = d.range(0.0, 0.3);
+            s.attack = d.log(0.01, 0.3);
+            s.release = d.log(0.1, 1.5);
+            s.octave = d.pick(3) as i32;
+            s.rests = 0.25;
+            s.motif = d.among(&[2, 3, 4, 6, 8]);
+        }
+        Kind::Arpeggio => {
+            s.plays = d.chance(0.5);
+            s.partials = 1 + d.pick(6);
+            tilt = d.range(1.0, 2.0);
+            stretch = 1.0;
+            s.decay = d.log(0.08, 0.6);
+            s.octave = d.pick(3) as i32;
+            s.rests = 0.1;
+            s.motif = d.among(&[3, 4, 6, 8]);
+        }
+        Kind::Bell => {
+            s.plays = d.chance(0.5);
+            s.partials = 4 + d.pick(5);
+            tilt = d.range(0.3, 1.2);
+            stretch = d.range(1.2, 2.0);
+            s.decay = d.log(0.8, 6.0);
+            s.level = 0.6;
+            s.octave = 1 + d.pick(3) as i32;
+            s.rests = 0.4;
+            s.motif = d.among(&[2, 3, 5]);
+        }
+        Kind::Bass => {
+            s.plays = d.chance(0.6);
+            s.partials = 2 + d.pick(5);
+            tilt = d.range(1.2, 2.5);
+            stretch = 1.0;
+            s.attack = 0.02;
+            s.release = d.log(0.1, 0.8);
+            s.level = 0.7;
+            s.octave = -3 + d.pick(2) as i32;
+            s.rests = 0.1;
+            s.motif = d.among(&[1, 2, 4]);
+        }
+    }
+    let odd = d.chance(0.3);
+    for k in 0..s.partials {
+        let h = (k + 1) as f64;
+        s.ratios[k] = pow(h, stretch);
+        s.amps[k] = pow(h, -tilt) * d.range(0.4, 1.0) * if odd && k % 2 == 1 { 0.05 } else { 1.0 };
+    }
+    let spread = d.range(2.0, 15.0);
+    for c in 0..s.copies {
+        s.detune[c] = if c == 0 { 1.0 } else { cents(spread * d.range(-1.0, 1.0)) };
+        s.pan[c] = if s.copies == 1 { d.range(0.3, 0.7) } else { d.unit() };
+    }
+    s
+}
+
+/// Adds what a sound at f is at t, tau seconds after it began, its copies at `detune` and its
+/// tremolo at so many a second.
+#[allow(clippy::too_many_arguments)]
+#[inline]
+fn sing(
+    sound: &Sound,
+    detune: &[f64; COPIES],
+    tremolo_rate: f64,
+    bell: bool,
+    f: f64,
+    bend: f64,
+    level: f64,
+    t: f64,
+    tau: f64,
+    out: &mut (f64, f64),
+) {
+    let turn = tremolo_rate * t;
+    let tremolo = 1.0 - sound.tremolo * sound.wanders.map_or(0.5 + 0.5 * wave(turn), |key| wander(key, turn));
+    let wobble = sound.vibrato / (TAU * sound.vibrato_rate) * wave(sound.vibrato_rate * t);
+    let gain = level * tremolo / (sound.copies as f64).sqrt();
+    let along = tau + 0.5 * bend * tau * tau + wobble;
+    for c in 0..sound.copies {
+        let (mut sum, base) = (0.0, f * detune[c]);
+        for k in 0..sound.partials {
+            let fk = base * sound.ratios[k];
+            if fk > HIGHEST {
+                break;
+            }
+            let ring = if bell { exp(-tau * k as f64 * 0.5 / sound.decay) } else { 1.0 };
+            sum += sound.amps[k] * ring * wave(fk * along);
+        }
+        out.0 += gain * sum * (1.0 - sound.pan[c]).sqrt();
+        out.1 += gain * sum * sound.pan[c].sqrt();
+    }
+}
+
+/// The notes of an instrument a reader remembers: the one sounding, the one before, and the one
+/// after, which may have begun early.
+const NEAR: usize = 3;
+
+/// Reads a piece, remembering what it worked out for the notes sounding and the section it is
+/// in. What it gives is the piece's alone: a reader that remembers nothing gives the same.
+#[derive(Clone)]
+pub struct Reader {
+    notes: [[(i64, Option<Playing>); NEAR]; INSTRUMENTS.len() - DRONES],
+    /// The section, the dynamics its loudness was worked out at, and its loudness and the next's.
+    section: Option<(Section, f64, f64, f64)>,
+    /// The movement the tones' levels are of, and the levels.
+    levels: (u64, [f64; 4]),
+}
+
+impl Default for Reader {
+    fn default() -> Self {
+        Self {
+            notes: [[(i64::MIN, None); NEAR]; INSTRUMENTS.len() - DRONES],
+            section: None,
+            levels: (ALWAYS, [0.0; 4]),
+        }
+    }
+}
+
+impl Reader {
+    /// The piece's sound at t seconds into it, left and right, for sample n of those made, which
+    /// the bed is drawn by.
+    pub fn read(&mut self, piece: &Piece, controls: &Controls, t: f64, n: u64) -> (f64, f64) {
+        let mut out = (0.0, 0.0);
+        for (sound, f) in piece.drones.iter().flatten() {
+            sing(sound, &sound.detune, sound.tremolo_rate, false, *f, 0.0, sound.level, t, t, &mut out);
+        }
+        let (mut asked, mut places) = (0, [0; 4]);
+        for (place, &pitch) in controls.pitches.iter().enumerate() {
+            if pitch > 0.0 {
+                places[asked] = place;
+                asked += 1;
+            }
+        }
+        for (instrument, notes) in self.notes.iter_mut().enumerate() {
+            let instrument = instrument + DRONES;
+            let i = (t / (piece.beats[instrument] * piece.beat)).floor() as i64;
+            for i in i - 1..=i + 1 {
+                let slot = &mut notes[i.rem_euclid(NEAR as i64) as usize];
+                if slot.0 != i {
+                    *slot = (i, piece.note(instrument, i));
+                }
+                let Some(note) = &slot.1 else { continue };
+                let tau = t - note.start - controls.humanize * note.off;
+                if tau < 0.0 {
+                    continue;
+                }
+                let sound = &note.sound;
+                let held = if sound.decay > 0.0 {
+                    (tau / sound.attack).min(1.0) * exp(-tau / sound.decay)
+                } else if tau > note.length {
+                    (tau / sound.attack).min(1.0) * exp(-(tau - note.length) / sound.release)
+                } else {
+                    (tau / sound.attack).min(1.0)
+                };
+                if held < 1e-4 {
+                    continue;
+                }
+                let f = match note.goes {
+                    Some((which, octave)) if asked > 0 => {
+                        let g = controls.pitches[places[((which * asked as f64) as usize).min(asked - 1)]] * octave;
+                        snap(note.f, g, controls.speed, controls.rate)
+                    }
+                    _ => note.f,
+                };
+                let level = note.level * held;
+                sing(sound, &sound.detune, sound.tremolo_rate, note.bell, f, note.bend, level, t, tau, &mut out);
+            }
+        }
+        let section = match self.section {
+            Some((section, ..)) if section.start <= t && t < section.end => section,
+            _ => piece.section(t),
+        };
+        let (from, to) = match self.section {
+            Some((was, dynamics, from, to)) if was.id == section.id && dynamics == controls.dynamics => (from, to),
+            _ => {
+                let next = piece.section(section.end + 1e-6);
+                let (from, to) = (piece.loud(section.id, controls.dynamics), piece.loud(next.id, controls.dynamics));
+                self.section = Some((section, controls.dynamics, from, to));
+                (from, to)
+            }
+        };
+        if asked > 0 {
+            if self.levels.0 != section.movement {
+                let level = |tone| Draw::of(piece.seed, [42, tone, section.movement, 0]).range(0.4, 1.0);
+                self.levels = (section.movement, [0, 1, 2, 3].map(level));
+            }
+            // A tone asked for: a drone moved to be heard there, its copies and its tremolo a few
+            // hertz as heard, not as played, so that it is one tone.
+            for (place, (tone, &pitch)) in piece.tones.iter().zip(&controls.pitches).enumerate() {
+                if pitch <= 0.0 {
+                    continue;
+                }
+                let f = snap(tone.f, pitch, controls.speed, controls.rate);
+                let detune = tone.apart.map(|apart| 1.0 + apart / (controls.speed * f));
+                let level = tone.sound.level * self.levels.1[place];
+                sing(&tone.sound, &detune, tone.tremolo / controls.speed, false, f, 0.0, level, t, t, &mut out);
+            }
+        }
+        let mut noise = Draw::of(piece.seed, [9, n, 0, 0]);
+        let bed = 0.5 * controls.bed;
+        out.0 += bed * noise.range(-1.0, 1.0);
+        out.1 += bed * noise.range(-1.0, 1.0);
+        let gain = 0.3 * (from + (to - from) * (t - section.start) / (section.end - section.start));
+        (gain * out.0, gain * out.1)
+    }
+}
+
+/// The samples the player's sinc is across, and half of them, which is how late it is.
+const TAPS: usize = 16;
+const HALF: usize = TAPS / 2;
+
+/// Plays a piece at a speed that may move, made at the controls' rate and given at the host's.
+#[derive(Clone)]
+pub struct Player {
+    reader: Reader,
+    /// Seconds of the piece gone by, and samples made.
+    t: f64,
+    n: u64,
+    /// The last samples made, oldest first, and how far past the middle of them the host is.
+    made: [[f64; 2]; TAPS],
+    past: f64,
+}
+
+impl Default for Player {
+    fn default() -> Self {
+        Self { reader: Reader::default(), t: 0.0, n: 0, made: [[0.0; 2]; TAPS], past: 0.0 }
+    }
+}
+
+impl Player {
+    /// Back to the start, with nothing made.
+    pub fn restart(&mut self) {
+        (self.t, self.n, self.made, self.past) = (0.0, 0, [[0.0; 2]; TAPS], 0.0);
+    }
+
+    fn make(&mut self, piece: &Piece, controls: &Controls, position: f64) -> (f64, f64) {
+        let made = self.reader.read(piece, controls, position + self.t, self.n);
+        self.t += controls.speed / controls.rate;
+        self.n += 1;
+        made
+    }
+
+    /// The next sample at a host's rate, left and right, the piece read from `position` seconds
+    /// into it on.
+    pub fn next(&mut self, piece: &Piece, controls: &Controls, position: f64, host: f64) -> (f32, f32) {
+        if host == controls.rate {
+            let made = self.make(piece, controls, position);
+            return (made.0 as f32, made.1 as f32);
+        }
+        self.past += controls.rate / host;
+        while self.past >= 1.0 {
+            let made = self.make(piece, controls, position);
+            self.made.copy_within(1.., 0);
+            self.made[TAPS - 1] = [made.0, made.1];
+            self.past -= 1.0;
+        }
+        // A sinc as wide as the lower of the two rates passes, under a Hann window, its weights
+        // made to sum to 1.
+        let narrow = (host / controls.rate).min(1.0);
+        let (mut left, mut right, mut all) = (0.0, 0.0, 0.0);
+        for (j, made) in self.made.iter().enumerate() {
+            let d = (HALF - 1) as f64 + self.past - j as f64;
+            let x = narrow * d;
+            let sinc = if x.abs() < 1e-9 { 1.0 } else { wave(x / 2.0) / (TAU / 2.0 * x) };
+            let weight = sinc * (0.5 + 0.5 * wave(d / (2.0 * HALF as f64) + 0.25));
+            left += weight * made[0];
+            right += weight * made[1];
+            all += weight;
+        }
+        ((left / all) as f32, (right / all) as f32)
+    }
+}
+
+/// A hologram: a piece, and where and how it is read.
+pub struct Hologram {
+    settings: Settings,
+    piece: Piece,
+}
+
+impl Hologram {
+    pub fn new(settings: Settings) -> Self {
+        Self { settings, piece: Piece::new(settings.seed) }
     }
 
     /// The sample of a number, left and right: any, at any time.
     pub fn sample(&self, n: u64) -> (f32, f32) {
-        let seed = self.settings.seed;
-        let t = self.settings.position + n as f64 * self.settings.speed / self.settings.rate;
-        let mut out = (0.0, 0.0);
-        for (instrument, kind) in INSTRUMENTS.iter().enumerate() {
-            if *kind == Kind::Drone {
-                if self.drones[instrument] {
-                    let sound = self.sound(Kind::Drone, instrument as u64, ALWAYS);
-                    let semitones = self.key + [0, 7][instrument] + 12 * sound.octave;
-                    let f = self.c4 * pow(2.0, f64::from(semitones) / 12.0);
-                    Self::sing(&sound, false, f, 0.0, sound.level, t, t, &mut out);
-                }
-                continue;
-            }
-            let i = floor(t / (self.beats[instrument] * self.beat)) as i64;
-            for i in i - 1..=i + 1 {
-                self.note(instrument, i, t, &mut out);
-            }
-        }
-        let movement = self.section(t).movement;
-        let speed = self.settings.speed;
-        for tone in 0..self.asked {
-            // A tone asked for: a drone moved to be heard there, its copies and its tremolo a few
-            // hertz as heard, not as played, so that it is one tone.
-            let mut sound = self.sound(Kind::Drone, 40 + tone as u64, ALWAYS);
-            let mut d = Draw::of(seed, [41, tone as u64, 0, 0]);
-            let f = self.c4 * pow(2.0, f64::from(self.key + 12 * sound.octave) / 12.0);
-            let f = snap(f, self.settings.pitches[self.places[tone]], speed, self.settings.rate);
-            for detune in &mut sound.detune[1..] {
-                *detune = 1.0 + d.range(-3.0, 3.0) / (speed * f);
-            }
-            sound.tremolo_rate = d.range(0.2, 4.0) / speed;
-            let level = sound.level * Draw::of(seed, [42, tone as u64, movement, 0]).range(0.4, 1.0);
-            Self::sing(&sound, false, f, 0.0, level, t, t, &mut out);
-        }
-        let mut noise = Draw::of(seed, [9, n, 0, 0]);
-        let bed = 0.5 * self.settings.bed;
-        out.0 += bed * noise.range(-1.0, 1.0);
-        out.1 += bed * noise.range(-1.0, 1.0);
-        let gain = 0.3 * self.loudness(t);
-        ((gain * out.0) as f32, (gain * out.1) as f32)
+        let controls = &self.settings.controls;
+        let t = self.settings.position + n as f64 * controls.speed / controls.rate;
+        let (left, right) = Reader::default().read(&self.piece, controls, t, n);
+        (left as f32, right as f32)
     }
 }
 
@@ -568,13 +788,50 @@ impl Hologram {
 mod tests {
     use super::*;
 
+    fn seeded(seed: u64) -> Settings {
+        Settings { seed, ..Settings::default() }
+    }
+
     #[test]
     fn any_sample_at_any_time() {
-        let hologram = Hologram::new(Settings { seed: 3, ..Settings::default() });
+        let hologram = Hologram::new(seeded(3));
         let forwards: Vec<_> = (0..2000).map(|n| hologram.sample(n)).collect();
-        let again = Hologram::new(Settings { seed: 3, ..Settings::default() });
+        let again = Hologram::new(seeded(3));
         for n in (0..2000).rev() {
             assert_eq!(again.sample(n), forwards[n as usize], "sample {n}");
+        }
+    }
+
+    #[test]
+    fn a_reader_that_remembers_reads_as_one_that_does_not() {
+        let controls = Controls { pitches: [55.0, 0.0, 110.0, 0.0], ..Controls::default() };
+        let settings = Settings { seed: 5, position: 1234.5, controls };
+        let (hologram, mut reader) = (Hologram::new(settings), Reader::default());
+        for n in 0..30000 {
+            let t = settings.position + n as f64 * controls.speed / controls.rate;
+            let (left, right) = reader.read(&hologram.piece, &controls, t, n);
+            assert_eq!((left as f32, right as f32), hologram.sample(n), "sample {n}");
+        }
+    }
+
+    #[test]
+    fn a_player_at_another_rate_is_as_loud() {
+        let (piece, controls) = (Piece::new(2), Controls { dynamics: 0.0, ..Controls::default() });
+        let loud = |host: f64| {
+            let mut player = Player::default();
+            let heard = (0..host as usize).map(|_| f64::from(player.next(&piece, &controls, 0.0, host).0).powi(2));
+            (heard.sum::<f64>() / host).sqrt()
+        };
+        let (own, other, lower) = (loud(44100.0), loud(48000.0), loud(32000.0));
+        assert!((other / own - 1.0).abs() < 0.1, "{own} at its own rate, {other} at 48000");
+        assert!(lower < own && lower > 0.5 * own, "{own} at its own rate, {lower} at 32000");
+    }
+
+    #[test]
+    fn the_sine_is_within_4_millionths() {
+        for k in -4000..4000 {
+            let cycles = f64::from(k) / 1000.0 + 0.000_37;
+            assert!((wave(cycles) - libm::sin(TAU * cycles)).abs() < 4e-6, "at {cycles}");
         }
     }
 
@@ -595,7 +852,8 @@ mod tests {
     #[test]
     fn seeds_are_apart_and_bounded() {
         let of = |seed| {
-            let hologram = Hologram::new(Settings { seed, dynamics: 0.0, ..Settings::default() });
+            let controls = Controls { dynamics: 0.0, ..Controls::default() };
+            let hologram = Hologram::new(Settings { seed, position: 0.0, controls });
             (0..20000).map(|n| hologram.sample(n).0).collect::<Vec<_>>()
         };
         let (a, b) = (of(1), of(2));
