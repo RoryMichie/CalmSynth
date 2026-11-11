@@ -25,8 +25,30 @@
 //! for the sharpest, so none folds back, where Vital builds for the middle; the detune is the
 //! outermost copies' distance in semitones, where Vital's is a range in cents times its control
 //! squared; the arithmetic is double precision, so quantize at small amounts steps more finely;
-//! and it runs at the host's rate, where Vital runs at twice it and so leaves an octave for the
-//! sidebands of phase modulation and warps, which here fold back unless the host oversamples.
+//! and it runs at the host's rate unless its oversampling says otherwise, where Vital runs at
+//! twice it and so leaves an octave for the sidebands of phase modulation and warps.
+//!
+//! Oversampled, 2, 4, or 8 times (Rory, 11 November 2026: "important for phase distortion and
+//! other similar things"), the whole oscillator runs at that many times the rate and its sound is
+//! brought down by the halfbands ([`super::oversampled`], which says how each input is raised: the
+//! phase and the copy FM by the halfbands, the sync along a line, the rest held). A wave is still
+//! built with nothing above half the rate the oscillator is built under, so all of the higher
+//! rate above that is room for the sidebands a warp, a remap, a phase modulation, a copy FM, a
+//! sync, or a frame moved at audio rate makes: at 2 times a sideband folds into what is heard
+//! only from above one and a half times the rate, at 4 from above three and a half. The rebuild
+//! time is the same time, and the random phases the same phases. Within a flow oversampled as
+//! much or more it does nothing of its own (`EngineConfig::beyond`). A new one has none: played
+//! plainly there is nothing for it to remove, and it costs the oscillator as many times over.
+//!
+//! Measured at 48 kHz, what folds back against what belongs. A sine at 2500 Hz bent by the bend
+//! warp at full, whose harmonics fall 12 dB an octave: -31.1 dB with none, -46.1 at 2 times, -58.9
+//! at 4, -71.1 at 8, 12 dB a doubling as its harmonics fall. A sine at 3000 Hz, its phase moved a
+//! cycle and a half either way by a sine at 2110 Hz, below 20 kHz: -26.6 dB with none, -110.0 at
+//! 2 times, where the sidebands have all ended within the room there is. A raw hard sync, a jump,
+//! whose harmonics fall 6 dB an octave, gains 6 to 8 dB a doubling below 2 kHz, less than its
+//! smoothing gives alone (24 dB); smoothed and oversampled, each doubling takes 24 dB more. A
+//! sideband within 480 Hz of half the host's rate is in the last halfband's transition, and folds
+//! to as near below it, at any factor.
 //!
 //! The crossfade is the interpolation a new one has because Serum and Vital play a table so, and
 //! a table resampled over and over through its own oscillator takes its sound from it: crossfading
@@ -38,8 +60,9 @@
 //! and the fade between waves, the unison under every law and spread mode, random phases and
 //! seeds, the warps and spectral warps, quality and rebuild time, the audio-rate crossfade and
 //! step, sync and its smoothing, the phase output, copy FM, the warp and frame spreads, the remap,
-//! and the plain loop against the whole one, to the bit, each in any blocks and as the reference
-//! has it where it moves; the tables, mipmaps, and warps themselves in dsp/src/wavetable.rs,
+//! the plain loop against the whole one, to the bit, and the oversampling (what folds back from a
+//! warp and from a phase modulation, a plain wave's level, the phase output, the sync's moment,
+//! the copies), each in any blocks and as the reference has it where it moves; the tables, mipmaps, and warps themselves in dsp/src/wavetable.rs,
 //! warp.rs, and spectral.rs; and in the random patches, with every warp, the audio-rate
 //! crossfade, and rebuild times from 0.2 to 20 ms.
 //!
@@ -58,12 +81,14 @@ use calmsynth_dsp::fft::{Complex, RealInverse};
 use calmsynth_dsp::mseg::Bend;
 use calmsynth_dsp::oscillator::CYCLE;
 use calmsynth_dsp::oscillator::{Phase, offset_of, phase_of_cycles, sin_of_phase, step_of};
+use calmsynth_dsp::oversample::Factor;
 use calmsynth_dsp::pitch;
 use calmsynth_dsp::spectral::{SpectralScratch, SpectralWarp, warped_spectrum};
 use calmsynth_dsp::warp::{PhaseWarp, Warp, remap};
 use calmsynth_dsp::wavetable::{BINS, FRAME_BITS, Interpolation, MOST_HARMONICS, Mipmaps, Wave, Wavetable};
 
 use super::mseg::{MsegPoint, PointSet, PointShape, curve_of};
+use super::oversampled::{Lowered, Oversampled, Port, Raised};
 use super::unison::{SPREAD_MODES_IN_ORDER, SpreadMode, places};
 use crate::document::EditError;
 use crate::modules::random::{draw, seed};
@@ -162,6 +187,9 @@ pub enum SyncSmoothing {
 }
 
 const SYNC_SMOOTHINGS_IN_ORDER: [SyncSmoothing; 2] = [SyncSmoothing::Smooth, SyncSmoothing::None];
+
+/// The oversampling factors, in the order the setting lists them.
+const FACTORS: [Factor; 4] = [Factor::One, Factor::Two, Factor::Four, Factor::Eight];
 
 /// The quality setting's "aliased": every harmonic the table has, whatever the pitch.
 pub const ALIASED: u32 = u32::MAX;
@@ -362,6 +390,10 @@ pub struct WavetableOscillator {
     pub sync_window: f32,
     /// The remap's curve, which the remap warps read the phase through.
     pub remap: Arc<[MsegPoint]>,
+    /// How many times the rate it is built under the whole oscillator runs at, its sound brought
+    /// back down by the halfbands ([`super::oversampled`]): room for the sidebands of warps and
+    /// phase modulation to fall in and be taken out, where at one they fold back.
+    pub oversampling: Factor,
 }
 
 /// The steps an octave the quality setting offers, in its order, 0 for exact.
@@ -518,6 +550,7 @@ impl WavetableOscillator {
             sync_smoothing: SyncSmoothing::Smooth,
             sync_window: 0.5,
             remap: Arc::from(vec![MsegPoint::new(0.0, 1.0), MsegPoint::new(1.0, 0.0)]),
+            oversampling: Factor::One,
         }
     }
 
@@ -553,6 +586,43 @@ impl WavetableOscillator {
 
     fn audio_rate(&self) -> bool {
         matches!(self.interpolation, FrameInterpolation::AudioRateCrossfade | FrameInterpolation::AudioRateStep)
+    }
+
+    /// How many times the rate of `config` it runs at, what is left of its oversampling where a
+    /// flow already oversamples, and the config it is built with there.
+    fn raised(&self, config: &EngineConfig) -> (Factor, EngineConfig) {
+        let own = config.beyond(self.oversampling);
+        (own, EngineConfig { sample_rate: config.sample_rate * own.times() as f64, ..*config })
+    }
+
+    /// How many inputs it has: those before the remap's points, and three a point.
+    fn input_count(&self) -> usize {
+        Self::REMAP_FIRST + 3 * self.remap.len()
+    }
+
+    /// How input `port` reaches the higher rate, oversampled, and its channels: the phase and the
+    /// copy FM, of which only the copies there are are heard, by the halfbands; the sync along a
+    /// line; and the rest held.
+    fn raised_input(&self, port: usize) -> Port<Raised> {
+        match port {
+            Self::PHASE => Port::all(2, Raised::Halfbands),
+            Self::COPY_FM => {
+                Port { channels: MOST_COPIES, worked: self.unison.clamp(1, MOST_COPIES), how: Raised::Halfbands }
+            }
+            Self::SYNC => Port::all(1, Raised::Line),
+            Self::PITCH | Self::FREQUENCY => Port::all(2, Raised::Held),
+            _ => Port::all(1, Raised::Held),
+        }
+    }
+
+    /// How output `port` comes back: the sound by the halfbands, and the copies, which repeat
+    /// past their count; the phase as it is at each of the host's samples.
+    fn lowered_output(&self, port: usize) -> Port<Lowered> {
+        match port {
+            Self::AUDIO_OUT => Port::all(2, Lowered::Halfbands),
+            Self::PHASE_OUT => Port::all(2, Lowered::First),
+            _ => Port { channels: MOST_COPIES, worked: self.unison.clamp(1, MOST_COPIES), how: Lowered::Halfbands },
+        }
     }
 }
 
@@ -712,8 +782,11 @@ struct Wavetables {
     inverse: RealInverse,
     spectrum: Box<[Complex]>,
     scratch: Box<[f32]>,
-    /// One over the sample rate.
+    /// One over the sample rate it runs at.
     period: f64,
+    /// How many times the rate it is built under it runs at: a wave is built for half the rate
+    /// it is built under, so a lane's step is taken this many times as great.
+    oversampled: f64,
     every: u32,
     retrigger: Retrigger,
     /// Which input gives the frequency: the pitch, or the frequency itself.
@@ -865,6 +938,14 @@ impl ModuleSpec for WavetableOscillator {
                 ),
             },
         ];
+        settings.push(Setting {
+            category: "",
+            name: "oversampling",
+            value: choice(
+                FACTORS.iter().position(|&factor| factor == self.oversampling).unwrap_or(0),
+                options::OVERSAMPLING,
+            ),
+        });
         if self.sync != SyncMode::Off {
             settings.push(Setting {
                 category: "",
@@ -942,6 +1023,7 @@ impl ModuleSpec for WavetableOscillator {
                 changed.rebuild_milliseconds = milliseconds;
             }
             "sync" => changed.sync = SYNC_MODES_IN_ORDER[change.choice(options::SYNC_MODES)?],
+            "oversampling" => changed.oversampling = FACTORS[change.choice(options::OVERSAMPLING)?],
             "sync smoothing" => {
                 changed.sync_smoothing = SYNC_SMOOTHINGS_IN_ORDER[change.choice(options::SMOOTHINGS)?];
             }
@@ -1090,8 +1172,21 @@ impl ModuleSpec for WavetableOscillator {
         0
     }
 
-    fn memory(&self, _: &EngineConfig, voices: usize) -> usize {
-        size_of::<Wavetables>()
+    fn memory(&self, config: &EngineConfig, voices: usize) -> usize {
+        let oversampled = if self.raised(config).0 == Factor::One {
+            0
+        } else {
+            let ins: Vec<_> = (0..self.input_count()).map(|port| self.raised_input(port)).collect();
+            let outs: Vec<_> = (0..3).map(|port| self.lowered_output(port)).collect();
+            debug_assert!(
+                self.own_inputs().iter().map(|input| input.signal.channels()).eq(ins.iter().map(|port| port.channels))
+                    && self.outputs().iter().map(|out| out.signal.channels()).eq(outs.iter().map(|port| port.channels)),
+                "the oversampled ports are the oscillator's"
+            );
+            Oversampled::memory(&ins, &outs, voices)
+        };
+        oversampled
+            + size_of::<Wavetables>()
             + if self.remapping() { voices * (REMAP_TABLE + 3 * self.remap.len()) * size_of::<f32>() } else { 0 }
             + MOST_COPIES * CHUNK * size_of::<f32>()
             + voices * (size_of::<WaveVoice>() + 2 * Wave::MEMORY)
@@ -1110,6 +1205,9 @@ impl ModuleSpec for WavetableOscillator {
 
     fn build(&self, config: &EngineConfig, numbering: Numbering) -> Box<dyn Module> {
         let voices = numbering.count;
+        // Oversampled, everything is counted at the rate it runs at.
+        let (own, config) = self.raised(config);
+        let config = &config;
         let every = self.every(config);
         let copies = self.unison.clamp(1, MOST_COPIES);
         let pairs = self.pairs();
@@ -1266,6 +1364,7 @@ impl ModuleSpec for WavetableOscillator {
             spectrum: vec![Complex::ZERO; BINS].into_boxed_slice(),
             scratch: vec![0.0; Wave::SCRATCH].into_boxed_slice(),
             period: 1.0 / config.sample_rate,
+            oversampled: own.times() as f64,
             every,
             retrigger: self.retrigger,
             numbering,
@@ -1277,6 +1376,17 @@ impl ModuleSpec for WavetableOscillator {
             sync: self.sync,
             smoothing: self.sync_smoothing,
         });
+        let module: Box<dyn Module> = if own == Factor::One {
+            module
+        } else {
+            Oversampled::wrap(
+                module,
+                own,
+                (0..self.input_count()).map(|port| self.raised_input(port)).collect(),
+                (0..3).map(|port| self.lowered_output(port)).collect(),
+                voices,
+            )
+        };
         self.retrigger.wrap(module, WavetableOscillator::TRIGGER, numbering)
     }
 }
@@ -1322,7 +1432,9 @@ impl Wavetables {
     /// `amount`, and, for vocode, `hertz`, the voice's pitch. The first wave a voice has since its
     /// note is played at once; any after, faded to linearly over the rebuild time.
     ///
-    /// A wave keeps every harmonic the fastest lane can play below half the sample rate,
+    /// A wave keeps every harmonic the fastest lane can play below half the sample rate the
+    /// oscillator is built under, which oversampled is not the rate it runs at: `fastest` is in
+    /// cycles a sample of the first, so that the rate above is left to sidebands. That is
     /// floor(0.5 / fastest), 1024 at most, rounded down to the quality's steps; `fastest` is the
     /// pitch of the higher channel over the rate, times the sharpest copy's ratio and the warp's
     /// speed ([`WavetableOscillator::steps_an_octave`] has what the steps cost and save).
@@ -1823,7 +1935,7 @@ impl Wavetables {
                     let first = self.voices[voice].built.is_none();
                     let playing = &self.voices[voice];
                     let pitch_hertz = f64::from(hertz[0]).abs().max(f64::from(hertz[1]).abs());
-                    let fastest = pitch_hertz * self.period * playing.sharpest * playing.warp_speed;
+                    let fastest = pitch_hertz * self.period * self.oversampled * playing.sharpest * playing.warp_speed;
                     self.look_again(voice, frame[n], fastest, spectral[n], pitch_hertz, sweep[n]);
                     // After a note's first wave, each voice looks again at a different point of
                     // the rebuild time, by its number, so that a chord struck at once does not build
@@ -2170,7 +2282,7 @@ impl Wavetables {
                 let first = self.voices[voice].built.is_none();
                 let playing = &self.voices[voice];
                 let pitch_hertz = f64::from(hertz[0]).abs().max(f64::from(hertz[1]).abs());
-                let fastest = pitch_hertz * period * playing.sharpest * playing.warp_speed;
+                let fastest = pitch_hertz * period * self.oversampled * playing.sharpest * playing.warp_speed;
                 self.look_again(voice, frame[n], fastest, spectral[n], pitch_hertz, sweep[n]);
                 self.voices[voice].until = if first { every - self.stagger(voice) } else { every };
             }

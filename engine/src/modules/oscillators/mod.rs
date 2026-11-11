@@ -13,6 +13,7 @@ mod granular;
 mod mallet;
 pub(crate) mod mseg;
 mod noise;
+mod oversampled;
 mod sample_and_hold;
 mod sampler;
 mod unison;

@@ -6581,7 +6581,7 @@ static ABOUT: &[About] = &[
     },
     About {
         name: "wavetable",
-        text: "It plays a table of single-cycle waves, 2048 samples each, and moves smoothly from one to the next as its frame input moves: the morphing timbre of Serum and Vital. It is built on Vital's wavetable oscillator, with Vital's phase and spectral warps and Serum's phase warps beside them, and up to 16 detuned copies in unison, under Vital's or Serum's laws for their levels, pitches and spread, for supersaws.\n\nPlayed plainly it does not alias: every wave is built with nothing above what the sample rate can carry, even for the sharpest unison copy. Unlike Vital, though, it runs at your host's sample rate rather than twice it, so the extra sidebands that warps and phase modulation create can fold back unless the host oversamples.\n\nIt has a sync input and a phase output for hard sync, and gives out its copies for another wavetable oscillator's copy FM. It loads Serum's and Surge's tables, and a new one plays a single sine, waiting to be drawn on in the wavetable editor (Alt+E). Inserted on its own, it is an LFO.",
+        text: "It plays a table of single-cycle waves, 2048 samples each, and moves smoothly from one to the next as its frame input moves: the morphing timbre of Serum and Vital. It is built on Vital's wavetable oscillator, with Vital's phase and spectral warps and Serum's phase warps beside them, and up to 16 detuned copies in unison, under Vital's or Serum's laws for their levels, pitches and spread, for supersaws.\n\nPlayed plainly it does not alias: every wave is built with nothing above what the sample rate can carry, even for the sharpest unison copy. Warps, phase modulation, copy FM and sync add sidebands that can pass what the sample rate can carry, and then they fold back as rough tones that belong to no note. The oversampling setting takes them out: it runs the oscillator at 2, 4 or 8 times the sample rate, as Vital runs at twice.\n\nIt has a sync input and a phase output for hard sync, and gives out its copies for another wavetable oscillator's copy FM. It loads Serum's and Surge's tables, and a new one plays a single sine, waiting to be drawn on in the wavetable editor (Alt+E). Inserted on its own, it is an LFO.",
         inputs: &[
             ("pitch", PITCH),
             ("phase", PHASE),
@@ -6738,6 +6738,10 @@ static ABOUT: &[About] = &[
             (
                 "sync smoothing",
                 "Smooth smooths each sync restart, cutting the aliasing it makes by 20 dB or more where it is heard most. None leaves every restart raw and gritty.",
+            ),
+            (
+                "oversampling",
+                "Runs the whole oscillator at 2, 4 or 8 times the sample rate and brings its sound back down through steep filters. Use it when a warp, a remap, phase modulation, copy FM or sync sounds rough or gritty at high notes: the extra sidebands they make then have room above what you hear, and are filtered out instead of folding back. Phase modulation and copy FM are usually clean at 2 times. A strong warp gains about 12 dB with each step, and sync gains most with its smoothing on. What comes into the phase and copy FM inputs is raised through the same filters, so it arrives a few samples late; a sync is still found between samples. A plain wave with none of these gains nothing. None by default, as it costs that many times the processing.",
             ),
         ],
     },

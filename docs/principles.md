@@ -57,7 +57,7 @@ A module declares its latency, fixed for its life; the planner pads every early 
 
 ## 10. Oversampling is the host's
 
-The engine runs at whatever rate it is given, and no module assumes one. REAPER's oversampling sends a plugin a higher rate and nothing else, so it works with nothing added, and the plugin cannot tell it from a project at a high rate. A module whose algorithm leans on oversampling (the distortion) has its own, as a setting. A flow may run everything within it at a multiple of the host's rate, crossing back only at its edge (docs/engine/flows.md, section 9); a module there leaves to the flow what the flow already does.
+The engine runs at whatever rate it is given, and no module assumes one. REAPER's oversampling sends a plugin a higher rate and nothing else, so it works with nothing added, and the plugin cannot tell it from a project at a high rate. A module whose algorithm leans on oversampling (the distortion) has its own, as a setting; so has the wavetable oscillator, off until a player asks, for the sidebands of its warps and of phase modulation. A flow may run everything within it at a multiple of the host's rate, crossing back only at its edge (docs/engine/flows.md, section 9); a module there leaves to the flow what the flow already does.
 
 ## 11. What is outside the engine
 

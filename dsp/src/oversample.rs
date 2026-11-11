@@ -164,6 +164,15 @@ pub struct Raiser {
 }
 
 impl Raiser {
+    /// One that has heard `value` for ever, where `value` is finite and not -0: every allpass
+    /// holds it, and each gives (value - value) c + value, which is `value` to the bit. So while
+    /// it hears `value` it gives `value` and stays as it is, and a caller that knows it rests
+    /// there may write `value` without running it and have the same bits. One begun so does not
+    /// ring its way from nothing to where its input already stands.
+    pub fn resting_at(value: f32) -> Self {
+        Self { ups: [Halfband { x: [value; 12], y: [value; 12] }; 3] }
+    }
+
     /// The samples at `factor` times the rate made of one, into `high`, which is at least
     /// `factor` long.
     #[inline]
@@ -245,6 +254,24 @@ mod tests {
             assert_eq!(high[0].to_bits(), x.to_bits());
             assert_eq!(down.lower(One, &mut high).to_bits(), x.to_bits());
         }
+    }
+
+    #[test]
+    fn a_raiser_resting_at_a_value_gives_it_to_the_bit_and_stays() {
+        for value in [0.0f32, 0.25, -0.731, 1.0e-30, 123_456.79] {
+            for factor in [Factor::Two, Factor::Four, Factor::Eight] {
+                let mut raiser = Raiser::resting_at(value);
+                let mut high = [0.0f32; 8];
+                for _ in 0..3 {
+                    raiser.raise(factor, value, &mut high);
+                    for &sample in &high[..factor.times()] {
+                        assert_eq!(sample.to_bits(), value.to_bits(), "{value} at {factor:?}");
+                    }
+                }
+                assert_eq!(raiser, Raiser::resting_at(value));
+            }
+        }
+        assert_eq!(Raiser::resting_at(0.0), Raiser::default());
     }
 
     #[test]

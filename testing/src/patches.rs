@@ -341,6 +341,7 @@ impl Edit {
                         FrameInterpolation::Crossfade
                     },
                     rebuild_milliseconds: unison.rebuild_milliseconds,
+                    oversampling: unison.oversampling,
                     ..WavetableOscillator::ratio(crate::test_table(), ratio).copies(unison.copies)
                 });
             }
@@ -828,6 +829,8 @@ pub struct Unison {
     /// Whether it reads its table's mipmaps by the audio-rate crossfade.
     pub audio_rate: bool,
     pub rebuild_milliseconds: f64,
+    /// Its own oversampling, mostly none.
+    pub oversampling: calmsynth_engine::modules::Oversampling,
 }
 
 /// Mostly one copy, as most oscillators are, and sometimes up to five.
@@ -843,6 +846,10 @@ fn unison() -> impl Strategy<Value = Unison> {
         prop_oneof![Just(SpreadMode::Sides), Just(SpreadMode::Spaced)],
         prop_oneof![4 => Just(false), 1 => Just(true)],
         prop_oneof![3 => Just(WavetableOscillator::REBUILD_MILLISECONDS), 1 => 0.2f64..20.0],
+        {
+            use calmsynth_engine::modules::Oversampling::{Eight, Four, One, Two};
+            prop_oneof![6 => Just(One), 2 => Just(Two), 1 => Just(Four), 1 => Just(Eight)]
+        },
     )
         .prop_map(
             |(
@@ -856,6 +863,7 @@ fn unison() -> impl Strategy<Value = Unison> {
                 spread_mode,
                 audio_rate,
                 rebuild_milliseconds,
+                oversampling,
             )| Unison {
                 warp: warp.0,
                 warp_amount: warp.1,
@@ -869,6 +877,7 @@ fn unison() -> impl Strategy<Value = Unison> {
                 random_phase,
                 audio_rate,
                 rebuild_milliseconds,
+                oversampling,
             },
         )
 }

@@ -1375,3 +1375,251 @@ fn a_plain_oscillator_plays_what_the_whole_loop_plays() {
         }
     }
 }
+
+use calmsynth_engine::modules::Oversampling;
+
+const OVERSAMPLINGS: [Oversampling; 4] =
+    [Oversampling::One, Oversampling::Two, Oversampling::Four, Oversampling::Eight];
+
+/// The power between the bins of `kept`, below `top`, over the power at them: what has folded
+/// back, where every component that belongs falls on a bin of `kept`.
+fn folded_share(played: &[f32], top: usize, kept: impl Fn(usize) -> bool) -> f64 {
+    let (mut folded, mut whole) = (0.0, 0.0);
+    for bin in 1..top {
+        let power = level(played, bin).powi(2);
+        if kept(bin) {
+            whole += power;
+        } else {
+            folded += power;
+        }
+    }
+    10.0 * (folded / whole).log10()
+}
+
+#[test]
+fn oversampling_takes_out_what_a_warp_folds_back() {
+    // A sine at 2500 Hz bent as far as the bend warp goes: its slope breaks once a cycle, so its
+    // harmonics fall only as 1 / k^2, far past half the rate. 4800 samples hold 250 cycles, so
+    // each harmonic is on a multiple of 250 bins, and a harmonic folded back, 48000 - 2500 k, is
+    // 50 bins from one. What folds back falls as the harmonics do, 12 dB for each doubling of the
+    // rate. Measured, against the harmonics: -31.1 dB with none, -46.1 at 2 times, -58.9 at 4,
+    // -71.1 at 8.
+    let folded = OVERSAMPLINGS.map(|oversampling| {
+        let (played, _) = alone(
+            WavetableOscillator {
+                warp_amount: 1.0,
+                oversampling,
+                ..WavetableOscillator::hertz(one_sine(), 2500.0).warped(PhaseWarp::Bend)
+            },
+            9600,
+        );
+        folded_share(&played[4800..], 2400, |bin| bin % 250 == 0)
+    });
+    println!("a bent sine folds back {folded:?} dB");
+    assert!(folded[0] > -40.0, "with none, {} dB", folded[0]);
+    assert!(folded[1] < folded[0] - 12.0, "at 2 times, {} dB", folded[1]);
+    assert!(folded[2] < folded[0] - 24.0, "at 4 times, {} dB", folded[2]);
+    assert!(folded[3] < folded[0] - 36.0, "at 8 times, {} dB", folded[3]);
+}
+
+#[test]
+fn oversampling_takes_out_what_a_phase_modulation_folds_back() {
+    // A sine at 3000 Hz, its phase moved a cycle and a half either way by a sine at 2110 Hz at
+    // the host's rate: sidebands at 3000 + 2110 k, heard to the fifteenth or so, the upper ones
+    // past half the rate. Ten hertz a bin; what belongs is on |300 + 211 k|. Below 20 kHz, as a
+    // sideband within 480 Hz of half the host's rate, here the tenth at 24.1 kHz, is in the last
+    // halfband's transition and folds to as near below it at any factor, where it is not heard.
+    // Measured, against the sidebands: -26.6 dB with none, -110.0 at 2 times, -111.3 at 4 and 8:
+    // the sidebands end before one and a half times the rate, so 2 times has room for them all.
+    let folded = OVERSAMPLINGS.map(|oversampling| {
+        let mut patch = Document::new();
+        let carrier = patch.add(WavetableOscillator { oversampling, ..WavetableOscillator::hertz(one_sine(), 3000.0) });
+        let modulator = patch.add(Oscillator::hertz(2110.0));
+        let output = patch.output();
+        patch.modulate(modulator.port(0), carrier.port(WavetableOscillator::PHASE), -1.5, 1.5).unwrap();
+        patch.connect(carrier.port(0), output.port(0)).unwrap();
+        let played = render(&patch, CONFIG, &[9600], &[]).left;
+        folded_share(&played[4800..], 2000, |bin| (-40i64..40).any(|k| (300 + 211 * k).unsigned_abs() as usize == bin))
+    });
+    println!("a phase modulation folds back {folded:?} dB");
+    assert!(folded[0] > -40.0, "with none, {} dB", folded[0]);
+    for (k, times) in [(1, 2), (2, 4), (3, 8)] {
+        assert!(folded[k] < folded[0] - 70.0, "at {times} times, {} dB", folded[k]);
+    }
+}
+
+#[test]
+fn an_oversampled_plain_wave_is_the_wave_and_keeps_nothing_above_half_the_host_s_rate() {
+    // A saw at 440 Hz: each harmonic to 18 kHz as loud, within a twentieth of a dB, as with none.
+    let saw = |oversampling| {
+        let spec = WavetableOscillator { frame: 0.5, oversampling, ..WavetableOscillator::hertz(test_table(), 440.0) };
+        alone(spec, 48_000 + 4800).0[4800..].to_vec()
+    };
+    let plain = saw(Oversampling::One);
+    for oversampling in [Oversampling::Two, Oversampling::Four, Oversampling::Eight] {
+        let raised = saw(oversampling);
+        for harmonic in [1, 2, 5, 11, 23, 40] {
+            let hertz = 440.0 * f64::from(harmonic);
+            let apart = 20.0 * (level_at(&raised, hertz) / level_at(&plain, hertz)).log10();
+            assert!(apart.abs() < 0.05, "{oversampling:?}, harmonic {harmonic}: {apart} dB");
+        }
+    }
+    // At 5 kHz the wave keeps four harmonics, as with none, and nothing folds back: a wave built
+    // for half the rate it runs at would keep nine, and leave the halfbands to take five out.
+    for oversampling in [Oversampling::Two, Oversampling::Four] {
+        let spec = WavetableOscillator { frame: 0.5, oversampling, ..WavetableOscillator::hertz(test_table(), 5000.0) };
+        let (played, _) = alone(spec, 9600);
+        let played = &played[4800..];
+        assert!(level(played, 500) > 0.5);
+        for bin in (50..2400).step_by(50).filter(|bin| bin % 500 != 0) {
+            let folded = level(played, bin);
+            assert!(folded < 1e-4, "{oversampling:?}: {folded} at bin {bin}");
+        }
+    }
+}
+
+#[test]
+fn an_oversampled_oscillator_s_phase_output_is_where_it_was() {
+    // At 480 Hz a cycle is 100 samples: the phase at each of the host's samples, not late.
+    for oversampling in OVERSAMPLINGS {
+        let spec = WavetableOscillator { oversampling, ..WavetableOscillator::hertz(one_sine(), 480.0) };
+        let phase = alone_from(spec, WavetableOscillator::PHASE_OUT, 1000);
+        for (n, &at) in phase.iter().enumerate() {
+            let u = (n % 100) as f32 / 100.0;
+            let expected = if u < 0.5 { u } else { u - 1.0 };
+            assert!((at - expected).abs() < 1e-5, "{oversampling:?} at {n}: {at} and {expected}");
+        }
+    }
+}
+
+/// As [`synced`], hard, the saw oversampled.
+fn synced_oversampled(
+    hertz: f64,
+    master: f64,
+    oversampling: Oversampling,
+    smoothing: SyncSmoothing,
+    samples: usize,
+) -> Vec<f32> {
+    let mut patch = Document::new();
+    let leader = patch.add(WavetableOscillator::hertz(one_sine(), master));
+    let follower = patch.add(WavetableOscillator {
+        frame: 0.5,
+        sync: SyncMode::Hard,
+        sync_smoothing: smoothing,
+        oversampling,
+        ..WavetableOscillator::hertz(test_table(), hertz)
+    });
+    let output = patch.output();
+    patch.connect(leader.port(WavetableOscillator::PHASE_OUT), follower.port(WavetableOscillator::SYNC)).unwrap();
+    patch.connect(follower.port(0), output.port(0)).unwrap();
+    render(&patch, CONFIG, &[samples], &[]).left
+}
+
+#[test]
+fn an_oversampled_sync_resets_at_the_leader_s_moment() {
+    // The leader at 300 Hz, 160 samples a cycle: the synced saw repeats every 160.
+    let hard = synced_oversampled(1234.5, 300.0, Oversampling::Four, SyncSmoothing::None, 4000);
+    let apart = (1000..3500).map(|n| (hard[n] - hard[n + 160]).abs()).fold(0.0f32, f32::max);
+    assert!(apart < 1e-4, "{apart} apart");
+    // The leader at 1010 Hz, whose cycle is no whole number of samples: each reset falls
+    // between two samples, and is found there along the line the sync is raised by. A reset
+    // moved to the nearest of the host's samples would fold back as much as with none. A raw
+    // reset is a jump, whose harmonics fall only 6 dB an octave, so each doubling takes 6 to 8 dB
+    // off what it folds below 2 kHz: 6.1e-5 with none, 1.0e-5 at 2 times, 2.2e-6 at 4, 5.4e-7 at
+    // 8. The smoothing does more than that alone, 2.0e-7, and with it each doubling takes 24 dB
+    // more: 5.9e-10, 2.3e-12, 1.2e-14.
+    let folded = |oversampling, smoothing| {
+        let played = synced_oversampled(2700.0, 1010.0, oversampling, smoothing, 9600);
+        (1..200).filter(|bin| bin % 101 != 0).map(|bin| level(&played[4800..], bin).powi(2)).sum::<f64>()
+    };
+    let raw = OVERSAMPLINGS.map(|oversampling| folded(oversampling, SyncSmoothing::None));
+    let smooth = OVERSAMPLINGS.map(|oversampling| folded(oversampling, SyncSmoothing::Smooth));
+    println!("a reset folds back {raw:?} raw, {smooth:?} smoothed");
+    for k in 1..4 {
+        assert!(raw[k] * 3.0 < raw[k - 1], "raw: {raw:?}");
+    }
+    for k in 1..4 {
+        assert!(smooth[k] * 30.0 < smooth[k - 1], "smoothed: {smooth:?}");
+    }
+}
+
+#[test]
+fn oversampling_is_the_same_in_any_blocks_and_as_the_reference_has_it() {
+    // A carrier of three warped copies at 4 times, its phase moved by a sine's sound and by a
+    // rest that is not nothing, its copies by a source's at 2 times, itself synced and with a
+    // remap; the carrier's copies back into the source, delayed. Notes come and go, so voices
+    // end and begin again.
+    let mut patch = Document::new();
+    let source = patch.add(WavetableOscillator {
+        detune: 0.7,
+        oversampling: Oversampling::Two,
+        sync: SyncMode::Hard,
+        ..WavetableOscillator::ratio(one_sine(), 1.5).copies(2).warped(PhaseWarp::Remap(2))
+    });
+    let carrier = patch.add(WavetableOscillator {
+        detune: 0.4,
+        warp_amount: 0.8,
+        frame: 0.4,
+        oversampling: Oversampling::Four,
+        ..WavetableOscillator::ratio(test_table(), 1.0).copies(3).warped(PhaseWarp::Bend)
+    });
+    let eight = patch.add(WavetableOscillator {
+        oversampling: Oversampling::Eight,
+        interpolation: FrameInterpolation::AudioRateCrossfade,
+        retrigger: calmsynth_engine::modules::Retrigger::Trigger,
+        ..WavetableOscillator::ratio(test_table(), 0.5).copies(4)
+    });
+    let sine = patch.add(Oscillator::ratio(2.0));
+    let slow = patch.add(Oscillator::hertz(310.0));
+    let output = patch.output();
+    patch.connect(source.port(WavetableOscillator::COPIES_OUT), carrier.port(WavetableOscillator::COPY_FM)).unwrap();
+    patch.connect(carrier.port(WavetableOscillator::COPIES_OUT), source.port(WavetableOscillator::COPY_FM)).unwrap();
+    patch.connect(sine.port(0), carrier.port(WavetableOscillator::PHASE)).unwrap();
+    patch.set_rest(carrier.port(WavetableOscillator::PHASE), 0.3).unwrap();
+    patch.connect(carrier.port(WavetableOscillator::PHASE_OUT), source.port(WavetableOscillator::SYNC)).unwrap();
+    patch.connect(slow.port(0), eight.port(WavetableOscillator::FRAME)).unwrap();
+    patch.connect(slow.port(0), eight.port(WavetableOscillator::TRIGGER)).unwrap();
+    patch.connect(source.port(0), eight.port(WavetableOscillator::PHASE)).unwrap();
+    for module in [source, carrier, eight] {
+        patch.connect(module.port(0), output.port(0)).unwrap();
+    }
+    let pressed = |at, key| Event { at, played: Played::Pressed { key, velocity: 0.8 } };
+    let events = [
+        pressed(0, 69),
+        pressed(500, 72),
+        Event { at: 2000, played: Played::Released { key: 69 } },
+        pressed(3000, 60),
+        Event { at: 3100, played: Played::Released { key: 72 } },
+        pressed(4000, 76),
+    ];
+    let whole = render(&patch, CONFIG, &[4800], &events).both();
+    assert!(whole.iter().any(|&sample| sample.abs() > 0.1));
+    let cut = render(&patch, CONFIG, &[1, 31, 32, 33, 700, 4003], &events).both();
+    calmsynth_testing::assert_same_bits(&whole, &cut);
+    let reference = calmsynth_testing::reference::render_one_sample_at_a_time(&patch, CONFIG, 4800, &events).concat();
+    calmsynth_testing::assert_same_bits(&whole, &reference);
+}
+
+#[test]
+fn oversampling_is_saved_and_a_patch_from_before_it_has_none() {
+    let mut patch = Document::new();
+    let module = patch
+        .add(WavetableOscillator { oversampling: Oversampling::Four, ..WavetableOscillator::ratio(test_table(), 1.0) });
+    let output = patch.output();
+    patch.connect(module.port(0), output.port(0)).unwrap();
+    let text = calmsynth_patchfile::to_text(&calmsynth_patchfile::save(&patch, None));
+    let chosen = |document: &Document| {
+        let (_, spec) = document.modules().find(|(_, spec)| spec.name() == "wavetable").unwrap();
+        spec.settings().into_iter().find(|setting| setting.name == "oversampling").map(|setting| setting.value)
+    };
+    let loaded = calmsynth_patchfile::load(&calmsynth_patchfile::from_text(&text).unwrap()).unwrap();
+    assert_eq!(chosen(&loaded), chosen(&patch));
+    assert_eq!(calmsynth_patchfile::to_text(&calmsynth_patchfile::save(&loaded, None)), text);
+    // Without the setting, as a patch saved before there was one: none.
+    let before: String = text.lines().filter(|line| !line.contains("\"oversampling\"")).collect::<Vec<_>>().join("\n");
+    assert_ne!(before, text, "the saved oscillator has its oversampling");
+    let loaded = calmsynth_patchfile::load(&calmsynth_patchfile::from_text(&before).unwrap()).unwrap();
+    let mut none = Document::new();
+    none.add(WavetableOscillator::ratio(test_table(), 1.0));
+    assert_eq!(chosen(&loaded), chosen(&none));
+}

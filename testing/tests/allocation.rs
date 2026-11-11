@@ -1,8 +1,8 @@
 //! The audio side never allocates or frees, and a module takes the memory it declares.
 
 use calmsynth_engine::modules::{
-    Envelope, EnvelopeCurves, EnvelopeMode, Gain, Macro, Modulation, NoteSignals, Oscillator, Pan, Retrigger, Split,
-    Splitter, SummedVoices, WavetableOscillator,
+    Envelope, EnvelopeCurves, EnvelopeMode, Gain, Macro, Modulation, NoteSignals, Oscillator, Oversampling, Pan,
+    Retrigger, Split, Splitter, SummedVoices, WavetableOscillator,
 };
 use calmsynth_engine::{Document, Engine, EngineConfig, ModuleSpec, Numbering, Planner};
 use calmsynth_testing::allocation::{Counted, measure};
@@ -128,6 +128,15 @@ fn a_module_takes_the_memory_it_declares() {
     let banded = calmsynth_patchfile::compiled(banded);
     assert!(banded.latency(&CONFIG) > 0, "the banded spectrum compiles");
     listed.push(banded);
+    // Wavetable oscillators oversampled, with a remap's points, at each factor.
+    for (copies, oversampling) in [(1, Oversampling::Two), (7, Oversampling::Four), (16, Oversampling::Eight)] {
+        listed.push(std::sync::Arc::new(WavetableOscillator {
+            oversampling,
+            ..WavetableOscillator::ratio(calmsynth_testing::test_table(), 1.0)
+                .copies(copies)
+                .warped(calmsynth_dsp::warp::PhaseWarp::Remap(2))
+        }));
+    }
     // Each engine of the twist oscillator, which allocate as their models need.
     for engine in 0..16 {
         let twist = calmsynth_engine::modules::SurgeTwist { engine, ..Default::default() };
