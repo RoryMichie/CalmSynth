@@ -8,7 +8,7 @@
 use std::path::PathBuf;
 use std::time::Instant;
 
-use calmsynth_dsp::hologram::{Controls, Piece, Player};
+use calmsynth_dsp::hologram::{Controls, Form, Piece, Player};
 use calmsynth_render::wav;
 
 fn main() -> Result<(), Box<dyn std::error::Error>> {
@@ -26,7 +26,7 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
     takes.push(("seed-4-pitch-40".into(), 4, pitched([40.0, 0.0, 0.0, 0.0]), plain.rate));
     takes.push(("seed-1-at-48000".into(), 1, plain, 48000.0));
     for (name, seed, controls, host) in takes {
-        let (piece, mut player) = (Piece::new(seed), Player::default());
+        let (piece, mut player) = (Piece::new(seed, Form::default()), Player::default());
         let began = Instant::now();
         let (mut left, mut right): (Vec<f32>, Vec<f32>) =
             (0..(host * 6.0) as u64).map(|_| player.next(&piece, &controls, 0.0, host)).unzip();

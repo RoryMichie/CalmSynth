@@ -13,6 +13,11 @@
 //! from where it was. With key tracking, the speed follows the note, at 1 doubling each octave up
 //! from middle C, glides and bends with it.
 //!
+//! How the piece is composed is five settings, each from 0 to 1 (Rory, 12 November 2026: "some
+//! settings to control how the piece is composed"): density, patterns, change, regularity, and
+//! motion, which calmsynth_dsp::hologram's `Form` says the whole of. As they rest, a half, a half,
+//! a half, 0, and a half, the piece is as it was before there were any.
+//!
 //! The speed, the position, the dynamics, the bed, humanize, and four pitches are inputs. A pitch
 //! is in hertz as heard, and 0 is none: each is a tone held through the piece, and every pad note
 //! goes to one of them or its octave, so the texture may be given a bass, or tuned. The piece is
@@ -31,7 +36,7 @@
 use std::fmt;
 use std::sync::Arc;
 
-use calmsynth_dsp::hologram::{Controls, Piece, Player};
+use calmsynth_dsp::hologram::{Controls, Form, Piece, Player};
 
 use crate::document::EditError;
 use crate::module::{
@@ -48,6 +53,8 @@ const MIDDLE_C: f64 = 261.625_565_300_598_6;
 pub struct HologramKit {
     /// Which piece: set by [`HologramKit::of`], as the piece is made with it.
     seed: u64,
+    /// How the piece is composed: set by [`HologramKit::composed`], likewise.
+    form: Form,
     /// The samples a second the piece is made at, where it folds.
     pub rate: f64,
     /// How far the speed follows the note: at 1 it doubles each octave up from middle C.
@@ -69,6 +76,7 @@ impl fmt::Debug for HologramKit {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         f.debug_struct("HologramKit")
             .field("seed", &self.seed)
+            .field("form", &self.form)
             .field("rate", &self.rate)
             .field("tracking", &self.tracking)
             .field("per_key", &self.per_key)
@@ -79,8 +87,8 @@ impl fmt::Debug for HologramKit {
 
 impl PartialEq for HologramKit {
     fn eq(&self, other: &Self) -> bool {
-        (self.seed, self.rate, self.tracking, self.per_key, self.restart)
-            == (other.seed, other.rate, other.tracking, other.per_key, other.restart)
+        (self.seed, self.form, self.rate, self.tracking, self.per_key, self.restart)
+            == (other.seed, other.form, other.rate, other.tracking, other.per_key, other.restart)
     }
 }
 
@@ -98,7 +106,13 @@ impl HologramKit {
 
     /// The kit playing a seed's piece.
     pub fn of(seed: u64) -> Self {
-        Self { seed, rate: 44100.0, tracking: 0.0, per_key: 3600.0, restart: true, piece: Arc::new(Piece::new(seed)) }
+        Self::composed(seed, Form::default())
+    }
+
+    /// The kit playing a seed's piece, composed in a form.
+    pub fn composed(seed: u64, form: Form) -> Self {
+        let piece = Arc::new(Piece::new(seed, form));
+        Self { seed, form, rate: 44100.0, tracking: 0.0, per_key: 3600.0, restart: true, piece }
     }
 }
 
@@ -119,6 +133,8 @@ impl ModuleSpec for HologramKit {
 
     fn settings(&self) -> Vec<Setting> {
         let number = |name, value, unit| Setting { category: "", name, value: SettingValue::Number { value, unit } };
+        let composed =
+            |name, value| Setting { category: "composition", name, value: SettingValue::Number { value, unit: "" } };
         vec![
             Setting {
                 category: "",
@@ -129,21 +145,32 @@ impl ModuleSpec for HologramKit {
             number("key tracking", self.tracking, ""),
             number("seconds per key", self.per_key, "seconds"),
             Setting { category: "", name: "restart", value: SettingValue::Switch(self.restart) },
+            composed("density", self.form.density),
+            composed("patterns", self.form.patterns),
+            composed("change", self.form.change),
+            composed("regularity", self.form.regularity),
+            composed("motion", self.form.motion),
         ]
     }
 
     fn with_setting(&self, name: &str, change: &SettingChange) -> Result<Arc<dyn ModuleSpec>, EditError> {
         let mut changed = self.clone();
+        let share = || Ok::<f64, EditError>(change.number()?.clamp(0.0, 1.0));
         match name {
-            "seed" => {
-                changed.seed = change.whole(0, Self::SEEDS)? as u64;
-                changed.piece = Arc::new(Piece::new(changed.seed));
-            }
+            "seed" => changed.seed = change.whole(0, Self::SEEDS)? as u64,
+            "density" => changed.form.density = share()?,
+            "patterns" => changed.form.patterns = share()?,
+            "change" => changed.form.change = share()?,
+            "regularity" => changed.form.regularity = share()?,
+            "motion" => changed.form.motion = share()?,
             "rate" => changed.rate = change.number()?.clamp(4000.0, 192_000.0),
             "key tracking" => changed.tracking = change.number()?.clamp(0.0, 1.0),
             "seconds per key" => changed.per_key = change.number()?.clamp(0.0, 36_000.0),
             "restart" => changed.restart = change.switch()?,
             _ => return Err(EditError::NoSuchSetting),
+        }
+        if (changed.seed, changed.form) != (self.seed, self.form) {
+            changed.piece = Arc::new(Piece::new(changed.seed, changed.form));
         }
         Ok(Arc::new(changed))
     }

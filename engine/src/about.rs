@@ -7138,6 +7138,26 @@ static ABOUT: &[About] = &[
                 "restart",
                 "On by default, so a note always begins at its key's place and sounds the same each time. When off, each voice carries on from where it last was.",
             ),
+            (
+                "density",
+                "How much of the piece plays at once, from 0 to 1. 0.5 is the default. Lower leaves fewer instruments and more rests, so the texture is sparse. Higher fills it in, until at 1 every instrument plays without a rest.",
+            ),
+            (
+                "patterns",
+                "How much of the piece comes back, from 0 to 1. 0.5 is the default: an instrument repeats a short motif within each part of the piece. Lower breaks the motifs up, until at 0 no two notes are drawn alike. Higher makes parts of the piece share the same few themes, so the same runs of blips return.",
+            ),
+            (
+                "change",
+                "How quickly the piece moves on, from 0 to 1. 0.5 is the default. At 0 its parts are four times as long, so the texture holds steady. At 1 they are a quarter as long, so it flickers from one sound to the next.",
+            ),
+            (
+                "regularity",
+                "How even the lengths of the piece's parts are, from 0 to 1. 0 is the default, where no two are alike and the texture has no beat. Higher values make them more alike, until at 1 they are all the same length and the texture pulses.",
+            ),
+            (
+                "motion",
+                "How much the piece's notes waver, from 0 to 1. 0.5 is the default. Wavering in the piece becomes the metallic ring in the texture. At 0 notes are steady, so you hear clean beeps and hums. At 1 the ring is twice as deep.",
+            ),
         ],
     },
     About {

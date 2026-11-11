@@ -1,6 +1,7 @@
 //! The hologram kit: a note the same each time and in any blocks, keys and seeds apart, a pitch
 //! asked for heard there, key tracking moving the speed, and as loud at another engine rate.
 
+use calmsynth_dsp::hologram::Form;
 use calmsynth_engine::modules::HologramKit;
 use calmsynth_engine::{Document, EngineConfig, Event, Played};
 use calmsynth_render::render;
@@ -106,4 +107,27 @@ fn it_is_as_loud_at_another_engine_rate() {
     let own = rms(&held(HologramKit::default(), &level, 60, CONFIG, 22_050));
     let other = rms(&held(HologramKit::default(), &level, 60, EngineConfig::at(48_000.0), 24_000));
     assert!((other / own - 1.0).abs() < 0.1, "{own} at 44100 Hz, {other} at 48000");
+}
+
+#[test]
+fn the_composition_settings_compose_the_piece() {
+    use calmsynth_engine::ModuleSpec;
+    use calmsynth_engine::settings::SettingChange;
+    // As they rest, the piece is the seed's as it was.
+    assert_same_bits(
+        &held(HologramKit::composed(0, Form::default()), &[], 60, CONFIG, 4000),
+        &held(HologramKit::of(0), &[], 60, CONFIG, 4000),
+    );
+    // Each one set is another piece, and the setting is kept.
+    for name in ["density", "patterns", "change", "regularity", "motion"] {
+        let spec = HologramKit::of(0).with_setting(name, &SettingChange::Number(0.9)).unwrap();
+        let kept = spec.settings().into_iter().find(|setting| setting.name == name).unwrap();
+        assert_eq!(format!("{:?}", kept.value), "Number { value: 0.9, unit: \"\" }", "{name}");
+        let mut patch = Document::new();
+        let kit = patch.add_named(spec, "hologram".into());
+        let output = patch.output();
+        patch.connect(kit.port(HologramKit::AUDIO), output.port(0)).unwrap();
+        let heard = render(&patch, CONFIG, &[20_000], &[pressed(60, 0)]).left;
+        assert_ne!(heard, held(HologramKit::of(0), &[], 60, CONFIG, 20_000), "{name}");
+    }
 }
