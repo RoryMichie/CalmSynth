@@ -54,8 +54,8 @@ pub use flows::{
 };
 pub use granular::{GrainRests, Quantize};
 pub use kits::{
-    Destination, Exciter, FmKit, FmWave, Instrument, InstrumentKit, KitBody, LaunchMode, LauncherSettings, ObjectKit,
-    Operator, Part, dx7, objects, presets,
+    Destination, Exciter, FmKit, FmWave, HologramKit, Instrument, InstrumentKit, KitBody, LaunchMode, LauncherSettings,
+    ObjectKit, Operator, Part, dx7, objects, presets,
 };
 pub use logic::{
     CodeModule, CodeReset, CodeSource, CodeUnit, Comparator, Counter, FUNCTION_PLACES, FlipFlop, Function,

@@ -55,6 +55,7 @@ And over random patches, built of the kinds whose interplay the engine most need
 * grafting.rs: inserting from another patch.
 * granular.rs: the granular oscillator and the granulator, and the pitch spread quantized.
 * halves.rs: modules of two halves against the reference, in any blocks and among shards.
+* hologram.rs: the hologram kit: a note the same each time and in any blocks, in stereo; keys and seeds apart, and every key at one place with no seconds for each; a pitch asked for heard there with a harmonic of it; key tracking moving the speed; and as loud at another engine rate. The piece itself is tested in dsp/src/hologram.rs.
 * instrument.rs: resonators, mallets, pickups, strings; a part holding its voice and being stilled.
 * kinds.rs: section 2.
 * kit.rs: the instrument kit's halves against the reference (with and without a board, the pedal, a rest moved, off the preset's rests, and a per-voice module after the voice output); its parts, exciters, spacing, and board the same in any blocks; its outputs summed as they should be; ignored surveys of its level and of it beside the parts.

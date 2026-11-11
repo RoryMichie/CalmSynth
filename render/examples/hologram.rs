@@ -35,7 +35,12 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
         let gain = 0.708 / peak.max(1e-9);
         left.iter_mut().chain(&mut right).for_each(|x| *x *= gain);
         wav::write(&folder.join(format!("{name}.wav")), host as u32, &left, &right)?;
-        println!("{name}: peak was {:.1} dB, took {:.0} ms, {:.1} percent of its length", 20.0 * peak.log10(), took * 1e3, took / 6.0 * 100.0);
+        println!(
+            "{name}: peak was {:.1} dB, took {:.0} ms, {:.1} percent of its length",
+            20.0 * peak.log10(),
+            took * 1e3,
+            took / 6.0 * 100.0
+        );
     }
     Ok(())
 }

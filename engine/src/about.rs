@@ -7091,6 +7091,56 @@ static ABOUT: &[About] = &[
         settings: &[],
     },
     About {
+        name: "hologram",
+        text: "A source of glitch textures: beeps, chirps, metallic hums and noise, the kind often called holograms. Sound designers make them by playing hours of ambient music hundreds of times too fast, through a resampler with no filter. This kit makes the same sound without the music.\n\nIt composes a piece of music from the seed: drones, pads, melodies, an arpeggio, a bell and a bass. The piece is never played. The kit only reads it at the speed, and everything in it folds down into the range you hear. A held note becomes a beep. A drone becomes a hum. Vibrato becomes a metallic ring. Nothing in the piece repeats on a regular beat, so the texture has no rhythm of its own.\n\nEach key plays its own place in the piece, and the same key always plays the same texture. Change the seed for a new piece, or move the position to hear more of this one. A lower speed gives longer beeps and more space. A higher speed gives a denser, noisier texture.\n\nThe four pitches tune the texture. Set one to a frequency and you hear a steady tone there, with the pads drawn to it. Use them to put a bass under the glitches, or to make the texture fit a key.\n\nThe kit does not stop by itself. Put an envelope after it to shape each note.",
+        inputs: &[
+            (
+                "speed",
+                "How many times too fast the piece is read. 356 is the default. Lower is slower and sparser, higher is denser and noisier.",
+            ),
+            (
+                "position",
+                "Where in the piece a note begins, in seconds of the piece. Each key adds its own place to this. Moving it while a note plays jumps to another part of the piece.",
+            ),
+            (
+                "dynamics",
+                "How much the parts of the piece differ in loudness, from 0 to 1. At 0 the texture is level. Higher values add swells and an occasional slightly louder moment.",
+            ),
+            ("bed", "The level of the noise under the texture, from 0 to 1. At 0 there is none."),
+            (
+                "humanize",
+                "How far the piece's notes are moved off its beat, from 0 to 1. It matters most at low speeds, where notes on a strict beat would be heard as a rhythm.",
+            ),
+            (
+                "pitch 1",
+                "A pitch to hear, in Hz. 0 is none. You hear a steady tone at this pitch through the whole texture, and the piece's pads move to it or to its octave.",
+            ),
+            ("pitch 2", "A second pitch to hear, in Hz. 0 is none."),
+            ("pitch 3", "A third pitch to hear, in Hz. 0 is none."),
+            ("pitch 4", "A fourth pitch to hear, in Hz. 0 is none."),
+        ],
+        outputs: &[("audio", "The texture, in stereo.")],
+        settings: &[
+            ("seed", "Which piece of music the kit composes, from 0 to 999999. Every seed is a different texture."),
+            (
+                "rate",
+                "The sample rate the texture is made at, in Hz. 44100 is the default. The texture sounds the same at any host rate. A lower rate folds everything lower, which is duller and more lo-fi.",
+            ),
+            (
+                "key tracking",
+                "How far the speed follows the note, from 0 to 1. At 0 every key plays at the same speed. At 1 the speed doubles with each octave above middle C and halves with each octave below.",
+            ),
+            (
+                "seconds per key",
+                "How far apart in the piece two neighbouring keys begin, in seconds of the piece. At 0 every key plays the same place.",
+            ),
+            (
+                "restart",
+                "On by default, so a note always begins at its key's place and sounds the same each time. When off, each voice carries on from where it last was.",
+            ),
+        ],
+    },
+    About {
         name: "object-based",
         text: "It was originally an Instrument Kit; we all like those. But you notice a large physics engine conspicuously attached to the side, and I seem to have misplaced some of the covers on the wires.\n\nObject-based Kit (trademark registered nowhere, and in 0 other countries) simulates modal resonators in a room: bars, tines, plates, rods, balls, shells, bowls and boxes of steel, glass, oak, rubber and more, struck or thrown by the notes. The nature of the simulated room and objects can be adjusted drastically and in detail.\n\nIt also includes gravity, a room of any size whose floor, walls and ceiling are each a material of their own or open, adjustable mics (a spaced pair, a coincident pair, or ORTF), and an Editor Panel, on Alt+E. Editor Panel can show you the status of the objects in the room, and keeps a log of object and wall collisions for debugging a patch. Objects hit as hard as they are moving fast, with no upper limit, and struck past their strength they fail as their material does: metal dents out of tune, glass shatters, wood cracks.\n\nThere are two reasons not to use this over the Instrument Kit: it is much more demanding on CPU and memory, and the UX can be very daunting. Also, per-voice modulation is only partially supported, because the physics engine is run once globally: a per-voice modulator reaches it as the newest note's value.",
         inputs: &[

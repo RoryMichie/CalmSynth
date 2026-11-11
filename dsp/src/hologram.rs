@@ -157,8 +157,7 @@ fn wave(cycles: f64) -> f64 {
     let y = TAU * x;
     let y2 = y * y;
     y * (1.0
-        + y2 * (-1.0 / 6.0
-            + y2 * (1.0 / 120.0 + y2 * (-1.0 / 5040.0 + y2 * (1.0 / 362_880.0 - y2 / 39_916_800.0)))))
+        + y2 * (-1.0 / 6.0 + y2 * (1.0 / 120.0 + y2 * (-1.0 / 5040.0 + y2 * (1.0 / 362_880.0 - y2 / 39_916_800.0)))))
 }
 
 const SCALES: [&[i32]; 8] = [
@@ -198,8 +197,17 @@ enum Kind {
     Bass,
 }
 
-const INSTRUMENTS: [Kind; 9] =
-    [Kind::Drone, Kind::Drone, Kind::Pad, Kind::Pad, Kind::Melody, Kind::Melody, Kind::Arpeggio, Kind::Bell, Kind::Bass];
+const INSTRUMENTS: [Kind; 9] = [
+    Kind::Drone,
+    Kind::Drone,
+    Kind::Pad,
+    Kind::Pad,
+    Kind::Melody,
+    Kind::Melody,
+    Kind::Arpeggio,
+    Kind::Bell,
+    Kind::Bass,
+];
 /// How many of them are drones, the first.
 const DRONES: usize = 2;
 
@@ -837,7 +845,8 @@ mod tests {
 
     #[test]
     fn a_snapped_note_is_heard_where_asked() {
-        for (f, g, speed) in [(130.8, 55.0, 356.0), (440.0, 110.0, 1000.0), (60.0, 261.6, 60.0), (2000.0, 41.2, 3000.0)] {
+        for (f, g, speed) in [(130.8, 55.0, 356.0), (440.0, 110.0, 1000.0), (60.0, 261.6, 60.0), (2000.0, 41.2, 3000.0)]
+        {
             let rate = 44100.0;
             let snapped = snap(f, g, speed, rate);
             assert!((snapped - f).abs() <= rate / speed / 2.0 + 1e-9, "{f} moved to {snapped}");
