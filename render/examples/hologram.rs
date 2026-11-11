@@ -13,15 +13,15 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
     let folder = PathBuf::from(std::env::args().nth(1).ok_or("the folder to render into")?);
     std::fs::create_dir_all(&folder)?;
     let seed = |seed| Settings { seed, ..Settings::default() };
-    let mut takes: Vec<(String, Settings)> = (1..=6).map(|s| (format!("v4-seed-{s}"), seed(s))).collect();
-    takes.push(("v4-seed-1-on-the-grid".into(), Settings { humanize: 0.0, ..seed(1) }));
-    takes.push(("v4-seed-1-fully-off-the-grid".into(), Settings { humanize: 1.0, ..seed(1) }));
+    let mut takes: Vec<(String, Settings)> = (1..=6).map(|s| (format!("v5-seed-{s}"), seed(s))).collect();
+    takes.push(("v5-seed-1-on-the-grid".into(), Settings { humanize: 0.0, ..seed(1) }));
+    takes.push(("v5-seed-1-fully-off-the-grid".into(), Settings { humanize: 1.0, ..seed(1) }));
     for s in [1, 2] {
-        takes.push((format!("v4-seed-{s}-pitches-55-110"), Settings { pitches: [55.0, 110.0, 0.0, 0.0], ..seed(s) }));
+        takes.push((format!("v5-seed-{s}-pitches-55-110"), Settings { pitches: [55.0, 110.0, 0.0, 0.0], ..seed(s) }));
     }
-    takes.push(("v4-seed-3-pitches-65-98-262".into(), Settings { pitches: [65.4, 98.0, 261.6, 0.0], ..seed(3) }));
-    takes.push(("v4-seed-4-pitch-40".into(), Settings { pitches: [40.0, 0.0, 0.0, 0.0], ..seed(4) }));
-    takes.push(("v4-seed-4-pitch-40-speed-1000".into(), Settings { speed: 1000.0, pitches: [40.0, 0.0, 0.0, 0.0], ..seed(4) }));
+    takes.push(("v5-seed-3-pitches-65-98-262".into(), Settings { pitches: [65.4, 98.0, 261.6, 0.0], ..seed(3) }));
+    takes.push(("v5-seed-4-pitch-40".into(), Settings { pitches: [40.0, 0.0, 0.0, 0.0], ..seed(4) }));
+    takes.push(("v5-seed-4-pitch-40-speed-1000".into(), Settings { speed: 1000.0, pitches: [40.0, 0.0, 0.0, 0.0], ..seed(4) }));
     for (name, settings) in takes {
         let hologram = Hologram::new(settings);
         let samples = (settings.rate * 6.0) as u64;

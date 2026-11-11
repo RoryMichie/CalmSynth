@@ -17,21 +17,30 @@
 //! * a motif played round and round is a little rhythm of blips.
 //!
 //! The piece is a function of the seed and the time alone, so any sample may be asked for at any
-//! time ([`Hologram::sample`]), and a rendering is the same in any blocks. It is laid out in
-//! beats: a section of 32, with a chord and a loudness; a movement of several sections, with a
-//! key, a scale, the instruments that play, and how each sounds, its sections' chords going
-//! round in fours; and under them all the piece's tuning, tempo, and drones. Nine instruments:
-//! two drones, two pads, two melodies, an arpeggio, a bell, and a bass, each playing motifs of a
-//! few notes over and over within a section. A note is a sum of sines worked out in closed form
-//! from its start, so nothing is kept from sample to sample.
+//! time ([`Hologram::sample`]), and a rendering is the same in any blocks. Under it all are the
+//! piece's tuning, tempo, and drones. It is in movements, each with a key, a scale, the
+//! instruments that play, and how each sounds; and a movement is in sections, each with a chord
+//! and a loudness. Nine instruments: two drones, two pads, two melodies, an arpeggio, a bell, and
+//! a bass, each playing a motif of a few notes over and over within a section. A note is a sum of
+//! sines worked out in closed form from its start, so nothing is kept from sample to sample.
+//!
+//! Nothing above the notes comes round. Whatever in the piece repeats every p seconds is heard
+//! every p / speed: a beat of a second, 356 times a second, is a tone, but sections of 30 seconds
+//! each are a pulse 12 times a second, and four chords going round a loop twice a second (Rory, 12
+//! November 2026, of sections all 32 beats long with their chords in fours: "macrostructure gets
+//! sped up into rhythms"). So movements are of uneven length, from a fifth of the piece's own to
+//! nearly twice it; each is cut in two at an uneven place, and its parts again, up to five times,
+//! and what is left are its sections, the longest some thirty times the shortest; no chord and
+//! no motif is said in two sections; the loudness runs from each section's to the next's in a line; and a
+//! drone's tremolo is a wander, not a wave ([`wander`]).
 //!
 //! Hashing is splitmix64's finalizer, in whole numbers, and the arithmetic is libm's in 64 bits,
 //! so a seed is the same sound on every machine.
 //!
 //! Two things are the player's. Humanize moves each note off the grid by up to half its length
-//! either way, earlier or later, the same each time its motif comes round, so that the grid
-//! itself, a buzz at the speed times the notes a second, is gone and the motifs are kept (Rory,
-//! 12 November 2026: "splash the notes off the grid"). And up to four pitches may be asked for, in
+//! either way, earlier or later, every note its own way, so that the notes' own grid is not heard
+//! where the speed is low enough for it to be a rhythm (Rory, 12 November 2026: "splash the notes
+//! off the grid"). And up to four pitches may be asked for, in
 //! hertz as heard ("pick a few approximate pitches... some low tones in there"): each is a tone
 //! held through the piece, and every pad note is moved to one of them or its octave. A note is
 //! heard at g where the speed times its frequency is a whole number of the rate above or below
@@ -158,8 +167,28 @@ enum Kind {
 const INSTRUMENTS: [Kind; 9] =
     [Kind::Drone, Kind::Drone, Kind::Pad, Kind::Pad, Kind::Melody, Kind::Melody, Kind::Arpeggio, Kind::Bell, Kind::Bass];
 
-/// Beats in a section; every note's length divides it.
+/// Beats in a movement of the piece's own length, for each of its `sections`, and in the shortest
+/// section a movement is cut into.
 const SECTION: f64 = 32.0;
+const SHORTEST: f64 = 8.0;
+
+/// A value from 0 to 1 that wanders without coming round, a new one each whole number of x.
+fn wander(key: u64, x: f64) -> f64 {
+    let whole = floor(x);
+    let at = |i: f64| Draw::of(key, [i as i64 as u64, 0, 0, 0]).unit();
+    let u = x - whole;
+    let (a, b) = (at(whole), at(whole + 1.0));
+    a + (b - a) * u * u * (3.0 - 2.0 * u)
+}
+
+/// A section of the piece: which, of which movement, and from when to when in seconds.
+#[derive(Clone, Copy)]
+struct Section {
+    id: u64,
+    movement: u64,
+    start: f64,
+    end: f64,
+}
 /// The most partials of a note, and copies of it.
 const PARTIALS: usize = 12;
 const COPIES: usize = 3;
@@ -190,6 +219,8 @@ struct Sound {
     octave: i32,
     rests: f64,
     motif: i64,
+    /// What the tremolo wanders by, where it is not a wave.
+    wanders: Option<u64>,
 }
 
 /// A hologram: a piece, and where and how fast it is read.
@@ -261,6 +292,7 @@ impl Hologram {
             octave: 0,
             rests: 0.0,
             motif: 1,
+            wanders: (kind == Kind::Drone).then(|| mix(self.settings.seed ^ mix(instrument))),
         };
         let (tilt, stretch);
         match kind {
@@ -281,7 +313,7 @@ impl Hologram {
                 s.copies = 2 + d.pick(2);
                 s.vibrato_rate = d.range(4.0, 6.0);
                 s.vibrato = cents(d.range(0.0, 6.0)) - 1.0;
-                s.tremolo_rate = d.log(0.1, 6.0);
+                s.tremolo_rate = d.log(0.3, 6.0);
                 s.tremolo = d.range(0.0, 0.4);
                 s.attack = d.log(0.3, 4.0);
                 s.release = d.log(0.5, 5.0);
@@ -354,30 +386,63 @@ impl Hologram {
         s
     }
 
+    /// The section the piece is in at t.
+    fn section(&self, t: f64) -> Section {
+        let seed = self.settings.seed;
+        let length = SECTION * self.sections as f64 * self.beat;
+        let edge = |k: f64| (k + 0.8 * Draw::of(seed, [10, k as i64 as u64, 0, 0]).unit()) * length;
+        let k = floor(t / length);
+        let k = if t < edge(k) { k - 1.0 } else { k };
+        let movement = k as i64 as u64;
+        let (mut start, mut end, mut id) = (edge(k), edge(k + 1.0), mix(movement));
+        for _ in 0..5 {
+            let mut d = Draw::of(seed, [11, id, 0, 0]);
+            if end - start < 2.0 * SHORTEST * self.beat || !d.chance(0.85) {
+                break;
+            }
+            let cut = start + (end - start) * d.range(0.25, 0.75);
+            if t < cut {
+                (end, id) = (cut, mix(id ^ 1));
+            } else {
+                (start, id) = (cut, mix(id ^ 2));
+            }
+        }
+        Section { id, movement, start, end }
+    }
+
     /// A movement's key, in semitones from C, and its scale.
-    fn movement(&self, movement: i64) -> (i32, usize) {
-        let mut d = Draw::of(self.settings.seed, [2, movement as u64, 0, 0]);
+    fn movement(&self, movement: u64) -> (i32, usize) {
+        let mut d = Draw::of(self.settings.seed, [2, movement, 0, 0]);
         let key = self.key + d.among(&[0, 0, 0, 0, 5, 7, 2, -3, -5, 1]);
         let scale = if d.chance(0.7) { self.scale } else { d.pick(SCALES.len()) };
         (key, scale)
     }
 
-    /// A section's chord, as the degree it stands on. They go round in fours within a movement.
-    fn chord(&self, movement: i64, section: i64) -> i32 {
-        Draw::of(self.settings.seed, [3, movement as u64, section.rem_euclid(4) as u64, 0]).among(&[0, 0, 3, 4, 5, 1, 2])
+    /// A section's chord, as the degree it stands on.
+    fn chord(&self, section: u64) -> i32 {
+        Draw::of(self.settings.seed, [3, section, 0, 0]).among(&[0, 0, 3, 4, 5, 1, 2])
     }
 
-    /// A section's loudness, as a gain.
-    fn loudness(&self, section: i64) -> f64 {
-        let mut d = Draw::of(self.settings.seed, [4, section as u64, 0, 0]);
+    /// A section's own loudness, as a gain.
+    fn loud(&self, section: u64) -> f64 {
+        let mut d = Draw::of(self.settings.seed, [4, section, 0, 0]);
         let gain = pow(10.0, -18.0 * self.settings.dynamics * d.unit() / 20.0);
         if d.chance(0.03 * self.settings.dynamics) { 4.0 * gain } else { gain }
+    }
+
+    /// The loudness at t, running from the section's own to the next's.
+    fn loudness(&self, t: f64) -> f64 {
+        let section = self.section(t);
+        let next = self.section(section.end + 1e-6);
+        let (from, to) = (self.loud(section.id), self.loud(next.id));
+        from + (to - from) * (t - section.start) / (section.end - section.start)
     }
 
     /// Adds what a note sounds like at t, tau seconds after it began.
     #[allow(clippy::too_many_arguments)]
     fn sing(sound: &Sound, bell: bool, f: f64, bend: f64, level: f64, t: f64, tau: f64, out: &mut (f64, f64)) {
-        let tremolo = 1.0 - sound.tremolo * (0.5 + 0.5 * sin(TAU * sound.tremolo_rate * t));
+        let turn = sound.tremolo_rate * t;
+        let tremolo = 1.0 - sound.tremolo * sound.wanders.map_or(0.5 + 0.5 * sin(TAU * turn), |key| wander(key, turn));
         let wobble = sound.vibrato / (TAU * sound.vibrato_rate) * sin(TAU * sound.vibrato_rate * t);
         let gain = level * tremolo / (sound.copies as f64).sqrt();
         for c in 0..sound.copies {
@@ -401,16 +466,13 @@ impl Hologram {
         let kind = INSTRUMENTS[instrument];
         let length = self.beats[instrument] * self.beat;
         let start = i as f64 * length;
-        let section = floor(start / (SECTION * self.beat) + 1e-9) as i64;
-        let movement = section.div_euclid(self.sections);
-        let sound = self.sound(kind, instrument as u64, movement as u64);
+        let section = self.section(start + 1e-9);
+        let sound = self.sound(kind, instrument as u64, section.movement);
         if !sound.plays {
             return;
         }
-        let within = i.rem_euclid((SECTION / self.beats[instrument]) as i64);
-        let place = within % sound.motif;
-        let quarter = section.rem_euclid(4) as u64;
-        let off = Draw::of(self.settings.seed, [30 + instrument as u64, movement as u64, quarter, place as u64]);
+        let place = (i - floor(section.start / length) as i64).rem_euclid(sound.motif);
+        let off = Draw::of(self.settings.seed, [30 + instrument as u64, i as u64, 0, 0]);
         let tau = t - start - self.settings.humanize * length * { off }.range(-0.5, 0.5);
         if tau < 0.0 {
             return;
@@ -423,12 +485,12 @@ impl Hologram {
         if held < 1e-4 {
             return;
         }
-        let mut d = Draw::of(self.settings.seed, [5 + instrument as u64, movement as u64, quarter, place as u64]);
+        let mut d = Draw::of(self.settings.seed, [5 + instrument as u64, section.id, place as u64, 0]);
         if d.chance(sound.rests) {
             return;
         }
-        let chord = self.chord(movement, section);
-        let (key, scale) = self.movement(movement);
+        let chord = self.chord(section.id);
+        let (key, scale) = self.movement(section.movement);
         let (mut octave, mut bend) = (sound.octave, 0.0);
         let step = match kind {
             Kind::Drone => 0,
@@ -474,7 +536,7 @@ impl Hologram {
                 self.note(instrument, i, t, &mut out);
             }
         }
-        let section = floor(t / (SECTION * self.beat)) as i64;
+        let movement = self.section(t).movement;
         let speed = self.settings.speed;
         for tone in 0..self.asked {
             // A tone asked for: a drone moved to be heard there, its copies and its tremolo a few
@@ -487,7 +549,6 @@ impl Hologram {
                 *detune = 1.0 + d.range(-3.0, 3.0) / (speed * f);
             }
             sound.tremolo_rate = d.range(0.2, 4.0) / speed;
-            let movement = section.div_euclid(self.sections) as u64;
             let level = sound.level * Draw::of(seed, [42, tone as u64, movement, 0]).range(0.4, 1.0);
             Self::sing(&sound, false, f, 0.0, level, t, t, &mut out);
         }
@@ -495,7 +556,7 @@ impl Hologram {
         let bed = 0.5 * self.settings.bed;
         out.0 += bed * noise.range(-1.0, 1.0);
         out.1 += bed * noise.range(-1.0, 1.0);
-        let gain = 0.3 * self.loudness(section);
+        let gain = 0.3 * self.loudness(t);
         ((gain * out.0) as f32, (gain * out.1) as f32)
     }
 }
