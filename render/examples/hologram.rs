@@ -1,5 +1,5 @@
 //! Renders the hologram prototype (calmsynth_dsp::hologram) to WAV files in a folder: six seeds at
-//! a speed of 356, then the first seed at other speeds and with no dynamics and no bed. Each is
+//! a speed of 356, the first on the grid and fully off it, and some with pitches asked for. Each is
 //! six seconds at 44100 Hz, brought to a peak of -3 dB so that they are judged at a level.
 //!
 //! cargo run --release -p calmsynth-render --example hologram -- <folder>
@@ -13,12 +13,15 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
     let folder = PathBuf::from(std::env::args().nth(1).ok_or("the folder to render into")?);
     std::fs::create_dir_all(&folder)?;
     let seed = |seed| Settings { seed, ..Settings::default() };
-    let mut takes: Vec<(String, Settings)> = (1..=6).map(|s| (format!("v3-seed-{s}"), seed(s))).collect();
-    for speed in [60.0, 150.0, 1000.0, 3000.0] {
-        takes.push((format!("v3-seed-1-speed-{speed}"), Settings { speed, ..seed(1) }));
+    let mut takes: Vec<(String, Settings)> = (1..=6).map(|s| (format!("v4-seed-{s}"), seed(s))).collect();
+    takes.push(("v4-seed-1-on-the-grid".into(), Settings { humanize: 0.0, ..seed(1) }));
+    takes.push(("v4-seed-1-fully-off-the-grid".into(), Settings { humanize: 1.0, ..seed(1) }));
+    for s in [1, 2] {
+        takes.push((format!("v4-seed-{s}-pitches-55-110"), Settings { pitches: [55.0, 110.0, 0.0, 0.0], ..seed(s) }));
     }
-    takes.push(("v3-seed-1-flat-no-bed".into(), Settings { dynamics: 0.0, bed: 0.0, ..seed(1) }));
-    takes.push(("v3-seed-1-full-dynamics".into(), Settings { dynamics: 1.0, ..seed(1) }));
+    takes.push(("v4-seed-3-pitches-65-98-262".into(), Settings { pitches: [65.4, 98.0, 261.6, 0.0], ..seed(3) }));
+    takes.push(("v4-seed-4-pitch-40".into(), Settings { pitches: [40.0, 0.0, 0.0, 0.0], ..seed(4) }));
+    takes.push(("v4-seed-4-pitch-40-speed-1000".into(), Settings { speed: 1000.0, pitches: [40.0, 0.0, 0.0, 0.0], ..seed(4) }));
     for (name, settings) in takes {
         let hologram = Hologram::new(settings);
         let samples = (settings.rate * 6.0) as u64;

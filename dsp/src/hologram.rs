@@ -28,6 +28,16 @@
 //! Hashing is splitmix64's finalizer, in whole numbers, and the arithmetic is libm's in 64 bits,
 //! so a seed is the same sound on every machine.
 //!
+//! Two things are the player's. Humanize moves each note off the grid by up to half its length
+//! either way, earlier or later, the same each time its motif comes round, so that the grid
+//! itself, a buzz at the speed times the notes a second, is gone and the motifs are kept (Rory,
+//! 12 November 2026: "splash the notes off the grid"). And up to four pitches may be asked for, in
+//! hertz as heard ("pick a few approximate pitches... some low tones in there"): each is a tone
+//! held through the piece, and every pad note is moved to one of them or its octave. A note is
+//! heard at g where the speed times its frequency is a whole number of the rate above or below
+//! g, and such frequencies are rate / speed apart, so the nearest is never far ([`snap`]); its
+//! harmonics then fold to g's own, so the tone is heard as a tone, down to any bass.
+//!
 //! A prototype (Rory, 12 November 2026: "It might be easier to make a module in Rust rather than
 //! use the code module"): no module plays it yet, and render/examples/hologram.rs renders it.
 //! Tested below: any sample at any time, seeds apart, and bounded.
@@ -52,11 +62,15 @@ pub struct Settings {
     pub dynamics: f64,
     /// The noise under the piece, 0 to 1.
     pub bed: f64,
+    /// How far notes are moved off the grid, 0 to 1: at 1, up to half a note's length either way.
+    pub humanize: f64,
+    /// Pitches to be heard, in hertz; 0 for none.
+    pub pitches: [f64; 4],
 }
 
 impl Default for Settings {
     fn default() -> Self {
-        Self { seed: 0, speed: 356.0, position: 0.0, rate: 44100.0, dynamics: 0.4, bed: 0.3 }
+        Self { seed: 0, speed: 356.0, position: 0.0, rate: 44100.0, dynamics: 0.4, bed: 0.3, humanize: 0.5, pitches: [0.0; 4] }
     }
 }
 
@@ -121,6 +135,16 @@ fn degree(scale: &[i32], d: i32) -> i32 {
     scale[d.rem_euclid(n) as usize] + 12 * d.div_euclid(n)
 }
 
+/// The frequency nearest f that is heard at g when read at a speed and made at a rate: one for
+/// which speed * f is a whole number of the rate above g, or below it.
+fn snap(f: f64, g: f64, speed: f64, rate: f64) -> f64 {
+    let x = speed * f;
+    let above = (floor((x - g) / rate + 0.5) * rate + g) / speed;
+    let below = (floor((x + g) / rate + 0.5) * rate - g) / speed;
+    let nearer = if (above - f).abs() <= (below - f).abs() { above } else { below };
+    if nearer > 0.0 { nearer } else { above.max(below) }
+}
+
 #[derive(Clone, Copy, PartialEq, Eq)]
 enum Kind {
     Drone,
@@ -181,6 +205,9 @@ pub struct Hologram {
     /// Beats to a note, for each instrument.
     beats: [f64; INSTRUMENTS.len()],
     drones: [bool; 2],
+    /// How many pitches are asked for, and which of the settings' they are.
+    asked: usize,
+    places: [usize; 4],
 }
 
 impl Hologram {
@@ -202,12 +229,18 @@ impl Hologram {
             };
         }
         let drones = [d.chance(0.7), d.chance(0.7)];
-        Self { settings, c4: a4 * pow(2.0, -9.0 / 12.0), key, scale, beat, sections, beats, drones }
+        let (mut asked, mut places) = (0, [0; 4]);
+        for (place, &pitch) in settings.pitches.iter().enumerate() {
+            if pitch > 0.0 {
+                places[asked] = place;
+                asked += 1;
+            }
+        }
+        Self { asked, places, settings, c4: a4 * pow(2.0, -9.0 / 12.0), key, scale, beat, sections, beats, drones }
     }
 
-    fn sound(&self, instrument: usize, movement: u64) -> Sound {
-        let kind = INSTRUMENTS[instrument];
-        let mut d = Draw::of(self.settings.seed, [1, instrument as u64, movement, 0]);
+    fn sound(&self, kind: Kind, instrument: u64, movement: u64) -> Sound {
+        let mut d = Draw::of(self.settings.seed, [1, instrument, movement, 0]);
         let cents = |c: f64| pow(2.0, c / 1200.0);
         let mut s = Sound {
             plays: true,
@@ -370,11 +403,18 @@ impl Hologram {
         let start = i as f64 * length;
         let section = floor(start / (SECTION * self.beat) + 1e-9) as i64;
         let movement = section.div_euclid(self.sections);
-        let sound = self.sound(instrument, movement as u64);
+        let sound = self.sound(kind, instrument as u64, movement as u64);
         if !sound.plays {
             return;
         }
-        let tau = t - start;
+        let within = i.rem_euclid((SECTION / self.beats[instrument]) as i64);
+        let place = within % sound.motif;
+        let quarter = section.rem_euclid(4) as u64;
+        let off = Draw::of(self.settings.seed, [30 + instrument as u64, movement as u64, quarter, place as u64]);
+        let tau = t - start - self.settings.humanize * length * { off }.range(-0.5, 0.5);
+        if tau < 0.0 {
+            return;
+        }
         let held = if sound.decay > 0.0 {
             (tau / sound.attack).min(1.0) * exp(-tau / sound.decay)
         } else {
@@ -383,12 +423,7 @@ impl Hologram {
         if held < 1e-4 {
             return;
         }
-        let within = i.rem_euclid((SECTION / self.beats[instrument]) as i64);
-        let place = within % sound.motif;
-        let mut d = Draw::of(
-            self.settings.seed,
-            [5 + instrument as u64, movement as u64, section.rem_euclid(4) as u64, place as u64],
-        );
+        let mut d = Draw::of(self.settings.seed, [5 + instrument as u64, movement as u64, quarter, place as u64]);
         if d.chance(sound.rests) {
             return;
         }
@@ -410,7 +445,11 @@ impl Hologram {
             Kind::Bass => chord,
         };
         let semitones = key + degree(SCALES[scale], step) + 12 * octave;
-        let f = self.c4 * pow(2.0, f64::from(semitones) / 12.0);
+        let mut f = self.c4 * pow(2.0, f64::from(semitones) / 12.0);
+        if kind == Kind::Pad && self.asked > 0 {
+            let g = self.settings.pitches[self.places[d.pick(self.asked)]] * d.among(&[1.0, 2.0]);
+            f = snap(f, g, self.settings.speed, self.settings.rate);
+        }
         let level = sound.level * held * d.range(0.5, 1.0);
         Self::sing(&sound, kind == Kind::Bell, f, bend, level, t, tau, out);
     }
@@ -423,7 +462,7 @@ impl Hologram {
         for (instrument, kind) in INSTRUMENTS.iter().enumerate() {
             if *kind == Kind::Drone {
                 if self.drones[instrument] {
-                    let sound = self.sound(instrument, ALWAYS);
+                    let sound = self.sound(Kind::Drone, instrument as u64, ALWAYS);
                     let semitones = self.key + [0, 7][instrument] + 12 * sound.octave;
                     let f = self.c4 * pow(2.0, f64::from(semitones) / 12.0);
                     Self::sing(&sound, false, f, 0.0, sound.level, t, t, &mut out);
@@ -431,10 +470,27 @@ impl Hologram {
                 continue;
             }
             let i = floor(t / (self.beats[instrument] * self.beat)) as i64;
-            self.note(instrument, i, t, &mut out);
-            self.note(instrument, i - 1, t, &mut out);
+            for i in i - 1..=i + 1 {
+                self.note(instrument, i, t, &mut out);
+            }
         }
         let section = floor(t / (SECTION * self.beat)) as i64;
+        let speed = self.settings.speed;
+        for tone in 0..self.asked {
+            // A tone asked for: a drone moved to be heard there, its copies and its tremolo a few
+            // hertz as heard, not as played, so that it is one tone.
+            let mut sound = self.sound(Kind::Drone, 40 + tone as u64, ALWAYS);
+            let mut d = Draw::of(seed, [41, tone as u64, 0, 0]);
+            let f = self.c4 * pow(2.0, f64::from(self.key + 12 * sound.octave) / 12.0);
+            let f = snap(f, self.settings.pitches[self.places[tone]], speed, self.settings.rate);
+            for detune in &mut sound.detune[1..] {
+                *detune = 1.0 + d.range(-3.0, 3.0) / (speed * f);
+            }
+            sound.tremolo_rate = d.range(0.2, 4.0) / speed;
+            let movement = section.div_euclid(self.sections) as u64;
+            let level = sound.level * Draw::of(seed, [42, tone as u64, movement, 0]).range(0.4, 1.0);
+            Self::sing(&sound, false, f, 0.0, level, t, t, &mut out);
+        }
         let mut noise = Draw::of(seed, [9, n, 0, 0]);
         let bed = 0.5 * self.settings.bed;
         out.0 += bed * noise.range(-1.0, 1.0);
@@ -455,6 +511,20 @@ mod tests {
         let again = Hologram::new(Settings { seed: 3, ..Settings::default() });
         for n in (0..2000).rev() {
             assert_eq!(again.sample(n), forwards[n as usize], "sample {n}");
+        }
+    }
+
+    #[test]
+    fn a_snapped_note_is_heard_where_asked() {
+        for (f, g, speed) in [(130.8, 55.0, 356.0), (440.0, 110.0, 1000.0), (60.0, 261.6, 60.0), (2000.0, 41.2, 3000.0)] {
+            let rate = 44100.0;
+            let snapped = snap(f, g, speed, rate);
+            assert!((snapped - f).abs() <= rate / speed / 2.0 + 1e-9, "{f} moved to {snapped}");
+            for harmonic in 1..=4 {
+                let turned = (speed * snapped * f64::from(harmonic)).rem_euclid(rate);
+                let heard = turned.min(rate - turned);
+                assert!((heard - g * f64::from(harmonic)).abs() < 1e-6, "{f} at {speed}: heard at {heard}");
+            }
         }
     }
 
