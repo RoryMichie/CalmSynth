@@ -171,6 +171,9 @@ const INSTRUMENTS: [Kind; 9] =
 /// section a movement is cut into.
 const SECTION: f64 = 32.0;
 const SHORTEST: f64 = 8.0;
+/// How much louder a sudden loud section is than its own loudness: 4 dB (Rory, 12 November 2026,
+/// of 12 dB: "they can still exist, but they should be... only a bit louder").
+const BUMP: f64 = 1.585;
 
 /// A value from 0 to 1 that wanders without coming round, a new one each whole number of x.
 fn wander(key: u64, x: f64) -> f64 {
@@ -427,7 +430,7 @@ impl Hologram {
     fn loud(&self, section: u64) -> f64 {
         let mut d = Draw::of(self.settings.seed, [4, section, 0, 0]);
         let gain = pow(10.0, -18.0 * self.settings.dynamics * d.unit() / 20.0);
-        if d.chance(0.03 * self.settings.dynamics) { 4.0 * gain } else { gain }
+        if d.chance(0.03 * self.settings.dynamics) { BUMP * gain } else { gain }
     }
 
     /// The loudness at t, running from the section's own to the next's.
