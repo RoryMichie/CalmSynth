@@ -87,6 +87,12 @@
 //! loses up to 26 dB, which no filter after the kit can do, as it is each movement's own. At a
 //! variety of 0 every movement is composed alike, as all were.
 //!
+//! A movement variety makes busier is not louder for it (Rory, 15 November 2026, of dynamics at
+//! 0: "there is too much I think--some elements are now too loud, though the quietest ones are
+//! fine"): its notes are turned down to as loud as they would be together were every movement
+//! composed alike, or as the piece's movements usually are, whichever is louder, and none is
+//! turned up ([`Piece::even`]). So how far loud is from quiet is the dynamics' to say.
+//!
 //! Three things read it. A [`Reader`] gives the piece's sound at a time, and remembers what it
 //! worked out for the notes sounding and the section it is in, so that reading on costs the
 //! sines and little more; it reads the same whatever it remembers. A [`Player`] steps through the
@@ -100,7 +106,8 @@
 //! hologram.rs renders it. Tested below: any sample at any time, a reader that remembers reading
 //! as one that does not, a player at another rate as loud, a snapped note heard where asked,
 //! the ground's lines evenly apart, low, and heard where they are at two speeds, noise, clicks,
-//! and glides in as many movements as asked, variety none at 0, seeds apart, and bounded.
+//! and glides in as many movements as asked, variety none at 0 and making no movement louder,
+//! seeds apart, and bounded.
 
 use std::f64::consts::TAU;
 
@@ -330,6 +337,8 @@ const INSTRUMENTS: [Kind; 13] = [
 ];
 /// How many of them are drones, the first, which no longer play: the ground is in their place.
 const DRONES: usize = 2;
+/// The movements a piece's usual loudness is reckoned over.
+const USUAL: u64 = 16;
 /// The most lines of the ground's drone, and tones calling over it in a section.
 const LINES: usize = 10;
 const CALLS: usize = 2;
@@ -417,6 +426,8 @@ struct Playing {
     f: f64,
     bend: f64,
     level: f64,
+    /// The movement it is of.
+    movement: u64,
     /// For a pad, which of the pitches asked for it goes to, 0 up to 1 among them, and in which
     /// octave, as a ratio.
     goes: Option<(f64, f64)>,
@@ -472,6 +483,9 @@ pub struct Piece {
     beats: [f64; INSTRUMENTS.len()],
     ground: Ground,
     tones: [Tone; 4],
+    /// How loud a movement's instruments usually are together, were every movement composed
+    /// alike ([`Piece::power`]).
+    usual: f64,
 }
 
 impl Piece {
@@ -507,7 +521,53 @@ impl Piece {
             }
             Tone { sound, f: at(key + 12 * sound.octave), apart, tremolo: d.range(0.2, 4.0) }
         });
-        Self { seed, form, c4, key, scale, beat, sections, beats, ground, tones }
+        let mut piece = Self { seed, form, c4, key, scale, beat, sections, beats, ground, tones, usual: 0.0 };
+        let alike = Form { variety: 0.0, ..form };
+        piece.usual = (0..USUAL).map(|movement| piece.power(&alike, movement, false)).sum::<f64>() / USUAL as f64;
+        piece
+    }
+
+    /// How loud a movement's instruments are together in a form, as a power: reckoned from
+    /// which play, how loud each is, how often it rests, and how long its notes ring, and so
+    /// near enough to set one movement against another, not a measure.
+    fn power(&self, form: &Form, movement: u64, geared: bool) -> f64 {
+        let through = form.through(self.seed, movement);
+        let mut power = 0.0;
+        for (instrument, &kind) in INSTRUMENTS.iter().enumerate().skip(DRONES) {
+            let sound = sound(self.seed, form, kind, instrument as u64, movement);
+            if !sound.plays {
+                continue;
+            }
+            let gear = if geared { self.gear(instrument, movement) } else { 0 };
+            let length = self.beats[instrument] * self.beat * pow(2.0, f64::from(gear));
+            // A struck note's power over its length: that of exp(-tau / decay), squared.
+            let rings = if sound.decay > 0.0 {
+                let x = 2.0 * length / sound.decay;
+                (1.0 - exp(-x)) / x
+            } else {
+                1.0
+            };
+            let tone = if kind == Kind::Noise {
+                1.0 / 3.0
+            } else {
+                sound.amps[..sound.partials].iter().map(|a| 0.5 * a * a).sum::<f64>()
+            };
+            // A note's level is drawn from a half of the sound's to the whole: 7/12 of its power.
+            power += sound.level * sound.level * 7.0 / 12.0 * tone * rings * through.likely(1.0 - sound.rests);
+        }
+        power
+    }
+
+    /// What a movement's notes are turned down by, so that the movements variety makes busier
+    /// are not louder for it: to as loud as it would be were every movement composed alike, or
+    /// as the piece usually is, whichever is louder; and never up. 1 with no variety.
+    fn even(&self, movement: u64) -> f64 {
+        if self.form.variety <= 0.0 {
+            return 1.0;
+        }
+        let alike = Form { variety: 0.0, ..self.form };
+        let (own, is) = (self.power(&alike, movement, false), self.power(&self.form, movement, true));
+        if is <= 0.0 { 1.0 } else { (own.max(self.usual) / is).sqrt().min(1.0) }
     }
 
     /// How many times over an instrument's notes are doubled in length through a movement, or
@@ -654,7 +714,7 @@ impl Piece {
             (mix(i as u64 ^ mix(instrument as u64)), sound.hold, about.min(20_000.0))
         });
         let bell = matches!(kind, Kind::Bell | Kind::Click);
-        Some(Playing { sound, bell, start, off, length, f, bend, level, goes, noise })
+        Some(Playing { sound, bell, start, off, length, f, bend, level, movement: section.movement, goes, noise })
     }
 }
 
@@ -786,7 +846,7 @@ fn sound(seed: u64, form: &Form, kind: Kind, instrument: u64, movement: u64) -> 
             stretch = d.range(1.3, 2.3);
             s.attack = 0.0005;
             s.decay = d.log(0.01, 0.2);
-            s.level = 2.0;
+            s.level = 1.4;
             s.octave = -1 + d.pick(3) as i32;
             s.rests = 0.35;
             s.motif = d.among(&[3, 4, 5, 7, 8]);
@@ -879,7 +939,7 @@ fn sing(
     let tremolo = 1.0 - sound.tremolo * sound.wanders.map_or(0.5 + 0.5 * wave(turn), |key| wander(key, turn));
     let wobble = sound.vibrato / (TAU * sound.vibrato_rate) * wave(sound.vibrato_rate * t);
     let (about, wide, depth) = sound.colour;
-    let gain = level * tremolo / (sound.copies as f64).sqrt() / (1.0 - 0.6 * depth);
+    let gain = level * tremolo / (sound.copies as f64).sqrt() / (1.0 - 0.3 * depth);
     let along = tau + 0.5 * bend * tau * tau + wobble;
     // How many times the rate a hertz of the piece is, as it is read now.
     let turns = controls.speed * (1.0 + bend * tau) / controls.rate;
@@ -922,6 +982,8 @@ pub struct Reader {
     section: Option<(Section, f64, f64, f64)>,
     /// The movement the tones' levels are of, and the levels.
     levels: (u64, [f64; 4]),
+    /// The last two movements notes were of, and what each one's are turned down by.
+    evens: [(u64, f64); 2],
 }
 
 impl Default for Reader {
@@ -932,6 +994,7 @@ impl Default for Reader {
             calls: None,
             section: None,
             levels: (ALWAYS, [0.0; 4]),
+            evens: [(ALWAYS, 1.0); 2],
         }
     }
 }
@@ -993,6 +1056,7 @@ impl Reader {
                 asked += 1;
             }
         }
+        let evens = &mut self.evens;
         for (instrument, notes) in self.notes.iter_mut().enumerate() {
             let instrument = instrument + DRONES;
             let (gear, length) = gears[instrument];
@@ -1001,6 +1065,16 @@ impl Reader {
                 let slot = &mut notes[i.rem_euclid(NEAR as i64) as usize];
                 if (slot.0, slot.1) != (i, gear) {
                     *slot = (i, gear, piece.note(instrument, gear, i));
+                    if let Some(note) = &mut slot.2 {
+                        // A note is as loud as its own movement's are, so none steps as it sounds.
+                        if evens[0].0 != note.movement {
+                            evens.swap(0, 1);
+                            if evens[0].0 != note.movement {
+                                evens[0] = (note.movement, piece.even(note.movement));
+                            }
+                        }
+                        note.level *= evens[0].1;
+                    }
                 }
                 let Some(note) = &slot.2 else { continue };
                 let tau = t - note.start - controls.humanize * note.off;
@@ -1385,6 +1459,22 @@ mod tests {
         for sound in [a, b] {
             let peak = sound.iter().fold(0.0f32, |peak, x| peak.max(x.abs()));
             assert!(peak > 0.01 && peak < 4.0, "peak {peak}");
+        }
+    }
+
+    #[test]
+    fn variety_makes_no_movement_louder() {
+        for seed in 0..6 {
+            let piece = Piece::new(seed, Form { variety: 1.0, ..Form::default() });
+            let alike = Form { variety: 0.0, ..piece.form };
+            for movement in 0..40 {
+                let (even, is) = (piece.even(movement), piece.power(&piece.form, movement, true));
+                let most = piece.power(&alike, movement, false).max(piece.usual);
+                assert!(even <= 1.0 && is * even * even <= most * 1.000_001, "{seed} {movement}: {even}");
+            }
+            assert!((0..40).any(|movement| piece.even(movement) < 0.9), "{seed}: some are turned down");
+            let none = Piece::new(seed, alike);
+            assert!((0..40).all(|movement| none.even(movement) == 1.0));
         }
     }
 }

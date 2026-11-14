@@ -7176,7 +7176,7 @@ static ABOUT: &[About] = &[
             ),
             (
                 "variety",
-                "How different the parts of the piece are from one another, from 0 to 1. 0.5 is the default. With more variety, some parts are busier than the density and some emptier, each instrument plays longer or shorter notes from one part to the next, and most parts have a colour of their own: a band of pitches where they are loudest. At 0 every part is composed alike.",
+                "How different the parts of the piece are from one another, from 0 to 1. 0.5 is the default. With more variety, some parts are busier than the density and some emptier, each instrument plays longer or shorter notes from one part to the next, and most parts have a colour of their own: a band of pitches where they are loudest. A busier part is turned down so that it is no louder than the rest, which leaves how loud parts are against each other to the dynamics input. At 0 every part is composed alike.",
             ),
         ],
     },
