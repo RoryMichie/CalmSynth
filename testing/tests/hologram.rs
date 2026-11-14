@@ -90,6 +90,25 @@ fn a_pitch_asked_for_is_heard_there() {
 }
 
 #[test]
+fn the_ground_is_an_input_and_stays_where_it_is() {
+    let quiet = [(HologramKit::BED, 0.0), (HologramKit::DYNAMICS, 0.0), (HologramKit::GROUND, 0.0)];
+    let full = [quiet[0], quiet[1], (HologramKit::GROUND, 1.0)];
+    // What the ground adds is the same at another speed: it is made as heard.
+    let added = |speed: f32| {
+        let with =
+            held(HologramKit::of(2), &[full[0], full[1], full[2], (HologramKit::SPEED, speed)], 60, CONFIG, 8000);
+        let without =
+            held(HologramKit::of(2), &[quiet[0], quiet[1], quiet[2], (HologramKit::SPEED, speed)], 60, CONFIG, 8000);
+        with.iter().zip(&without).map(|(a, b)| a - b).collect::<Vec<f32>>()
+    };
+    let (slow, fast) = (added(356.0), added(357.0));
+    assert!(rms(&slow) > 0.01, "the ground sounds");
+    // But for the tones that call over it, which come and go with the piece's sections.
+    let apart = slow.iter().zip(&fast).map(|(a, b)| a - b).collect::<Vec<f32>>();
+    assert!(rms(&apart) < 0.5 * rms(&slow), "{} apart of {}", rms(&apart), rms(&slow));
+}
+
+#[test]
 fn key_tracking_moves_the_speed() {
     // An octave over middle C at a tracking of 1 is twice the speed.
     let tracked = held(kit(1.0), &[], 72, CONFIG, 4000);
@@ -119,7 +138,7 @@ fn the_composition_settings_compose_the_piece() {
         &held(HologramKit::of(0), &[], 60, CONFIG, 4000),
     );
     // Each one set is another piece, and the setting is kept.
-    for name in ["density", "patterns", "change", "regularity", "motion"] {
+    for name in ["density", "patterns", "change", "regularity", "motion", "noise", "clicks", "glides", "variety"] {
         let spec = HologramKit::of(0).with_setting(name, &SettingChange::Number(0.9)).unwrap();
         let kept = spec.settings().into_iter().find(|setting| setting.name == name).unwrap();
         assert_eq!(format!("{:?}", kept.value), "Number { value: 0.9, unit: \"\" }", "{name}");

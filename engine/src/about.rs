@@ -7092,7 +7092,7 @@ static ABOUT: &[About] = &[
     },
     About {
         name: "hologram",
-        text: "A source of glitch textures: beeps, chirps, metallic hums and noise, the kind often called holograms. Sound designers make them by playing hours of ambient music hundreds of times too fast, through a resampler with no filter. This kit makes the same sound without the music.\n\nIt composes a piece of music from the seed: drones, pads, melodies, an arpeggio, a bell and a bass. The piece is never played. The kit only reads it at the speed, and everything in it folds down into the range you hear. A held note becomes a beep. A drone becomes a hum. Vibrato becomes a metallic ring. Nothing in the piece repeats on a regular beat, so the texture has no rhythm of its own.\n\nEach key plays its own place in the piece, and the same key always plays the same texture. Change the seed for a new piece, or move the position to hear more of this one. A lower speed gives longer beeps and more space. A higher speed gives a denser, noisier texture.\n\nThe four pitches tune the texture. Set one to a frequency and you hear a steady tone there, with the pads drawn to it. Use them to put a bass under the glitches, or to make the texture fit a key.\n\nThe kit does not stop by itself. Put an envelope after it to shape each note.",
+        text: "A source of glitch textures: beeps, chirps, metallic hums and noise, the kind often called holograms. Sound designers make them by playing hours of ambient music hundreds of times too fast, through a resampler with no filter. This kit makes the same sound without the music.\n\nIt composes a piece of music from the seed: pads, melodies, an arpeggio, a bell, a bass, drums, bursts of noise and a voice that glides. The piece is never played. The kit only reads it at the speed, and everything in it folds down into the range you hear. A held note becomes a beep. A glide becomes a chirp. A drum becomes a click. Vibrato becomes a metallic ring. Nothing in the piece repeats on a regular beat, so the texture has no rhythm of its own.\n\nUnder the piece is the ground: a low drone of evenly spaced tones, with longer tones that call over it in the piece's key. The ground is made as you hear it, so it stays where it is at any speed.\n\nEach key plays its own place in the piece, and the same key always plays the same texture. Change the seed for a new piece, or move the position to hear more of this one. A lower speed gives longer beeps and more space. A higher speed gives a denser, noisier texture.\n\nThe four pitches tune the texture. Set one to a frequency and you hear a steady tone there, with the pads drawn to it. Use them to put a bass under the glitches, or to make the texture fit a key.\n\nThe kit does not stop by itself. Put an envelope after it to shape each note.",
         inputs: &[
             (
                 "speed",
@@ -7118,6 +7118,10 @@ static ABOUT: &[About] = &[
             ("pitch 2", "A second pitch to hear, in Hz. 0 is none."),
             ("pitch 3", "A third pitch to hear, in Hz. 0 is none."),
             ("pitch 4", "A fourth pitch to hear, in Hz. 0 is none."),
+            (
+                "ground",
+                "The level of the ground, from 0 to 1. 0.5 is the default. The ground is a low drone in the piece's key, which each seed tunes and voices its own way, and the longer tones that call over it. It does not move with the speed. At 0 there is none, and the texture is only what folds.",
+            ),
         ],
         outputs: &[("audio", "The texture, in stereo.")],
         settings: &[
@@ -7157,6 +7161,22 @@ static ABOUT: &[About] = &[
             (
                 "motion",
                 "How much the piece's notes waver, from 0 to 1. 0.5 is the default. Wavering in the piece becomes the metallic ring in the texture. At 0 notes are steady, so you hear clean beeps and hums. At 1 the ring is twice as deep.",
+            ),
+            (
+                "noise",
+                "How much of the piece has bursts of noise in it, from 0 to 1. 0.5 is the default. Each part of the piece that has them gives them its own colour, from hiss to a dull crackle to a band of noise around one pitch. At 0 there are none, and at 1 every part has them.",
+            ),
+            (
+                "clicks",
+                "How much of the piece has drums in it, from 0 to 1. 0.5 is the default. A drum is over within a few samples at this speed, so you hear a click. At 0 there are none, and at 1 every part of the piece has them.",
+            ),
+            (
+                "glides",
+                "How much the piece's notes slide in pitch, from 0 to 1. 0.5 is the default. A slide in the piece is a chirp in the texture, sweeping up or down and turning back where it folds. Higher values give more parts of the piece a gliding voice, and make the melodies bend more often and further. At 0 nothing slides.",
+            ),
+            (
+                "variety",
+                "How different the parts of the piece are from one another, from 0 to 1. 0.5 is the default. With more variety, some parts are busier than the density and some emptier, each instrument plays longer or shorter notes from one part to the next, and most parts have a colour of their own: a band of pitches where they are loudest. At 0 every part is composed alike.",
             ),
         ],
     },

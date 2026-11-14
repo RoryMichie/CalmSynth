@@ -13,12 +13,15 @@
 //! from where it was. With key tracking, the speed follows the note, at 1 doubling each octave up
 //! from middle C, glides and bends with it.
 //!
-//! How the piece is composed is five settings, each from 0 to 1 (Rory, 12 November 2026: "some
+//! How the piece is composed is nine settings, each from 0 to 1 (Rory, 12 November 2026: "some
 //! settings to control how the piece is composed"): density, patterns, change, regularity, and
-//! motion, which calmsynth_dsp::hologram's `Form` says the whole of. As they rest, a half, a half,
-//! a half, 0, and a half, the piece is as it was before there were any.
+//! motion, and since 14 November noise, clicks, glides, and variety, which calmsynth_dsp::
+//! hologram's `Form` says the whole of.
 //!
-//! The speed, the position, the dynamics, the bed, humanize, and four pitches are inputs. A pitch
+//! The speed, the position, the dynamics, the bed, humanize, four pitches, and the ground are
+//! inputs. The ground is the level of the low drone under the piece and the tones over it, which
+//! are made as heard and so stay where they are at any speed; it is the last input, so that the
+//! others are numbered as they were. A pitch
 //! is in hertz as heard, and 0 is none: each is a tone held through the piece, and every pad note
 //! goes to one of them or its octave, so the texture may be given a bass, or tuned. The piece is
 //! made at the rate setting, 44100 Hz unless set, where it folds, and given at the engine's, so a
@@ -26,11 +29,12 @@
 //! samples late at any rate but its own, which is not declared, as a source has nothing to be in
 //! time with. It makes nothing that holds a voice: an envelope after it does.
 //!
-//! About 4 percent of a core a voice at 44100 Hz (render/examples/hologram.rs).
+//! About 5 percent of a core a voice at 44100 Hz (render/examples/hologram.rs).
 //!
 //! Tested in dsp/src/hologram.rs and testing/tests/hologram.rs: a note the same each time and in
-//! any blocks, keys and seeds apart, a pitch asked for heard there, key tracking
-//! moving the speed, and the same sound at another engine rate; and as every kind is, in
+//! any blocks, keys and seeds apart, a pitch asked for heard there, the ground an input and
+//! where it is at another speed, key tracking moving the speed, and the same sound at another
+//! engine rate; and as every kind is, in
 //! testing/tests/kinds.rs and allocation.rs.
 
 use std::fmt;
@@ -100,6 +104,7 @@ impl HologramKit {
     pub const HUMANIZE: usize = 4;
     /// The first of the four pitches.
     pub const PITCH: usize = 5;
+    pub const GROUND: usize = 9;
     pub const AUDIO: usize = 0;
     /// The most a seed may be.
     pub const SEEDS: i64 = 999_999;
@@ -150,6 +155,10 @@ impl ModuleSpec for HologramKit {
             composed("change", self.form.change),
             composed("regularity", self.form.regularity),
             composed("motion", self.form.motion),
+            composed("noise", self.form.noise),
+            composed("clicks", self.form.clicks),
+            composed("glides", self.form.glides),
+            composed("variety", self.form.variety),
         ]
     }
 
@@ -163,6 +172,10 @@ impl ModuleSpec for HologramKit {
             "change" => changed.form.change = share()?,
             "regularity" => changed.form.regularity = share()?,
             "motion" => changed.form.motion = share()?,
+            "noise" => changed.form.noise = share()?,
+            "clicks" => changed.form.clicks = share()?,
+            "glides" => changed.form.glides = share()?,
+            "variety" => changed.form.variety = share()?,
             "rate" => changed.rate = change.number()?.clamp(4000.0, 192_000.0),
             "key tracking" => changed.tracking = change.number()?.clamp(0.0, 1.0),
             "seconds per key" => changed.per_key = change.number()?.clamp(0.0, 36_000.0),
@@ -207,6 +220,7 @@ impl ModuleSpec for HologramKit {
             pitch("pitch 2"),
             pitch("pitch 3"),
             pitch("pitch 4"),
+            share("ground", 0.5),
         ]
     }
 
@@ -249,6 +263,7 @@ impl Voice for HologramVoice {
         let bed = inputs.mono(HologramKit::BED);
         let humanize = inputs.mono(HologramKit::HUMANIZE);
         let pitches = [0, 1, 2, 3].map(|pitch| inputs.mono(HologramKit::PITCH + pitch));
+        let ground = inputs.mono(HologramKit::GROUND);
         let [left, right] = outputs.stereo(HologramKit::AUDIO);
         let tracked = if self.tracking > 0.0 && note.frequency > 0.0 {
             libm::pow(note.frequency / MIDDLE_C, self.tracking)
@@ -265,6 +280,7 @@ impl Voice for HologramVoice {
                 bed: within(bed[n], 0.0, 1.0),
                 humanize: within(humanize[n], 0.0, 1.0),
                 pitches: pitches.map(|pitch| within(pitch[n], 0.0, 20_000.0)),
+                ground: within(ground[n], 0.0, 1.0),
             };
             let from = place + within(position[n], 0.0, 360_000.0);
             (left[n], right[n]) = self.player.next(&self.piece, &controls, from, self.host);
