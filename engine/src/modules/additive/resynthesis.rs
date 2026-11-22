@@ -33,6 +33,10 @@
 //! its frequency over the pitch, to the nearest whole number, so choosing by number chooses
 //! about the harmonics of the note.
 //!
+//! What plays the analysis is a [`Player`], told each frame where in it to play: the unit here
+//! keeps where a recording is, by its speed or position, and the live resynthesis (live.rs) plays
+//! the same way an analysis made as its sound comes.
+//!
 //! Tested in testing/tests/additive.rs.
 
 use std::collections::BinaryHeap;
@@ -349,78 +353,36 @@ impl ModuleSpec for Resynthesis {
 
     fn partial_unit(&self, config: &EngineConfig, capacity: usize) -> Option<Box<dyn Unit>> {
         let analysis = self.analysis().unwrap_or_default();
-        let noise = if self.bins { 0 } else { (NOISE_BANDS * self.noise_density).min(capacity / 2) };
-        let most = analysis.most_heard();
-        let gradient = if self.bins {
-            analysis.bands.iter().map(|band| Gradient::new(band.window + 2)).collect()
-        } else {
-            Vec::new()
-        };
-        let most_peaks = analysis.bands.iter().map(|band| band.most_peaks).max().unwrap_or(0);
-        let reference = pitch::tracked(pitch::frequency_of_key(self.root), self.tracking) as f32;
-        // Each band's first track, bins to a side, and bin's width: the rate over the window,
-        // the hop being an eighth of the window.
-        let mut first = 0u32;
-        let layout = analysis
-            .bands
-            .iter()
-            .map(|band| {
-                let bins = (band.window / 2 + 1) as u32;
-                let made = (first, bins, (1.0 / (8.0 * band.hop)) as f32);
-                first += 2 * bins;
-                made
-            })
-            .collect();
+        let player = Player::new(&analysis, &self.made(config, capacity));
         Some(Box::new(ResynthesisUnit {
-            gradient,
-            scratch: Scratch::new(if self.bins { most_peaks } else { 0 }),
             analysis,
-            reference,
-            by_position: self.by_position,
-            locking: self.locking,
+            player,
             looped: self.looped,
-            attack: if self.attacks { self.attack } else { 0.0 },
             attacking: 0.0,
             seconds: 0.0,
             ahead: 0.0,
             fresh: true,
-            rate: config.sample_rate,
-            noise: vec![Wanderer::default(); noise].into_boxed_slice(),
-            density: if noise > 0 { self.noise_density.min(noise / NOISE_BANDS).max(1) } else { 0 },
-            draws: 0,
-            phases: vec![0.0; capacity].into_boxed_slice(),
-            cycles: vec![0.0; capacity].into_boxed_slice(),
-            slot_of: Vec::with_capacity(most),
-            peak_of: Vec::with_capacity(most),
-            layout,
-            leaders: Vec::with_capacity(most),
-            heard: Vec::with_capacity(most),
-            kept: Vec::with_capacity(capacity),
-            slots: Vec::with_capacity(capacity),
-            next: Vec::with_capacity(capacity),
-            used: vec![false; capacity],
-            was_used: vec![false; capacity],
         }))
     }
 
-    fn partial_unit_memory(&self, _: &EngineConfig, capacity: usize) -> usize {
-        let analysis = self.analysis();
-        let most = analysis.as_ref().map_or(1, |a| a.most_heard());
-        let gradient = match (&analysis, self.bins) {
-            (Some(a), true) => {
-                let most_peaks = a.bands.iter().map(|band| band.most_peaks).max().unwrap_or(0);
-                a.bands.iter().map(|band| (band.window + 2) * 20).sum::<usize>() + most_peaks * 34
-            }
-            _ => 0,
-        };
-        let noise = if self.bins { 0 } else { (NOISE_BANDS * self.noise_density).min(capacity / 2) };
-        std::mem::size_of::<ResynthesisUnit>()
-            + gradient
-            + most * (std::mem::size_of::<Heard>() + 2 * std::mem::size_of::<u32>())
-            + capacity * std::mem::size_of::<f64>()
-            + noise * std::mem::size_of::<Wanderer>()
-            + capacity * std::mem::size_of::<f32>()
-            + capacity * (std::mem::size_of::<Heard>() + 2 * std::mem::size_of::<(u32, u32)>() + 2)
+    fn partial_unit_memory(&self, config: &EngineConfig, capacity: usize) -> usize {
+        let analysis = self.analysis().unwrap_or_default();
+        std::mem::size_of::<ResynthesisUnit>() + Player::memory(&analysis, &self.made(config, capacity))
+    }
+}
+
+impl Resynthesis {
+    /// What its player is made with.
+    fn made(&self, config: &EngineConfig, capacity: usize) -> Made {
+        Made {
+            capacity,
+            noise_density: self.noise_density,
+            reference: pitch::tracked(pitch::frequency_of_key(self.root), self.tracking) as f32,
+            by_position: self.by_position,
+            locking: self.locking,
+            attack: if self.attacks { self.attack } else { 0.0 },
+            rate: config.sample_rate,
+        }
     }
 }
 
@@ -711,19 +673,35 @@ fn step(
     gradient.moment = Some(m + 1);
 }
 
+/// A recording played: where it is in it, and what plays its analysis there.
 struct ResynthesisUnit {
+    analysis: Arc<Analysis>,
+    player: Player,
+    looped: bool,
+    /// How much is left of an attack playing at its own speed.
+    attacking: f64,
+    /// Where it is in the recording, in seconds, in speed mode.
+    seconds: f64,
+    /// How far, in seconds of the recording, attacks played at their own speed have run ahead of
+    /// where the speed alone would be, which the playing after them catches up.
+    ahead: f64,
+    /// A note has begun, and its start is taken at the next frame.
+    fresh: bool,
+}
+
+/// What plays an analysis as partials, at the place in it it is told each frame: a recording's
+/// ([`Resynthesis`]) or that of sound as it comes (live.rs), which differ only in where the
+/// analysis is from and how the place moves.
+pub(super) struct Player {
     /// Each band's bins' phases by their gradient, and what finding them works in.
     gradient: Vec<Gradient>,
     scratch: Scratch,
-    analysis: Arc<Analysis>,
     /// The pitch at which the recording plays as it was.
     reference: f32,
     by_position: bool,
     locking: Locking,
-    looped: bool,
-    /// How long an attack plays at its own speed, 0 for not at all; and how much of one is left.
+    /// How long an attack plays at its own speed, 0 for not at all.
     attack: f64,
-    attacking: f64,
     /// The sample rate, the partials of noise and how many to a band, and draws taken this note.
     rate: f64,
     noise: Box<[Wanderer]>,
@@ -741,13 +719,6 @@ struct ResynthesisUnit {
     /// that lead, each its side, frequency, place among those heard, and its band's bin.
     layout: Vec<(u32, u32, f32)>,
     leaders: Vec<(u32, f32, u32, f32)>,
-    /// Where it is in the recording, in seconds, in speed mode.
-    seconds: f64,
-    /// How far, in seconds of the recording, attacks played at their own speed have run ahead of
-    /// where the speed alone would be, which the playing after them catches up.
-    ahead: f64,
-    /// A note has begun, and its start is taken at the next frame.
-    fresh: bool,
     /// Every track at the moment; those kept, in the order of their tracks.
     heard: Vec<Heard>,
     kept: Vec<Heard>,
@@ -760,15 +731,128 @@ struct ResynthesisUnit {
     was_used: Vec<bool>,
 }
 
-impl ResynthesisUnit {
+/// What a player is told each frame: where it is in the analysis, in seconds, and how much of an
+/// attack at its own speed is left there; the speed it moves at; the pitch, in hertz; and the
+/// levels of the partials and of the noise.
+pub(super) struct Playing {
+    pub at: f64,
+    pub attacking: f64,
+    pub speed: f32,
+    pub hertz: f32,
+    pub level: f32,
+    pub noise: f32,
+}
+
+/// What a player is made with.
+pub(super) struct Made {
+    /// How many slots its chain's lists hold, and how many partials play each critical band of
+    /// noise.
+    pub capacity: usize,
+    pub noise_density: usize,
+    /// The pitch at which the analysis plays as it was.
+    pub reference: f32,
+    pub by_position: bool,
+    pub locking: Locking,
+    pub attack: f64,
+    pub rate: f64,
+}
+
+/// The partials of noise a player has: none for bins, which hold their noise.
+fn noise_partials(bins: bool, density: usize, capacity: usize) -> usize {
+    if bins { 0 } else { (NOISE_BANDS * density).min(capacity / 2) }
+}
+
+impl Player {
+    /// A player of `analysis`, or of one of its bands and their sizes.
+    pub(super) fn new(analysis: &Analysis, made: &Made) -> Self {
+        let capacity = made.capacity;
+        let noise = noise_partials(analysis.bins, made.noise_density, capacity);
+        let most = analysis.most_heard();
+        let gradient = if analysis.bins {
+            analysis.bands.iter().map(|band| Gradient::new(band.window + 2)).collect()
+        } else {
+            Vec::new()
+        };
+        let most_peaks = analysis.bands.iter().map(|band| band.most_peaks).max().unwrap_or(0);
+        // Each band's first track, bins to a side, and bin's width: the rate over the window,
+        // the hop being an eighth of the window.
+        let mut first = 0u32;
+        let layout = analysis
+            .bands
+            .iter()
+            .map(|band| {
+                let bins = (band.window / 2 + 1) as u32;
+                let made = (first, bins, (1.0 / (8.0 * band.hop)) as f32);
+                first += 2 * bins;
+                made
+            })
+            .collect();
+        Self {
+            gradient,
+            scratch: Scratch::new(if analysis.bins { most_peaks } else { 0 }),
+            reference: made.reference,
+            by_position: made.by_position,
+            locking: made.locking,
+            attack: made.attack,
+            rate: made.rate,
+            noise: vec![Wanderer::default(); noise].into_boxed_slice(),
+            density: if noise > 0 { made.noise_density.min(noise / NOISE_BANDS).max(1) } else { 0 },
+            draws: 0,
+            phases: vec![0.0; capacity].into_boxed_slice(),
+            cycles: vec![0.0; capacity].into_boxed_slice(),
+            slot_of: Vec::with_capacity(most),
+            peak_of: Vec::with_capacity(most),
+            layout,
+            leaders: Vec::with_capacity(most),
+            heard: Vec::with_capacity(most),
+            kept: Vec::with_capacity(capacity),
+            slots: Vec::with_capacity(capacity),
+            next: Vec::with_capacity(capacity),
+            used: vec![false; capacity],
+            was_used: vec![false; capacity],
+        }
+    }
+
+    /// Bytes [`Player::new`] allocates.
+    pub(super) fn memory(analysis: &Analysis, made: &Made) -> usize {
+        use std::mem::size_of;
+        let capacity = made.capacity;
+        let noise = noise_partials(analysis.bins, made.noise_density, capacity);
+        let most = analysis.most_heard();
+        // What a step of the gradient works in: its phases, which are done and risen, their order,
+        // and the heap, which holds one where there are no bins.
+        let most_peaks =
+            if analysis.bins { analysis.bands.iter().map(|band| band.most_peaks).max().unwrap_or(0) } else { 0 };
+        let scratch = most_peaks * (size_of::<f64>() + 2 * size_of::<bool>() + size_of::<u32>())
+            + (2 * most_peaks + 1) * size_of::<(u32, u32)>();
+        // Each band's phases, levels, and moments.
+        let gradient = if analysis.bins {
+            analysis.bands.len() * size_of::<Gradient>()
+                + analysis
+                    .bands
+                    .iter()
+                    .map(|band| (band.window + 2) * (size_of::<f64>() + size_of::<f32>() + size_of::<isize>()))
+                    .sum::<usize>()
+        } else {
+            0
+        };
+        gradient
+            + scratch
+            + analysis.bands.len() * size_of::<(u32, u32, f32)>()
+            + most * (size_of::<Heard>() + 2 * size_of::<u32>() + size_of::<(u32, f32, u32, f32)>())
+            + noise * size_of::<Wanderer>()
+            + capacity * (size_of::<f32>() + size_of::<f64>())
+            + capacity * (size_of::<Heard>() + 2 * size_of::<(u32, u32)>() + 2)
+    }
+
     /// Every track heard `seconds` in: in each band, between the peaks about it at their times.
-    fn hear(&mut self, seconds: f64) {
+    fn hear(&mut self, analysis: &Analysis, seconds: f64) {
         self.heard.clear();
         if seconds < 0.0 {
             return;
         }
         let s = seconds;
-        for band in &self.analysis.bands {
+        for band in &analysis.bands {
             if band.hop <= 0.0 {
                 continue;
             }
@@ -942,8 +1026,7 @@ impl ResynthesisUnit {
     /// Every band's bins' phases by their gradient brought to the moment after `at`, the one the
     /// bins are steered to meet: stepped on from the last, or begun from the recording, moved,
     /// after a jump.
-    fn integrate(&mut self, at: f64, attacking: f64, now: f64, ratio: f32, speed: f32) {
-        let analysis = Arc::clone(&self.analysis);
+    fn integrate(&mut self, analysis: &Analysis, at: f64, attacking: f64, now: f64, ratio: f32, speed: f32) {
         for (b, band) in analysis.bands.iter().enumerate() {
             if band.hop <= 0.0 {
                 continue;
@@ -955,7 +1038,8 @@ impl ResynthesisUnit {
                 Some(m) if m <= target && target - m <= MOST_STEPS => {
                     for m in m..target {
                         // When the playing is now to reach the next, from when the last was to be.
-                        let time = now + self.until(at, attacking, (m + 1) as f64 * band.hop, speed) * self.rate;
+                        let time =
+                            now + self.until(analysis, at, attacking, (m + 1) as f64 * band.hop, speed) * self.rate;
                         let last = self.gradient[b].time;
                         let seconds = if time > last { (time - last) / self.rate } else { band.hop / f64::from(speed) };
                         let time = last + seconds * self.rate;
@@ -999,7 +1083,7 @@ impl ResynthesisUnit {
                         gradient.found[local] = target;
                     }
                     gradient.moment = Some(target);
-                    let time = now + self.until(at, attacking, target as f64 * band.hop, speed) * self.rate;
+                    let time = now + self.until(analysis, at, attacking, target as f64 * band.hop, speed) * self.rate;
                     self.gradient[b].time = time;
                 }
             }
@@ -1028,7 +1112,7 @@ impl ResynthesisUnit {
     /// Seconds of output from `from` in the recording, `attacking` left of an attack there, to
     /// `to`, as the playing will move: slowed, attacks at their own speed. Where it will not get
     /// there, as held still or by position, as at its own speed.
-    fn until(&self, from: f64, attacking: f64, to: f64, speed: f32) -> f64 {
+    fn until(&self, analysis: &Analysis, from: f64, attacking: f64, to: f64, speed: f32) -> f64 {
         let speed = f64::from(speed);
         if self.by_position || speed.abs() < 1e-3 || to <= from {
             return to - from;
@@ -1041,7 +1125,7 @@ impl ResynthesisUnit {
         let run = (to - t).min(attacking.max(0.0));
         (t, out) = (t + run, out + run);
         while t < to {
-            match self.onset_from(t).filter(|&o| o < to) {
+            match onset_from(analysis, t).filter(|&o| o < to) {
                 Some(onset) => {
                     out += (onset - t) / speed;
                     let run = (to - onset).min(attack);
@@ -1055,12 +1139,12 @@ impl ResynthesisUnit {
         }
         out
     }
+}
 
-    /// The first onset at or after `from`, by its place among them.
-    fn onset_from(&self, from: f64) -> Option<f64> {
-        let onsets = &self.analysis.onsets;
-        onsets.get(onsets.partition_point(|&o| o < from)).copied()
-    }
+/// The first onset of `analysis` at or after `from`, by its place among them.
+fn onset_from(analysis: &Analysis, from: f64) -> Option<f64> {
+    let onsets = &analysis.onsets;
+    onsets.get(onsets.partition_point(|&o| o < from)).copied()
 }
 
 impl Unit for ResynthesisUnit {
@@ -1080,18 +1164,19 @@ impl Unit for ResynthesisUnit {
             let onsets = &self.analysis.onsets;
             let last = onsets.partition_point(|&o| o <= self.seconds);
             self.attacking = match last.checked_sub(1).map(|at| onsets[at]) {
-                Some(onset) if self.seconds < onset + self.attack => onset + self.attack - self.seconds,
+                Some(onset) if self.seconds < onset + self.player.attack => onset + self.player.attack - self.seconds,
                 _ => 0.0,
             };
         }
-        let mut at = if self.by_position { position.clamp(0.0, 1.0) * length } else { self.seconds };
+        let (by_position, attack, rate) = (self.player.by_position, self.player.attack, self.player.rate);
+        let mut at = if by_position { position.clamp(0.0, 1.0) * length } else { self.seconds };
         let attacking_at = self.attacking;
         if self.looped && length > 0.0 {
             at = at.rem_euclid(length);
         }
-        if !self.by_position {
-            let step = FRAME as f64 / self.rate;
-            let slowed = self.attack > 0.0 && speed > 0.0 && speed < 1.0;
+        if !by_position {
+            let step = FRAME as f64 / rate;
+            let slowed = attack > 0.0 && speed > 0.0 && speed < 1.0;
             if !slowed {
                 self.ahead = 0.0;
             }
@@ -1113,15 +1198,34 @@ impl Unit for ResynthesisUnit {
                 self.seconds = to;
                 // An attack reached: from it, its own speed.
                 if slowed {
-                    if let Some(onset) = self.onset_from(at).filter(|&o| o <= to) {
+                    if let Some(onset) = onset_from(&self.analysis, at).filter(|&o| o <= to) {
                         self.seconds = onset;
-                        self.attacking = self.attack;
+                        self.attacking = attack;
                     }
                 }
             }
         }
+        let playing = Playing { at, attacking: attacking_at, speed, hertz, level, noise };
+        self.player.play(&self.analysis, context, out, &playing);
+    }
+
+    fn note_on(&mut self, first: bool) {
+        self.fresh = true;
+        self.player.note_on(first);
+    }
+
+    fn ended(&mut self) {
+        self.player.forget();
+    }
+}
+
+impl Player {
+    /// A frame: the partials of `analysis` where `playing` says, into `out`.
+    pub(super) fn play(&mut self, analysis: &Analysis, context: &Context<'_>, out: &mut List, playing: &Playing) {
+        let Playing { at, attacking: attacking_at, speed, hertz, level, noise } = *playing;
+        let length = analysis.seconds;
         if at <= length {
-            self.hear(at);
+            self.hear(analysis, at);
         } else {
             self.heard.clear();
         }
@@ -1132,9 +1236,9 @@ impl Unit for ResynthesisUnit {
         let follows =
             !self.by_position && (ratio - 1.0).abs() < 1e-4 && ((speed - 1.0).abs() < 1e-4 || attacking_at > 0.0);
         let gradient =
-            self.analysis.bins && !follows && self.locking == Locking::Gradient && !self.by_position && speed > 1e-3;
+            analysis.bins && !follows && self.locking == Locking::Gradient && !self.by_position && speed > 1e-3;
         if gradient {
-            self.integrate(at, attacking_at, context.time as f64, ratio, speed);
+            self.integrate(analysis, at, attacking_at, context.time as f64, ratio, speed);
         }
 
         // The loudest the list holds, below the partials of noise, then in the order of their
@@ -1189,7 +1293,7 @@ impl Unit for ResynthesisUnit {
             let (meets, phase) = match self.gradient_phase(h.track).filter(|_| gradient) {
                 Some((phase, time)) => (time + 1.0, phase),
                 None => (
-                    context.time as f64 + self.until(at, attacking_at, h.when, speed) * self.rate + 1.0,
+                    context.time as f64 + self.until(analysis, at, attacking_at, h.when, speed) * self.rate + 1.0,
                     f64::from(h.phase),
                 ),
             };
@@ -1220,7 +1324,7 @@ impl Unit for ResynthesisUnit {
                 place += 1;
             }
         }
-        if self.analysis.bins {
+        if analysis.bins {
             self.peaks();
         }
         let frame_seconds = f64::from(context.seconds);
@@ -1232,11 +1336,11 @@ impl Unit for ResynthesisUnit {
             let (slot, h) = (slot as usize, self.heard[place]);
             let mut frequency = f64::from(h.frequency * ratio);
             // Not on the frame it is born, when the render begins its sine from what it is told.
-            if self.analysis.bins && self.was_used[slot] {
+            if analysis.bins && self.was_used[slot] {
                 if let Some((when, phase)) = h.target {
                     // A peak within this frame is carried on along its frequency to the frame's
                     // end, as the frequency told holds for the whole frame.
-                    let until = self.until(at, attacking_at, when, speed);
+                    let until = self.until(analysis, at, attacking_at, when, speed);
                     let ahead = until.max(frame_seconds);
                     let carried = frequency * (ahead - until);
                     let goal = if follows {
@@ -1306,7 +1410,7 @@ impl Unit for ResynthesisUnit {
         }
         let mut powers = [[0.0f32; 2]; NOISE_BANDS];
         if (0.0..=length).contains(&at) {
-            self.analysis.noise_at(at, &mut powers);
+            analysis.noise_at(at, &mut powers);
         }
         let gain = noise * level;
         let base = capacity;
@@ -1351,8 +1455,8 @@ impl Unit for ResynthesisUnit {
         out.len = base + self.noise.len();
     }
 
-    fn note_on(&mut self, first: bool) {
-        self.fresh = true;
+    /// A key is pressed for its voice, `first` where none was held.
+    pub(super) fn note_on(&mut self, first: bool) {
         self.draws = 0;
         if first {
             self.forget();
@@ -1367,17 +1471,11 @@ impl Unit for ResynthesisUnit {
         }
     }
 
-    fn ended(&mut self) {
-        self.forget();
-    }
-}
-
-impl ResynthesisUnit {
     /// The render begins its sines afresh, on a voice's first note and at its end: so every track
     /// takes a slot anew, its phase set by the clock begun again. Kept, a track still sounding
     /// when the last note let go would sound on in its slot with the phase it had then, and the
     /// render, begun again, would play it out of step with the recording.
-    fn forget(&mut self) {
+    pub(super) fn forget(&mut self) {
         self.slots.clear();
         self.next.clear();
         self.used.fill(false);

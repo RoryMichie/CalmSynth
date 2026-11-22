@@ -122,11 +122,20 @@
 //!
 //! The work is spread over as many threads as the machine has less five, so the analysis leaves
 //! room for a screen reader; the result is the same whatever the threads.
+//!
+//! # As the sound comes
+//!
+//! [`Live`] (resynthesis/live.rs) makes the same analysis of sound still arriving, a moment at a
+//! time, each step as soon as what it looks at has come, and keeps the last of it in rings.
 
 use std::f64::consts::TAU;
 use std::sync::atomic::{AtomicUsize, Ordering};
 
 use crate::fft::{Complex, ComplexFft, Direction};
+
+mod live;
+
+pub use live::Live;
 
 /// The most peaks kept at a band's moment: as many as a render may hold.
 pub const MOST_PEAKS: usize = 8192;
@@ -277,6 +286,20 @@ pub struct Band {
     pub delay: Vec<f32>,
     /// The most peaks at any moment.
     pub most_peaks: usize,
+    /// Of a band analysed as its sound comes ([`Live`]): which moments it holds, the last so many,
+    /// each in a place of its own of as many peaks as any may have. None for a recording's.
+    rolling: Option<Rolling>,
+}
+
+/// The moments a band analysed as its sound comes holds: those from `from` up to `to`, moment k
+/// at place k modulo `moments`, each place `most` peaks long and `lens` of them in use.
+#[derive(Clone, Debug, Default)]
+struct Rolling {
+    moments: usize,
+    most: usize,
+    lens: Vec<u32>,
+    from: isize,
+    to: isize,
 }
 
 /// One moment's peaks in a band, in the order of their tracks.
@@ -310,19 +333,26 @@ impl Band {
 
     /// Moment `k`'s peaks; none outside.
     pub fn at(&self, k: isize) -> Moment<'_> {
-        if k < 0 || k as usize + 1 >= self.starts.len() {
-            return Moment {
-                track: &[],
-                frequency: &[],
-                amplitude: &[],
-                pan: &[],
-                offset: &[],
-                phase: &[],
-                delay: &[],
-            };
-        }
-        let k = k as usize;
-        let range = self.starts[k] as usize..self.starts[k + 1] as usize;
+        let range = match &self.rolling {
+            Some(rolling) if k >= rolling.from && k < rolling.to => {
+                let place = k as usize % rolling.moments;
+                place * rolling.most..place * rolling.most + rolling.lens[place] as usize
+            }
+            None if k >= 0 && (k as usize) + 1 < self.starts.len() => {
+                self.starts[k as usize] as usize..self.starts[k as usize + 1] as usize
+            }
+            _ => {
+                return Moment {
+                    track: &[],
+                    frequency: &[],
+                    amplitude: &[],
+                    pan: &[],
+                    offset: &[],
+                    phase: &[],
+                    delay: &[],
+                };
+            }
+        };
         Moment {
             track: &self.track[range.clone()],
             frequency: &self.frequency[range.clone()],
@@ -353,10 +383,37 @@ pub struct Analysis {
     pub noise: Vec<[[f32; 2]; NOISE_BANDS]>,
     /// Every bin a partial: then a track is a bin, and there is no noise.
     pub bins: bool,
+    /// Of sound analysed as it comes ([`Live`]): each band's noise, moment by moment, the last so
+    /// many, in the place of `noise`; and the rate. Empty for a recording's.
+    rolling: Vec<RollingNoise>,
+    rate: f64,
+}
+
+/// A band's noise as its sound comes: the power left in each of its critical bands, each side's,
+/// at the moments from `from` up to `to`, moment k at place k modulo `moments`.
+#[derive(Clone, Debug, Default)]
+struct RollingNoise {
+    /// Samples from one moment to the next, and the first critical band it holds and how many.
+    hop: usize,
+    first: usize,
+    count: usize,
+    moments: usize,
+    values: Vec<[f32; 2]>,
+    from: isize,
+    to: isize,
+}
+
+impl RollingNoise {
+    fn at(&self, k: usize, band: usize) -> [f32; 2] {
+        if (k as isize) < self.from || (k as isize) >= self.to {
+            return [0.0; 2];
+        }
+        self.values[(k % self.moments) * self.count + band]
+    }
 }
 
 /// A peak as found, before it is joined.
-#[derive(Clone, Copy, Debug)]
+#[derive(Clone, Copy, Debug, Default)]
 struct Peak {
     frequency: f32,
     left: f32,
@@ -406,10 +463,9 @@ impl Cut {
             let (low, high) = noise_edges(band);
             (low * high).sqrt()
         };
-        let inside: Vec<usize> =
-            (0..NOISE_BANDS).filter(|&b| (self.lowest..self.highest).contains(&middle(b))).collect();
-        match (inside.first(), inside.last()) {
-            (Some(&from), Some(&to)) => (from, to + 1),
+        let inside = |b: &usize| (self.lowest..self.highest).contains(&middle(*b));
+        match ((0..NOISE_BANDS).find(inside), (0..NOISE_BANDS).rev().find(inside)) {
+            (Some(from), Some(to)) => (from, to + 1),
             _ => (0, 0),
         }
     }
@@ -429,7 +485,14 @@ fn cuts(layout: Layout, rate: f64) -> Vec<Cut> {
             .collect(),
         Layout::Octaves { cycles } => {
             let nyquist = (rate / 2.0) as f32;
-            let mut cuts = Vec::new();
+            // As many as it will hold, so that it is made once.
+            let mut count = 1;
+            let mut edge = 40.0f32;
+            while edge < nyquist {
+                count += 1;
+                edge *= 2.0;
+            }
+            let mut cuts = Vec::with_capacity(count);
             let mut lowest = 0.0f32;
             let mut next = 40.0f32;
             loop {
@@ -462,6 +525,33 @@ impl Analysis {
     /// The noise `seconds` in, each critical band's power on each side, read between its steps.
     pub fn noise_at(&self, seconds: f64, out: &mut [[f32; 2]; NOISE_BANDS]) {
         let along = seconds / NOISE_STEP;
+        if !self.rolling.is_empty() {
+            // As a recording's is kept: every step, each critical band read between its analysis
+            // band's moments, and the steps about the time read between.
+            if along < 0.0 {
+                *out = [[0.0; 2]; NOISE_BANDS];
+                return;
+            }
+            let below = along.floor() as usize;
+            let share = (along - below as f64) as f32;
+            *out = [[0.0; 2]; NOISE_BANDS];
+            for rolling in &self.rolling {
+                let step = |step: usize, band: usize| {
+                    let along = step as f64 * NOISE_STEP * self.rate / rolling.hop as f64;
+                    let below = along.floor() as usize;
+                    let share = (along - below as f64) as f32;
+                    let (x, y) = (rolling.at(below, band), rolling.at(below + 1, band));
+                    [x[0] + (y[0] - x[0]) * share, x[1] + (y[1] - x[1]) * share]
+                };
+                for band in 0..rolling.count {
+                    let (a, b) = (step(below, band), step(below + 1, band));
+                    for side in 0..2 {
+                        out[rolling.first + band][side] = a[side] + (b[side] - a[side]) * share;
+                    }
+                }
+            }
+            return;
+        }
         if along < 0.0 || self.noise.is_empty() {
             *out = [[0.0; 2]; NOISE_BANDS];
             return;
@@ -685,6 +775,13 @@ struct Looker {
     /// Each side's spectrum through each window, to half the length, and both sides' power.
     sides: [[Vec<Complex>; 3]; 2],
     decibels: Vec<f32>,
+    /// What finding peaks works in, made once so that finding them allocates nothing: the peaks
+    /// dropped as attacks ahead, which of the peaks are kept, each side's spectrum as the sines
+    /// are taken from it, and the peaks in the order they are taken.
+    ahead_of: Vec<Peak>,
+    kept: Vec<bool>,
+    left_over: [Vec<Complex>; 2],
+    order: Vec<u32>,
 }
 
 impl Looker {
@@ -710,7 +807,53 @@ impl Looker {
             data: std::array::from_fn(|_| vec![Complex::ZERO; length]),
             sides: std::array::from_fn(|_| std::array::from_fn(|_| spectrum())),
             decibels: vec![0.0; half + 1],
+            ahead_of: Vec::with_capacity(Self::most_peaks(&cut, rate)),
+            kept: Vec::with_capacity(Self::most_peaks(&cut, rate)),
+            left_over: std::array::from_fn(|_| Vec::with_capacity(half + 1)),
+            order: Vec::with_capacity(Self::most_peaks(&cut, rate)),
         }
+    }
+
+    /// The most peaks a band cut so may have at a moment, those dropped as attacks ahead among
+    /// them: a peak is louder than the bin below it and as loud as the one above, so no two of
+    /// the band's bins side by side are both peaks.
+    fn most_peaks(cut: &Cut, rate: f64) -> usize {
+        let half = cut.window / 2;
+        let bin = (rate / cut.window as f64) as f32;
+        let first = ((cut.lowest / bin).floor() as usize).max(1);
+        let last = ((cut.highest / bin).ceil() as usize).min(half - 1);
+        (last + 1).saturating_sub(first).div_ceil(2) + 1
+    }
+
+    /// The most bins a band cut so gives at a moment, each side's its own: those within the band
+    /// and its crossovers.
+    fn most_bins(cut: &Cut, rate: f64) -> usize {
+        let half = cut.window / 2;
+        let bin = (rate / cut.window as f64) as f32;
+        let wide = 2f32.powf(CROSSOVER);
+        let low = if cut.lowest > 0.0 { cut.lowest / wide } else { 0.0 };
+        let high = if cut.highest.is_finite() { cut.highest * wide } else { f32::INFINITY };
+        let first = ((low / bin).ceil() as usize).max(1);
+        let last = (if high.is_finite() { (high / bin).floor() as usize } else { half }).min(half - 1);
+        2 * (last + 1).saturating_sub(first)
+    }
+
+    /// Bytes [`Looker::new`] allocates for a band cut so.
+    fn memory(cut: &Cut, rate: f64) -> usize {
+        let length = cut.window;
+        let half = length / 2;
+        let complex = std::mem::size_of::<Complex>();
+        // The transform's turns and reversed places; three windows and their data; each side's
+        // three spectra; the levels; and what finding peaks works in.
+        half * complex
+            + length * std::mem::size_of::<u32>()
+            + 3 * length * std::mem::size_of::<f32>()
+            + 3 * length * complex
+            + 6 * (half + 1) * complex
+            + (half + 1) * std::mem::size_of::<f32>()
+            + Self::most_peaks(cut, rate)
+                * (std::mem::size_of::<Peak>() + std::mem::size_of::<bool>() + std::mem::size_of::<u32>())
+            + 2 * (half + 1) * complex
     }
 
     /// Bin `k` reassigned, each side weighed by its power: how far from it its energy lies in
@@ -749,6 +892,15 @@ impl Looker {
     /// 2 |X(k)| / N times the band's share of it, and its phase at the moment. So the sines of all
     /// the bins of all the bands at their phases add to the recording at every moment's centre.
     fn bins(&mut self, left: &[f32], right: &[f32], centre: usize, stereo: bool) -> Vec<Peak> {
+        let mut peaks = Vec::new();
+        self.bins_into(left, right, centre, stereo, &mut peaks);
+        peaks
+    }
+
+    /// As [`Looker::bins`], into `peaks`, which allocates nothing where it holds
+    /// [`Looker::most_bins`].
+    fn bins_into(&mut self, left: &[f32], right: &[f32], centre: usize, stereo: bool, peaks: &mut Vec<Peak>) {
+        peaks.clear();
         self.transform(left, right, centre);
         let length = self.cut.window;
         let half = length / 2;
@@ -759,7 +911,6 @@ impl Looker {
         let first = ((low / bin).ceil() as usize).max(1);
         let last = (if high.is_finite() { (high / bin).floor() as usize } else { half }).min(half - 1);
         let scale = 2.0 / length as f32;
-        let mut peaks = Vec::new();
         for k in first..=last {
             let nominal = k as f32 * bin;
             let mut share = 1.0;
@@ -806,7 +957,6 @@ impl Looker {
                 });
             }
         }
-        peaks
     }
 
     /// The moment centred on frame `centre` transformed through each window, each side apart, and
@@ -847,6 +997,27 @@ impl Looker {
     /// The peaks of the moment centred on frame `centre`, in rising frequency, `hop` samples from
     /// the next; and the noise they leave in the critical bands the band holds, each side's power.
     fn peaks(&mut self, left: &[f32], right: &[f32], centre: usize, hop: usize) -> (Vec<Peak>, Vec<[f32; 2]>) {
+        let (from, to) = self.cut.noise();
+        let (mut peaks, mut noise) = (Vec::new(), vec![[0.0f32; 2]; to - from]);
+        self.peaks_into(left, right, centre, hop, MOST_PEAKS, &mut peaks, &mut noise);
+        (peaks, noise)
+    }
+
+    /// As [`Looker::peaks`], at most `most` of them, into `peaks` and `noise`, which is as long
+    /// as the critical bands the band holds: it allocates nothing where `peaks` holds
+    /// [`Looker::most_peaks`].
+    #[allow(clippy::too_many_arguments)]
+    fn peaks_into(
+        &mut self,
+        left: &[f32],
+        right: &[f32],
+        centre: usize,
+        hop: usize,
+        most: usize,
+        peaks: &mut Vec<Peak>,
+        noise: &mut [[f32; 2]],
+    ) {
+        peaks.clear();
         self.transform(left, right, centre);
         let length = self.cut.window;
         let half = length / 2;
@@ -855,9 +1026,8 @@ impl Looker {
         let ahead = (0.5 * hop as f64 / self.rate) as f32;
         let first = ((self.cut.lowest / bin).floor() as usize).max(1);
         let last = ((self.cut.highest / bin).ceil() as usize).min(half - 1);
-        let mut peaks = Vec::new();
         // Peaks dropped as attacks ahead: not partials of this moment, nor its noise.
-        let mut ahead_of: Vec<Peak> = Vec::new();
+        self.ahead_of.clear();
         for k in first..=last {
             let (a, b, c) = (self.decibels[k - 1], self.decibels[k], self.decibels[k + 1]);
             if !(b > a && b >= c) {
@@ -890,42 +1060,51 @@ impl Looker {
             let peak =
                 Peak { frequency, left: l, right: r, offset: offset.max(-ahead), phase, bin, at: k, sine, side: 0 };
             if offset > ahead {
-                ahead_of.push(peak);
+                self.ahead_of.push(peak);
             } else {
                 peaks.push(peak);
             }
         }
         // Sidelobes: a peak with one within a few bins far louder than it.
         let louder = 10f32.powf(SIDELOBE_DB / 20.0);
-        let kept: Vec<bool> = (0..peaks.len())
-            .map(|at| {
-                let p = peaks[at];
-                let reach = SIDELOBE_BINS * p.bin;
-                let near =
-                    |q: &Peak| (q.frequency - p.frequency).abs() <= reach && q.amplitude() > louder * p.amplitude();
-                !peaks[..at].iter().rev().take_while(|q| p.frequency - q.frequency <= reach).any(near)
-                    && !peaks[at + 1..].iter().take_while(|q| q.frequency - p.frequency <= reach).any(near)
-            })
-            .collect();
+        self.kept.clear();
+        for at in 0..peaks.len() {
+            let p = peaks[at];
+            let reach = SIDELOBE_BINS * p.bin;
+            let near = |q: &Peak| (q.frequency - p.frequency).abs() <= reach && q.amplitude() > louder * p.amplitude();
+            let kept = !peaks[..at].iter().rev().take_while(|q| p.frequency - q.frequency <= reach).any(near)
+                && !peaks[at + 1..].iter().take_while(|q| q.frequency - p.frequency <= reach).any(near);
+            self.kept.push(kept);
+        }
         let mut at = 0;
         peaks.retain(|_| {
             at += 1;
-            kept[at - 1]
+            self.kept[at - 1]
         });
 
         // The noise: the band's power less what each peak makes of it, by critical band.
         let (from, to) = self.cut.noise();
-        let mut noise = vec![[0.0f32; 2]; to - from];
+        noise.fill([0.0; 2]);
         if to > from {
             // Each side's spectrum, less each sine as its own bin says the bins about it are:
             // X(k0) (-1)^(k - k0) W(k - f) / W(k0 - f).
             // The loudest first, each from its bin as what was taken before left it: in a dense
             // spectrum a bin holds its neighbours' too, and each taken from the whole would take
-            // them again.
-            let mut left_over: [Vec<Complex>; 2] = std::array::from_fn(|side| self.sides[side][0].clone());
-            let mut order: Vec<&Peak> = peaks.iter().chain(&ahead_of).collect();
-            order.sort_by(|a, b| b.amplitude().total_cmp(&a.amplitude()));
-            for p in order {
+            // them again. Peaks as loud are taken in their order, those kept before those ahead.
+            let Self { sides, left_over, ahead_of, order, .. } = self;
+            for side in 0..2 {
+                left_over[side].clear();
+                left_over[side].extend_from_slice(&sides[side][0]);
+            }
+            let peak = |at: u32| -> &Peak {
+                let at = at as usize;
+                if at < peaks.len() { &peaks[at] } else { &ahead_of[at - peaks.len()] }
+            };
+            order.clear();
+            order.extend(0..(peaks.len() + ahead_of.len()) as u32);
+            order.sort_unstable_by(|&a, &b| peak(b).amplitude().total_cmp(&peak(a).amplitude()).then(a.cmp(&b)));
+            for &place in order.iter() {
+                let p = peak(place);
                 let at = p.frequency / bin;
                 let own = hann_kernel(p.at as f32 - at);
                 if own.abs() < 1e-3 {
@@ -948,7 +1127,7 @@ impl Looker {
                 if (from..to).contains(&band) {
                     for side in 0..2 {
                         // Never more than the bin held.
-                        let (x, was) = (left_over[side][k], self.sides[side][0][k]);
+                        let (x, was) = (left_over[side][k], sides[side][0][k]);
                         let left = (x.re * x.re + x.im * x.im).min(was.re * was.re + was.im * was.im);
                         noise[band - from][side] += left * power;
                     }
@@ -956,17 +1135,21 @@ impl Looker {
             }
         }
 
-        if peaks.len() > MOST_PEAKS {
-            peaks.sort_by(|a, b| b.amplitude().total_cmp(&a.amplitude()));
-            peaks.truncate(MOST_PEAKS);
-            peaks.sort_by(|a, b| a.frequency.total_cmp(&b.frequency));
+        if peaks.len() > most {
+            // The loudest, those as loud the lower first, in rising frequency again.
+            peaks.sort_unstable_by(|a, b| {
+                b.amplitude().total_cmp(&a.amplitude()).then(a.frequency.total_cmp(&b.frequency))
+            });
+            peaks.truncate(most);
+            peaks.sort_unstable_by(|a, b| {
+                a.frequency.total_cmp(&b.frequency).then(b.amplitude().total_cmp(&a.amplitude()))
+            });
         }
-        (peaks, noise)
     }
 }
 
 /// A peak of a track as kept, before its moment is put in the order of its tracks.
-#[derive(Clone, Copy, Debug)]
+#[derive(Clone, Copy, Debug, Default)]
 struct Kept {
     track: u32,
     frequency: f32,
@@ -979,7 +1162,7 @@ struct Kept {
 }
 
 /// A track that may yet be joined: where it was last, and how many moments ago.
-#[derive(Clone, Copy, Debug)]
+#[derive(Clone, Copy, Debug, Default)]
 struct Open {
     track: u32,
     last: Kept,
@@ -1209,10 +1392,14 @@ fn join(found: &[Vec<Peak>], first: u32, attacks: &Attacks<'_>) -> (Band, Vec<(u
     (band, rejected)
 }
 
+/// The frames attacks are found in, and how far one is from the next, in samples.
+const ONSET_LENGTH: usize = 1024;
+const ONSET_HOP: usize = 256;
+
 /// Where attacks begin in `mono`, by spectral flux.
 fn onsets(mono: &[f32], rate: f64) -> Vec<f64> {
-    const LENGTH: usize = 1024;
-    const HOP: usize = 256;
+    const LENGTH: usize = ONSET_LENGTH;
+    const HOP: usize = ONSET_HOP;
     let frames = mono.len().div_ceil(HOP);
     if frames < 3 {
         return Vec::new();

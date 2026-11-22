@@ -2269,3 +2269,249 @@ mod release_through_delays {
         assert!((held - 1.0).abs() < 0.02 && falling > 0.3 && falling < held, "{held} {falling}");
     }
 }
+
+mod live_resynthesis {
+    use std::sync::Arc;
+
+    use calmsynth_engine::modules::{HostInputSignals, Level, LiveResynthesis, NoteSignals, Oscillator, Render};
+    use calmsynth_engine::settings::SettingChange;
+    use calmsynth_engine::{Document, Event, ModuleId, ModuleSpec, Played, Voicing};
+    use calmsynth_render::{render, render_with_input};
+    use calmsynth_testing::allocation::{Counted, measure};
+    use calmsynth_testing::assert_same_bits;
+    use calmsynth_testing::reference::render_one_sample_at_a_time_with_input;
+
+    use super::{CONFIG, RATE, level, pressed};
+
+    /// The host's sound resynthesized as it comes, with its settings changed so, into a render of
+    /// so many partials.
+    fn patch(settings: &[(&str, SettingChange)], partials: usize) -> (Document, ModuleId, Arc<dyn ModuleSpec>) {
+        let mut spec: Arc<dyn ModuleSpec> = Arc::new(LiveResynthesis::default());
+        for (name, change) in settings {
+            spec = spec.with_setting(name, change).unwrap();
+        }
+        let mut patch = Document::new();
+        let host = patch.add(HostInputSignals::default());
+        let source = patch.add_named(Arc::clone(&spec), "live".into());
+        let renderer = patch.add(Render { partials, ..Render::default() });
+        let output = patch.output();
+        patch.connect(host.port(0), source.port(LiveResynthesis::AUDIO)).unwrap();
+        patch.connect(source.port(0), renderer.port(Render::PARTIALS)).unwrap();
+        patch.connect(renderer.port(0), output.port(0)).unwrap();
+        (patch, source, spec)
+    }
+
+    /// Sines, each `(hertz, left, right)`, for so many samples: left and right.
+    fn sines(sines: &[(f64, f32, f32)], samples: usize) -> Vec<Vec<f32>> {
+        (0..2)
+            .map(|side| {
+                (0..samples)
+                    .map(|n| {
+                        let t = n as f64 / RATE;
+                        sines
+                            .iter()
+                            .map(|&(hertz, l, r)| {
+                                f64::from(if side == 0 { l } else { r }) * (std::f64::consts::TAU * hertz * t).sin()
+                            })
+                            .sum::<f64>() as f32
+                    })
+                    .collect()
+            })
+            .collect()
+    }
+
+    fn noise(samples: usize, seed: u64) -> Vec<f32> {
+        let mut z = seed;
+        (0..samples)
+            .map(|_| {
+                z ^= z << 13;
+                z ^= z >> 7;
+                z ^= z << 17;
+                0.3 * ((z >> 40) as f32 / (1u64 << 23) as f32 - 1.0)
+            })
+            .collect()
+    }
+
+    const BINS: (&str, SettingChange) = ("model", SettingChange::Choice(1));
+
+    #[test]
+    fn sound_comes_back_as_its_sines_as_late_as_the_host_is_told() {
+        let input = sines(&[(300.0, 0.4, 0.2), (1200.0, 0.3, 0.3)], 96_000);
+        let (patch, _, spec) = patch(&[], 1024);
+        let late = spec.latency(&CONFIG);
+        assert!((38_000..42_000).contains(&late), "{late} samples late");
+        let heard = render_with_input(&patch, CONFIG, &[96_000], &[], &input);
+        assert_eq!(heard.latency, late);
+        for (hertz, left, right) in [(300.0, 0.4, 0.2), (1200.0, 0.3, 0.3)] {
+            let (l, r) = (level(&heard.left[72_000..76_800], hertz), level(&heard.right[72_000..76_800], hertz));
+            assert!((l - left).abs() < 0.01 && (r - right).abs() < 0.01, "{l} and {r} at {hertz}");
+            // Nothing before the sound's start has had time to come through.
+            assert!(level(&heard.left[late - 9600..late - 4800], hertz) < 1e-3);
+        }
+    }
+
+    #[test]
+    fn as_bins_sound_comes_back_as_its_wave_the_latency_late() {
+        // Noise on the left and a chord on the right: each side the sound's own wave, sample by
+        // sample, as late as the module says and no later.
+        let left = noise(72_000, 0x9e37_79b9);
+        let right =
+            sines(&[(110.0, 0.2, 0.2), (440.0, 0.2, 0.2), (795.0, 0.2, 0.2), (3300.0, 0.2, 0.2)], 72_000).remove(0);
+        let (patch, _, spec) = patch(&[BINS], 4096);
+        let late = spec.latency(&CONFIG);
+        assert!((10_000..13_000).contains(&late), "{late} samples late");
+        let heard = render_with_input(&patch, CONFIG, &[72_000], &[], &[left.clone(), right.clone()]);
+        assert_eq!(heard.latency, late);
+        for (made, was, side) in [(&heard.left, &left, "left"), (&heard.right, &right, "right")] {
+            let (a, b) = (&made[24_000 + late..48_000 + late], &was[24_000..48_000]);
+            let dot: f64 = a.iter().zip(b).map(|(x, y)| f64::from(*x) * f64::from(*y)).sum();
+            let size = |x: &[f32]| x.iter().map(|v| f64::from(*v).powi(2)).sum::<f64>().sqrt();
+            let correlation = dot / (size(a) * size(b));
+            let db = 20.0 * (size(a) / size(b)).log10();
+            // White noise has 17 percent of its power above the render's ceiling of 20 kHz,
+            // which caps its correlation at sqrt(0.83), 0.91, and its level at -0.8 dB.
+            let (least, quietest) = if side == "left" { (0.88, -1.3) } else { (0.97, -0.5) };
+            assert!(correlation > least && db > quietest && db < 0.5, "{side}: correlated {correlation}, {db} dB");
+        }
+    }
+
+    #[test]
+    fn its_pitch_moves_every_partial_in_either_model() {
+        let input = sines(&[(300.0, 0.4, 0.4)], 96_000);
+        for (settings, partials, from) in [(vec![], 1024, 72_000), (vec![BINS], 4096, 48_000)] {
+            let (mut patch, source, _) = patch(&settings, partials);
+            patch.set_rest(source.port(LiveResynthesis::PITCH), 12.0).unwrap();
+            let heard = render_with_input(&patch, CONFIG, &[96_000], &[], &input).left;
+            let (up, was) = (level(&heard[from..from + 9600], 600.0), level(&heard[from..from + 9600], 300.0));
+            assert!((up - 0.4).abs() < 0.02 && was < 0.01, "{up} an octave up and {was} where it was");
+        }
+    }
+
+    #[test]
+    fn a_filter_after_it_filters_the_sound() {
+        // What the module is for: a shaper of partials working on sound. A level chosen by
+        // frequency takes the upper sine out and leaves the lower.
+        let input = sines(&[(300.0, 0.4, 0.4), (3000.0, 0.3, 0.3)], 96_000);
+        let mut patch = Document::new();
+        let host = patch.add(HostInputSignals::default());
+        let source = patch.add(LiveResynthesis::default());
+        let cut: Arc<dyn ModuleSpec> = Arc::new(Level::default());
+        let cut = patch.add_named(cut.with_setting("choose", &SettingChange::Choice(2)).unwrap(), "cut".into());
+        let renderer = patch.add(Render::default());
+        let output = patch.output();
+        patch.connect(host.port(0), source.port(LiveResynthesis::AUDIO)).unwrap();
+        patch.connect(source.port(0), cut.port(0)).unwrap();
+        patch.connect(cut.port(0), renderer.port(Render::PARTIALS)).unwrap();
+        patch.connect(renderer.port(0), output.port(0)).unwrap();
+        let named =
+            |name: &str| patch.module(cut).unwrap().inputs().iter().position(|input| input.name == name).unwrap();
+        let (amplitude, from, to) = (named("amplitude"), named("from"), named("to"));
+        patch.set_rest(cut.port(amplitude), 0.0).unwrap();
+        patch.set_rest(cut.port(from), 1000.0).unwrap();
+        patch.set_rest(cut.port(to), 20_000.0).unwrap();
+        let heard = render_with_input(&patch, CONFIG, &[96_000], &[], &input).left;
+        let (low, high) = (level(&heard[72_000..81_600], 300.0), level(&heard[72_000..81_600], 3000.0));
+        assert!((low - 0.4).abs() < 0.01 && high < 0.01, "{low} at 300 Hz and {high} at 3 kHz");
+    }
+
+    #[test]
+    fn per_voice_a_key_plays_the_sound_at_its_pitch_and_the_voice_is_held_until_it_has_played() {
+        // An oscillator a voice at its key's pitch, resynthesized per voice with key tracking: an
+        // octave above the root key it is heard an octave above itself. The key is let go after
+        // half a second: as bins are a quarter of a second late, the sound is still coming a
+        // third of a second after, and gone a second after.
+        let mut spec: Arc<dyn ModuleSpec> = Arc::new(LiveResynthesis::default());
+        for (name, change) in [BINS, ("key tracking", SettingChange::Number(1.0))] {
+            spec = spec.with_setting(name, &change).unwrap();
+        }
+        let late = spec.latency(&CONFIG);
+        let mut patch = Document::new();
+        let note = patch.add(NoteSignals::default());
+        let oscillator = patch.add(Oscillator::ratio(1.0));
+        let source = patch.add_named(spec, "live".into());
+        let renderer = patch.add(Render { partials: 4096, ..Render::default() });
+        let output = patch.output();
+        let _ = note;
+        patch.connect(oscillator.port(0), source.port(LiveResynthesis::AUDIO)).unwrap();
+        patch.connect(source.port(0), renderer.port(Render::PARTIALS)).unwrap();
+        patch.connect(renderer.port(0), output.port(0)).unwrap();
+        assert_eq!(patch.voicing(oscillator), Some(Voicing::PerVoice));
+        let played = [pressed(0, 72), Event { at: 24_000, played: Played::Released { key: 72 } }];
+        let heard = render(&patch, CONFIG, &[96_000], &played);
+        assert_eq!(heard.latency, late);
+        let (was, up) = (super::hertz_of(72), 2.0 * super::hertz_of(72));
+        let sounding = level(&heard.left[late + 9600..late + 19_200], up);
+        assert!(
+            sounding > 0.3 && level(&heard.left[late + 9600..late + 19_200], was) < 0.02,
+            "{sounding} an octave up"
+        );
+        // Let go at 24,000, it was heard until then, which is played until then and the latency.
+        let tail = level(&heard.left[late + 14_400..late + 24_000], up);
+        assert!(tail > 0.3, "{tail} just before what was heard ends");
+        let after: f32 = heard.left[late + 24_000 + 24_000..].iter().fold(0.0, |most, x| most.max(x.abs()));
+        assert!(after < 1e-3, "{after} long after");
+    }
+
+    #[test]
+    fn it_takes_the_memory_it_declares_and_allocates_nothing_as_it_plays() {
+        for settings in [vec![], vec![BINS], vec![("bands", SettingChange::Choice(1))]] {
+            let (patch, _, spec) = patch(&settings, 2048);
+            drop(spec.partial_unit(&CONFIG, 2048));
+            let (unit, counted) = measure(|| spec.partial_unit(&CONFIG, 2048));
+            assert_eq!(counted.bytes, spec.partial_unit_memory(&CONFIG, 2048), "{settings:?}");
+            assert_eq!(counted.frees, 0, "{settings:?}");
+            drop(unit);
+            // And its chain, as the planner builds it.
+            let chained = patch.with_partials().expect("a chain");
+            let chain = chained
+                .modules()
+                .find(|(_, spec)| spec.name() == calmsynth_engine::partials::CHAIN)
+                .map(|(id, _)| chained.module(id).unwrap())
+                .expect("the chain");
+            drop(chain.build(&CONFIG, calmsynth_engine::Numbering::all(1)));
+            let (_module, counted) = measure(|| chain.build(&CONFIG, calmsynth_engine::Numbering::all(2)));
+            assert_eq!(counted.bytes, chain.memory(&CONFIG, 2), "{settings:?}");
+            assert_eq!(counted.frees, 0, "{settings:?}");
+        }
+        // Playing: the analysis is made on the audio side, and asks nothing of the allocator.
+        let input = [noise(48_000, 0x1357_9bdf), sines(&[(220.0, 0.3, 0.3)], 48_000).remove(0)];
+        for settings in [vec![], vec![BINS]] {
+            let (patch, _, _) = patch(&settings, 2048);
+            let mut planner = calmsynth_engine::Planner::new(CONFIG);
+            let mut engine = calmsynth_engine::Engine::new();
+            let plan = planner.plan(&patch);
+            let (mut left, mut right) = (vec![0.0; 480], vec![0.0; 480]);
+            let ((), counted) = measure(|| {
+                engine.install(plan);
+                for block in 0..100 {
+                    let channels =
+                        [&input[0][block * 480..(block + 1) * 480], &input[1][block * 480..(block + 1) * 480]];
+                    engine.process_with_input(&[], &channels, &mut left, &mut right, &calmsynth_engine::Serial);
+                }
+            });
+            assert_eq!(counted, Counted::NOTHING, "{settings:?}");
+            assert!(left.iter().any(|x| x.abs() > 1e-3), "it played");
+        }
+    }
+
+    #[test]
+    fn live_resynthesis_is_the_same_bits_in_any_blocks_and_as_the_reference() {
+        const LENGTH: usize = 48_000;
+        let input = [noise(LENGTH, 0x2468_ace0), sines(&[(300.0, 0.4, 0.2), (1250.0, 0.3, 0.3)], LENGTH).remove(1)];
+        for settings in [vec![], vec![BINS], vec![BINS, ("bands", SettingChange::Choice(1))]] {
+            let (mut patch, source, _) = patch(&settings, 2048);
+            patch.set_rest(source.port(LiveResynthesis::PITCH), 3.0).unwrap();
+            let whole = render_with_input(&patch, CONFIG, &[LENGTH], &[], &input);
+            assert!(whole.left[whole.latency..].iter().any(|x| x.abs() > 1e-2), "it sounds, {settings:?}");
+            for blocks in [vec![1usize; LENGTH], vec![7, 64, 1000, LENGTH - 1071]] {
+                let cut = render_with_input(&patch, CONFIG, &blocks, &[], &input);
+                assert_same_bits(&whole.left, &cut.left);
+                assert_same_bits(&whole.right, &cut.right);
+            }
+            let channels: Vec<&[f32]> = input.iter().map(Vec::as_slice).collect();
+            let [left, right] = render_one_sample_at_a_time_with_input(&patch, CONFIG, LENGTH, &[], &channels);
+            assert_same_bits(&whole.left, &left);
+            assert_same_bits(&whole.right, &right);
+        }
+    }
+}

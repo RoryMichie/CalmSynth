@@ -949,6 +949,58 @@ static ABOUT: &[About] = &[
         ],
     },
     About {
+        name: "live resynthesis",
+        text: "An additive source made from sound as it comes in. It does what resynthesis does to a recording, but to whatever you connect to its audio input: an oscillator, a sampler, a whole patch. It analyses the sound into the sine waves it is made of and gives them out as partials.\n\nEverything after it in the chain then works on that sound. You can filter it with no ringing, compress each partial by itself, keep only the loudest, pull it onto a chord with the magnet, echo it down the spectrum, or morph it with another source. So you get a set of spectral effects from the modules you already have.\n\nIt is late. The analysis has to wait for the sound it looks ahead at, so the partials come out a fixed time after the sound goes in. With the high-quality model in four bands, that is about 0.84 seconds at 48 kHz. With the unnecessarily high-quality model, it is about 0.24 seconds. CalmSynth tells the host how late it is, and delays the rest of the patch to match, so a render lines up. It is not for playing live.\n\nThe pitch input moves every partial together, so it is also a pitch shifter. With key tracking at 1, each key plays the sound at its own pitch, starting from the root key.\n\nTime is the sound's own, so there is no speed or position. To freeze the spectrum, put a lag after it and use its hold.\n\nThe analysis is the same as resynthesis makes of a recording, partial for partial. It runs while the sound plays, and uses about a tenth of a core for each voice in four bands. Played per voice, each voice analyses its own sound, and holds on after its key until everything it heard has played.",
+        inputs: &[
+            ("audio", "The sound to analyse."),
+            (
+                "pitch",
+                "How far every partial is moved, in semitones. With key tracking at 1, it is added to the key you play.",
+            ),
+            ("level", "Every partial's level is multiplied by this."),
+            (
+                "noise",
+                "How loud the noise partials are, compared with the sound's own noise. 1 is as it came in, 0 removes the noise, and above 1 is breathier.",
+            ),
+        ],
+        outputs: &[("partials", "The sound's partials, a fixed time after it came in.")],
+        settings: &[
+            (
+                "model",
+                "High-quality, the default, models the sound as the sines it is made of, a few dozen at a time, plus its noise as separate partials. It suits the modules that move frequencies, such as the magnet, the pitch changer, and the morphs. It is about 0.84 seconds late in four bands. Unnecessarily high-quality makes every bin of the analysis a partial, with each stereo side separate, and steers each one onto the sound's own phase. At its own pitch you get the sound's actual waveform back, with its noise, attacks, and width. It suits the modules that only change levels, such as the filter, the tilt, and the compressor. It is about 0.24 seconds late, and needs about 700 partials per side, so set the render's partials to 2048 or more.",
+            ),
+            (
+                "channels",
+                "Stereo, the default, keeps each partial's place between left and right. Mono hears the two sides as one. With the unnecessarily high-quality model, mono needs half the partials.",
+            ),
+            ("root key", "With key tracking, the key that plays the sound at its own pitch."),
+            (
+                "key tracking",
+                "How far the pitch follows the keys. At 0, the default, it doesn't follow at all, so the sound stays at its own pitch. At 1 it follows fully, starting from the root key.",
+            ),
+            (
+                "noise density",
+                "How many partials play the noise in each of the 40 critical bands. Each one wanders through its band, so together they sound like noise. About 4 to 8 sounds like noise to the ear; fewer sounds grainy and shimmering, and 0 leaves the noise out. They use their own slots at the top of the render's partials, 40 times this number.",
+            ),
+            (
+                "floor",
+                "How far below the loudest partial of each moment a partial may be and still be kept, in dB. The default is 80.",
+            ),
+            (
+                "bands",
+                "How the spectrum is cut for the analysis. Four, the default, uses four bands with windows from 170 ms in the bass to 21 ms at the top. Octaves uses a band for each octave, each with a window of so many cycles of its lowest frequency. The lowest band's window sets how late the module is, and in octaves that window is long: at 10 cycles the high-quality model is about 3.2 seconds late.",
+            ),
+            (
+                "cycles",
+                "In octaves, how many cycles of its lowest frequency each band's window holds. Few is quick and blurred; many is exact and smeared, and later.",
+            ),
+            (
+                "sine test",
+                "How sure the analysis must be that a peak is a sine before it becomes a partial. It is measured in bins: how far the neighbouring bins may point away from the peak. A strict value, such as 0.25, keeps only clean, steady tones as partials, and plays everything else as noise partials. A loose value, 1 by default, keeps more as partials. 2 lets everything through. Below 200 Hz, everything becomes a partial.",
+            ),
+        ],
+    },
+    About {
         name: "modes",
         text: "An additive source. It makes the modes of a struck object as partials: the frequencies at which a bar, a tine, a round drum skin, a plate, a string, or a tube closed at one end rings. These are the same bodies as the resonator module's.\n\nEach mode's level depends on where the body is struck and where it is heard from. Moving the strike or the pickup changes the tone, as it does on a real instrument. For example, a string struck in the middle has no even modes.\n\nNothing here decays. Put the envelopes module after it, with its ratio around 0.5 to 0.8, so the high modes die first. With the rest of the additive modules, you can then stretch the body, filter it, or morph it into another body. A physical model can't do that.",
         inputs: &[

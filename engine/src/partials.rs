@@ -13,7 +13,10 @@
 //!
 //! A member's inputs that are not partials are read once a frame, at the frame's first sample:
 //! partials are worked at a frame's rate, 750 times a second at 48 kHz, which a render's straight
-//! lines between frames make smooth (docs/principles.md, section 4, has the exception).
+//! lines between frames make smooth (docs/principles.md, section 4, has the exception). The one
+//! member that hears sound, a source that makes partials of what comes in
+//! ([`ModuleSpec::partial_listens`]), is given that input every sample, both sides
+//! ([`Unit::listen`]), and a chain is as late as the latest of its members.
 //!
 //! [`Signal::Partials`]: crate::Signal::Partials
 
@@ -215,6 +218,9 @@ pub struct Context<'a> {
     /// voice by what it hears, as the delays do, hears nothing once this is false, so a source
     /// that gives on after its key does not hold the voice for ever.
     pub live: bool,
+    /// Whether the chain plays for all voices: then there is no voice to let go, and what comes
+    /// in is always to be heard.
+    pub global: bool,
 }
 
 impl Context<'_> {
@@ -236,6 +242,13 @@ pub trait Unit: Send {
     fn sample(&mut self, values: &[f32], out: &mut [f32]) {
         let _ = values;
         out.fill(0.0);
+    }
+
+    /// A sample of the input it hears as sound ([`ModuleSpec::partial_listens`]), each side's,
+    /// before the frame that begins at that sample: for a member that makes partials of what
+    /// comes in, and no other.
+    fn listen(&mut self, left: f32, right: f32) {
+        let _ = (left, right);
     }
 
     /// A key is pressed for this voice, `first` where none was held.
@@ -341,8 +354,16 @@ impl ModuleSpec for Chain {
         true
     }
 
-    fn latency(&self, _: &EngineConfig) -> usize {
-        0
+    /// As late as the latest of what reaches any member: a member is late by its own and by the
+    /// latest of what feeds it. Lists are not held back for one another, so partials that meet
+    /// from members late by different amounts meet as they come.
+    fn latency(&self, config: &EngineConfig) -> usize {
+        let mut late = vec![0; self.members.len()];
+        for (at, member) in self.members.iter().enumerate() {
+            let fed = member.fed_by.iter().flatten().filter(|&&from| from < at).map(|&from| late[from]).max();
+            late[at] = fed.unwrap_or(0) + member.spec.latency(config);
+        }
+        late.into_iter().max().unwrap_or(0)
     }
 
     fn memory(&self, config: &EngineConfig, voices: usize) -> usize {
@@ -374,6 +395,7 @@ impl ModuleSpec for Chain {
             since: 0,
             clock: 0,
             seconds,
+            global: self.voicing != Voicing::PerVoice,
         })
     }
 }
@@ -387,6 +409,9 @@ struct Shape {
     /// The most inputs of partials of one member fed by two or more: the lists set aside to
     /// merge them in.
     merges: usize,
+    /// The members that hear an input as sound: each its place, that input among the chain's,
+    /// and whether it has two sides.
+    listeners: Vec<(usize, usize, bool)>,
 }
 
 #[derive(Debug)]
@@ -403,9 +428,17 @@ struct Placing {
 impl Shape {
     fn of(members: &[Member]) -> Self {
         let (mut first_in, mut first_out, mut most_out, mut merges) = (0, 0, 0, 0);
+        let mut listeners = Vec::new();
         let members = members
             .iter()
-            .map(|member| {
+            .enumerate()
+            .map(|(place, member)| {
+                if let Some(port) = member.spec.partial_listens() {
+                    if let Some(at) = member.own_inputs.iter().position(|&own| own == port) {
+                        let stereo = member.spec.inputs()[port].signal.channels() > 1;
+                        listeners.push((place, first_in + at, stereo));
+                    }
+                }
                 merges = merges.max(member.fed_by.iter().take(MOST_INPUTS).filter(|fed| fed.len() > 1).count());
                 let outputs = member.spec.outputs();
                 let out_channels: Vec<usize> =
@@ -425,7 +458,7 @@ impl Shape {
                 placing
             })
             .collect();
-        Self { members, inputs: first_in, most_out, merges }
+        Self { members, inputs: first_in, most_out, merges, listeners }
     }
 }
 
@@ -446,6 +479,7 @@ struct ChainVoice {
     since: usize,
     clock: u64,
     seconds: f32,
+    global: bool,
 }
 
 impl Voice for ChainVoice {
@@ -455,6 +489,11 @@ impl Voice for ChainVoice {
         for k in 0..span {
             for (port, value) in self.values.iter_mut().enumerate() {
                 *value = inputs.channel(port, 0)[k];
+            }
+            for &(member, port, stereo) in &shape.listeners {
+                let left = inputs.channel(port, 0)[k];
+                let right = if stereo { inputs.channel(port, 1)[k] } else { left };
+                self.units[member].listen(left, right);
             }
             if self.since.is_multiple_of(FRAME) {
                 self.frame(note, &shape);
@@ -545,6 +584,7 @@ impl ChainVoice {
                         seconds: self.seconds,
                         time: self.clock,
                         live,
+                        global: self.global,
                     };
                     self.units[member].frame(&context, &mut self.spare);
                     live |= self.units[member].holds();

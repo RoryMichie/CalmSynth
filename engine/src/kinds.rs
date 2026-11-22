@@ -38,6 +38,7 @@ use crate::modules::{
 use crate::modules::{CascadeSvfFilter, FastSvfFilter};
 use crate::modules::{ObxdFilter, ObxdPoles};
 // Surge XT's EQ and tone effects.
+use crate::modules::LiveResynthesis;
 use crate::modules::SurgeBonsai;
 use crate::modules::{Envelopes, Harmonics, Level, Notches, PartialFilter, Render, Spread, Stretch, Tilt};
 use crate::modules::{ExcitableMorph, Magnet, NotHarmonic, OtherSpectralDelay, Saturator, SpectralDelay, SyncPartials};
@@ -425,6 +426,13 @@ pub fn kinds() -> &'static [Kind] {
             tags: &["additive", "CalmSynth"],
             insertable: true,
             make: || Arc::new(Resynthesis::default()),
+        },
+        Kind {
+            key: "live resynthesis",
+            title: "live resynthesis",
+            tags: &["additive", "CalmSynth"],
+            insertable: true,
+            make: || Arc::new(LiveResynthesis::default()),
         },
         Kind {
             key: "sync",

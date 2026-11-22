@@ -82,7 +82,7 @@ And over random patches, built of the kinds whose interplay the engine most need
 * scheduler.rs: any patch the same in blocks of any size and as the reference, each rendered as planned (render::render_as_planned), with no module built anew where a block ends: building anew is by the block, so a patch that runs away sounds otherwise in other blocks, and the reference builds nothing anew (unsound.rs holds the building anew); a patch with a cycle.
 * settings.rs: what each module lists as settings, and what it refuses.
 * shards.rs: voices split among shards sound the same, through edits made to a patch with MIDI notes, as every patch has, so that the shard count, which its channels set, holds through them, and every stress patch eight ways; the host's threads asked only where two shards have voices.
-* additive.rs: partials streamed between modules and rendered (docs/engine/partials.md).
+* additive.rs: partials streamed between modules and rendered, the resynthesis of a recording and of sound as it comes among them (docs/engine/partials.md).
 * signals.rs: what an input hears (docs/engine/modulation.md).
 * standing.rs: an option not chosen standing still, sounding as muted, and the same bits in any blocks, among shards, and as the reference (docs/engine/planning.md, section 9).
 * programs.rs: cycles run as programs, a plucked string in every voice and integrators of gains for all voices hearing the voices' sum, with a rest set while playing on a member: the same bits in any blocks, among shards, and as the reference (docs/engine/planning.md, section 6.1).

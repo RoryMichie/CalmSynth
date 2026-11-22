@@ -4,9 +4,9 @@ use crate::module::{Combines, Input, Module, Numbering};
 
 pub use additive::{
     Algorithm as OperatorAlgorithm, ExcitableMorph, Flutter, Follower as PartialFollower, Imprint, IntervalMode,
-    Intervals, Lag, Loudest, LoudestShape, Magnet, MagnetTargets, NotHarmonic, Operators, OtherSpectralDelay,
-    PartialCompressor, Phase, PhaseShape, Phasing, Resynthesis, ResynthesisLocking, Saturator, SpectralDelay,
-    Stack as PartialStack, SyncPartials, SyncShape,
+    Intervals, Lag, LiveResynthesis, Loudest, LoudestShape, Magnet, MagnetTargets, NotHarmonic, Operators,
+    OtherSpectralDelay, PartialCompressor, Phase, PhaseShape, Phasing, Resynthesis, ResynthesisLocking, Saturator,
+    SpectralDelay, Stack as PartialStack, SyncPartials, SyncShape,
 };
 pub use additive::{
     Choose, ChooseMode, Envelopes, EnvelopesShape, FilterShape, HarmonicShape, Harmonics, Level, LevelShape,

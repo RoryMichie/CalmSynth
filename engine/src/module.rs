@@ -2528,6 +2528,13 @@ pub trait ModuleSpec: Debug + Send + Sync {
         0
     }
 
+    /// For a module of partials that makes them of sound coming in: the input, by the module's
+    /// own number, that its unit hears every sample, both sides ([`crate::partials::Unit::listen`]),
+    /// where every other input of a chain's member is taken once a frame. Nothing for any other.
+    fn partial_listens(&self) -> Option<usize> {
+        None
+    }
+
     /// For a render of partials, how many slots it asks its chain's lists to hold
     /// (docs/engine/partials.md, section 10.1); nothing for any other module.
     fn partials_capacity(&self) -> Option<usize> {
