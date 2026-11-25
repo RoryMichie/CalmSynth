@@ -351,6 +351,13 @@ pub fn kinds() -> &'static [Kind] {
             make: || Arc::new(InstrumentKit::piano()),
         },
         Kind {
+            key: "grand piano",
+            title: "grand piano",
+            tags: &["kits", "CalmSynth"],
+            insertable: true,
+            make: || Arc::new(crate::modules::PianoKit::default()),
+        },
+        Kind {
             key: "object-based",
             title: "object-based",
             tags: &["kits", "CalmSynth"],

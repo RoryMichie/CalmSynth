@@ -50,8 +50,8 @@
 //! (8 sqrt(D mass)).
 //!
 //! The long bridge runs from the treble, near the keyboard on the right, back and to the left as
-//! far as A2; the bass strings cross over the others to a bridge of their own near the tail
-//! ([`Design::bridge`]).
+//! far as A2; the bass strings cross over the others to a bridge of their own near the tail, the
+//! lowest still to the left ([`Design::bridge`]).
 //!
 //! # Microphones
 //!
@@ -122,7 +122,7 @@ impl Design {
 
     /// Where key `key`'s strings cross the bridge, in metres across and back. The long bridge
     /// from C8, 0.90 of the way across and 0.12 back, bowing to A2, 0.22 across and 0.60 back;
-    /// the bass bridge from G#2, 0.30 across and 0.84 back, to A0, 0.62 across and 0.93 back, near
+    /// the bass bridge from G#2, 0.55 across and 0.84 back, to A0, 0.25 across and 0.93 back, near
     /// the tail, where the board's lowest modes hardly move: nearer the middle, a bass note beside
     /// the lowest mode gave it its sound in a second. A
     /// key beyond the piano's is at the bridge's end.
@@ -134,7 +134,7 @@ impl Design {
             (0.90 - 0.68 * (0.6 * along + 0.4 * bowed), 0.12 + 0.48 * libm::pow(along, 0.8))
         } else {
             let along = ((44.0 - key) / 23.0).clamp(0.0, 1.0);
-            (0.30 + 0.32 * along, 0.84 + 0.09 * along)
+            (0.55 - 0.30 * along, 0.84 + 0.09 * along)
         };
         [across * self.width, back * self.depth]
     }

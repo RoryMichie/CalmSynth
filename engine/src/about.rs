@@ -7758,6 +7758,87 @@ static ABOUT: &[About] = &[
         ],
     },
     About {
+        name: "grand piano",
+        text: "A grand piano made from its physics. Each key has real strings and a real hammer, described by the numbers a piano maker would use: lengths, tensions, wire thicknesses, hammer weights. The strings end on a soundboard, and a pair of microphones hears the board. Nothing in it is a recording.\n\nPlay softly and the hammer stays on the strings longer, so the note is duller as well as quieter. Play hard and it is brighter, and the bass strings growl. Each note has up to three strings, a little out of tune with one another. Together they give the piano's two decays: a quick first fall, then a long quiet ring that beats slowly. The attack has a knock in it, because the hammer's blow also reaches the soundboard. Each note sounds where its strings meet the board, so the bass and the treble come from different places.\n\nThe instrument kit also has a piano, which is lighter on the processor and has an exciter, a part and a body that you can swap. Pick this kit when you want a piano that behaves like one. It has no sympathetic strings yet, so the pedal holds notes but does not add its halo.\n\nThe first grand piano you add takes a moment to appear, while the piano is worked out.",
+        inputs: &[
+            ("pitch", PITCH),
+            (
+                "hammer speed",
+                "How fast the hammer meets the strings at full velocity, in metres a second. 5 is the default, a hard blow. Raise it for a piano that can be played louder and brighter, lower it for a gentler one. A note takes it when it is struck.",
+            ),
+            (
+                "velocity curve",
+                "How the hammer's speed follows the velocity. The speed is the hammer speed times the velocity raised to this power. 2 is the default: half velocity gives a quarter of the speed, a moderate note. Lower values make soft playing louder, higher values make it softer.",
+            ),
+            (
+                "hammer hardness",
+                "How hard the hammer's felt is, as a multiple of what the key has. 1 is the default. Higher is brighter with a sharper attack, like a piano with worn or hardened hammers. Lower is mellower, like new soft felt. A note takes it when it is struck.",
+            ),
+            (
+                "strike point",
+                "Where the hammer strikes along the string, as a multiple of the key's own place. 1 is the default, about an eighth of the way along in the bass and middle. Lower moves the hammer nearer the end of the string, for a thinner and more nasal tone. Higher moves it towards the middle, for a hollower tone.",
+            ),
+            (
+                "sustain",
+                "How long the strings ring, as a multiple of what the strings and soundboard give. 1 is the default. 2 rings twice as long, 0.5 half as long. A note takes it when it is struck.",
+            ),
+            (
+                "damped decay",
+                "How long a note takes to stop after the key comes up, in seconds. 0.12 is the default. Bass strings take longer, up to three times as long at the bottom. A partial that does not move where the damper touches rings on a little, as on a real piano.",
+            ),
+            ("level", "How loud the piano is, in dB."),
+            (
+                "knock",
+                "How much of the hammer's blow reaches the soundboard directly, in dB. 0 is the default, a fifth of the blow. This is the knock in a piano's attack, most heard in the treble. Lower it for a cleaner attack; at -60 there is none.",
+            ),
+            (
+                "longitudinal",
+                "How much the strings' pull along their own length moves the soundboard, in dB. 0 is the default. It adds the metallic ring of bass strings struck hard, and grows quickly with how hard you play. At -60 there is none.",
+            ),
+            (
+                "key noise",
+                "How loud the keys are, in dB. 0 is the default. A key knocks on its bed as the note begins, harder for a harder note, and knocks again more softly as it comes back up with the damper. At -60 the keys are silent.",
+            ),
+            (
+                "width",
+                "How wide the microphones' picture is. 1 is as they hear it, 0 is mono, and 2 is twice as wide.",
+            ),
+            (
+                "direct",
+                "How loud the sound is that comes straight from where each note's strings meet the soundboard, in dB. 0 is the default. This is what places each note between the two microphones: it reaches the nearer one sooner and louder. Raise it for a clearer, drier picture with each note in its own place. Lower it for a more blended one; at -60 only the soundboard's ringing is heard.",
+            ),
+        ],
+        outputs: &[
+            ("audio", "The piano, as its two microphones hear the soundboard: every note together."),
+            (
+                "strings",
+                "Each note's strings alone, per voice: the force they put on the bridge, as sound, without the soundboard. It is thin and bright on its own. Use it to give the strings a body of your own.",
+            ),
+        ],
+        settings: &[
+            (
+                "microphones",
+                "Where the two microphones stand. Player is where the pianist sits, with the bass to the left. Close is just above the strings, the widest picture and the most hammer. Wide is over the two sides of the soundboard. Audience is beside the piano, where a listener sits, with the whole instrument in the middle.",
+            ),
+            (
+                "unison detune",
+                "How far the strings of one note are out of tune with each other, in cents. 0.3 is the default, a freshly tuned piano. Each note draws its own amounts up to this. At 2 or 3 the piano sounds tired and beats; higher is a honky-tonk piano.",
+            ),
+            (
+                "stretch tuning",
+                "On by default. A stiff string's overtones are sharp, so a tuner tunes the treble a little sharp and the bass a little flat to make octaves sound in tune. Off, every key is in equal temperament, which matches other instruments exactly but makes the piano's own octaves beat.",
+            ),
+            (
+                "dampers to",
+                "The highest key that has a damper. E 6 is the default, as on most grands. Keys above it ring on after you let go.",
+            ),
+            (
+                "soundboard modes",
+                "How many resonances the soundboard has, from 64 to 1024. 512 is the default and reaches about 14 kHz. Fewer is lighter on the processor and duller. The piano is worked out again when you change it.",
+            ),
+        ],
+    },
+    About {
         name: "instrument",
         text: "It is a whole acoustic instrument in one module: for each note an exciter acts on a part, and every note is heard through one shared body. The exciters are a felt hammer, a round hammer, a pluck, a bow, a reed, and a jet of air. The parts are strings; a set of modes shaped as a bar, a tine, a drum skin, a plate, a string, or a closed tube; or a bore. The body is a plate soundboard, a piano's soundboard, or nothing, with a bank of sympathetic strings if you want one.\n\nIt starts as a piano, and the list also offers it ready-made as a marimba, a clarinet, a flute, a pan flute, and a bowed string. Any exciter works on any part, so a reed can blow a bar or a bow scrape a drum skin, and you hear whatever the physics gives.\n\nWhatever changes across the keyboard comes as a pair, one number at A0 and one at C8, with the keys between following a line from one to the other: so the bass can have heavy, dull strings that ring for seconds and the treble light, bright ones that stop. The kit measures itself and evens out its own loudness across the keys, so its level pair is only your tilt on top.\n\nInside, it is the physical modules (mallet, string, resonator, tube, breath and bow) with the same arithmetic, already wired, plus the shared body they cannot have on their own; its bowed string can also be bowed at a point along it, which the bow module cannot do. Build from the separate modules instead when you want to patch something between the parts.",
         inputs: &[

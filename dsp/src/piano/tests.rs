@@ -190,7 +190,7 @@ fn the_board_is_heard_where_the_key_is() {
     let board = Board::new(design);
     let pair = [[0.25 * design.width, 0.3 * design.depth, 0.4], [0.85 * design.width, 0.3 * design.depth, 0.4]];
     let hearing = Hearing::new(&board, &pair);
-    let mut bank = Bank::new(&board, &hearing, RATE);
+    let mut bank = Bank::new(&board, &hearing, &pair, RATE);
     let (first, second, share) = bus_of(100.0);
     // A click of force at the key's place on the bridge.
     let samples = 9600;
@@ -201,7 +201,8 @@ fn the_board_is_heard_where_the_key_is() {
     }
     let (mut left, mut right) = (vec![0.0f32; samples], vec![0.0f32; samples]);
     let buses: [&[f32]; super::bank::BUSES] = std::array::from_fn(|bus| forces[bus].as_slice());
-    bank.run(buses, &mut left, &mut right);
+    let direct = vec![1.0f32; samples];
+    bank.run(buses, &direct, &mut left, &mut right);
     assert!(left.iter().chain(&right).all(|p| p.is_finite()));
     let power = |side: &[f32], from: usize, to: usize| side[from..to].iter().map(|&p| f64::from(p * p)).sum::<f64>();
     // The first five milliseconds, which is the sound's way straight there.
@@ -214,12 +215,12 @@ fn the_board_is_heard_where_the_key_is() {
     };
     assert!(onset(&right) < onset(&left), "{} on the right, {} on the left", onset(&right), onset(&left));
     // A steady force gives no pressure once the board has settled.
-    let mut bank = Bank::new(&board, &hearing, RATE);
+    let mut bank = Bank::new(&board, &hearing, &pair, RATE);
     let steady = vec![1.0f32; 96_000];
     let nothing = vec![0.0f32; 96_000];
     let buses: [&[f32]; super::bank::BUSES] = std::array::from_fn(|bus| if bus == first { steady.as_slice() } else { nothing.as_slice() });
     let (mut left, mut right) = (vec![0.0f32; 96_000], vec![0.0f32; 96_000]);
-    bank.run(buses, &mut left, &mut right);
+    bank.run(buses, &steady, &mut left, &mut right);
     let first_most = left[..4800].iter().fold(0.0f32, |m, p| m.max(p.abs()));
     let last_most = left[91_200..].iter().fold(0.0f32, |m, p| m.max(p.abs()));
     assert!(last_most < 1e-3 * first_most, "{last_most} left of {first_most}");
@@ -280,6 +281,56 @@ fn survey_modes() {
             for (hz, fall) in note.partial(n) {
                 println!("    {:.3} Hz ({:+.2} cents)  falls {:.3} /s = {:.1} dB/s", hz, 1200.0 * (hz / hertz).log2(), fall, fall * 8.686);
             }
+        }
+    }
+}
+
+/// A survey: what each pair of microphones hears of a bass, a middle, and a treble key, in
+/// pascals at their loudest and as each side's power over the first second.
+#[test]
+#[ignore]
+fn survey_heard() {
+    use super::bank::{BUSES, MICROPHONES};
+    let design = Design::grand(512);
+    let board = Board::new(design);
+    let scale = Scale::new(true);
+    for microphones in MICROPHONES {
+        let pair = microphones.pair(&design);
+        let hearing = Hearing::new(&board, &pair);
+        for (key, speed) in [(28u8, 2.0f32), (48, 2.0), (60, 0.5), (60, 2.0), (60, 5.0), (72, 2.0), (96, 2.0)] {
+            let note = NoteModes::new(key, scale.key(key), &board, &Making::default());
+            let mut voice = Voice::new(RATE);
+            voice.strike(key, &note, &blow(speed));
+            let mut bank = Bank::new(&board, &hearing, &pair, RATE);
+            let (first, second, share) = bus_of(f64::from(key));
+            let samples = 48_000;
+            let mut forces = vec![vec![0.0f32; samples]; BUSES];
+            for at in 0..samples {
+                let f = voice.next(&note);
+                let total = f.bridge + 0.3 * f.along + 0.2 * f.hammer;
+                forces[first][at] = total * (1.0 - share);
+                forces[second][at] = total * share;
+            }
+            let (mut left, mut right) = (vec![0.0f32; samples], vec![0.0f32; samples]);
+            let buses: [&[f32]; BUSES] = std::array::from_fn(|bus| forces[bus].as_slice());
+            let (mut only_left, mut only_right) = (vec![0.0f32; samples], vec![0.0f32; samples]);
+            let mut modes_only = Bank::new(&board, &hearing, &pair, RATE);
+            modes_only.run(buses, &vec![0.0f32; samples], &mut only_left, &mut only_right);
+            bank.run(buses, &vec![1.0f32; samples], &mut left, &mut right);
+            let direct_left: Vec<f32> = left.iter().zip(&only_left).map(|(a, b)| a - b).collect();
+            let direct_right: Vec<f32> = right.iter().zip(&only_right).map(|(a, b)| a - b).collect();
+            let early = |side: &[f32]| side[..960].iter().fold(0.0f32, |m, p| m.max(p.abs()));
+            println!(
+                "    first 20 ms at most: direct {:.3} / {:.3} Pa, modes {:.3} / {:.3} Pa",
+                early(&direct_left), early(&direct_right), early(&only_left), early(&only_right)
+            );
+            let peak = |side: &[f32]| side.iter().fold(0.0f32, |m, p| m.max(p.abs()));
+            let rms = |side: &[f32]| (side.iter().map(|&p| f64::from(p * p)).sum::<f64>() / side.len() as f64).sqrt();
+            let onset = |side: &[f32]| side.iter().position(|p| p.abs() > 0.05 * peak(side)).unwrap_or(0);
+            println!(
+                "{microphones:?} key {key} at {speed} m/s: peak {:.3} / {:.3} Pa, rms {:.4} / {:.4}, right over left {:+.1} dB (modes alone {:+.1}), first heard at {} / {} samples",
+                peak(&left), peak(&right), rms(&left), rms(&right), 20.0 * (rms(&right) / rms(&left)).log10(), 20.0 * (rms(&only_right) / rms(&only_left)).log10(), onset(&left), onset(&right)
+            );
         }
     }
 }
