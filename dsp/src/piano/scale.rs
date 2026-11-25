@@ -2,9 +2,12 @@
 //! them, in SI units, from which everything else about the note follows.
 //!
 //! Nothing here is measured from one piano. The lengths, wire, and tensions follow the rules
-//! makers work by, and come out near published scales of concert grands; the hammers and the
-//! strings' own losses are Chaigne and Askenfelt's (1994) for C2, C4, and C7, joined by straight
-//! lines over the keys.
+//! makers work by, and come out near published scales of concert grands; the hammers are Chaigne
+//! and Askenfelt's (1994) for C2, C4, and C7, joined by straight lines over the keys. A string's
+//! own loss is `loss` + `top_loss` * w^2 nepers a second at w radians a second: 0.1 for a wound
+//! string and 0.15 for a plain one, which is how fast a note's last sound falls, about 1 dB a
+//! second, as a Yamaha C5's does (the Salamander grand's recordings); and Chaigne and Askenfelt's
+//! 6.25e-9 above, twice that for a wound string.
 //!
 //! # Strings
 //!
@@ -175,9 +178,10 @@ fn untuned(key: u8) -> Key {
         impedance: (tension * mass).sqrt(),
         along,
         longitudinal: (along / mass).sqrt() / (2.0 * length),
-        // The air and the wire: a wound string loses a little more of both.
-        loss: if wound { 0.3 } else { 0.2 },
-        top_loss: by_key(k, &[(44.0, 1.2e-8), (45.0, 6.25e-9), (60.0, 6.25e-9), (108.0, 1.5e-9)]),
+        // The air and the wire: what the slowest of a note's modes falls by, 1 dB a second in
+        // the bass and 1.3 in the middle, as a grand's notes do once their first sound has gone.
+        loss: if wound { 0.1 } else { 0.15 },
+        top_loss: by_key(k, &[(44.0, 1.2e-8), (45.0, 6.25e-9)]),
         hammer_mass: by_key(k, &[(21.0, 6.1e-3), (36.0, 4.9e-3), (60.0, 2.97e-3), (96.0, 2.2e-3), (108.0, 2.0e-3)]),
         felt: libm::pow(10.0, by_key(k, &[(21.0, 7.94), (36.0, 8.602), (60.0, 9.653), (96.0, 12.0), (108.0, 12.78)])),
         exponent: by_key(k, &[(21.0, 2.2), (36.0, 2.3), (60.0, 2.5), (96.0, 3.0), (108.0, 3.15)]),

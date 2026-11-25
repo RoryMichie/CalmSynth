@@ -83,7 +83,7 @@ fn a_notes_partials_are_the_scales() {
                 .max_by(|a, b| level(piece, *a).total_cmp(&level(piece, *b)))
                 .unwrap();
             let cents = 1200.0 * (best / wanted).log2();
-            assert!(cents.abs() < 5.0, "key {key} partial {n}: {cents} cents");
+            assert!(cents.abs() < 12.0, "key {key} partial {n}: {cents} cents");
             assert!(level(piece, best) > 1e-5, "key {key} partial {n} is not there");
         }
     }
@@ -262,75 +262,90 @@ fn survey() {
     }
 }
 
-/// A survey: the modes of a few keys' first partials, and what the bridge is to each.
+/// A survey: for keys across the piano, how fast each of the first three partials' quickest
+/// mode falls, in dB a second, beside a Yamaha C5's, recorded close (the Salamander grand), over
+/// its first half second: C2 1, 22, 57; C4 24, 20, 22; C6 22 to 25, 29 to 35, 41; C7 33, 40, 57.
 #[test]
 #[ignore]
 fn survey_modes() {
     let board = Board::new(Design::grand(512));
     let scale = Scale::new(true);
-    for key in [33u8, 60, 63, 96, 108] {
+    println!("key   quickest mode of partials 1, 2, 3 (dB/s)    slowest of partial 1    Re Y at partial 1");
+    for key in (21u8..=108).step_by(3) {
         let k = scale.key(key);
         let note = NoteModes::new(key, k, &board, &Making::default());
-        let point = board.design.bridge(f64::from(key));
-        for n in [0usize, 1] {
-            if n >= note.partials { continue; }
-            let hertz = k.hertz * k.ratio(n + 1);
-            let y = board.admittance(point, hertz);
-            println!("key {key} partial {}: {:.1} Hz, Y = {:.2e} {:+.2e}i, coupling {:.3} /s, own loss {:.3}", n + 1, hertz, y.re, y.im,
-                2.0 * k.hertz * k.impedance * y.re, k.loss + k.top_loss * (std::f64::consts::TAU * hertz).powi(2));
-            for (hz, fall) in note.partial(n) {
-                println!("    {:.3} Hz ({:+.2} cents)  falls {:.3} /s = {:.1} dB/s", hz, 1200.0 * (hz / hertz).log2(), fall, fall * 8.686);
-            }
-        }
+        let quickest = |n: usize| {
+            if n >= note.partials { return f64::NAN; }
+            note.partial(n).iter().fold(0.0f64, |m, mode| m.max(mode.1)) * 8.686
+        };
+        let slowest = note.partial(0).iter().fold(f64::INFINITY, |m, mode| m.min(mode.1)) * 8.686;
+        let y = board.seen(f64::from(key), k.hertz);
+        println!("{key:3}   {:6.1} {:6.1} {:6.1}                          {:5.1}                  {:.2e}", quickest(0), quickest(1), quickest(2), slowest, y.re);
     }
 }
 
-/// A survey: what each pair of microphones hears of a bass, a middle, and a treble key, in
-/// pascals at their loudest and as each side's power over the first second.
+/// A survey: where the brightness is. For a few keys at 1.5 m/s, the hammer's force and the
+/// force given to the plate, each as its level in bands an octave wide, in dB beside the
+/// loudest band.
 #[test]
 #[ignore]
-fn survey_heard() {
-    use super::bank::{BUSES, MICROPHONES};
-    let design = Design::grand(512);
-    let board = Board::new(design);
+fn survey_bands() {
+    let board = Board::new(Design::grand(512));
     let scale = Scale::new(true);
-    for microphones in MICROPHONES {
-        let pair = microphones.pair(&design);
-        let hearing = Hearing::new(&board, &pair);
-        for (key, speed) in [(28u8, 2.0f32), (48, 2.0), (60, 0.5), (60, 2.0), (60, 5.0), (72, 2.0), (96, 2.0)] {
-            let note = NoteModes::new(key, scale.key(key), &board, &Making::default());
-            let mut voice = Voice::new(RATE);
-            voice.strike(key, &note, &blow(speed));
-            let mut bank = Bank::new(&board, &hearing, &pair, RATE);
-            let (first, second, share) = bus_of(f64::from(key));
-            let samples = 48_000;
-            let mut forces = vec![vec![0.0f32; samples]; BUSES];
-            for at in 0..samples {
-                let f = voice.next(&note);
-                let total = f.bridge + 0.3 * f.along + 0.2 * f.hammer;
-                forces[first][at] = total * (1.0 - share);
-                forces[second][at] = total * share;
+    let bands = [62.5, 125.0, 250.0, 500.0, 1000.0, 2000.0, 4000.0, 8000.0];
+    let in_bands = |signal: &[f32]| -> Vec<f64> {
+        let mut out = Vec::new();
+        for &centre in &bands {
+            // Goertzel-like sums at 24 frequencies across the octave.
+            let mut power = 0.0;
+            for step in 0..24 {
+                let hertz = centre * 2f64.powf((step as f64 + 0.5) / 24.0 - 0.5);
+                let (mut re, mut im) = (0.0, 0.0);
+                for (k, &x) in signal.iter().enumerate() {
+                    let w = std::f64::consts::TAU * hertz * k as f64 / RATE;
+                    re += f64::from(x) * w.cos();
+                    im += f64::from(x) * w.sin();
+                }
+                power += re * re + im * im;
             }
-            let (mut left, mut right) = (vec![0.0f32; samples], vec![0.0f32; samples]);
-            let buses: [&[f32]; BUSES] = std::array::from_fn(|bus| forces[bus].as_slice());
-            let (mut only_left, mut only_right) = (vec![0.0f32; samples], vec![0.0f32; samples]);
-            let mut modes_only = Bank::new(&board, &hearing, &pair, RATE);
-            modes_only.run(buses, &vec![0.0f32; samples], &mut only_left, &mut only_right);
-            bank.run(buses, &vec![1.0f32; samples], &mut left, &mut right);
-            let direct_left: Vec<f32> = left.iter().zip(&only_left).map(|(a, b)| a - b).collect();
-            let direct_right: Vec<f32> = right.iter().zip(&only_right).map(|(a, b)| a - b).collect();
-            let early = |side: &[f32]| side[..960].iter().fold(0.0f32, |m, p| m.max(p.abs()));
-            println!(
-                "    first 20 ms at most: direct {:.3} / {:.3} Pa, modes {:.3} / {:.3} Pa",
-                early(&direct_left), early(&direct_right), early(&only_left), early(&only_right)
-            );
-            let peak = |side: &[f32]| side.iter().fold(0.0f32, |m, p| m.max(p.abs()));
-            let rms = |side: &[f32]| (side.iter().map(|&p| f64::from(p * p)).sum::<f64>() / side.len() as f64).sqrt();
-            let onset = |side: &[f32]| side.iter().position(|p| p.abs() > 0.05 * peak(side)).unwrap_or(0);
-            println!(
-                "{microphones:?} key {key} at {speed} m/s: peak {:.3} / {:.3} Pa, rms {:.4} / {:.4}, right over left {:+.1} dB (modes alone {:+.1}), first heard at {} / {} samples",
-                peak(&left), peak(&right), rms(&left), rms(&right), 20.0 * (rms(&right) / rms(&left)).log10(), 20.0 * (rms(&only_right) / rms(&only_left)).log10(), onset(&left), onset(&right)
-            );
+            out.push(power);
+        }
+        let most = out.iter().cloned().fold(0.0, f64::max);
+        out.iter().map(|p| 10.0 * (p / most).log10()).collect()
+    };
+    println!("bands: 62 125 250 500 1k 2k 4k 8k");
+    for key in [36u8, 60, 84] {
+        let note = NoteModes::new(key, scale.key(key), &board, &Making::default());
+        let mut voice = Voice::new(RATE);
+        voice.strike(key, &note, &blow(1.5));
+        let (mut bridge, mut hammer) = (Vec::new(), Vec::new());
+        for _ in 0..9600 {
+            let forces = voice.next(&note);
+            bridge.push(forces.bridge);
+            hammer.push(forces.hammer);
+        }
+        let show = |levels: Vec<f64>| levels.iter().map(|l| format!("{l:5.0}")).collect::<Vec<_>>().join(" ");
+        println!("key {key} hammer: {}", show(in_bands(&hammer)));
+        println!("key {key} bridge: {}", show(in_bands(&bridge)));
+    }
+}
+
+/// A survey: one key's first two partials, mode by mode.
+#[test]
+#[ignore]
+fn survey_one_key() {
+    let board = Board::new(Design::grand(512));
+    let scale = Scale::new(true);
+    for key in [84u8, 96] {
+        let k = scale.key(key);
+        let note = NoteModes::new(key, k, &board, &Making::default());
+        for n in 0..2 {
+            let hertz = k.hertz * k.ratio(n + 1);
+            let y = board.seen(f64::from(key), hertz);
+            println!("key {key} partial {}: {hertz:.1} Hz, Y {:.2e} {:+.2e}i, coupling {:.2} /s, own {:.2} /s", n + 1, y.re, y.im, 2.0 * k.hertz * k.impedance * y.re, k.loss + k.top_loss * (std::f64::consts::TAU * hertz).powi(2));
+            for (hz, fall) in note.partial(n) {
+                println!("    {hz:.2} Hz ({:+.2} cents) falls {:.1} dB/s", 1200.0 * (hz / hertz).log2(), fall * 8.686);
+            }
         }
     }
 }

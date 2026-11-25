@@ -7822,7 +7822,7 @@ static ABOUT: &[About] = &[
             ),
             (
                 "unison detune",
-                "How far the strings of one note are out of tune with each other, in cents. 0.3 is the default, a freshly tuned piano. Each note draws its own amounts up to this. At 2 or 3 the piano sounds tired and beats; higher is a honky-tonk piano.",
+                "How far the strings of one note are out of tune with each other, in cents. 1 is the default, a well-tuned piano: a tuner leaves about this much, because it makes notes ring longer. Each note draws its own amounts up to this. Near 0 every note is very pure and dies away sooner. At 3 or 4 the piano beats and sounds tired; higher is a honky-tonk piano.",
             ),
             (
                 "stretch tuning",

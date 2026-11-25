@@ -60,16 +60,16 @@ const RETUNED_EVERY: u32 = 16;
 /// How often the board is looked at for having come to rest, in samples from its building.
 const RESTED_EVERY: u32 = 4096;
 
-/// What a pascal at a microphone is as sound: a note struck at 2 m/s is one or two pascals at
-/// its loudest, close to, and a full chord struck hard ten times that.
-const PASCAL: f32 = 0.06;
+/// What a pascal at a microphone is as sound: a note struck at 2 m/s is some ten pascals at its
+/// loudest, close to, and a full chord struck hard several times that.
+const PASCAL: f32 = 0.015;
 
 /// What a newton on the bridge is in the strings output.
 const NEWTON: f32 = 0.01;
 
 /// The share of the hammer's force that reaches the board through the action and the case, at a
 /// knock of 0 dB: Bank's (2000), found by ear.
-const KNOCK_SHARE: f32 = 0.2;
+const KNOCK_SHARE: f32 = 0.4;
 
 /// The share of the strings' pull along themselves that moves the board, at a longitudinal of 0
 /// dB: the bridge is rocked by it, and the board bent by the rocking.
@@ -79,10 +79,14 @@ const ALONG_SHARE: f32 = 0.3;
 /// hammer's speed, of which [`BED_SHARE`] reaches the board, over [`KEY_DOWN`] seconds; and the
 /// key's and the damper's return is a fixed [`KEY_UP_PUSH`] newton seconds over [`KEY_UP`].
 const KEY_MASS: f32 = 0.08;
-const BED_SHARE: f32 = 0.1;
+const BED_SHARE: f32 = 0.5;
 const KEY_DOWN: f32 = 0.0015;
 const KEY_UP_PUSH: f32 = 0.0008;
 const KEY_UP: f32 = 0.003;
+
+/// What reaches the board through the action and the case is what the case lets through: a
+/// low pass of two poles here, in hertz. A piano's knock is a thump, not a click.
+const CASE: f32 = 350.0;
 
 /// A voice is held while the bridge's force was above this, in newtons, within the last
 /// [`RINGS_WITHIN`] seconds: 90 dB under a blow's.
@@ -105,7 +109,7 @@ pub struct PianoKit {
 
 impl Default for PianoKit {
     fn default() -> Self {
-        Self { modes: 512, microphones: Microphones::Player, detune: 0.3, stretched: true, dampers_to: 88 }
+        Self { modes: 512, microphones: Microphones::Player, detune: 1.0, stretched: true, dampers_to: 88 }
     }
 }
 
@@ -340,6 +344,8 @@ impl ModuleSpec for PianoKit {
             rings_within: (f64::from(RINGS_WITHIN) * rate).ceil() as u32,
             knock: Push::default(),
             hammer_speed: 0.0,
+            case: [0.0; 2],
+            case_pole: 1.0 - libm::expf(-std::f32::consts::TAU * CASE / rate as f32),
             dampers_to: self.dampers_to,
             rate: rate as f32,
         })
@@ -411,6 +417,9 @@ struct PianoVoice {
     knock: Push,
     /// How fast the hammer was thrown, for the key's knock.
     hammer_speed: f32,
+    /// The case's low pass on what goes to the board's front: its two stages, and its pole.
+    case: [f32; 2],
+    case_pole: f32,
     dampers_to: u8,
     rate: f32,
 }
@@ -527,8 +536,14 @@ impl Voice for PianoVoice {
             if self.knock.going() {
                 pushed += self.knock.next() * key_noise;
             }
-            if pushed != 0.0 {
-                let pushed = pushed * level;
+            if pushed != 0.0 || self.case[1] != 0.0 {
+                self.case[0] += self.case_pole * (pushed - self.case[0]);
+                self.case[1] += self.case_pole * (self.case[0] - self.case[1]);
+                // Far below anything: put at nothing, so that the voice can be let go.
+                if pushed == 0.0 && self.case[1].abs() < 1e-9 {
+                    self.case = [0.0; 2];
+                }
+                let pushed = self.case[1] * level;
                 buses[front][at] += pushed * (1.0 - front_share);
                 buses[front_second][at] += pushed * front_share;
             }
@@ -544,7 +559,11 @@ impl Voice for PianoVoice {
     }
 
     fn holds(&self) -> bool {
-        self.pending || self.strings.striking() || self.knock.going() || self.quiet_for < self.rings_within
+        self.pending
+            || self.strings.striking()
+            || self.knock.going()
+            || self.case[1] != 0.0
+            || self.quiet_for < self.rings_within
     }
 
     fn ended(&mut self) {
@@ -552,6 +571,7 @@ impl Voice for PianoVoice {
         self.pending = false;
         self.was_down = false;
         self.knock = Push::default();
+        self.case = [0.0; 2];
         self.quiet_for = u32::MAX;
         self.due = 0;
     }

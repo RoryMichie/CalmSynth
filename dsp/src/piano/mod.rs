@@ -13,6 +13,15 @@
 //! admittance at the bridge by way of the modes of a note's strings joined there ([`strings`],
 //! [`eigen`]).
 //!
+//! What cannot be worked out was set against one real piano: close recordings of a Yamaha C5,
+//! the Salamander grand (Alexander Holm, CC BY 3.0), its A0, C2, C4, C6, and C7 at four
+//! loudnesses. From them come how readily the bridge moves and how that changes along it
+//! (`board::Design::mobility`), the strings' own losses, how far a note's strings are out of tune
+//! with one another, and how much of the bridge's motion is across the board. Beside those
+//! recordings, close microphones at a moderate blow, the level of the kit's C2 and C4 over their
+//! first four seconds is within 3 dB at every second, and its C6 and C7 within 6 over their
+//! first second; its bass and middle are some 5 dB brighter between 500 Hz and 2 kHz.
+//!
 //! * [`scale`]: each key's strings and hammer, and the tuning.
 //! * [`board`]: the soundboard's modes, the bridge's admittance, and what a microphone hears.
 //! * [`eigen`]: the eigenvectors of a small complex symmetric matrix.
@@ -24,9 +33,11 @@
 //! board heard where the key is.
 //!
 //! Open: the felt has no hysteresis (Stulov's), which a real one has; the board is a rectangle
-//! resting on its edges, with no ribs, rim, or lid, and is heard from above only; the bridge is
-//! driven at eight places, not at every key's own; a string's motion along itself is given to the
-//! bridge by one number for every frequency; there are no duplex strings.
+//! resting on its edges, its ribs only a stiffness one way, with no rim or lid, and is heard
+//! from above only; the bridge is driven at eight places, not at every key's own; a string's
+//! motion along itself is given to the bridge by one number for every frequency; there are no
+//! duplex strings; A0 falls 10 dB in its first second where the Yamaha's falls 4; and it is set
+//! against one piano, heard by measurements and not yet by ear.
 
 pub mod bank;
 pub mod board;

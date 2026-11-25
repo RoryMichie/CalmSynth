@@ -103,12 +103,18 @@ pub const MOST_ALONG: usize = 8;
 /// The partials whose swing stretches the string are counted this far.
 const MOST_STRETCHING: usize = 48;
 
-/// How readily the bridge moves across the board, beside toward it.
-pub const ACROSS: f64 = 0.06;
+/// How readily the bridge moves across the board, beside toward it. It is what a string swinging
+/// across loses its sound by, and so how long a treble note's last sound rings, a treble note's
+/// strings being too far out of tune to hold one another still: at 0.06, C6 and C7 rang on 25 dB
+/// under their first sound for seconds, where a grand's are 45 and 55 under by then; at 0.3 they
+/// had no last sound at all.
+pub const ACROSS: f64 = 0.15;
 
 /// The most the bridge's motion leans, as a share: a force toward the board moves it so much
 /// across. Its square is under [`ACROSS`], so the bridge only ever takes sound.
 pub const LEAN: f64 = 0.2;
+
+const _: () = assert!(LEAN * LEAN < ACROSS);
 
 /// How the modes along the string ring: each falls 60 dB in so many of its cycles over pi.
 const ALONG_Q: f64 = 150.0;
@@ -126,7 +132,7 @@ pub struct Making {
 
 impl Default for Making {
     fn default() -> Self {
-        Self { detune: 0.3, top: 18_000.0, seed: 1 }
+        Self { detune: 1.0, top: 18_000.0, seed: 1 }
     }
 }
 
@@ -145,8 +151,11 @@ pub struct NoteModes {
     fall: Box<[f32]>,
     drive: Box<[[f32; 2]]>,
     heard: Box<[[f32; 2]]>,
-    /// For each partial, the bridge's force for each metre of its swing, in newtons.
+    /// For each partial, the force the plate is given for each metre of its swing, in newtons:
+    /// the strings' force on the bridge, by how much of it the bridge passes on.
     bridge: Box<[f32]>,
+    /// How much of the strings' force the bridge passes to the plate (`Design::reach`).
+    pub reach: f32,
     /// The modes along the string: how many, each one's frequency and fall, and the lowest's
     /// frequency over the note's.
     pub along: usize,
@@ -205,7 +214,8 @@ impl NoteModes {
         }
         let partials = partials.max(1);
         let low = partials.min(MOST_LOW);
-        let point = board.design.bridge(f64::from(number));
+        // How much of the strings' force the bridge passes to the plate under this key.
+        let reach = board.design.reach(f64::from(number));
         let mut random = making.seed.wrapping_mul(0x2545_F491_4F6C_DD1D) ^ (u64::from(number) << 32);
         // The strings' tunings about the note, the outer two either side and the third between;
         // one string is in tune with itself.
@@ -223,8 +233,8 @@ impl NoteModes {
         // How far apart a string's two ways are, how the hammer's force is shared, how much of
         // it goes across, and how the bridge leans, each by a draw.
         let split: [f64; MOST_STRINGS] = std::array::from_fn(|_| 3e-4 * draw(&mut random));
-        let share: [f64; MOST_STRINGS] = std::array::from_fn(|_| 1.0 + 0.05 * draw(&mut random));
-        let slant: [f64; MOST_STRINGS] = std::array::from_fn(|_| 0.04 * draw(&mut random));
+        let share: [f64; MOST_STRINGS] = std::array::from_fn(|_| 1.0 + 0.08 * draw(&mut random));
+        let slant: [f64; MOST_STRINGS] = std::array::from_fn(|_| 0.08 * draw(&mut random));
         let lean = LEAN * (0.3 + 0.7 * draw(&mut random).abs()) * if draw(&mut random) < 0.0 { -1.0 } else { 1.0 };
         let count = strings * (partials + low);
         let mut note = Self {
@@ -237,13 +247,14 @@ impl NoteModes {
             drive: vec![[0.0; 2]; count].into_boxed_slice(),
             heard: vec![[0.0; 2]; count].into_boxed_slice(),
             bridge: vec![0.0; partials].into_boxed_slice(),
+            reach: reach as f32,
             along: 0,
         };
         let mode_mass = key.mass * key.length / 2.0;
         for n in 0..partials {
             let number_n = (n + 1) as f64;
             let centre = TAU * key.hertz * key.ratio(n + 1);
-            let admittance = board.admittance(point, centre / TAU);
+            let admittance = board.seen(f64::from(number), centre / TAU);
             let coupling = admittance.scale(2.0 * key.hertz * key.impedance);
             let ways = if n < low { 2 } else { 1 };
             let size = strings * ways;
@@ -314,7 +325,7 @@ impl NoteModes {
                 note.heard[at] = [heard.re as f32, heard.im as f32];
             }
             let sign = if n % 2 == 0 { -1.0 } else { 1.0 };
-            note.bridge[n] = (sign * number_n * PI * key.tension / key.length * strings as f64) as f32;
+            note.bridge[n] = (sign * number_n * PI * key.tension / key.length * strings as f64 * reach) as f32;
         }
         // Tuned as a tuner tunes: by what is heard. The bridge moves the first partial a little,
         // so the whole note is moved back by as much, the first partial's modes being weighed by
@@ -342,7 +353,8 @@ impl NoteModes {
 }
 
 /// What a voice gives each sample, in newtons: the strings' force on the bridge toward the
-/// board, their force along themselves, and the hammer's force on all the strings.
+/// board and their force along themselves, each as the bridge passes it to the plate
+/// (`Design::reach`), and the hammer's force on all the strings.
 #[derive(Clone, Copy, Debug, Default, PartialEq)]
 pub struct Forces {
     pub bridge: f32,
@@ -584,7 +596,8 @@ impl Voice {
             self.stretching -= 1;
         }
         let length_squared = key.length * key.length;
-        self.stretch = (key.along * PI * PI / (4.0 * length_squared) * note.strings as f64) as f32;
+        let passed = note.strings as f64 * f64::from(note.reach);
+        self.stretch = (key.along * PI * PI / (4.0 * length_squared) * passed) as f32;
         self.along_count = 0;
         let along_mass = key.mass * key.length / 2.0;
         for k in 0..note.along {
@@ -604,7 +617,7 @@ impl Voice {
             self.along_force[k] = (-key.along * number_k * PI.powi(3) / (4.0 * length_squared)) as f32;
             self.along_drive[k] = (step / (along_mass * w)) as f32;
             let sign = if k % 2 == 0 { -1.0 } else { 1.0 };
-            let to_bridge = key.along * PI / key.length * sign * number_k * note.strings as f64;
+            let to_bridge = key.along * PI / key.length * sign * number_k * passed;
             self.along_bridge[k] = to_bridge as f32;
             // What the mode does for a steady force, as it is run: its drive by s / ((1 - c)^2 +
             // s^2), which is 2 L / (k^2 pi^2 E S) but for the sampling, so that the two cancel

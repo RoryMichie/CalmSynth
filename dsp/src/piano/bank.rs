@@ -22,8 +22,8 @@
 //!
 //! in pascals. It is the change in the sum and not each mode's own acceleration, so that the jump
 //! in velocity a blow gives is in it and a steady force gives no pressure at all. A place's force
-//! first passes a low pass at the bridge's corner (`Design::bridge_corner`), the bridge's mass
-//! holding the board still above it.
+//! first passes the bridge's filter (`Design::bridge_filter`), the bridge stiffening the board
+//! against it by 3 dB an octave above a few hundred hertz.
 //!
 //! # The direct sound
 //!
@@ -49,6 +49,9 @@
 //! they came before the direct sound and the ear placed the note by them, which is nowhere. So
 //! what the modes give is held back until [`AFTER`] after the farthest place's direct sound has
 //! reached the farther microphone: the direct sound is always first, as in the air it is.
+//!
+//! Last, what each microphone hears passes a high pass of two poles at [`OPEN`]: the plate here
+//! is as if set in a wall, and a board is not.
 
 // Matrices and lists side by side are clearer by their indices.
 #![allow(clippy::needless_range_loop)]
@@ -74,14 +77,13 @@ pub fn bus_keys() -> [f64; BRIDGE_BUSES] {
 }
 
 /// Where each place is on a board of `design`, in metres across and back: the bridge's places
-/// under their keys, and the front edge's a fifth of the way in from either side and a tenth
-/// of the way back, where the hammers' and the keybed's knocks reach the board through the
-/// case.
+/// under their keys, and the front's a fifth of the way in from either side and a quarter of
+/// the way back, where the hammers' and the keybed's knocks reach the board through the case.
 pub fn bus_points(design: &super::board::Design) -> [[f64; 2]; BUSES] {
     let keys = bus_keys();
     std::array::from_fn(|bus| match bus {
-        8 => [0.2 * design.width, 0.1 * design.depth],
-        9 => [0.8 * design.width, 0.1 * design.depth],
+        8 => [0.2 * design.width, 0.25 * design.depth],
+        9 => [0.8 * design.width, 0.25 * design.depth],
         _ => design.bridge(keys[bus]),
     })
 }
@@ -203,9 +205,12 @@ pub struct Bank {
     /// What each microphone hears of each mode.
     left: Box<[[f32; 2]]>,
     right: Box<[[f32; 2]]>,
-    /// The low pass on each place's force, and what it keeps.
+    /// The bridge's filter on each place's force: its two steps' coefficients, and for each
+    /// place and step the last sample in and out; and what came out last, which is what the
+    /// board was given.
+    steps: [[f32; 3]; 2],
+    passed: [[[f32; 2]; 2]; BUSES],
     filtered: [f32; BUSES],
-    pole: f32,
     /// The sums a sample ago, and what turns their change into pascals.
     last: [f32; 2],
     to_pascals: f32,
@@ -227,7 +232,17 @@ pub struct Bank {
     /// What the modes gave each microphone, kept until it is due, and how many samples that is.
     rung: Box<[[f32; 2]]>,
     after: usize,
+    /// The high pass on what is heard, a board having no baffle: for each side its two stages,
+    /// each the last sample in and out; and the pole.
+    open: [[[f32; 2]; 2]; 2],
+    open_pole: f32,
 }
+
+/// Below this, in hertz, a board gives less and less: it stands in no wall, and the sound from
+/// its two faces, opposite in sign, meets round its edge and cancels where the wavelength is long
+/// beside the board. Two poles of high pass here. A grand's A0 has next to nothing at its first
+/// two partials, 27 and 55 Hz, and most at its third.
+pub const OPEN: f64 = 100.0;
 
 impl Bank {
     /// How much memory a bank of `modes` modes takes beyond itself, in bytes.
@@ -260,8 +275,6 @@ impl Bank {
             left[m] = [l.re as f32, l.im as f32];
             right[m] = [r.re as f32, r.im as f32];
         }
-        let corner = board.design.bridge_corner();
-        let pole = if corner.is_finite() { 1.0 - libm::exp(-TAU * corner / rate) } else { 1.0 };
         let line = line_length(&board.design, pair, rate);
         let (mut late, mut loud) = ([[0.0f32; 2]; BUSES], [[0.0f32; 2]; BUSES]);
         let mut farthest = 0.0f64;
@@ -282,8 +295,9 @@ impl Bank {
             drive,
             left,
             right,
+            steps: board.design.bridge_filter(rate),
+            passed: [[[0.0; 2]; 2]; BUSES],
             filtered: [0.0; BUSES],
-            pole: pole as f32,
             last: [0.0; 2],
             to_pascals: (AIR / TAU * rate) as f32,
             still: true,
@@ -297,6 +311,8 @@ impl Bank {
             holds: [0; BUSES],
             direct_pole: (1.0 - libm::exp(-TAU * PIECE_CORNER / rate)) as f32,
             rate: rate as f32,
+            open: [[[0.0; 2]; 2]; 2],
+            open_pole: libm::exp(-TAU * OPEN / rate) as f32,
             rung: vec![[0.0f32; 2]; line].into_boxed_slice(),
             after: (((farthest / super::board::SOUND + AFTER) * rate).round() as usize).min(line - 1),
         }
@@ -312,9 +328,11 @@ impl Bank {
         self.re.fill(0.0);
         self.im.fill(0.0);
         self.filtered = [0.0; BUSES];
+        self.passed = [[[0.0; 2]; 2]; BUSES];
         self.last = [0.0; 2];
         self.still = true;
         self.lines.fill(0.0);
+        self.open = [[[0.0; 2]; 2]; 2];
         self.rung.fill([0.0; 2]);
         self.before = [0.0; BUSES];
         self.changed = [0.0; BUSES];
@@ -357,12 +375,18 @@ impl Bank {
                 }
                 let force = forces[bus][at];
                 let force = if force.is_nan() { 0.0 } else { force.clamp(-1e6, 1e6) };
-                self.filtered[bus] += self.pole * (force - self.filtered[bus]);
-                // Far below anything: put at nothing, so that the place can be left out again.
-                if self.filtered[bus].abs() < 1e-20 {
-                    self.filtered[bus] = 0.0;
+                let mut given = force;
+                for (step, kept) in self.steps.iter().zip(self.passed[bus].iter_mut()) {
+                    let out = step[0] * given + step[1] * kept[0] - step[2] * kept[1];
+                    *kept = [given, out];
+                    given = out;
                 }
-                let given = self.filtered[bus];
+                // Far below anything: put at nothing, so that the place can be left out again.
+                if given.abs() < 1e-20 {
+                    given = 0.0;
+                    self.passed[bus] = [[0.0; 2]; 2];
+                }
+                self.filtered[bus] = given;
                 let drive = &self.drive[bus * modes..bus * modes + count];
                 for (re, drive) in self.re[..count].iter_mut().zip(drive) {
                     *re += drive * given;
@@ -411,8 +435,17 @@ impl Bank {
             self.rung[self.write & mask] =
                 [(now[0] - self.last[0]) * self.to_pascals, (now[1] - self.last[1]) * self.to_pascals];
             let due = self.rung[self.write.wrapping_sub(self.after) & mask];
-            left[at] = due[0] + direct * direct_left;
-            right[at] = due[1] + direct * direct_right;
+            // The board has no baffle: two stages of high pass, y = pole * (y' + x - x').
+            let mut heard = [due[0] + direct * direct_left, due[1] + direct * direct_right];
+            for (side, sample) in heard.iter_mut().enumerate() {
+                for stage in self.open[side].iter_mut() {
+                    let out = self.open_pole * (stage[1] + *sample - stage[0]);
+                    *stage = [*sample, out];
+                    *sample = out;
+                }
+            }
+            left[at] = heard[0];
+            right[at] = heard[1];
             self.last = now;
             self.write = self.write.wrapping_add(1);
         }

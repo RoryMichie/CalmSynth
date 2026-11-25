@@ -17,17 +17,29 @@
 //! low_loss / f) * f nepers a second: the wood's own loss factor, and more for the lowest modes,
 //! which give more of themselves to the air and the rim.
 //!
-//! The numbers ([`Design::grand`]) are an equivalent plate, not spruce's own: a board of 1.45 m
-//! by 1.6 m, 11 kg a square metre with its ribs and bridges, stiff enough (11 500 N m, 13 000
-//! across and 10 170 back) that its lowest mode is at 44 Hz, near where a grand's is, and that a
-//! force at one point meets about 2800 kg/s, which is what bridges measure and what gives the
-//! strings their decays (crate::piano::strings). Its modes are then one to about 28 Hz, 512 of
-//! them reaching 14 kHz. Its loss factor, 0.02 and 2.5 / f more (0.08 at the lowest mode, as the
-//! lowest modes of boards measure), makes a mode at 300 Hz ring a quarter of a second and one at
-//! 5 kHz a forty-fifth: the knock is long and low, and the treble is heard at once. With a loss
-//! factor of 0.02 throughout, the lowest modes rang so sharply that a bass note beside one was
-//! pulled 15 cents out of tune; and with modes one to 34 Hz, a note between two of them rang
-//! seven times as long as its neighbour on one.
+//! The numbers ([`Design::grand`]) are an equivalent plate, not spruce's own: a board of 1.4 m
+//! by 1.45 m, 5 kg a square metre, and far stiffer across than back, 20 000 N m against 235, as
+//! a board is along its ribs and between them. Three things come of the two stiffnesses, and
+//! each is set to a grand's:
+//!
+//! * Their geometric mean, 2170 N m, with the mass, is how readily a point moves: a force
+//!   there meets about 830 kg/s. That is what makes the strings of the middle of the keyboard
+//!   fall as a grand's do, some 20 dB in their first second (a Yamaha C5's C4, recorded close,
+//!   falls 24 dB/s at first and 1.4 after); at 2800 kg/s, which is nearer what is published for
+//!   bridges, they took three times as long. The same mean gives the modes, one to about 20 Hz,
+//!   512 of them reaching 10 kHz.
+//! * The lowest mode is at 56 Hz, where a grand's is.
+//! * Waves along the ribs outrun sound in the air from 300 Hz up, where between the ribs they
+//!   do so only from 2.7 kHz, and a plate gives its sound to the air well only where its waves
+//!   outrun the air's. As stiff one way as the other (2500 and 1880), the board gave little
+//!   below 900 Hz, and the bass and the middle were 10 to 20 dB brighter than a grand's.
+//!
+//! Its loss factor, 0.02 and 8 / f more (0.05 at middle C, 0.1 at 100 Hz), makes a mode at 100
+//! Hz ring a fifth of a second and one at 5 kHz a fiftieth: the knock is long and low, and the
+//! treble is heard at once. The loss low down is more than wood's own, and stands for what a real
+//! board has and a plate has not, a bridge that joins many points and a rim that takes sound:
+//! with 0.02 throughout, a note between two of the board's modes rang ten times as long as its
+//! neighbour on one, and a bass note beside one of the lowest was pulled 15 cents out of tune.
 //!
 //! # The bridge
 //!
@@ -38,16 +50,34 @@
 //! Y(w) = sum over modes of shape(point)^2 * i w / (M (w_m^2 - w^2 + 2 i s_m w))
 //! ```
 //!
-//! M the mode's mass and s_m its fall. The bridge is a heavy beam, and its own mass under the
-//! strings holds the point stiller the higher the frequency:
+//! M the mode's mass and s_m its fall. But the strings do not end on the plate: they end on the
+//! bridge, a beam glued along it over ribs that cross it, and a beam is harder to move the
+//! shorter the waves that try. So the point the strings feel moves as the plate does at low
+//! frequencies and less and less readily above [`Design::bridge_from`], by 3 dB an octave in
+//! what it takes of a string's sound, up to [`BRIDGE_TOP`]:
 //!
 //! ```text
-//! Y_seen = Y / (1 + i w * bridge_mass * Y)
+//! Y_seen = ((1 - even) Y + even Y_point) * stiffened(f)
+//! stiffened(f) = product over two steps of (1 + (f / zero)^2) / (1 + (f / pole)^2)
 //! ```
 //!
-//! and what force reaches the board is less by the same factor, which the bank takes as a low
-//! pass at 1 / (2 pi * bridge_mass * Y_point), Y_point the admittance of an endless plate, 1 /
-//! (8 sqrt(D mass)).
+//! the poles at `bridge_from` and ten times it and each zero sqrt(10) above its pole, which is a
+//! slope of 10 dB a decade in steps. What force reaches the plate is less by the square root of
+//! the same, so that the plate is given what the strings lose, and the bank runs the force
+//! through that filter ([`Design::bridge_filter`]). It is why a piano is duller than its strings.
+//! And the bridge is not as readily moved everywhere along itself: less toward the treble and
+//! more toward the bass ([`Design::mobility`]), which is why a piano's treble strings ring as
+//! long as they do.
+//!
+//! Y_point is what an endless plate of the board's stuff gives, 1 / (8 sqrt(D mass)), a real
+//! number: what the point comes to on average, and what it would be if nothing came back from
+//! the board's edges. A plate's modes at one point are far from even, a note on a mode losing its
+//! sound ten times as fast as its neighbour between two, where a piano is made so that its notes
+//! are alike; its bridge joins many points, and its ribs and rim scatter what a plate's edge
+//! sends straight back. So half of what the strings feel is the mean ([`Design::even`]), which
+//! leaves each note a decay of its own within a few dB of its neighbours'. Below three times the
+//! lowest mode's frequency the mean is faded out, as a board takes nothing from a string below
+//! its own lowest modes, which an endless plate would.
 //!
 //! The long bridge runs from the treble, near the keyboard on the right, back and to the left as
 //! far as A2; the bass strings cross over the others to a bridge of their own near the tail, the
@@ -98,8 +128,11 @@ pub struct Design {
     /// a loss factor of loss + low_loss / f, and falls by pi times that times f nepers a second.
     pub loss: f64,
     pub low_loss: f64,
-    /// The bridge's mass under one note's strings, in kilograms.
-    pub bridge_mass: f64,
+    /// The frequency above which the bridge stiffens the board against the strings, in hertz.
+    pub bridge_from: f64,
+    /// How much of what the strings feel at the bridge is the board's mean, an endless plate's,
+    /// and not its modes at that point, from 0 to 1.
+    pub even: f64,
     /// How many modes, the lowest so many.
     pub modes: usize,
 }
@@ -108,14 +141,15 @@ impl Design {
     /// A concert grand's, with so many modes.
     pub fn grand(modes: usize) -> Self {
         Self {
-            width: 1.45,
-            depth: 1.6,
-            stiff_across: 13_000.0,
-            stiff_back: 10_170.0,
-            mass: 11.0,
+            width: 1.4,
+            depth: 1.45,
+            stiff_across: 20_000.0,
+            stiff_back: 235.0,
+            mass: 5.0,
             loss: 0.02,
-            low_loss: 2.5,
-            bridge_mass: 0.04,
+            low_loss: 8.0,
+            bridge_from: 2500.0,
+            even: 0.5,
             modes: modes.clamp(1, MOST_MODES),
         }
     }
@@ -145,10 +179,68 @@ impl Design {
         1.0 / (8.0 * ((self.stiff_across * self.stiff_back).sqrt() * self.mass).sqrt())
     }
 
-    /// Above this, in hertz, the bridge's mass holds the board still: the corner of the low pass
-    /// on what force reaches it.
-    pub fn bridge_corner(&self) -> f64 {
-        if self.bridge_mass > 0.0 { 1.0 / (TAU * self.bridge_mass * self.point()) } else { f64::INFINITY }
+    /// How readily the bridge moves under key `key`'s strings, beside the plate's own point: a
+    /// board is thicker, its ribs closer, and its bridge nearer the rim toward the treble, and
+    /// thinner and freer toward the bass, by half an octave for each octave of keys about C3,
+    ///
+    /// ```text
+    /// mobility(key) = min(2^(-0.5 * (key - 48) / 12), 0.5 * 2^((key - 21) / 12)),   within 0.05 and 2.5
+    /// ```
+    ///
+    /// the second for the lowest octave, whose end of the bass bridge is by the rim: 0.5 at A0,
+    /// 1.2 at C2, 1 at C3, 0.7 at C4, and no less than 0.5, which it is from C5 up: the strings
+    /// of a treble note are too far out of tune with one another, in hertz, to move the bridge
+    /// together, so each falls alone, and a grand's C7 still falls 33 dB a second. A0 rings far
+    /// longer than C2 does.
+    ///
+    /// which is what a grand's decays ask: its strings' first partials all fall some 20 to 30
+    /// dB a second at first from C4 to C7 (a Yamaha C5, recorded close), where a bridge as readily
+    /// moved everywhere would have C7's fall eight times as fast as C4's. What a string gives
+    /// the plate is less by the square root of the same ([`Design::reach`]).
+    pub fn mobility(&self, key: f64) -> f64 {
+        let falling = libm::exp2(-0.5 * (key - 48.0) / 12.0);
+        // And less again toward the lowest keys, whose end of the bass bridge is by the rim.
+        let rising = 0.5 * libm::exp2((key - 21.0) / 12.0);
+        falling.max(0.5).min(rising).clamp(0.05, 2.5)
+    }
+
+    /// How much of the force of key `key`'s strings reaches the plate: the square root of
+    /// [`Design::mobility`], so that the plate is given what the strings lose.
+    pub fn reach(&self, key: f64) -> f64 {
+        self.mobility(key).sqrt()
+    }
+
+    /// The two steps of the bridge's stiffening, each a pole and a zero in hertz
+    /// ([`Design::stiffened`]).
+    pub fn bridge_steps(&self) -> [[f64; 2]; 2] {
+        let from = self.bridge_from.max(1.0);
+        let up = 10f64.sqrt();
+        [[from, from * up], [from * 10.0, from * 10.0 * up]]
+    }
+
+    /// How much of a string's sound the bridge lets the board take at `hertz`, beside what the
+    /// plate alone would: 1 far below [`Design::bridge_from`], less by 3 dB an octave above.
+    pub fn stiffened(&self, hertz: f64) -> f64 {
+        self.bridge_steps()
+            .iter()
+            .map(|&[pole, zero]| (1.0 + (hertz / zero).powi(2)) / (1.0 + (hertz / pole).powi(2)))
+            .product()
+    }
+
+    /// The filter a force passes on its way through the bridge to the plate, at `rate`: for
+    /// each step, the coefficients (b0, b1, a1) of y = b0 x + b1 x' - a1 y', the step's pole and
+    /// zero by the bilinear transform with each at its own frequency. Its gain is the square
+    /// root of [`Design::stiffened`], and 1 for a steady force.
+    pub fn bridge_filter(&self, rate: f64) -> [[f32; 3]; 2] {
+        self.bridge_steps().map(|[pole, zero]| {
+            let warp = |hertz: f64| libm::tan(PI * (hertz / rate).min(0.49));
+            // A pole and a zero have just the gain whose square the step is.
+            let (p, z) = (warp(pole), warp(zero));
+            let b0 = (1.0 + 1.0 / z) / (1.0 + 1.0 / p);
+            let b1 = (1.0 - 1.0 / z) / (1.0 + 1.0 / p);
+            let a1 = (1.0 - 1.0 / p) / (1.0 + 1.0 / p);
+            [b0 as f32, b1 as f32, a1 as f32]
+        })
     }
 }
 
@@ -217,8 +309,8 @@ impl Board {
             * libm::sin(f64::from(back) * PI * point[1] / self.design.depth)
     }
 
-    /// How readily `point` moves for a force at `hertz`, under the bridge's mass: velocity over
-    /// force, in seconds a kilogram.
+    /// How readily `point` moves for a force at `hertz`, as the strings on the bridge find it:
+    /// velocity over force, in seconds a kilogram.
     pub fn admittance(&self, point: [f64; 2], hertz: f64) -> Complex {
         let w = TAU * hertz;
         let mass = self.mode_mass();
@@ -229,8 +321,19 @@ impl Board {
             let under = Complex::new(mass * (own * own - w * w), mass * 2.0 * self.fall(m) * w);
             sum = sum + Complex::new(0.0, w * shape * shape) / under;
         }
-        let loaded = Complex::ONE + Complex::new(0.0, w * self.design.bridge_mass) * sum;
-        sum / loaded
+        // The mean is an endless plate's, which takes sound at any frequency; a board takes none
+        // below its lowest modes, so the mean is faded out there, by the fourth power below
+        // three times the lowest mode's frequency.
+        let floor = 3.0 * self.hertz[0];
+        let even = self.design.even.clamp(0.0, 1.0) / (1.0 + (floor / hertz.max(1e-3)).powi(4));
+        let mean = Complex::new(self.design.point() * even, 0.0);
+        (sum.scale(1.0 - even) + mean).scale(self.design.stiffened(hertz))
+    }
+
+    /// What key `key`'s strings feel at the bridge at `hertz`: the admittance at the key's place,
+    /// by how readily the bridge moves there ([`Design::mobility`]).
+    pub fn seen(&self, key: f64, hertz: f64) -> Complex {
+        self.admittance(self.design.bridge(key), hertz).scale(self.design.mobility(key))
     }
 
     /// What a microphone at `microphone` (metres across, back, and above the board) hears of mode
@@ -284,12 +387,12 @@ mod tests {
     fn a_grands_board_has_its_lowest_mode_and_its_modes_as_dense() {
         let board = Board::new(Design::grand(512));
         assert_eq!(board.count(), 512);
-        assert!((35.0..=65.0).contains(&board.hertz(0)), "{}", board.hertz(0));
+        assert!((25.0..=65.0).contains(&board.hertz(0)), "{}", board.hertz(0));
         assert!((0..511).all(|m| board.hertz(m) <= board.hertz(m + 1)));
-        // About one to 28 Hz: the 512th is near 14 kHz.
-        assert!((10_000.0..=20_000.0).contains(&board.hertz(511)), "{}", board.hertz(511));
+        // About one to 20 Hz: the 512th is near 10 kHz.
+        assert!((8000.0..=14_000.0).contains(&board.hertz(511)), "{}", board.hertz(511));
         // The lowest moves most in the middle and not at an edge.
-        assert!((board.shape(0, [0.725, 0.8]) - 1.0).abs() < 1e-9 && board.shape(0, [0.0, 0.8]).abs() < 1e-9);
+        assert!((board.shape(0, [0.7, 0.725]) - 1.0).abs() < 1e-9 && board.shape(0, [0.0, 0.725]).abs() < 1e-9);
     }
 
     /// Averaged over a band and over the bridge, a point moves as an endless plate's does; and
@@ -297,7 +400,8 @@ mod tests {
     #[test]
     fn a_point_moves_as_an_endless_plate_on_average() {
         let mut design = Design::grand(512);
-        design.bridge_mass = 0.0;
+        design.bridge_from = 1e9;
+        design.even = 0.0;
         let board = Board::new(design);
         let (mut sum, mut count) = (0.0, 0.0);
         for key in [50.0, 60.0, 70.0, 80.0, 90.0] {
@@ -309,17 +413,26 @@ mod tests {
         }
         let mean = sum / count;
         assert!((mean / design.point()).log2().abs() < 0.6, "{mean} beside {}", design.point());
-        let loaded = Board::new(Design::grand(512));
-        let corner = loaded.design.bridge_corner();
-        assert!((2000.0..=20_000.0).contains(&corner), "{corner}");
-        let high = 4.0 * corner;
-        let point = design.bridge(70.0);
-        let (mut bare, mut held) = (0.0, 0.0);
-        for step in 0..100 {
-            bare += board.admittance(point, high + 5.0 * step as f64).abs();
-            held += loaded.admittance(point, high + 5.0 * step as f64).abs();
+        // The bridge takes less above where it stiffens: a quarter of the sound two decades up,
+        // and the filter the force passes is the square root of that.
+        let stiff = Design::grand(512);
+        assert!((stiff.stiffened(30.0) - 1.0).abs() < 0.02);
+        let far = stiff.stiffened(1e7);
+        assert!((far - 0.01).abs() < 0.002, "{far}");
+        let (rate, hertz) = (48_000.0, 3000.0);
+        let steps = stiff.bridge_filter(rate);
+        let (mut re, mut im) = (1.0f64, 0.0f64);
+        let w = TAU * hertz / rate;
+        for [b0, b1, a1] in steps {
+            let (b0, b1, a1) = (f64::from(b0), f64::from(b1), f64::from(a1));
+            // (b0 + b1 e^-iw) / (1 + a1 e^-iw)
+            let over = Complex::new(b0 + b1 * w.cos(), -b1 * w.sin());
+            let under = Complex::new(1.0 + a1 * w.cos(), -a1 * w.sin());
+            let step = Complex::new(re, im) * over / under;
+            (re, im) = (step.re, step.im);
         }
-        assert!(held < 0.8 * bare, "{held} beside {bare}");
+        let gain = (re * re + im * im).sqrt();
+        assert!((gain / stiff.stiffened(hertz).sqrt()).log2().abs() < 0.2, "{gain} beside {}", stiff.stiffened(hertz).sqrt());
     }
 
     /// The bridge is on the board, the treble to the right and near the keyboard, the bass far
