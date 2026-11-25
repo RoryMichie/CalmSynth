@@ -54,6 +54,7 @@ pub mod mseg;
 pub mod oscillator;
 pub mod oversample;
 pub mod pitch;
+pub mod piano;
 pub mod pitch_tracker;
 pub mod plaits;
 pub mod plate;
