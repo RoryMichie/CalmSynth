@@ -166,10 +166,13 @@ impl Hearing {
 }
 
 /// The piece of board about a place on the bridge that is heard directly, in square metres, at
-/// low frequencies; and the frequency above which it is smaller in proportion. At 0.06 square
-/// metres the direct sound was a sixth of the modes' in a note's first 20 ms and placed nothing.
-pub const PIECE: f64 = 0.3;
-pub const PIECE_CORNER: f64 = 1000.0;
+/// low frequencies; and the frequency above which it is smaller in proportion. They are set so
+/// that the direct sound is some 6 dB under the modes' over a note's first half second, from A0
+/// to C7: enough to be first and to place the note, and not so much as to be the note. With a
+/// piece of 0.3 square metres and a corner of 1 kHz it was 5 dB over the modes in the bass and 13
+/// over in the treble, and the piano was thin, bright, and loudest at the top.
+pub const PIECE: f64 = 0.1;
+pub const PIECE_CORNER: f64 = 300.0;
 
 /// How long a line must be to hold the sound's way from any place to either microphone of
 /// `pair`, in samples, as a power of two.

@@ -33,9 +33,13 @@
 //!
 //! Tested in testing/tests/piano.rs.
 //!
-//! Open: sympathetic strings, the halo under the pedal; half-pedalling; the una corda; the
-//! hammer's flight after the key, which makes a soft note late; each microphone its own level
-//! and delay.
+//! The whole half also holds the strings nobody struck (calmsynth_dsp::piano::sympathetic):
+//! every key's, ringing with the bridge while its key is held, while the pedal is down, or above
+//! the dampers' reach, and giving back to the bridge. A key a voice is playing is the voice's.
+//!
+//! Open: half-pedalling; the una corda; the hammer's flight after the key, which makes a soft
+//! note late; each microphone its own level and delay; a key held after its voice has ended
+//! rings with the bridge no more.
 
 use std::collections::HashMap;
 use std::sync::{Arc, Mutex, OnceLock};
@@ -46,6 +50,7 @@ use calmsynth_dsp::piano::bank::{self, BUSES, Bank, Hearing, MICROPHONES, Microp
 use calmsynth_dsp::piano::board::{Board, Design};
 use calmsynth_dsp::piano::scale::Scale;
 use calmsynth_dsp::piano::strings::{self, Blow, Making, NoteModes};
+use calmsynth_dsp::piano::sympathetic::{self, Sympathetic};
 
 use crate::document::EditError;
 use crate::module::{
@@ -60,9 +65,9 @@ const RETUNED_EVERY: u32 = 16;
 /// How often the board is looked at for having come to rest, in samples from its building.
 const RESTED_EVERY: u32 = 4096;
 
-/// What a pascal at a microphone is as sound: a note struck at 2 m/s is some ten pascals at its
+/// What a pascal at a microphone is as sound: a note struck at 2 m/s is about a pascal at its
 /// loudest, close to, and a full chord struck hard several times that.
-const PASCAL: f32 = 0.015;
+const PASCAL: f32 = 0.08;
 
 /// What a newton on the bridge is in the strings output.
 const NEWTON: f32 = 0.01;
@@ -105,11 +110,20 @@ pub struct PianoKit {
     pub stretched: bool,
     /// The highest key with a damper.
     pub dampers_to: u8,
+    /// Whether the strings nobody struck ring with the bridge: the halo under the pedal.
+    pub sympathetic: bool,
 }
 
 impl Default for PianoKit {
     fn default() -> Self {
-        Self { modes: 512, microphones: Microphones::Player, detune: 1.0, stretched: true, dampers_to: 88 }
+        Self {
+            modes: 512,
+            microphones: Microphones::Player,
+            detune: 1.0,
+            stretched: true,
+            dampers_to: 88,
+            sympathetic: true,
+        }
     }
 }
 
@@ -144,8 +158,9 @@ impl PianoKit {
     // VOICE_INPUTS, and the link after it.
     pub const WIDTH: usize = 11;
     pub const DIRECT: usize = 12;
+    pub const SYMPATHETIC_LEVEL: usize = 13;
     /// The link's place among the whole body's inputs.
-    const LINK: usize = 2;
+    const LINK: usize = 3;
     // The outputs: audio of the whole half, strings of the voice half. Each body has its own at
     // 0, and the voice body the link after it.
     pub const AUDIO: usize = 0;
@@ -253,6 +268,7 @@ impl ModuleSpec for PianoKit {
             },
             Setting { category: "strings", name: "stretch tuning", value: SettingValue::Switch(self.stretched) },
             Setting { category: "dampers", name: "dampers to", value: SettingValue::Key { value: self.dampers_to } },
+            Setting { category: "strings", name: "sympathetic", value: SettingValue::Switch(self.sympathetic) },
             Setting {
                 category: "soundboard",
                 name: "soundboard modes",
@@ -274,6 +290,7 @@ impl ModuleSpec for PianoKit {
             }
             "stretch tuning" => Self { stretched: change.switch()?, ..changed },
             "dampers to" => Self { dampers_to: change.whole(0, 127)? as u8, ..changed },
+            "sympathetic" => Self { sympathetic: change.switch()?, ..changed },
             "soundboard modes" => Self { modes: change.whole(64, 1024)? as usize, ..changed },
             _ => return Err(EditError::NoSuchSetting),
         }))
@@ -303,6 +320,7 @@ impl ModuleSpec for PianoKit {
             db("key noise", 0.0).in_category(HAMMER),
             number("width", 1.0, (0.0, 2.0), 0.5, 0.1).in_category("soundboard").whole(),
             db("direct", 0.0).in_category("soundboard").whole(),
+            db("sympathetic level", 0.0).used(self.sympathetic).in_category(STRINGS).whole(),
         ]
     }
 
@@ -346,6 +364,7 @@ impl ModuleSpec for PianoKit {
             hammer_speed: 0.0,
             case: [0.0; 2],
             case_pole: 1.0 - libm::expf(-std::f32::consts::TAU * CASE / rate as f32),
+            knocks: 1.0,
             dampers_to: self.dampers_to,
             rate: rate as f32,
         })
@@ -354,14 +373,20 @@ impl ModuleSpec for PianoKit {
     fn whole_memory(&self, config: &EngineConfig) -> usize {
         let design = Design::grand(self.modes);
         let line = bank::line_length(&design, &self.microphones.pair(&design), config.sample_rate);
-        size_of::<PianoWhole>() + Bank::memory(self.modes, line)
+        let strings = if self.sympathetic { Sympathetic::memory() } else { 0 };
+        size_of::<PianoWhole>() + Bank::memory(self.modes, line) + strings
     }
 
     fn build_whole(&self, config: &EngineConfig) -> Box<dyn Module> {
         let made = self.made();
         let hearing = self.heard(&made.board);
         let pair = self.microphones.pair(&made.board.design);
-        Box::new(PianoWhole { bank: Bank::new(&made.board, &hearing, &pair, config.sample_rate), due: RESTED_EVERY })
+        Box::new(PianoWhole {
+            bank: Bank::new(&made.board, &hearing, &pair, config.sample_rate),
+            strings: self.sympathetic.then(|| Sympathetic::new(&made.scale, &made.board, config.sample_rate)),
+            dampers_to: self.dampers_to,
+            due: RESTED_EVERY,
+        })
     }
 }
 
@@ -420,8 +445,17 @@ struct PianoVoice {
     /// The case's low pass on what goes to the board's front: its two stages, and its pole.
     case: [f32; 2],
     case_pole: f32,
+    /// How much of the knocks this key's place lets through ([`knocks_at`]).
+    knocks: f32,
     dampers_to: u8,
     rate: f32,
+}
+
+/// How much of a key's knocks reaches the board: all of it up to C4, and less above by 2.25 dB
+/// for each octave. A treble hammer is small and hard and its blow short, but its force is
+/// large, and by its force alone C7's knock was 10 dB over its note where a grand's is 15 under.
+fn knocks_at(key: u8) -> f32 {
+    libm::powf(10.0, -2.25 / 20.0 * ((f32::from(key) - 60.0) / 12.0).max(0.0))
 }
 
 /// A level in dB as a gain, with -60 and below as nothing.
@@ -482,6 +516,7 @@ impl Voice for PianoVoice {
             let curve = finite(mono(PianoKit::VELOCITY_CURVE), 2.0).clamp(0.1, 8.0);
             let speed = finite(mono(PianoKit::HAMMER_SPEED), 5.0).clamp(0.0, 20.0) * libm::powf(velocity, curve);
             self.hammer_speed = speed;
+            self.knocks = knocks_at(self.key);
             let blow = Blow {
                 speed,
                 hardness: mono(PianoKit::HARDNESS),
@@ -536,6 +571,7 @@ impl Voice for PianoVoice {
             if self.knock.going() {
                 pushed += self.knock.next() * key_noise;
             }
+            pushed *= self.knocks;
             if pushed != 0.0 || self.case[1] != 0.0 {
                 self.case[0] += self.case_pole * (pushed - self.case[0]);
                 self.case[1] += self.case_pole * (self.case[0] - self.case[1]);
@@ -577,44 +613,88 @@ impl Voice for PianoVoice {
     }
 }
 
-/// The whole half: the soundboard and the microphones.
+/// The whole half: the strings nobody struck, the soundboard, and the microphones.
 struct PianoWhole {
     bank: Bank,
+    /// Every key's strings, ringing with the bridge where they are free, where the kit has them.
+    strings: Option<Sympathetic>,
+    dampers_to: u8,
     /// Samples until the board is next looked at for having come to rest.
     due: u32,
 }
 
 impl Module for PianoWhole {
-    fn process(&mut self, _: &Voices<'_>, inputs: Inputs<'_>, mut outputs: Outputs<'_>) {
+    fn process(&mut self, voices: &Voices<'_>, inputs: Inputs<'_>, mut outputs: Outputs<'_>) {
         let span = inputs.span();
         let link = inputs.voice(0);
         let width = inputs.mono(PianoKit::WIDTH - PianoKit::VOICE_INPUTS, 0);
-        let direct = inputs.mono(PianoKit::DIRECT - PianoKit::VOICE_INPUTS, 0);
-        // The direct sound's level as a gain, once where it stands for the span.
-        let mut direct_gain = [0.0f32; CHUNK];
-        match crate::module::steady(direct) {
-            Some(db) => direct_gain[..span].fill(gain_of(db)),
-            None => {
-                for (gain, &db) in direct_gain.iter_mut().zip(direct) {
-                    *gain = gain_of(db);
+        // A level in dB as a gain for each sample, found once where it stands for the span.
+        let gains = |port: usize| {
+            let level = inputs.mono(port - PianoKit::VOICE_INPUTS, 0);
+            let mut gain = [0.0f32; CHUNK];
+            match crate::module::steady(level) {
+                Some(db) => gain[..span].fill(gain_of(db)),
+                None => {
+                    for (gain, &db) in gain.iter_mut().zip(level) {
+                        *gain = gain_of(db);
+                    }
                 }
             }
-        }
+            gain
+        };
+        let direct_gain = gains(PianoKit::DIRECT);
+        let sympathetic_gain = gains(PianoKit::SYMPATHETIC_LEVEL);
         let buses: [&[f32]; BUSES] = std::array::from_fn(|bus| link.channel(PianoKit::LINK, bus));
+        // The strings nobody struck: which are free is a matter of what is played, which changes
+        // only where a span begins. A key is free while it is held, while the pedal is down, or
+        // above the dampers' reach, and is driven unless a voice is playing it.
+        if let Some(strings) = &mut self.strings {
+            let mut held = [false; sympathetic::KEYS];
+            let mut pedal = false;
+            let first = usize::from(sympathetic::FIRST);
+            for note in voices.patch_notes() {
+                pedal |= note.pedal;
+                let key = usize::from(note.key);
+                if note.gate && (first..first + sympathetic::KEYS).contains(&key) {
+                    held[key - first] = true;
+                }
+            }
+            for (index, &held) in held.iter().enumerate() {
+                let free = pedal || held || index + first > usize::from(self.dampers_to);
+                strings.set(index, free, !held);
+            }
+        }
         let [left, right] = outputs.stereo(PianoKit::AUDIO, 0);
-        // In runs that end where the board is looked at for having come to rest, so that the
-        // samples are the same however the spans are cut.
+        // In runs that end where the board and the strings are looked at for having come to
+        // rest, so that the samples are the same however the spans are cut.
         let mut at = 0;
         while at < span {
             let run = (self.due as usize).min(span - at).min(CHUNK);
             let part: [&[f32]; BUSES] = std::array::from_fn(|bus| &buses[bus][at..at + run]);
-            self.bank.run(part, &direct_gain[at..at + run], &mut left[at..at + run], &mut right[at..at + run]);
+            // What the strings nobody struck give back is added to the forces at the bridge,
+            // which they themselves do not hear.
+            let mut given = [[0.0f32; CHUNK]; BUSES];
+            for (given, part) in given.iter_mut().zip(&part) {
+                given[..run].copy_from_slice(part);
+            }
+            if let Some(strings) = &mut self.strings {
+                let (bridge, _) = given.split_at_mut(bank::BRIDGE_BUSES);
+                let mut each = bridge.iter_mut();
+                let mut back: [&mut [f32]; bank::BRIDGE_BUSES] =
+                    std::array::from_fn(|_| &mut each.next().expect("so many places on the bridge")[..run]);
+                strings.run(&part, &sympathetic_gain[at..at + run], &mut back);
+            }
+            let driven: [&[f32]; BUSES] = std::array::from_fn(|bus| &given[bus][..run]);
+            self.bank.run(driven, &direct_gain[at..at + run], &mut left[at..at + run], &mut right[at..at + run]);
             self.due -= run as u32;
             at += run;
             if self.due == 0 {
                 self.due = RESTED_EVERY;
                 if !self.bank.still() && self.bank.size() < 1e-30 {
                     self.bank.clear();
+                }
+                if let Some(strings) = &mut self.strings {
+                    strings.settle();
                 }
             }
         }

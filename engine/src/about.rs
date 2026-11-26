@@ -7759,7 +7759,7 @@ static ABOUT: &[About] = &[
     },
     About {
         name: "grand piano",
-        text: "A grand piano made from its physics. Each key has real strings and a real hammer, described by the numbers a piano maker would use: lengths, tensions, wire thicknesses, hammer weights. The strings end on a soundboard, and a pair of microphones hears the board. Nothing in it is a recording.\n\nPlay softly and the hammer stays on the strings longer, so the note is duller as well as quieter. Play hard and it is brighter, and the bass strings growl. Each note has up to three strings, a little out of tune with one another. Together they give the piano's two decays: a quick first fall, then a long quiet ring that beats slowly. The attack has a knock in it, because the hammer's blow also reaches the soundboard. Each note sounds where its strings meet the board, so the bass and the treble come from different places.\n\nThe instrument kit also has a piano, which is lighter on the processor and has an exciter, a part and a body that you can swap. Pick this kit when you want a piano that behaves like one. It has no sympathetic strings yet, so the pedal holds notes but does not add its halo.\n\nThe first grand piano you add takes a moment to appear, while the piano is worked out.",
+        text: "A grand piano made from its physics. Each key has real strings and a real hammer, described by the numbers a piano maker would use: lengths, tensions, wire thicknesses, hammer weights. The strings end on a soundboard, and a pair of microphones hears the board. Nothing in it is a recording.\n\nPlay softly and the hammer stays on the strings longer, so the note is duller as well as quieter. Play hard and it is brighter, and the bass strings growl. Each note has up to three strings, a little out of tune with one another. Together they give the piano's two decays: a quick first fall, then a long quiet ring that beats slowly. The attack has a knock in it, because the hammer's blow also reaches the soundboard. Each note sounds where its strings meet the board, so the bass and the treble come from different places.\n\nThe instrument kit also has a piano, which is lighter on the processor and has an exciter, a part and a body that you can swap. Pick this kit when you want a piano that behaves like one.\n\nWith the pedal down, every string in the piano is free, and the ones in tune with what you play ring along quietly: the halo around a pedalled note. The top keys have no dampers, as on a real grand, so they shimmer along all the time.\n\nThe first grand piano you add takes a moment to appear, while the piano is worked out.",
         inputs: &[
             ("pitch", PITCH),
             (
@@ -7804,6 +7804,10 @@ static ABOUT: &[About] = &[
                 "How wide the microphones' picture is. 1 is as they hear it, 0 is mono, and 2 is twice as wide.",
             ),
             (
+                "sympathetic level",
+                "How loud the strings you did not play are, in dB. 0 is the default, as the physics has it. They ring with the notes you play wherever no damper holds them: every string while the pedal is down, and otherwise the strings of held keys and of the top keys, which have no dampers. At -60 they are silent.",
+            ),
+            (
                 "direct",
                 "How loud the sound is that comes straight from where each note's strings meet the soundboard, in dB. 0 is the default. This is what places each note between the two microphones: it reaches the nearer one sooner and louder. Raise it for a clearer, drier picture with each note in its own place. Lower it for a more blended one; at -60 only the soundboard's ringing is heard.",
             ),
@@ -7827,6 +7831,10 @@ static ABOUT: &[About] = &[
             (
                 "stretch tuning",
                 "On by default. A stiff string's overtones are sharp, so a tuner tunes the treble a little sharp and the bass a little flat to make octaves sound in tune. Off, every key is in equal temperament, which matches other instruments exactly but makes the piano's own octaves beat.",
+            ),
+            (
+                "sympathetic",
+                "On by default. The strings you did not play ring along with the ones you did, wherever no damper holds them: the halo under the pedal. Off, they are not there, which is lighter on the processor.",
             ),
             (
                 "dampers to",

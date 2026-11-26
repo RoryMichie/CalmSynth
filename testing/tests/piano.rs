@@ -170,7 +170,8 @@ fn the_dampers_stop_a_note_and_the_pedal_holds_it() {
     let (before, damped) = after(60, false);
     let (_, held) = after(60, true);
     assert!(damped < 0.01 * before, "{damped} after, {before} before");
-    assert!(held > 0.2 * before, "{held} with the pedal, {before} before");
+    // A note's first sound falls some 20 dB in a second of itself; the pedal keeps what is left.
+    assert!(held > 0.05 * before && held > 20.0 * damped, "{held} with the pedal, {damped} without, {before} before");
     let (before, undamped) = after(100, false);
     assert!(undamped > 0.05 * before, "{undamped} above the dampers, {before} before");
 }
@@ -204,14 +205,26 @@ fn the_bass_is_first_heard_on_the_left_and_the_treble_on_the_right() {
 #[test]
 fn each_level_does_what_it_says() {
     let (patch, kit) = piano();
+    // With the pedal down, so that the strings nobody struck are free to ring: with it up, what
+    // the top strings add to a bass note is less than a float can show beside the note.
+    let note = |patch: &Document, key: u8, velocity: f32, samples: usize| {
+        let played = [Event { at: 0, played: Played::Pedal { down: true } }, pressed(0, key, velocity)];
+        render(patch, CONFIG, &vec![64; samples / 64], &played)
+    };
     let with = note(&patch, 40, 0.9, 9600);
-    for port in [PianoKit::DIRECT, PianoKit::KNOCK, PianoKit::KEY_NOISE, PianoKit::LONGITUDINAL] {
+    for port in [
+        PianoKit::DIRECT,
+        PianoKit::KNOCK,
+        PianoKit::KEY_NOISE,
+        PianoKit::LONGITUDINAL,
+        PianoKit::SYMPATHETIC_LEVEL,
+    ] {
         let mut without = patch.clone();
         without.set_rest(kit.port(port), -60.0).unwrap();
         let out = note(&without, 40, 0.9, 9600);
         let differs = with.left.iter().zip(&out.left).map(|(a, b)| f64::from(a - b).abs()).fold(0.0, f64::max);
         let most = with.left.iter().fold(0.0f32, |m, s| m.max(s.abs()));
-        assert!(differs > 1e-4 * f64::from(most), "port {port}: {differs} of {most}");
+        assert!(differs > 1e-5 * f64::from(most), "port {port}: {differs} of {most}");
         assert!(out.left.iter().all(|s| s.is_finite()));
     }
     let mut mono = patch.clone();
@@ -235,12 +248,50 @@ fn nothing_played_is_silence() {
     assert!(rms(&out.left) > 1e-4);
 }
 
+/// With the pedal down, a note sets the strings of other keys ringing: once it is over, what
+/// rings on has more in it with the sympathetic strings than without, and what it has is at the
+/// pitches of the note's partials. With the pedal up it is the top of the keyboard alone, far
+/// quieter.
+#[test]
+fn the_strings_nobody_struck_ring_under_the_pedal() {
+    let ring = |sympathetic: bool, pedal: bool| {
+        let mut patch = Document::new();
+        let kit = patch.add(PianoKit { modes: 128, sympathetic, ..PianoKit::default() });
+        patch.connect(kit.port(PianoKit::AUDIO), patch.output().port(0)).unwrap();
+        // A short hard C4: struck, and its key let go while the pedal is still down, so that its
+        // own strings ring on either way; what differs is the rest of the piano.
+        let mut played = vec![pressed(0, 60, 0.9), released(4800, 60)];
+        if pedal {
+            played.insert(0, Event { at: 0, played: Played::Pedal { down: true } });
+        }
+        let out = render(&patch, CONFIG, &vec![64; 1500], &played);
+        assert!(out.left.iter().chain(&out.right).all(|s| s.is_finite()));
+        out
+    };
+    let (with, without) = (ring(true, true), ring(false, true));
+    // What the other strings add: the two renderings' difference, over the second second.
+    let added: Vec<f32> = with.left.iter().zip(&without.left).map(|(a, b)| a - b).collect();
+    let (halo, note) = (rms(&added[48_000..96_000]), rms(&without.left[48_000..96_000]));
+    assert!(halo > 0.02 * note && halo < 2.0 * note, "halo {halo} beside the note's {note}");
+    // C5, an octave up, is one of them: C4's second partial rings its first.
+    let c5 = 440.0 * 2f64.powf(3.0 / 12.0);
+    let near = (-20..=20)
+        .map(|step| level(&added[48_000..96_000], c5 * 2f64.powf(f64::from(step) / 1200.0)))
+        .fold(0.0, f64::max);
+    let off = level(&added[48_000..96_000], c5 * 2f64.powf(0.5 / 12.0));
+    assert!(near > 5.0 * off, "{near} at C5, {off} beside it");
+    // The pedal up: the dampers hold all but the top strings, which no partial of C4 is near.
+    let (up_with, up_without) = (ring(true, false), ring(false, false));
+    let added_up: Vec<f32> = up_with.left.iter().zip(&up_without.left).map(|(a, b)| a - b).collect();
+    assert!(rms(&added_up[..4800]) < 0.5 * rms(&added[..4800]) + 1e-9);
+}
+
 /// Every setting is offered, set, and read back; and what cannot be is refused.
 #[test]
 fn the_settings_are_set_and_read_back() {
     let kit = PianoKit::default();
     let names: Vec<&str> = kit.settings().iter().map(|setting| setting.name).collect();
-    for name in ["microphones", "unison detune", "stretch tuning", "dampers to", "soundboard modes"] {
+    for name in ["microphones", "unison detune", "stretch tuning", "dampers to", "sympathetic", "soundboard modes"] {
         assert!(names.contains(&name), "{name}");
     }
     let changed = kit

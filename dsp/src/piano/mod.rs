@@ -27,6 +27,7 @@
 //! * [`eigen`]: the eigenvectors of a small complex symmetric matrix.
 //! * [`strings`]: a note's strings as modes, and the voice a hammer plays.
 //! * [`bank`]: the soundboard ringing, driven at the bridge and heard.
+//! * [`sympathetic`]: the strings nobody struck, ringing with the bridge where no damper holds them.
 //!
 //! Tested in each file, and together in [`tests`]: a note's partials where the scale has them,
 //! its two decays, a blow longer and duller for a soft note, the hammer's own momentum, and the
@@ -44,6 +45,7 @@ pub mod board;
 pub mod eigen;
 pub mod scale;
 pub mod strings;
+pub mod sympathetic;
 
 #[cfg(test)]
 mod tests;

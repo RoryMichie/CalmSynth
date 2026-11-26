@@ -148,7 +148,7 @@ impl Design {
             mass: 5.0,
             loss: 0.02,
             low_loss: 8.0,
-            bridge_from: 2500.0,
+            bridge_from: 800.0,
             even: 0.5,
             modes: modes.clamp(1, MOST_MODES),
         }
@@ -184,11 +184,11 @@ impl Design {
     /// thinner and freer toward the bass, by half an octave for each octave of keys about C3,
     ///
     /// ```text
-    /// mobility(key) = min(2^(-0.5 * (key - 48) / 12), 0.5 * 2^((key - 21) / 12)),   within 0.05 and 2.5
+    /// mobility(key) = min(max(2^(-0.5 * (key - 48) / 12), 0.7), 0.3 * 2^(1.5 * (key - 21) / 12)),   within 0.05 and 2.5
     /// ```
     ///
-    /// the second for the lowest octave, whose end of the bass bridge is by the rim: 0.5 at A0,
-    /// 1.2 at C2, 1 at C3, 0.7 at C4, and no less than 0.5, which it is from C5 up: the strings
+    /// the second for the lowest octave, whose end of the bass bridge is by the rim: 0.3 at A0,
+    /// 1.2 at C2, 1 at C3, and no less than 0.7, which it is from C4 up: the strings
     /// of a treble note are too far out of tune with one another, in hertz, to move the bridge
     /// together, so each falls alone, and a grand's C7 still falls 33 dB a second. A0 rings far
     /// longer than C2 does.
@@ -200,14 +200,19 @@ impl Design {
     pub fn mobility(&self, key: f64) -> f64 {
         let falling = libm::exp2(-0.5 * (key - 48.0) / 12.0);
         // And less again toward the lowest keys, whose end of the bass bridge is by the rim.
-        let rising = 0.5 * libm::exp2((key - 21.0) / 12.0);
-        falling.max(0.5).min(rising).clamp(0.05, 2.5)
+        let rising = 0.3 * libm::exp2(1.5 * (key - 21.0) / 12.0);
+        falling.max(0.7).min(rising).clamp(0.05, 2.5)
     }
 
     /// How much of the force of key `key`'s strings reaches the plate: the square root of
-    /// [`Design::mobility`], so that the plate is given what the strings lose.
+    /// [`Design::mobility`], so that the plate is given what the strings lose; and above C4 less
+    /// than that, by 4.5 dB for each octave, what a treble string loses at the bridge being more
+    /// and more lost there and in the rim beside it, and less and less given to the board. That
+    /// last is set by ear's stand-in, a recording: beside its C4, a Yamaha C5's C6 is 9 dB
+    /// quieter and its C7 12, and without it the kit's were 3 dB louder.
     pub fn reach(&self, key: f64) -> f64 {
-        self.mobility(key).sqrt()
+        let lost = libm::pow(10.0, -4.5 / 20.0 * ((key - 60.0) / 12.0).max(0.0));
+        self.mobility(key).sqrt() * lost
     }
 
     /// The two steps of the bridge's stiffening, each a pole and a zero in hertz
