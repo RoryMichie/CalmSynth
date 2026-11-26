@@ -7759,7 +7759,7 @@ static ABOUT: &[About] = &[
     },
     About {
         name: "grand piano",
-        text: "A grand piano made from its physics. Each key has real strings and a real hammer, described by the numbers a piano maker would use: lengths, tensions, wire thicknesses, hammer weights. The strings end on a soundboard, and a pair of microphones hears the board. Nothing in it is a recording.\n\nPlay softly and the hammer stays on the strings longer, so the note is duller as well as quieter. Play hard and it is brighter, and the bass strings growl. Each note has up to three strings, a little out of tune with one another. Together they give the piano's two decays: a quick first fall, then a long quiet ring that beats slowly. The attack has a knock in it, because the hammer's blow also reaches the soundboard. Each note sounds where its strings meet the board, so the bass and the treble come from different places.\n\nThe instrument kit also has a piano, which is lighter on the processor and has an exciter, a part and a body that you can swap. Pick this kit when you want a piano that behaves like one.\n\nWith the pedal down, every string in the piano is free, and the ones in tune with what you play ring along quietly: the halo around a pedalled note. The top keys have no dampers, as on a real grand, so they shimmer along all the time.\n\nThe first grand piano you add takes a moment to appear, while the piano is worked out.",
+        text: "A grand piano made from its physics. Each key has real strings and a real hammer, described by the numbers a piano maker would use: lengths, tensions, wire thicknesses, hammer weights. The strings end on a soundboard, and a pair of microphones hears the board. Nothing in it is a recording.\n\nPlay softly and the hammer stays on the strings longer, so the note is duller as well as quieter. Play hard and it is brighter, and the bass strings growl. Each note has up to three strings, a little out of tune with one another. Together they give the piano's two decays: a quick first fall, then a long quiet ring that beats slowly. The attack has a knock in it, because the hammer's blow also reaches the soundboard. Each note sounds where its strings meet the board, so the bass and the treble come from different places.\n\nThe instrument kit also has a piano, which is lighter on the processor and has an exciter, a part and a body that you can swap. Pick this kit when you want a piano that behaves like one.\n\nIts settings are what the piano is made of: the strings, the bridge and the soundboard. Changing one works the piano out again, which takes a moment and stops what is sounding. Its inputs are what is done as you play: the hammers, the sustain, the dampers and the levels. Several come in pairs, one for the bass end of the keyboard and one for the treble, and keys in between take a value between.\n\nWith the pedal down, every string in the piano is free, and the ones in tune with what you play ring along quietly: the halo around a pedalled note. The top keys have no dampers, as on a real grand, so they shimmer along all the time.\n\nThe first grand piano you add takes a moment to appear, while the piano is worked out.",
         inputs: &[
             ("pitch", PITCH),
             (
@@ -7771,25 +7771,62 @@ static ABOUT: &[About] = &[
                 "How the hammer's speed follows the velocity. The speed is the hammer speed times the velocity raised to this power. 2 is the default: half velocity gives a quarter of the speed, a moderate note. Lower values make soft playing louder, higher values make it softer.",
             ),
             (
-                "hammer hardness",
-                "How hard the hammer's felt is, as a multiple of what the key has. 1 is the default. Higher is brighter with a sharper attack, like a piano with worn or hardened hammers. Lower is mellower, like new soft felt. A note takes it when it is struck.",
+                "bass hammer hardness",
+                "How hard the hammers' felt is at the bass end of the keyboard, as a multiple of what each key has. 1 is the default. Higher is brighter with a sharper attack, like worn or hardened hammers. Lower is mellower, like new soft felt. Keys in between take a value between this and the treble's. A note takes it when it is struck.",
             ),
             (
-                "strike point",
-                "Where the hammer strikes along the string, as a multiple of the key's own place. 1 is the default, about an eighth of the way along in the bass and middle. Lower moves the hammer nearer the end of the string, for a thinner and more nasal tone. Higher moves it towards the middle, for a hollower tone.",
+                "treble hammer hardness",
+                "How hard the hammers' felt is at the treble end, as a multiple of what each key has. 1 is the default. Raise it for a glassier top, lower it to take the edge off.",
             ),
             (
-                "sustain",
-                "How long the strings ring, as a multiple of what the strings and soundboard give. 1 is the default. 2 rings twice as long, 0.5 half as long. A note takes it when it is struck.",
+                "bass hammer mass",
+                "How heavy the hammers are at the bass end, as a multiple of what each key has. 1 is the default. A heavier hammer stays on the strings longer, so the note is louder, rounder and duller. A lighter one is thinner and brighter. A note takes it when it is struck.",
             ),
             (
-                "damped decay",
-                "How long a note takes to stop after the key comes up, in seconds. 0.12 is the default. Bass strings take longer, up to three times as long at the bottom. A partial that does not move where the damper touches rings on a little, as on a real piano.",
+                "treble hammer mass",
+                "How heavy the hammers are at the treble end, as a multiple of what each key has. 1 is the default. Heavier gives the top more body and less sparkle.",
+            ),
+            (
+                "felt exponent",
+                "How much the felt hardens as it is pressed, as a multiple of what each key has. 1 is the default. This sets how much the tone changes with how hard you play. Higher makes soft notes mellower and loud notes brighter, so the piano has a wider range of colour. Lower makes every dynamic sound more alike. A moderate blow stays about the same.",
+            ),
+            (
+                "bass strike point",
+                "Where the hammers strike along the string at the bass end, as a multiple of each key's own place. 1 is the default, about an eighth of the way along. Lower moves the hammer nearer the end of the string, for a thinner and more nasal tone. Higher moves it towards the middle, for a hollower tone.",
+            ),
+            (
+                "treble strike point",
+                "Where the hammers strike along the string at the treble end, as a multiple of each key's own place. 1 is the default, about a sixteenth of the way along at the top.",
+            ),
+            (
+                "bass sustain",
+                "How long the strings ring at the bass end, as a multiple of what the strings and soundboard give. 1 is the default. 2 rings twice as long, 0.5 half as long. A note takes it when it is struck.",
+            ),
+            (
+                "treble sustain",
+                "How long the strings ring at the treble end, as a multiple of what the strings and soundboard give. 1 is the default.",
+            ),
+            (
+                "bass damped decay",
+                "How long a note at the bass end takes to stop after its key comes up, in seconds. 0.3 is the default: a bass string is heavy and its damper takes a moment. A partial that does not move where the damper touches rings on a little, as on a real piano.",
+            ),
+            (
+                "treble damped decay",
+                "How long a note at the treble end takes to stop after its key comes up, in seconds. 0.08 is the default. Keys above the dampers' reach are not stopped at all.",
             ),
             ("level", "How loud the piano is, in dB."),
             (
+                "bass level",
+                "How much louder or quieter the bass end is, in dB, on top of the level. 0 is the default. With the treble level, this tilts the balance of the keyboard. A note takes it when it is struck.",
+            ),
+            ("treble level", "How much louder or quieter the treble end is, in dB, on top of the level. 0 is the default."),
+            (
                 "knock",
-                "How much of the hammer's blow reaches the soundboard directly, in dB. 0 is the default, a fifth of the blow. This is the knock in a piano's attack, most heard in the treble. Lower it for a cleaner attack; at -60 there is none.",
+                "How much of the hammer's blow reaches the soundboard through the action and the case, in dB. 0 is the default. This is the thump in a piano's attack, most heard in the treble. Lower it for a cleaner attack; at -60 there is none.",
+            ),
+            (
+                "knock tone",
+                "How bright the knock and the key noise are, in hertz. 350 is the default, a dull thump, as the heavy case lets little else through. Higher lets more of the hammer's click through. A note takes it when it is struck.",
             ),
             (
                 "longitudinal",
@@ -7825,8 +7862,28 @@ static ABOUT: &[About] = &[
                 "Where the two microphones stand. Player is where the pianist sits, with the bass to the left. Close is just above the strings, with the most hammer. Audience is beside the piano, where a listener sits, with the whole instrument in the middle. These three are pairs of microphones close together and turned apart, so the picture is solid and sums well to mono. Wide is two microphones far apart over the two sides of the soundboard: the widest picture, but its two sides are often out of phase, so check it in mono.",
             ),
             (
+                "piano",
+                "Which piano this is, a whole number from 1 to 9999. Every number is a different instrument of the same make: each note's strings are out of tune with each other by different amounts, and its hammer meets them a little differently. Notes that ring long on one piano may be shorter on another. Try a few and keep the one you like.",
+            ),
+            (
                 "unison detune",
                 "How far the strings of one note are out of tune with each other, in cents. 1 is the default, a well-tuned piano: a tuner leaves about this much, because it makes notes ring longer. Each note draws its own amounts up to this. Near 0 every note is very pure and dies away sooner. At 3 or 4 the piano beats and sounds tired; higher is a honky-tonk piano.",
+            ),
+            (
+                "string stiffness",
+                "How stiff the strings are, as a multiple of what the scale gives. 1 is the default. Stiff strings have sharp overtones, which is the slightly bell-like colour of a piano, strongest at the top and in a small piano's bass. At 0 every overtone is exact, like a harp. Higher is more metallic, like an upright or a toy piano. The stretch tuning follows it.",
+            ),
+            (
+                "string loss",
+                "How quickly the strings lose their sound by themselves, as a multiple of the default. This is how fast a note's long quiet ring dies away, after its first sound has gone into the soundboard. Lower rings on for longer, higher is drier.",
+            ),
+            (
+                "string top loss",
+                "How much faster the strings' high overtones die than their low ones, as a multiple of the default. Higher makes a held note grow mellow sooner. Lower keeps it bright as it rings.",
+            ),
+            (
+                "unison unevenness",
+                "How unevenly a hammer strikes the strings of one note, as a multiple of the default. This sets how loud a note's long quiet ring is beside its first sound. At 0 every note has a clean first sound and almost no ring after it. Higher gives more of the after-ring, and more slow movement inside a held note.",
             ),
             (
                 "stretch tuning",
@@ -7841,8 +7898,52 @@ static ABOUT: &[About] = &[
                 "The highest key that has a damper. E 6 is the default, as on most grands. Keys above it ring on after you let go.",
             ),
             (
+                "bridge mobility",
+                "How easily the bridge moves under the strings, as a multiple of the default. This is how fast a note gives its sound to the soundboard. Higher makes notes louder at first and quicker to fall, a more percussive piano. Lower makes them quieter at first and longer, a more singing one. Sustain changes how long everything rings; this changes the shape.",
+            ),
+            (
+                "bridge across",
+                "How easily the bridge moves sideways, beside up and down, from 0.05 to 1. 0.15 is the default. A string also swings sideways, and this is how fast that part of its sound is taken. Lower gives the treble a longer quiet ring after each note. Higher makes treble notes stop more cleanly.",
+            ),
+            (
+                "bridge stiffens from",
+                "The frequency above which the bridge holds the soundboard stiller, in hertz. 800 is the default. Above it the strings' sound reaches the board less and less, so overtones up there are quieter and ring longer. Lower makes a darker, longer-ringing treble. Higher makes a brighter one that dies sooner.",
+            ),
+            (
+                "bridge evenness",
+                "How alike the notes are in how long they ring, from 0 to 1. 0.5 is the default. A soundboard has its own resonances, and a note that falls on one loses its sound much faster than its neighbour. At 0 that is left as it is, and every note has a strong character of its own. At 1 every note rings as the average does, an even and well-regulated piano.",
+            ),
+            (
                 "soundboard modes",
-                "How many resonances the soundboard has, from 64 to 1024. 512 is the default and reaches about 14 kHz. Fewer is lighter on the processor and duller. The piano is worked out again when you change it.",
+                "How many resonances the soundboard has, from 64 to 1024. 512 is the default and reaches about 10 kHz. Fewer is lighter on the processor and duller.",
+            ),
+            (
+                "soundboard size",
+                "How large the soundboard is, as a multiple of a grand's, from 0.5 to 2. 1 is the default, 1.4 by 1.45 metres. A larger board has lower and closer resonances, for a deeper and smoother piano. A smaller one is boxier, like an upright or a baby grand.",
+            ),
+            (
+                "soundboard stiffness",
+                "How stiff the soundboard is, as a multiple of the default. A stiffer board has higher resonances and moves less under the strings, so notes ring longer and sound brighter and thinner. A softer one is warmer and takes the strings' sound faster.",
+            ),
+            (
+                "soundboard ribs",
+                "How much stiffer the soundboard is along its ribs than between them, as a multiple of the default, from 0.1 to 4. Strong ribs let the board give its low notes to the air, so the bass and middle are fuller. At 0.1 the board is nearly as stiff one way as the other, and the piano is thin and bright.",
+            ),
+            (
+                "soundboard mass",
+                "How heavy the soundboard is, as a multiple of the default. A heavier board moves less under the strings and has lower resonances: notes are quieter and ring longer. A lighter one is louder and quicker.",
+            ),
+            (
+                "soundboard loss",
+                "How quickly the soundboard itself stops ringing, as a multiple of the default. Lower leaves a longer woody ring after each attack, and makes notes differ more from each other. Higher is drier and more even.",
+            ),
+            (
+                "soundboard low cut",
+                "The frequency below which the soundboard gives less and less sound to the air, in hertz. 100 is the default: a real board is too small to push out its lowest notes, so a grand's bottom octave is heard mostly by its overtones. Lower it for more weight in the bass, raise it for a lighter one.",
+            ),
+            (
+                "microphone spread",
+                "How wide the soundboard's own ringing is between the two microphones, from 0 to 1. 0.5 is the default. At 0 both microphones hear the board alike, and only the direct sound places each note. Higher makes the body of the sound wider. It does not apply to the wide microphones, which hear the board as it is.",
             ),
         ],
     },

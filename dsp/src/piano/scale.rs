@@ -189,6 +189,21 @@ fn untuned(key: u8) -> Key {
     }
 }
 
+/// How the scale's wire is made other than the rules have it: each a multiplier, 1 as they have
+/// it. The stiffness is the inharmonicity's, and the losses the string's own two.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct Wire {
+    pub stiffness: f64,
+    pub loss: f64,
+    pub top_loss: f64,
+}
+
+impl Default for Wire {
+    fn default() -> Self {
+        Self { stiffness: 1.0, loss: 1.0, top_loss: 1.0 }
+    }
+}
+
 /// Every key's strings and hammer, 0 to 127, tuned.
 #[derive(Clone, Debug, PartialEq)]
 pub struct Scale {
@@ -196,10 +211,17 @@ pub struct Scale {
 }
 
 impl Scale {
-    /// The scale, tuned as a tuner tunes it where `stretched`, and to equal temperament
-    /// otherwise. It allocates: not for the audio thread.
-    pub fn new(stretched: bool) -> Self {
+    /// The scale, of `wire`, tuned as a tuner tunes it where `stretched`, and to equal
+    /// temperament otherwise. The tuning follows the wire's stiffness, as a tuner would. It
+    /// allocates: not for the audio thread.
+    pub fn new(stretched: bool, wire: &Wire) -> Self {
+        let within = |x: f64, least: f64, most: f64| if x.is_finite() { x.clamp(least, most) } else { 1.0 };
         let mut keys: Vec<Key> = (0..=127u8).map(untuned).collect();
+        for key in &mut keys {
+            key.inharmonicity *= within(wire.stiffness, 0.0, 16.0);
+            key.loss *= within(wire.loss, 0.01, 100.0);
+            key.top_loss *= within(wire.top_loss, 0.01, 100.0);
+        }
         if stretched {
             // Upward from A4: the octave's lower note is already tuned.
             for key in 70..=127usize {
@@ -229,7 +251,7 @@ mod tests {
 
     #[test]
     fn the_scale_is_a_grands() {
-        let scale = Scale::new(false);
+        let scale = Scale::new(false, &Wire::default());
         let (a0, c2, c4, c7, c8) = (scale.key(21), scale.key(36), scale.key(60), scale.key(96), scale.key(108));
         assert!((c4.length - 0.654).abs() < 0.01 && (a0.length - 2.01).abs() < 0.03, "{} {}", c4.length, a0.length);
         assert!((c8.length - 0.050).abs() < 0.001);
@@ -258,7 +280,7 @@ mod tests {
 
     #[test]
     fn stretched_the_treble_is_sharp_and_the_bass_flat() {
-        let (plain, stretched) = (Scale::new(false), Scale::new(true));
+        let (plain, stretched) = (Scale::new(false, &Wire::default()), Scale::new(true, &Wire::default()));
         let cents = |key: u8| 1200.0 * (stretched.key(key).hertz / plain.key(key).hertz).log2();
         assert_eq!(cents(69), 0.0);
         assert!((10.0..=60.0).contains(&cents(108)), "C8 {}", cents(108));

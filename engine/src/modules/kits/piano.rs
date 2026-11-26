@@ -26,8 +26,17 @@
 //! ([`heard`]). Making takes a few tenths of a second on every core, on whatever thread builds,
 //! never the audio thread; a second kit set alike shares the first's.
 //!
-//! What a note takes from the inputs it takes when it is struck: the hammer's speed and
-//! hardness, where it strikes, and how long the strings ring. The pitch is followed while the
+//! What a player sets is in two kinds. What the piano is made from is settings ([`KNOBS`]): the
+//! strings' stiffness and losses and how far out of tune they are, how readily the bridge moves
+//! and what it is to the strings, the board's size, stiffness, ribs, mass, and loss, and how its
+//! modes are spread between the microphones. A change to one works the piano out again, which
+//! takes a moment and cuts what is sounding. What is done to a note as it is played is inputs:
+//! the hammers, the sustain, the dampers, and the levels, several of them in pairs, one for the
+//! bass end of the keyboard and one for the treble, as the instrument kit's are.
+//!
+//! What a note takes from the inputs it takes when it is struck: the hammer's speed, mass,
+//! hardness, and exponent, where it strikes, how long the strings ring, the level between the
+//! bass's and the treble's, and the knock's tone. The pitch is followed while the
 //! note rings, every [`RETUNED_EVERY`] samples from its blow; the levels are heard sample by
 //! sample; the damped decay is taken when the key comes up.
 //!
@@ -41,14 +50,13 @@
 //! note late; each microphone its own level and delay; a key held after its voice has ended
 //! rings with the bridge no more.
 
-use std::collections::HashMap;
-use std::sync::{Arc, Mutex, OnceLock};
+use std::sync::{Arc, Mutex};
 
 use calmsynth_dsp::decibels;
 use calmsynth_dsp::oscillator::{offset_of, sin_of_phase};
 use calmsynth_dsp::piano::bank::{self, BUSES, Bank, Hearing, MICROPHONES, Microphones};
 use calmsynth_dsp::piano::board::{Board, Design};
-use calmsynth_dsp::piano::scale::Scale;
+use calmsynth_dsp::piano::scale::{Scale, Wire};
 use calmsynth_dsp::piano::strings::{self, Blow, Making, NoteModes};
 use calmsynth_dsp::piano::sympathetic::{self, Sympathetic};
 
@@ -93,7 +101,8 @@ const KEY_UP_PUSH: f32 = 0.0008;
 const KEY_UP: f32 = 0.003;
 
 /// What reaches the board through the action and the case is what the case lets through: a
-/// low pass of two poles here, in hertz. A piano's knock is a thump, not a click.
+/// low pass of two poles, here in hertz where the knock tone rests. A piano's knock is a thump,
+/// not a click.
 const CASE: f32 = 350.0;
 
 /// A voice is held while the bridge's force was above this, in newtons, within the last
@@ -101,14 +110,61 @@ const CASE: f32 = 350.0;
 const HELD_ABOVE: f32 = 1e-3;
 const RINGS_WITHIN: f32 = 0.05;
 
+/// A number the piano is made from: a setting of the kit, by its name, the category the tree
+/// shows it under, its unit, what it is at first, the least and most it may be, and how far a
+/// nudge moves it. Each is a setting and not an input because the piano is worked out from it,
+/// off the audio thread, when it changes: every key's modes, or the board's.
+struct Knob {
+    name: &'static str,
+    category: &'static str,
+    unit: &'static str,
+    rest: f32,
+    least: f32,
+    most: f32,
+    nudge: f32,
+}
+
+const fn knob(
+    name: &'static str,
+    category: &'static str,
+    unit: &'static str,
+    rest: f32,
+    (least, most): (f32, f32),
+    nudge: f32,
+) -> Knob {
+    Knob { name, category, unit, rest, least, most, nudge }
+}
+
+/// The kit's numbers, in the order [`PianoKit::knobs`] has them.
+const KNOBS: [Knob; 16] = [
+    knob("unison detune", "strings", "cents", 1.0, (0.0, 50.0), 0.1),
+    knob("string stiffness", "strings", "", 1.0, (0.0, 8.0), 0.05),
+    knob("string loss", "strings", "", 1.0, (0.05, 20.0), 0.1),
+    knob("string top loss", "strings", "", 1.0, (0.05, 20.0), 0.1),
+    knob("unison unevenness", "strings", "", 1.0, (0.0, 10.0), 0.1),
+    knob("bridge mobility", "bridge", "", 1.0, (0.05, 20.0), 0.05),
+    knob("bridge across", "bridge", "", 0.15, (0.05, 1.0), 0.01),
+    knob("bridge stiffens from", "bridge", "Hz", 800.0, (50.0, 20_000.0), 50.0),
+    knob("bridge evenness", "bridge", "", 0.5, (0.0, 1.0), 0.05),
+    knob("soundboard size", "soundboard", "", 1.0, (0.5, 2.0), 0.05),
+    knob("soundboard stiffness", "soundboard", "", 1.0, (0.1, 10.0), 0.05),
+    knob("soundboard ribs", "soundboard", "", 1.0, (0.1, 4.0), 0.05),
+    knob("soundboard mass", "soundboard", "", 1.0, (0.25, 4.0), 0.05),
+    knob("soundboard loss", "soundboard", "", 1.0, (0.1, 10.0), 0.1),
+    knob("soundboard low cut", "soundboard", "Hz", 100.0, (10.0, 500.0), 5.0),
+    knob("microphone spread", "microphones", "", 0.5, (0.0, 1.0), 0.05),
+];
+
 /// The grand piano kit.
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct PianoKit {
     /// How many modes the soundboard has.
     pub modes: usize,
     pub microphones: Microphones,
-    /// The most a string of a note is out of tune with the note, in cents.
-    pub detune: f32,
+    /// The numbers the piano is made from, each as [`KNOBS`] has it.
+    pub knobs: [f32; KNOBS.len()],
+    /// Which piano: what the draws begin from, the strings' tunings among them.
+    pub piano: u32,
     /// Whether the piano is tuned as a tuner tunes it, or to equal temperament.
     pub stretched: bool,
     /// The highest key with a damper.
@@ -119,14 +175,61 @@ pub struct PianoKit {
 
 impl Default for PianoKit {
     fn default() -> Self {
+        let mut knobs = [0.0; KNOBS.len()];
+        for (knob, of) in knobs.iter_mut().zip(&KNOBS) {
+            *knob = of.rest;
+        }
         Self {
             modes: 512,
             microphones: Microphones::Player,
-            detune: 1.0,
+            knobs,
+            piano: 1,
             stretched: true,
             dampers_to: 88,
             sympathetic: true,
         }
+    }
+}
+
+/// Something made once for a setting of the kit and kept, the last few of them: a player
+/// turning a setting makes one for every value on the way, and they are megabytes each.
+struct Kept<T> {
+    made: Mutex<Vec<(KeptFor, Arc<T>)>>,
+}
+
+/// What something kept was made for: the settings it comes of, as their bits, and nothing in
+/// the rest. An array and not a list, so that asking for what is already made allocates nothing:
+/// a build is held to the memory it declares.
+type KeptFor = [u32; 20];
+
+impl<T> Kept<T> {
+    const MOST: usize = 4;
+
+    const fn new() -> Self {
+        Self { made: Mutex::new(Vec::new()) }
+    }
+
+    /// What was made for `key`, or what `make` makes for it now, made outside the lock: a
+    /// second kit set alike may make one too, to the same end.
+    fn get(&self, key: KeptFor, make: impl FnOnce() -> T) -> Arc<T> {
+        let found = |made: &mut Vec<(KeptFor, Arc<T>)>| {
+            let at = made.iter().position(|(of, _)| *of == key)?;
+            // The latest asked for is kept longest.
+            let entry = made.remove(at);
+            made.insert(0, entry);
+            Some(Arc::clone(&made[0].1))
+        };
+        if let Some(found) = found(&mut self.made.lock().expect("no making panics")) {
+            return found;
+        }
+        let new = Arc::new(make());
+        let mut made = self.made.lock().expect("no making panics");
+        if let Some(found) = found(&mut made) {
+            return found;
+        }
+        made.insert(0, (key, Arc::clone(&new)));
+        made.truncate(Self::MOST);
+        new
     }
 }
 
@@ -143,25 +246,55 @@ fn threads(most: usize) -> usize {
 }
 
 impl PianoKit {
+    // The numbers the piano is made from, by their places in `knobs`.
+    pub const DETUNE: usize = 0;
+    pub const STRING_STIFFNESS: usize = 1;
+    pub const STRING_LOSS: usize = 2;
+    pub const STRING_TOP_LOSS: usize = 3;
+    pub const UNEVENNESS: usize = 4;
+    pub const BRIDGE_MOBILITY: usize = 5;
+    pub const BRIDGE_ACROSS: usize = 6;
+    pub const BRIDGE_STIFFENS_FROM: usize = 7;
+    pub const BRIDGE_EVENNESS: usize = 8;
+    pub const BOARD_SIZE: usize = 9;
+    pub const BOARD_STIFFNESS: usize = 10;
+    pub const BOARD_RIBS: usize = 11;
+    pub const BOARD_MASS: usize = 12;
+    pub const BOARD_LOSS: usize = 13;
+    pub const BOARD_LOW_CUT: usize = 14;
+    pub const SPREAD: usize = 15;
+
     // The voice half's inputs, numbered as the module has them and as the voice body has them.
+    // Those in pairs are for the bass end of the keyboard, A0, and the treble end, C8, a key
+    // between taking the line between them ([`between`]).
     pub const PITCH: usize = 0;
     pub const HAMMER_SPEED: usize = 1;
     pub const VELOCITY_CURVE: usize = 2;
-    pub const HARDNESS: usize = 3;
-    pub const STRIKE_POINT: usize = 4;
-    pub const SUSTAIN: usize = 5;
-    pub const DAMPED_DECAY: usize = 6;
-    pub const LEVEL: usize = 7;
-    pub const KNOCK: usize = 8;
-    pub const LONGITUDINAL: usize = 9;
-    pub const KEY_NOISE: usize = 10;
+    pub const BASS_HARDNESS: usize = 3;
+    pub const TREBLE_HARDNESS: usize = 4;
+    pub const BASS_HAMMER_MASS: usize = 5;
+    pub const TREBLE_HAMMER_MASS: usize = 6;
+    pub const FELT_EXPONENT: usize = 7;
+    pub const BASS_STRIKE_POINT: usize = 8;
+    pub const TREBLE_STRIKE_POINT: usize = 9;
+    pub const BASS_SUSTAIN: usize = 10;
+    pub const TREBLE_SUSTAIN: usize = 11;
+    pub const BASS_DAMPED_DECAY: usize = 12;
+    pub const TREBLE_DAMPED_DECAY: usize = 13;
+    pub const LEVEL: usize = 14;
+    pub const BASS_LEVEL: usize = 15;
+    pub const TREBLE_LEVEL: usize = 16;
+    pub const KNOCK: usize = 17;
+    pub const KNOCK_TONE: usize = 18;
+    pub const LONGITUDINAL: usize = 19;
+    pub const KEY_NOISE: usize = 20;
     /// How many inputs the voice half has.
-    pub const VOICE_INPUTS: usize = 11;
+    pub const VOICE_INPUTS: usize = 21;
     // The whole half's, numbered as the module has it; the whole body has it at its number less
     // VOICE_INPUTS, and the link after it.
-    pub const WIDTH: usize = 11;
-    pub const DIRECT: usize = 12;
-    pub const SYMPATHETIC_LEVEL: usize = 13;
+    pub const WIDTH: usize = 21;
+    pub const DIRECT: usize = 22;
+    pub const SYMPATHETIC_LEVEL: usize = 23;
     /// The link's place among the whole body's inputs.
     const LINK: usize = 3;
     // The outputs: audio of the whole half, strings of the voice half. Each body has its own at
@@ -171,77 +304,131 @@ impl PianoKit {
     const STRINGS_IN_VOICE_BODY: usize = 0;
     const LINK_OUT: usize = 1;
 
+    /// The board the settings ask for: a grand's, each of its numbers by the setting that
+    /// multiplies it. The ribs make it stiffer across and as much less stiff back, so that how
+    /// readily a point moves, and how many modes it has, stay as they were.
+    fn design(&self) -> Design {
+        let k = |at: usize| f64::from(self.knobs[at].clamp(KNOBS[at].least, KNOBS[at].most));
+        let mut design = Design::grand(self.modes);
+        design.width *= k(Self::BOARD_SIZE);
+        design.depth *= k(Self::BOARD_SIZE);
+        design.stiff_across *= k(Self::BOARD_STIFFNESS) * k(Self::BOARD_RIBS);
+        design.stiff_back *= k(Self::BOARD_STIFFNESS) / k(Self::BOARD_RIBS);
+        design.mass *= k(Self::BOARD_MASS);
+        design.loss *= k(Self::BOARD_LOSS);
+        design.low_loss *= k(Self::BOARD_LOSS);
+        design.bridge_from = k(Self::BRIDGE_STIFFENS_FROM);
+        design.even = k(Self::BRIDGE_EVENNESS);
+        design.mobile = k(Self::BRIDGE_MOBILITY);
+        design.open = k(Self::BOARD_LOW_CUT);
+        design
+    }
+
+    /// How the board's modes are spread between the microphones: as the setting says, or for
+    /// the wide pair not at all.
+    fn spread(&self) -> Option<f64> {
+        self.microphones.spread().map(|_| f64::from(self.knobs[Self::SPREAD].clamp(0.0, 1.0)))
+    }
+
     /// The piano made for these settings, made the first time one set so is asked for and kept
-    /// for the life of the program. Every key's modes are worked on every core at once.
+    /// while it is among the last few made. Every key's modes are worked on every core at once.
     fn made(&self) -> Arc<Made> {
-        type Key = (usize, u32, bool);
-        static KEPT: OnceLock<Mutex<HashMap<Key, Arc<Made>>>> = OnceLock::new();
-        let key = (self.modes, self.detune.to_bits(), self.stretched);
-        let kept = KEPT.get_or_init(|| Mutex::new(HashMap::new()));
-        if let Some(found) = kept.lock().expect("no making panics").get(&key) {
-            return Arc::clone(found);
+        static KEPT: Kept<Made> = Kept::new();
+        // Everything but where the microphones are and how the modes are spread between them.
+        let mut key: KeptFor = [0; 20];
+        (key[0], key[1], key[2]) = (self.modes as u32, u32::from(self.stretched), self.piano);
+        for (place, knob) in key[3..].iter_mut().zip(&self.knobs[..Self::SPREAD]) {
+            *place = knob.to_bits();
         }
-        // Made outside the lock: a second kit set alike may make one too, to the same end.
-        let scale = Scale::new(self.stretched);
-        let board = Board::new(Design::grand(self.modes));
-        let making = Making { detune: f64::from(self.detune), ..Making::default() };
-        let mut notes: Vec<Option<NoteModes>> = (0..128).map(|_| None).collect();
-        let per_thread = 128usize.div_ceil(threads(16));
-        std::thread::scope(|scope| {
-            for (chunk_at, chunk) in notes.chunks_mut(per_thread).enumerate() {
-                let (scale, board, making) = (&scale, &board, &making);
-                scope.spawn(move || {
-                    for (k, note) in chunk.iter_mut().enumerate() {
-                        let key = (chunk_at * per_thread + k) as u8;
-                        *note = Some(NoteModes::new(key, scale.key(key), board, making));
-                    }
-                });
-            }
-        });
-        let notes = notes.into_iter().map(|note| note.expect("every key was made")).collect();
-        let made = Arc::new(Made { scale, board, notes });
-        Arc::clone(kept.lock().expect("no making panics").entry(key).or_insert(made))
+        KEPT.get(key, || {
+            let k = |at: usize| f64::from(self.knobs[at].clamp(KNOBS[at].least, KNOBS[at].most));
+            let wire = Wire {
+                stiffness: k(Self::STRING_STIFFNESS),
+                loss: k(Self::STRING_LOSS),
+                top_loss: k(Self::STRING_TOP_LOSS),
+            };
+            let scale = Scale::new(self.stretched, &wire);
+            let board = Board::new(self.design());
+            let making = Making {
+                detune: k(Self::DETUNE),
+                seed: u64::from(self.piano),
+                across: k(Self::BRIDGE_ACROSS),
+                uneven: k(Self::UNEVENNESS),
+                ..Making::default()
+            };
+            let mut notes: Vec<Option<NoteModes>> = (0..128).map(|_| None).collect();
+            let per_thread = 128usize.div_ceil(threads(16));
+            std::thread::scope(|scope| {
+                for (chunk_at, chunk) in notes.chunks_mut(per_thread).enumerate() {
+                    let (scale, board, making) = (&scale, &board, &making);
+                    scope.spawn(move || {
+                        for (k, note) in chunk.iter_mut().enumerate() {
+                            let key = (chunk_at * per_thread + k) as u8;
+                            *note = Some(NoteModes::new(key, scale.key(key), board, making));
+                        }
+                    });
+                }
+            });
+            let notes = notes.into_iter().map(|note| note.expect("every key was made")).collect();
+            Made { scale, board, notes }
+        })
     }
 
     /// What the kit's microphones hear of each of its board's modes, worked the first time and
-    /// kept, a part of the modes on each core.
+    /// kept while it is among the last few, a part of the modes on each core.
     fn heard(&self, board: &Board) -> Arc<Hearing> {
-        type Key = (usize, Microphones);
-        static KEPT: OnceLock<Mutex<HashMap<Key, Arc<Hearing>>>> = OnceLock::new();
-        let key = (self.modes, self.microphones);
-        let kept = KEPT.get_or_init(|| Mutex::new(HashMap::new()));
-        if let Some(found) = kept.lock().expect("no hearing panics").get(&key) {
-            return Arc::clone(found);
+        static KEPT: Kept<Hearing> = Kept::new();
+        let place = MICROPHONES.iter().position(|&m| m == self.microphones).unwrap_or(0);
+        // What the modes are and where the microphones stand: the board's size, stiffness, and
+        // mass, and the placement.
+        let mut key: KeptFor = [0; 20];
+        (key[0], key[1]) = (self.modes as u32, place as u32);
+        let of = [Self::BOARD_SIZE, Self::BOARD_STIFFNESS, Self::BOARD_RIBS, Self::BOARD_MASS];
+        for (place, at) in key[2..].iter_mut().zip(of) {
+            *place = self.knobs[at].to_bits();
         }
-        let pair = self.microphones.pair(&board.design);
-        let count = board.count();
-        let mut heard = vec![[calmsynth_dsp::piano::eigen::Complex::ZERO; 2]; count];
-        // The high modes cost the most, so the parts are dealt out a few modes at a time.
-        let workers = threads(16);
-        let next = std::sync::atomic::AtomicUsize::new(0);
-        const AT_A_TIME: usize = 8;
-        let parts: Mutex<Vec<(usize, Vec<[calmsynth_dsp::piano::eigen::Complex; 2]>)>> = Mutex::new(Vec::new());
-        std::thread::scope(|scope| {
-            for _ in 0..workers {
-                let (next, parts, pair) = (&next, &parts, &pair);
-                scope.spawn(move || {
-                    loop {
-                        let from = next.fetch_add(AT_A_TIME, std::sync::atomic::Ordering::Relaxed);
-                        if from >= count {
-                            break;
+        KEPT.get(key, || {
+            let pair = self.microphones.pair(&board.design);
+            let count = board.count();
+            let mut heard = vec![[calmsynth_dsp::piano::eigen::Complex::ZERO; 2]; count];
+            // The high modes cost the most, so the parts are dealt out a few modes at a time.
+            let workers = threads(16);
+            let next = std::sync::atomic::AtomicUsize::new(0);
+            const AT_A_TIME: usize = 8;
+            let parts: Mutex<Vec<(usize, Vec<[calmsynth_dsp::piano::eigen::Complex; 2]>)>> = Mutex::new(Vec::new());
+            std::thread::scope(|scope| {
+                for _ in 0..workers {
+                    let (next, parts, pair) = (&next, &parts, &pair);
+                    scope.spawn(move || {
+                        loop {
+                            let from = next.fetch_add(AT_A_TIME, std::sync::atomic::Ordering::Relaxed);
+                            if from >= count {
+                                break;
+                            }
+                            let part = Hearing::part(board, pair, from, from + AT_A_TIME);
+                            parts.lock().expect("no hearing panics").push((from, part));
                         }
-                        let part = Hearing::part(board, pair, from, from + AT_A_TIME);
-                        parts.lock().expect("no hearing panics").push((from, part));
-                    }
-                });
+                    });
+                }
+            });
+            for (from, part) in parts.into_inner().expect("no hearing panics") {
+                heard[from..from + part.len()].copy_from_slice(&part);
             }
-        });
-        for (from, part) in parts.into_inner().expect("no hearing panics") {
-            heard[from..from + part.len()].copy_from_slice(&part);
-        }
-        let hearing = Arc::new(Hearing { heard: heard.into_boxed_slice() });
-        Arc::clone(kept.lock().expect("no hearing panics").entry(key).or_insert(hearing))
+            Hearing { heard: heard.into_boxed_slice() }
+        })
     }
+}
+
+/// How far along the keyboard a key is, 0 at A0 and 1 at C8, and held there beyond.
+fn along(key: u8) -> f32 {
+    ((f32::from(key) - 21.0) / 87.0).clamp(0.0, 1.0)
+}
+
+/// What a pair of inputs comes to `t` of the way from its bass end to its treble: the geometric
+/// line between them where both are above 0, as the instrument kit's pairs are, so that a pair of
+/// 0.5 and 2 is 1 in the middle, and the straight line otherwise.
+fn between(bass: f32, treble: f32, t: f32) -> f32 {
+    if bass > 0.0 && treble > 0.0 { bass * libm::powf(treble / bass, t) } else { bass + (treble - bass) * t }
 }
 
 /// A setting's number as the shortest decimal that is this f32.
@@ -255,7 +442,7 @@ impl ModuleSpec for PianoKit {
     }
 
     fn settings(&self) -> Vec<Setting> {
-        vec![
+        let mut settings = vec![
             Setting {
                 category: "",
                 name: "microphones",
@@ -265,32 +452,45 @@ impl ModuleSpec for PianoKit {
                 },
             },
             Setting {
-                category: "strings",
-                name: "unison detune",
-                value: SettingValue::Number { value: shortest(self.detune), unit: "cents" },
+                category: "",
+                name: "piano",
+                value: SettingValue::Whole { value: i64::from(self.piano), least: 1, most: 9999 },
             },
             Setting { category: "strings", name: "stretch tuning", value: SettingValue::Switch(self.stretched) },
-            Setting { category: "dampers", name: "dampers to", value: SettingValue::Key { value: self.dampers_to } },
             Setting { category: "strings", name: "sympathetic", value: SettingValue::Switch(self.sympathetic) },
+            Setting { category: "dampers", name: "dampers to", value: SettingValue::Key { value: self.dampers_to } },
             Setting {
                 category: "soundboard",
                 name: "soundboard modes",
                 value: SettingValue::Whole { value: self.modes as i64, least: 64, most: 1024 },
             },
-        ]
+        ];
+        settings.extend(KNOBS.iter().zip(&self.knobs).map(|(knob, &value)| Setting {
+            category: knob.category,
+            name: knob.name,
+            value: SettingValue::Number { value: shortest(value), unit: knob.unit },
+        }));
+        settings
+    }
+
+    fn setting_nudge(&self, name: &str) -> Option<f64> {
+        KNOBS.iter().find(|knob| knob.name == name).map(|knob| shortest(knob.nudge))
     }
 
     fn with_setting(&self, name: &str, change: &SettingChange) -> Result<Arc<dyn ModuleSpec>, EditError> {
         let changed = *self;
+        if let Some(at) = KNOBS.iter().position(|knob| knob.name == name) {
+            let value = change.number()? as f32;
+            if !(KNOBS[at].least..=KNOBS[at].most).contains(&value) {
+                return Err(EditError::OutOfRange);
+            }
+            let mut knobs = self.knobs;
+            knobs[at] = value;
+            return Ok(Arc::new(Self { knobs, ..changed }));
+        }
         Ok(Arc::new(match name {
             "microphones" => Self { microphones: MICROPHONES[change.choice(options::PIANO_MICROPHONES)?], ..changed },
-            "unison detune" => {
-                let cents = change.number()?;
-                if !(0.0..=50.0).contains(&cents) {
-                    return Err(EditError::OutOfRange);
-                }
-                Self { detune: cents as f32, ..changed }
-            }
+            "piano" => Self { piano: change.whole(1, 9999)? as u32, ..changed },
             "stretch tuning" => Self { stretched: change.switch()?, ..changed },
             "dampers to" => Self { dampers_to: change.whole(0, 127)? as u8, ..changed },
             "sympathetic" => Self { sympathetic: change.switch()?, ..changed },
@@ -309,16 +509,29 @@ impl ModuleSpec for PianoKit {
         };
         const HAMMER: &str = "hammer";
         const STRINGS: &str = "strings";
+        const DAMPERS: &str = "dampers";
+        // A multiplier of what the key has, 1 as it has it.
+        let times = |name: &'static str| number(name, 1.0, (0.1, 8.0), 0.5, 0.05);
         vec![
             Input::pitch("pitch", 0.0, 1.0),
             number("hammer speed", 5.0, (0.5, 10.0), 1.0, 0.25).unit("metres a second").in_category(HAMMER),
             number("velocity curve", 2.0, (0.5, 4.0), 0.5, 0.1).in_category(HAMMER),
-            number("hammer hardness", 1.0, (0.05, 8.0), 1.0, 0.1).in_category(HAMMER),
-            number("strike point", 1.0, (0.25, 3.0), 0.25, 0.05).in_category(HAMMER),
-            number("sustain", 1.0, (0.1, 4.0), 0.5, 0.1).in_category(STRINGS),
-            number("damped decay", 0.12, (0.01, 2.0), 0.1, 0.01).unit("seconds").in_category("dampers"),
+            times("bass hammer hardness").in_category(HAMMER),
+            times("treble hammer hardness").in_category(HAMMER),
+            times("bass hammer mass").in_category(HAMMER),
+            times("treble hammer mass").in_category(HAMMER),
+            number("felt exponent", 1.0, (0.5, 2.0), 0.2, 0.02).in_category(HAMMER),
+            times("bass strike point").range(0.25, 3.0).in_category(HAMMER),
+            times("treble strike point").range(0.25, 3.0).in_category(HAMMER),
+            times("bass sustain").in_category(STRINGS),
+            times("treble sustain").in_category(STRINGS),
+            number("bass damped decay", 0.3, (0.01, 2.0), 0.1, 0.01).unit("seconds").in_category(DAMPERS),
+            number("treble damped decay", 0.08, (0.01, 2.0), 0.1, 0.01).unit("seconds").in_category(DAMPERS),
             db("level", 0.0),
+            db("bass level", 0.0),
+            db("treble level", 0.0),
             db("knock", 0.0).in_category(HAMMER),
+            number("knock tone", CASE, (50.0, 5000.0), 200.0, 25.0).unit("Hz").pitched().in_category(HAMMER),
             db("longitudinal", 0.0).in_category(STRINGS),
             db("key noise", 0.0).in_category(HAMMER),
             number("width", 1.0, (0.0, 2.0), 0.5, 0.1).in_category("soundboard").whole(),
@@ -368,13 +581,14 @@ impl ModuleSpec for PianoKit {
             case: [0.0; 2],
             case_pole: 1.0 - libm::expf(-std::f32::consts::TAU * CASE / rate as f32),
             knocks: 1.0,
+            tilt: 1.0,
             dampers_to: self.dampers_to,
             rate: rate as f32,
         })
     }
 
     fn whole_memory(&self, config: &EngineConfig) -> usize {
-        let design = Design::grand(self.modes);
+        let design = self.design();
         let line = bank::line_length(&design, &self.microphones.pair(&design), config.sample_rate);
         let strings = if self.sympathetic { Sympathetic::memory() } else { 0 };
         size_of::<PianoWhole>() + Bank::memory(self.modes, line) + strings
@@ -385,7 +599,7 @@ impl ModuleSpec for PianoKit {
         let hearing = self.heard(&made.board);
         let pair = self.microphones.pair(&made.board.design);
         Box::new(PianoWhole {
-            bank: Bank::new(&made.board, &hearing, &pair, self.microphones.spread(), config.sample_rate),
+            bank: Bank::new(&made.board, &hearing, &pair, self.spread(), config.sample_rate),
             strings: self.sympathetic.then(|| Sympathetic::new(&made.scale, &made.board, config.sample_rate)),
             dampers_to: self.dampers_to,
             due: RESTED_EVERY,
@@ -450,6 +664,8 @@ struct PianoVoice {
     case_pole: f32,
     /// How much of the knocks this key's place lets through ([`knocks_at`]).
     knocks: f32,
+    /// The note's level by where its key is between the bass level and the treble level.
+    tilt: f32,
     dampers_to: u8,
     rate: f32,
 }
@@ -520,11 +736,20 @@ impl Voice for PianoVoice {
             let speed = finite(mono(PianoKit::HAMMER_SPEED), 5.0).clamp(0.0, 20.0) * libm::powf(velocity, curve);
             self.hammer_speed = speed;
             self.knocks = knocks_at(self.key);
+            // The pairs, at the key.
+            let t = along(self.key);
+            let pair = |bass: usize, treble: usize| between(finite(mono(bass), 1.0), finite(mono(treble), 1.0), t);
+            let (bass_level, treble_level) = (mono(PianoKit::BASS_LEVEL), mono(PianoKit::TREBLE_LEVEL));
+            self.tilt = gain_of(finite(bass_level + (treble_level - bass_level) * t, 0.0).max(-59.0));
+            let tone = finite(mono(PianoKit::KNOCK_TONE), CASE).clamp(20.0, 0.45 * self.rate);
+            self.case_pole = 1.0 - libm::expf(-std::f32::consts::TAU * tone / self.rate);
             let blow = Blow {
                 speed,
-                hardness: mono(PianoKit::HARDNESS),
-                strike: mono(PianoKit::STRIKE_POINT),
-                sustain: mono(PianoKit::SUSTAIN),
+                hardness: pair(PianoKit::BASS_HARDNESS, PianoKit::TREBLE_HARDNESS),
+                mass: pair(PianoKit::BASS_HAMMER_MASS, PianoKit::TREBLE_HAMMER_MASS),
+                exponent: mono(PianoKit::FELT_EXPONENT),
+                strike: pair(PianoKit::BASS_STRIKE_POINT, PianoKit::TREBLE_STRIKE_POINT),
+                sustain: pair(PianoKit::BASS_SUSTAIN, PianoKit::TREBLE_SUSTAIN),
                 ratio: self.ratio(pitch[0]),
             };
             let made = Arc::clone(&self.made);
@@ -542,9 +767,12 @@ impl Voice for PianoVoice {
                 let made = Arc::clone(&self.made);
                 let note_modes = &made.notes[usize::from(self.key.min(127))];
                 // A bass string's damper is longer, and takes longer.
-                let seconds = inputs.mono(PianoKit::DAMPED_DECAY)[0];
-                let slower = 1.0 + (60.0 - f32::from(self.key)).max(0.0) / 20.0;
-                self.strings.damp(note_modes, seconds * slower, 0.3, 0.05);
+                let seconds = between(
+                    inputs.mono(PianoKit::BASS_DAMPED_DECAY)[0],
+                    inputs.mono(PianoKit::TREBLE_DAMPED_DECAY)[0],
+                    along(self.key),
+                );
+                self.strings.damp(note_modes, seconds, 0.3, 0.05);
             }
             self.knock.begin(KEY_UP_PUSH, KEY_UP, self.rate);
         }
@@ -560,7 +788,7 @@ impl Voice for PianoVoice {
             }
             self.due -= 1;
             let forces = self.strings.next(note_modes);
-            let level = level_steady.unwrap_or_else(|| gain_of(level[at]));
+            let level = level_steady.unwrap_or_else(|| gain_of(level[at])) * self.tilt;
             let knock = knock_steady.unwrap_or_else(|| gain_of(knock[at]));
             let longitudinal = longitudinal_steady.unwrap_or_else(|| gain_of(longitudinal[at]));
             let key_noise = key_noise_steady.unwrap_or_else(|| gain_of(key_noise[at]));

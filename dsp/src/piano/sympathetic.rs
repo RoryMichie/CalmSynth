@@ -234,7 +234,7 @@ mod tests {
     /// A force at C4's place on the bridge, at C4's own frequency, for `seconds`, and what the
     /// strings give back there over the last tenth of a second, as a share of the force.
     fn back_from(free: &[u8], driven_hertz: f64, seconds: f64) -> f64 {
-        let scale = Scale::new(true);
+        let scale = Scale::new(true, &Default::default());
         let board = Board::new(Design::grand(128));
         let mut strings = Sympathetic::new(&scale, &board, RATE);
         for &key in free {
@@ -267,7 +267,7 @@ mod tests {
     /// damped, or not there, nothing to speak of.
     #[test]
     fn a_free_string_in_tune_rings_and_never_gives_back_more_than_it_was_given() {
-        let scale = Scale::new(true);
+        let scale = Scale::new(true, &Default::default());
         let c4 = scale.key(60).hertz;
         let in_tune = back_from(&[60], c4, 6.0);
         assert!(in_tune > 0.2 && in_tune < 1.0, "{in_tune} of the force");
@@ -284,7 +284,7 @@ mod tests {
     /// everything is at rest and costs nothing.
     #[test]
     fn a_damper_stops_a_string_and_quiet_is_rest() {
-        let scale = Scale::new(true);
+        let scale = Scale::new(true, &Default::default());
         let board = Board::new(Design::grand(128));
         let c4 = scale.key(60).hertz;
         let ring = |damp: bool| {

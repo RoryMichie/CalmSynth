@@ -8,13 +8,13 @@ use super::strings::{Blow, Making, NoteModes, Voice};
 const RATE: f64 = 48_000.0;
 
 fn blow(speed: f32) -> Blow {
-    Blow { speed, hardness: 1.0, strike: 1.0, sustain: 1.0, ratio: 1.0 }
+    Blow { speed, hardness: 1.0, mass: 1.0, exponent: 1.0, strike: 1.0, sustain: 1.0, ratio: 1.0 }
 }
 
 /// Key `key` struck at `speed`, as the bridge's force for `samples` samples, with the hammer's.
 fn struck(key: u8, speed: f32, samples: usize) -> (Vec<f32>, Vec<f32>) {
     let board = Board::new(Design::grand(256));
-    let scale = Scale::new(true);
+    let scale = Scale::new(true, &Default::default());
     let note = NoteModes::new(key, scale.key(key), &board, &Making::default());
     let mut voice = Voice::new(RATE);
     voice.strike(key, &note, &blow(speed));
@@ -46,7 +46,7 @@ fn level(piece: &[f32], hertz: f64) -> f64 {
 /// is longer.
 #[test]
 fn a_blow_is_the_hammers_momentum_and_longer_when_soft() {
-    let scale = Scale::new(true);
+    let scale = Scale::new(true, &Default::default());
     let lasts = |hammer: &[f32]| {
         let first = hammer.iter().position(|&f| f > 0.0).unwrap();
         let end = hammer[first..].iter().position(|&f| f == 0.0).unwrap();
@@ -71,7 +71,7 @@ fn a_blow_is_the_hammers_momentum_and_longer_when_soft() {
 /// tuning (the bridge moves it a little) and the tenth sharp by its stiffness.
 #[test]
 fn a_notes_partials_are_the_scales() {
-    let scale = Scale::new(true);
+    let scale = Scale::new(true, &Default::default());
     for key in [33u8, 60, 72] {
         let (bridge, _) = struck(key, 2.0, 96_000);
         let k = scale.key(key);
@@ -96,7 +96,7 @@ fn a_notes_partials_are_the_scales() {
 #[test]
 fn a_note_of_three_strings_has_two_decays() {
     let board = Board::new(Design::grand(256));
-    let scale = Scale::new(true);
+    let scale = Scale::new(true, &Default::default());
     let (mut sum, mut most, mut most_key) = (0.0, 0.0, 60u8);
     for key in 48u8..=84 {
         let note = NoteModes::new(key, scale.key(key), &board, &Making::default());
@@ -126,7 +126,7 @@ fn a_note_of_three_strings_has_two_decays() {
 /// A harder blow is brighter: the tenth partial gains more than the first.
 #[test]
 fn a_harder_blow_is_brighter() {
-    let scale = Scale::new(true);
+    let scale = Scale::new(true, &Default::default());
     let k = scale.key(48);
     let (soft, _) = struck(48, 0.5, 48_000);
     let (hard, _) = struck(48, 4.0, 48_000);
@@ -144,7 +144,7 @@ fn a_harder_blow_is_brighter() {
 #[test]
 fn a_hard_blow_pulls_the_bridge_along_the_string() {
     let board = Board::new(Design::grand(256));
-    let scale = Scale::new(true);
+    let scale = Scale::new(true, &Default::default());
     let note = NoteModes::new(31, scale.key(31), &board, &Making::default());
     let pulled = |speed: f32| {
         let mut voice = Voice::new(RATE);
@@ -164,7 +164,7 @@ fn a_hard_blow_pulls_the_bridge_along_the_string() {
 #[test]
 fn the_dampers_still_a_note() {
     let board = Board::new(Design::grand(256));
-    let scale = Scale::new(true);
+    let scale = Scale::new(true, &Default::default());
     let note = NoteModes::new(55, scale.key(55), &board, &Making::default());
     let ring = |damped: bool| {
         let mut voice = Voice::new(RATE);
@@ -235,7 +235,7 @@ fn the_board_is_heard_where_the_key_is() {
 #[ignore]
 fn survey() {
     let board = Board::new(Design::grand(512));
-    let scale = Scale::new(true);
+    let scale = Scale::new(true, &Default::default());
     println!("key  hertz  strings partials  B        T(N)  Z    contact(ms) peak(N)  dB/s 0-1s  dB/s 3-5s  dB/s p8");
     for key in (21u8..=108).step_by(3) {
         let k = scale.key(key);
@@ -272,7 +272,7 @@ fn survey() {
 #[ignore]
 fn survey_modes() {
     let board = Board::new(Design::grand(512));
-    let scale = Scale::new(true);
+    let scale = Scale::new(true, &Default::default());
     println!("key   quickest mode of partials 1, 2, 3 (dB/s)    slowest of partial 1    Re Y at partial 1");
     for key in (21u8..=108).step_by(3) {
         let k = scale.key(key);
@@ -294,7 +294,7 @@ fn survey_modes() {
 #[ignore]
 fn survey_bands() {
     let board = Board::new(Design::grand(512));
-    let scale = Scale::new(true);
+    let scale = Scale::new(true, &Default::default());
     let bands = [62.5, 125.0, 250.0, 500.0, 1000.0, 2000.0, 4000.0, 8000.0];
     let in_bands = |signal: &[f32]| -> Vec<f64> {
         let mut out = Vec::new();
@@ -338,7 +338,7 @@ fn survey_bands() {
 #[ignore]
 fn survey_one_key() {
     let board = Board::new(Design::grand(512));
-    let scale = Scale::new(true);
+    let scale = Scale::new(true, &Default::default());
     for key in [84u8, 96] {
         let k = scale.key(key);
         let note = NoteModes::new(key, k, &board, &Making::default());

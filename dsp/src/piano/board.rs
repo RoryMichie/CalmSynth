@@ -167,6 +167,13 @@ pub struct Design {
     /// How much of what the strings feel at the bridge is the board's mean, an endless plate's,
     /// and not its modes at that point, from 0 to 1.
     pub even: f64,
+    /// How readily the bridge moves, as so many times what [`Design::mobility`] has for each key.
+    pub mobile: f64,
+    /// Below this, in hertz, a board gives less and less of its sound to the air, having no
+    /// baffle: the sound from its two faces, opposite in sign, meets round its edge and cancels
+    /// where the wavelength is long beside the board. A grand's A0 has next to nothing at its
+    /// first two partials, 27 and 55 Hz, and most at its third.
+    pub open: f64,
     /// How many modes, the lowest so many.
     pub modes: usize,
 }
@@ -184,6 +191,8 @@ impl Design {
             low_loss: 8.0,
             bridge_from: 800.0,
             even: 0.5,
+            mobile: 1.0,
+            open: 100.0,
             modes: modes.clamp(1, MOST_MODES),
         }
     }
@@ -235,7 +244,8 @@ impl Design {
         let falling = libm::exp2(-0.5 * (key - 48.0) / 12.0);
         // And less again toward the lowest keys, whose end of the bass bridge is by the rim.
         let rising = 0.3 * libm::exp2(1.5 * (key - 21.0) / 12.0);
-        falling.max(0.7).min(rising).clamp(0.05, 2.5)
+        let mobile = if self.mobile.is_finite() { self.mobile.clamp(0.01, 100.0) } else { 1.0 };
+        (falling.max(0.7).min(rising) * mobile).clamp(0.005, 25.0)
     }
 
     /// How much of the force of key `key`'s strings reaches the plate: the square root of
@@ -303,7 +313,9 @@ impl Board {
             (design.stiff_across * a.powi(4) + 2.0 * cross * a * a * b * b + design.stiff_back * b.powi(4)) / design.mass
         };
         // Every pair within a square of half waves that holds more than enough, sorted.
-        let side = ((4.0 * count as f64).sqrt().ceil() as usize + 8).min(4096);
+        // Wide enough that a board many times stiffer one way than the other, whose modes are
+        // nearly all of few half waves the stiff way and many the other, still has its count.
+        let side = ((4.0 * count as f64).sqrt().ceil() as usize * 4 + 8).min(4096);
         let mut pairs: Vec<(f64, usize, usize)> = Vec::with_capacity(side * side);
         for m in 1..=side {
             for n in 1..=side {

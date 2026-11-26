@@ -291,7 +291,30 @@ fn the_strings_nobody_struck_ring_under_the_pedal() {
 fn the_settings_are_set_and_read_back() {
     let kit = PianoKit::default();
     let names: Vec<&str> = kit.settings().iter().map(|setting| setting.name).collect();
-    for name in ["microphones", "unison detune", "stretch tuning", "dampers to", "sympathetic", "soundboard modes"] {
+    for name in [
+        "microphones",
+        "piano",
+        "unison detune",
+        "string stiffness",
+        "string loss",
+        "string top loss",
+        "unison unevenness",
+        "stretch tuning",
+        "sympathetic",
+        "dampers to",
+        "bridge mobility",
+        "bridge across",
+        "bridge stiffens from",
+        "bridge evenness",
+        "soundboard modes",
+        "soundboard size",
+        "soundboard stiffness",
+        "soundboard ribs",
+        "soundboard mass",
+        "soundboard loss",
+        "soundboard low cut",
+        "microphone spread",
+    ] {
         assert!(names.contains(&name), "{name}");
     }
     let changed = kit
@@ -304,15 +327,84 @@ fn the_settings_are_set_and_read_back() {
         .with_setting("dampers to", &SettingChange::Whole(72))
         .unwrap()
         .with_setting("soundboard modes", &SettingChange::Whole(64))
+        .unwrap()
+        .with_setting("piano", &SettingChange::Whole(7))
+        .unwrap()
+        .with_setting("bridge stiffens from", &SettingChange::Number(1234.0))
         .unwrap();
     let said = format!("{:?}", changed.settings());
-    for part in ["chosen: 3", "2.5", "Switch(false)", "value: 72", "value: 64"] {
+    for part in ["chosen: 3", "2.5", "Switch(false)", "value: 72", "value: 64", "value: 7,", "1234"] {
         assert!(said.contains(part), "{part} in {said}");
     }
     assert!(kit.with_setting("soundboard modes", &SettingChange::Whole(5000)).is_err());
     assert!(kit.with_setting("unison detune", &SettingChange::Number(-1.0)).is_err());
+    assert!(kit.with_setting("soundboard size", &SettingChange::Number(3.0)).is_err());
     assert!(kit.with_setting("microphones", &SettingChange::Choice(9)).is_err());
     assert!(kit.with_setting("lid", &SettingChange::Switch(true)).is_err());
+}
+
+/// Each number the piano is made from changes the piano: a note with it moved is not the note
+/// with it as it was, and is still sound. And each of the hammer's inputs changes a note.
+#[test]
+fn every_setting_and_every_hammer_input_changes_the_sound() {
+    let plain = {
+        let (patch, _) = piano();
+        note(&patch, 52, 0.8, 9600)
+    };
+    let differs = |out: &calmsynth_render::Rendered, what: &str| {
+        assert!(out.left.iter().chain(&out.right).all(|s| s.is_finite()), "{what}");
+        assert!(rms(&out.left) > 1e-5, "{what} is silent");
+        let apart = plain.left.iter().zip(&out.left).map(|(a, b)| f64::from(a - b).abs()).fold(0.0, f64::max);
+        let most = plain.left.iter().fold(0.0f32, |m, s| m.max(s.abs()));
+        assert!(apart > 1e-4 * f64::from(most), "{what}: {apart} of {most}");
+    };
+    for (name, value) in [
+        ("unison detune", 4.0),
+        ("string stiffness", 3.0),
+        ("string loss", 8.0),
+        ("string top loss", 8.0),
+        ("unison unevenness", 5.0),
+        ("bridge mobility", 3.0),
+        ("bridge across", 0.8),
+        ("bridge stiffens from", 200.0),
+        ("bridge evenness", 0.0),
+        ("soundboard size", 0.6),
+        ("soundboard stiffness", 3.0),
+        ("soundboard ribs", 0.2),
+        ("soundboard mass", 2.5),
+        ("soundboard loss", 4.0),
+        ("soundboard low cut", 400.0),
+        ("microphone spread", 0.0),
+    ] {
+        let (mut patch, kit) = piano();
+        let spec = patch.spec(kit).unwrap().with_setting(name, &SettingChange::Number(value)).unwrap();
+        patch.replace(kit, spec).unwrap();
+        differs(&note(&patch, 52, 0.8, 9600), name);
+    }
+    let (mut patch, kit) = piano();
+    let spec = patch.spec(kit).unwrap().with_setting("piano", &SettingChange::Whole(2)).unwrap();
+    patch.replace(kit, spec).unwrap();
+    differs(&note(&patch, 52, 0.8, 9600), "piano");
+    for (port, value) in [
+        (PianoKit::BASS_HARDNESS, 3.0),
+        (PianoKit::TREBLE_HARDNESS, 3.0),
+        (PianoKit::BASS_HAMMER_MASS, 2.0),
+        (PianoKit::FELT_EXPONENT, 1.3),
+        (PianoKit::BASS_STRIKE_POINT, 2.0),
+        (PianoKit::BASS_SUSTAIN, 0.3),
+        (PianoKit::BASS_LEVEL, -9.0),
+        (PianoKit::TREBLE_LEVEL, -9.0),
+        (PianoKit::KNOCK_TONE, 2000.0),
+    ] {
+        let (mut patch, kit) = piano();
+        patch.set_rest(kit.port(port), value).unwrap();
+        differs(&note(&patch, 52, 0.8, 9600), &format!("input {port}"));
+    }
+    // The bass level leaves the top key alone, and the treble level the bottom one.
+    let (mut patch, kit) = piano();
+    let top = note(&patch, 108, 0.8, 4800);
+    patch.set_rest(kit.port(PianoKit::BASS_LEVEL), -12.0).unwrap();
+    assert_same_bits(&note(&patch, 108, 0.8, 4800).left, &top.left);
 }
 
 /// With the tuning stretched, the top of the keyboard is sharp of equal temperament and the

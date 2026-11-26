@@ -50,8 +50,8 @@
 //! what the modes give is held back until [`AFTER`] after the farthest place's direct sound has
 //! reached the farther microphone: the direct sound is always first, as in the air it is.
 //!
-//! Last, what each microphone hears passes a high pass of two poles at [`OPEN`]: the plate here
-//! is as if set in a wall, and a board is not.
+//! Last, what each microphone hears passes a high pass of two poles at the board's `open`
+//! (`Design::open`): the plate here is as if set in a wall, and a board is not.
 
 // Matrices and lists side by side are clearer by their indices.
 #![allow(clippy::needless_range_loop)]
@@ -307,11 +307,7 @@ pub struct Bank {
     open_pole: f32,
 }
 
-/// Below this, in hertz, a board gives less and less: it stands in no wall, and the sound from
-/// its two faces, opposite in sign, meets round its edge and cancels where the wavelength is long
-/// beside the board. Two poles of high pass here. A grand's A0 has next to nothing at its first
-/// two partials, 27 and 55 Hz, and most at its third.
-pub const OPEN: f64 = 100.0;
+
 
 impl Bank {
     /// How much memory a bank of `modes` modes takes beyond itself, in bytes.
@@ -401,7 +397,7 @@ impl Bank {
             direct_pole: (1.0 - libm::exp(-TAU * PIECE_CORNER / rate)) as f32,
             rate: rate as f32,
             open: [[[0.0; 2]; 2]; 2],
-            open_pole: libm::exp(-TAU * OPEN / rate) as f32,
+            open_pole: libm::exp(-TAU * board.design.open.clamp(1.0, 0.4 * rate) / rate) as f32,
             rung: vec![[0.0f32; 2]; line].into_boxed_slice(),
             after: (((farthest / super::board::SOUND + AFTER) * rate).round() as usize).min(line - 1),
         }

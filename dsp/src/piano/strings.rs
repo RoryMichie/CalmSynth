@@ -139,11 +139,17 @@ pub struct Making {
     pub top: f64,
     /// What the draws begin from: another piano for another seed.
     pub seed: u64,
+    /// How readily the bridge moves across the board, beside toward it ([`ACROSS`]).
+    pub across: f64,
+    /// How uneven a blow is over a note's strings, and how far it leans across, as so many times
+    /// the usual: 8 percent either way of each. It is what rings the strings against one another
+    /// and across, and so how loud a note's last sound is beside its first.
+    pub uneven: f64,
 }
 
 impl Default for Making {
     fn default() -> Self {
-        Self { detune: 1.0, top: 18_000.0, seed: 1 }
+        Self { detune: 1.0, top: 18_000.0, seed: 1, across: ACROSS, uneven: 1.0 }
     }
 }
 
@@ -244,8 +250,11 @@ impl NoteModes {
         // How far apart a string's two ways are, how the hammer's force is shared, how much of
         // it goes across, and how the bridge leans, each by a draw.
         let split: [f64; MOST_STRINGS] = std::array::from_fn(|_| 3e-4 * draw(&mut random));
-        let share: [f64; MOST_STRINGS] = std::array::from_fn(|_| 1.0 + 0.08 * draw(&mut random));
-        let slant: [f64; MOST_STRINGS] = std::array::from_fn(|_| 0.08 * draw(&mut random));
+        let uneven = if making.uneven.is_finite() { making.uneven.clamp(0.0, 10.0) } else { 1.0 };
+        let share: [f64; MOST_STRINGS] = std::array::from_fn(|_| 1.0 + (0.08 * uneven).min(0.9) * draw(&mut random));
+        let slant: [f64; MOST_STRINGS] = std::array::from_fn(|_| (0.08 * uneven).min(0.9) * draw(&mut random));
+        // Never so little that the bridge's lean could give back more than it takes.
+        let across = if making.across.is_finite() { making.across.clamp(LEAN * LEAN + 0.01, 1.0) } else { ACROSS };
         let lean = LEAN * (0.3 + 0.7 * draw(&mut random).abs()) * if draw(&mut random) < 0.0 { -1.0 } else { 1.0 };
         let count = strings * (partials + low);
         let mut note = Self {
@@ -288,7 +297,7 @@ impl NoteModes {
                                 let to = other * ways + other_way;
                                 let bridge = match (way, other_way) {
                                     (0, 0) => 1.0,
-                                    (1, 1) => ACROSS,
+                                    (1, 1) => across,
                                     _ => lean,
                                 };
                                 matrix[at][to] = matrix[at][to] - coupling.scale(bridge);
@@ -308,7 +317,7 @@ impl NoteModes {
                     let string = at / ways;
                     let off = centre * detunes[string];
                     alone.values[at] = Complex::new(-(key.loss + key.top_loss * centre * centre), off)
-                        - coupling.scale(if at % ways == 0 { 1.0 } else { ACROSS });
+                        - coupling.scale(if at % ways == 0 { 1.0 } else { across });
                     alone.vectors[at][at] = Complex::ONE;
                 }
                 alone
@@ -380,6 +389,12 @@ pub struct Blow {
     pub speed: f32,
     /// The felt's stiffness as so many times the scale's.
     pub hardness: f32,
+    /// The hammer's mass as so many times the scale's.
+    pub mass: f32,
+    /// The felt's exponent as so many times the scale's: how much it hardens as it is pressed,
+    /// and so how much brighter a hard blow is than a soft one. The felt is kept as stiff as it
+    /// was at half a millimetre of compression, a moderate blow's.
+    pub exponent: f32,
     /// Where the hammer strikes as so many times the scale's place.
     pub strike: f32,
     /// How long the strings ring as so many times what the scale and the board give.
@@ -596,9 +611,11 @@ impl Voice {
                     f64::from(self.shape[n]) * (f64::from(note.heard[at][0]) * ki + f64::from(note.heard[at][1]) * kr);
             }
         }
-        self.hammer_mass = key.hammer_mass;
-        self.felt = key.felt * finite(blow.hardness, 1.0).clamp(1e-3, 1e3);
-        self.exponent = key.exponent;
+        self.hammer_mass = key.hammer_mass * finite(blow.mass, 1.0).clamp(0.05, 20.0);
+        self.exponent = (key.exponent * finite(blow.exponent, 1.0)).clamp(1.0, 6.0);
+        // force = K c^p: with another p, K is what gives the same force at half a millimetre.
+        let same_at = libm::pow(0.0005, key.exponent - self.exponent);
+        self.felt = key.felt * same_at * finite(blow.hardness, 1.0).clamp(1e-3, 1e3);
         self.yields = yields.max(0.0) + step * step / self.hammer_mass;
         // The hammer starts touching the strings as they are, moving at its speed.
         self.swings(note);
