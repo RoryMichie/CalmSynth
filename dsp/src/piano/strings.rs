@@ -116,8 +116,19 @@ pub const LEAN: f64 = 0.2;
 
 const _: () = assert!(LEAN * LEAN < ACROSS);
 
-/// How the modes along the string ring: each falls 60 dB in so many of its cycles over pi.
-const ALONG_Q: f64 = 150.0;
+/// How the modes along the string ring: each falls 60 dB in so many of its cycles over pi. At
+/// 150 a note whose lowest mode along the string sat on one of its own partials' sums rang there
+/// far over the rest: A3's, 15 times the note, was 25 dB under the whole note at 3.3 kHz and
+/// beat against the partials beside it (Rory, 27 November 2026: "an unpleasant shimmer...
+/// particularly A3, which is pathological").
+const ALONG_Q: f64 = 40.0;
+
+/// What a string's pull along itself does to the board it does by rocking the bridge, and a
+/// rocking bridge bends the board the less the longer the board's waves: below this, in hertz,
+/// the pull is passed on less by 6 dB an octave. Passed on whole, the swing of a bass note's
+/// first partial pulled at twice its frequency 12 dB under the note's loudest partial, a hair
+/// off the second partial, and beat with it.
+const ROCKS_FROM: f64 = 1000.0;
 
 /// How a piano's strings are made into modes.
 #[derive(Clone, Copy, Debug, PartialEq)]
@@ -419,6 +430,10 @@ pub struct Voice {
     along_bridge: [f32; MOST_ALONG],
     along_static: [f32; MOST_ALONG],
     along_force: [f32; MOST_ALONG],
+    /// The high pass on the pull along the string ([`ROCKS_FROM`]): the last sample in and out,
+    /// and its pole.
+    rocked: [f32; 2],
+    rocks: f32,
     /// The key the modes are of, or none.
     key: Option<u8>,
     ratio: f32,
@@ -463,6 +478,8 @@ impl Voice {
             along_bridge: [0.0; MOST_ALONG],
             along_static: [0.0; MOST_ALONG],
             along_force: [0.0; MOST_ALONG],
+            rocked: [0.0; 2],
+            rocks: libm::exp(-TAU * ROCKS_FROM / rate) as f32,
             key: None,
             ratio: 1.0,
         }
@@ -473,6 +490,7 @@ impl Voice {
         self.re.fill(0.0);
         self.im.fill(0.0);
         self.along = [[0.0; 2]; MOST_ALONG];
+        self.rocked = [0.0; 2];
         self.striking = false;
         self.force = 0.0;
         self.key = None;
@@ -750,7 +768,10 @@ impl Voice {
             sums[k % 4] += swing * bridge;
         }
         let bridge = (sums[0] + sums[1]) + (sums[2] + sums[3]);
-        let along = self.along();
+        // The pull along the strings, as the rocking bridge passes it on: y = pole * (y' + x - x').
+        let pull = self.along();
+        let along = self.rocks * (self.rocked[1] + pull - self.rocked[0]);
+        self.rocked = [pull, if along.abs() < 1e-20 { 0.0 } else { along }];
         // The hammer: the strings are turned first, so that the felt is pressed by where they
         // would be a sample on, and the force that makes it so is given to both.
         let mut hammer = 0.0;

@@ -188,9 +188,12 @@ fn the_dampers_still_a_note() {
 fn the_board_is_heard_where_the_key_is() {
     let design = Design::grand(384);
     let board = Board::new(design);
-    let pair = [[0.25 * design.width, 0.3 * design.depth, 0.4], [0.85 * design.width, 0.3 * design.depth, 0.4]];
+    let pair = [
+        super::board::Microphone::all_round([0.25 * design.width, 0.3 * design.depth, 0.4]),
+        super::board::Microphone::all_round([0.85 * design.width, 0.3 * design.depth, 0.4]),
+    ];
     let hearing = Hearing::new(&board, &pair);
-    let mut bank = Bank::new(&board, &hearing, &pair, RATE);
+    let mut bank = Bank::new(&board, &hearing, &pair, None, RATE);
     let (first, second, share) = bus_of(100.0);
     // A click of force at the key's place on the bridge.
     let samples = 9600;
@@ -215,7 +218,7 @@ fn the_board_is_heard_where_the_key_is() {
     };
     assert!(onset(&right) < onset(&left), "{} on the right, {} on the left", onset(&right), onset(&left));
     // A steady force gives no pressure once the board has settled.
-    let mut bank = Bank::new(&board, &hearing, &pair, RATE);
+    let mut bank = Bank::new(&board, &hearing, &pair, None, RATE);
     let steady = vec![1.0f32; 96_000];
     let nothing = vec![0.0f32; 96_000];
     let buses: [&[f32]; super::bank::BUSES] = std::array::from_fn(|bus| if bus == first { steady.as_slice() } else { nothing.as_slice() });

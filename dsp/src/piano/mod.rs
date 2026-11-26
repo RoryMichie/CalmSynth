@@ -29,9 +29,8 @@
 //! * C4's first ten partials are each within 4 dB, but the third and the fifth, 10 and 8 over;
 //!   C2's fundamental is 15 dB over;
 //! * beside C4, C2 is as loud, C6 3 dB louder than the Yamaha's and C7 as loud, and A0 4 quieter;
-//! * the two sides are about as alike at C2, C4, and C6, their correlation 0.2 to 0.8 where the
-//!   Yamaha's is 0.1 to 0.5, and less alike at A0 and C7, -0.4 where the Yamaha's are 0.75 and
-//!   0.36.
+//! * the two sides, by the player's pair, are alike by 0.1 to 0.8 at 26 of 27 notes from A0 to
+//!   C7, where the Yamaha's five are 0.1 to 0.75, and no note leans more than 5 dB but one at 7.
 //!
 //! * [`scale`]: each key's strings and hammer, and the tuning.
 //! * [`board`]: the soundboard's modes, the bridge's admittance, and what a microphone hears.

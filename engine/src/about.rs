@@ -7793,7 +7793,7 @@ static ABOUT: &[About] = &[
             ),
             (
                 "longitudinal",
-                "How much the strings' pull along their own length moves the soundboard, in dB. 0 is the default. It adds the metallic ring of bass strings struck hard, and grows quickly with how hard you play. At -60 there is none.",
+                "How much the strings' pull along their own length moves the soundboard, in dB. 0 is the default, which is subtle. It adds the metallic ring of bass strings struck hard, and grows quickly with how hard you play. Raised far, it beats against the notes' own overtones as a shimmer. At -60 there is none.",
             ),
             (
                 "key noise",
@@ -7822,7 +7822,7 @@ static ABOUT: &[About] = &[
         settings: &[
             (
                 "microphones",
-                "Where the two microphones stand. Player is where the pianist sits, with the bass to the left. Close is just above the strings, the widest picture and the most hammer. Wide is over the two sides of the soundboard. Audience is beside the piano, where a listener sits, with the whole instrument in the middle.",
+                "Where the two microphones stand. Player is where the pianist sits, with the bass to the left. Close is just above the strings, with the most hammer. Audience is beside the piano, where a listener sits, with the whole instrument in the middle. These three are pairs of microphones close together and turned apart, so the picture is solid and sums well to mono. Wide is two microphones far apart over the two sides of the soundboard: the widest picture, but its two sides are often out of phase, so check it in mono.",
             ),
             (
                 "unison detune",

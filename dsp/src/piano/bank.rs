@@ -58,7 +58,7 @@
 
 use std::f64::consts::TAU;
 
-use super::board::{AIR, Board};
+use super::board::{AIR, Board, Microphone};
 use super::eigen::Complex;
 use crate::oscillator::{sin_of_phase, step_of};
 use crate::pitch::exp2;
@@ -107,23 +107,34 @@ pub fn bus_of(key: f64) -> (usize, usize, f32) {
     }
 }
 
-/// Where a pair of microphones is: each as metres across the board, back from its front edge,
-/// and above it.
-pub type Pair = [[f64; 3]; 2];
+/// A pair of microphones, the left and the right.
+pub type Pair = [Microphone; 2];
 
 /// Where the pair of microphones is put.
+///
+/// Three of the four are pairs of cardioids close together and turned apart, much as an ORTF
+/// pair is: 12 cm apart and 55 degrees either side of straight ahead. Each hears its own side the
+/// louder and the sooner, which places a note, and both hear the whole board nearly alike, so
+/// the two sides are much the same sound. Two microphones far apart that hear all round are
+/// another matter over a board: half its modes move one way on the left and the other way on
+/// the right, and a pair astride its middle hears those exactly out of phase. So set, the
+/// player's pair was 0.6 m apart and gave most notes with their two sides opposed, and the few
+/// notes whose strings cross the bridge at the board's middle, G4 to B4, with their two sides
+/// one (Rory, 27 November 2026: "a couple notes around g4-a4 which sound almost mono, whereas
+/// everything else sounds too wide").
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
 pub enum Microphones {
     /// Where the player sits: a quarter of a metre in front of the board and 0.45 m above it,
-    /// 0.3 m either side of the middle. The bass is to the left.
+    /// near its middle, facing into the piano and a little down. The bass is to the left.
     Player,
-    /// Close over the strings: a quarter of the way back, a quarter of a metre up, a quarter and
-    /// three quarters of the way across. The widest, and the most of the hammers.
+    /// Close over the strings: near the board's middle, a quarter of the way back and a quarter
+    /// of a metre up, facing down and apart. The most of the hammers.
     Close,
     /// Over the board's two sides, a third of the way back and 0.35 m up, a tenth of the way in
-    /// from each side.
+    /// from each side, hearing all round: the widest, its two sides often opposed, and not for
+    /// a mix that may be heard in mono.
     Wide,
-    /// Where a listener sits, 1.2 m off the treble side and 0.8 m up, the pair 0.8 m apart: the
+    /// Where a listener sits, 1.2 m off the treble side and 0.8 m up, facing the piano: the
     /// keyboard to the left, the tail to the right, and the whole piano one thing in the middle.
     Audience,
 }
@@ -132,15 +143,75 @@ pub enum Microphones {
 pub const MICROPHONES: [Microphones; 4] =
     [Microphones::Player, Microphones::Close, Microphones::Wide, Microphones::Audience];
 
+/// Where across the board a pair that faces along it is put, as a share of its width: a little
+/// off the middle. The board here is a rectangle, as a piano's is not, and every one of its
+/// modes is either alike on its two halves or opposite; a pair at the very middle hears the
+/// opposite ones exactly out of phase, whatever the pair, and those are the loudest in every
+/// other band of frequencies up the keyboard (the modes of m half waves across are the ones the
+/// air takes best from where they begin, 56, 203, 456, 811, 1267, 1825 Hz, to where the next
+/// begin). Here both microphones are within one half wave of every such mode up to six across,
+/// 0.4 to 0.5 of the width, so they hear each of them the same way up, to 2.5 kHz.
+const OFF_MIDDLE: f64 = 0.45;
+
+/// How far apart a pair of cardioids turned apart is, in metres.
+const APART: f64 = 0.12;
+
+/// A pair of cardioids [`APART`] apart about `middle`, set apart along `apart` (of length 1) and
+/// each turned 55 degrees from `ahead` (of length 1, square to `apart`) toward its own side.
+fn turned_apart(middle: [f64; 3], apart: [f64; 3], ahead: [f64; 3]) -> Pair {
+    let (sine, cosine) = (libm::sin(55.0f64.to_radians()), libm::cos(55.0f64.to_radians()));
+    let side = |sign: f64| {
+        let at: [f64; 3] = std::array::from_fn(|k| middle[k] + sign * 0.5 * APART * apart[k]);
+        let toward: [f64; 3] = std::array::from_fn(|k| cosine * ahead[k] + sign * sine * apart[k]);
+        Microphone::cardioid(at, toward)
+    };
+    [side(-1.0), side(1.0)]
+}
+
 impl Microphones {
+    /// How the board's modes are spread between the two microphones: for the wide pair, nothing,
+    /// each microphone hearing them as it does; for the pairs turned apart, the spread, some 0.5.
+    ///
+    /// Spread so, both microphones hear every mode equally loud, as the two together hear it,
+    /// and a quarter of a cycle apart by the spread, the left leading for one run of modes and
+    /// the right for another, by a draw:
+    ///
+    /// ```text
+    /// left = middle * (1 + i s k),   right = middle * (1 - i s k),   s = 1 or -1,   k the spread
+    /// ```
+    ///
+    /// so that the two sides are alike by (1 - k^2) / (1 + k^2), 0.6, whatever the note, and
+    /// lean to neither. As each microphone hears them, the modes of a rectangle are not that: they
+    /// stand in patterns far more regular than a piano's, a microphone beside a still line of one
+    /// hears little of it where its neighbour hears all, and whole bands of the keyboard leaned 8
+    /// to 12 dB to one side, the treble's fundamentals to the left among them, while the notes
+    /// between were all but one sound on both sides. Placing a note is the direct sound's.
+    pub fn spread(self) -> Option<f64> {
+        match self {
+            Self::Wide => None,
+            _ => Some(0.5),
+        }
+    }
+
     /// The pair over a board of `design`.
     pub fn pair(self, design: &super::board::Design) -> Pair {
         let (width, depth) = (design.width, design.depth);
+        // Ahead and a little down, of length 1.
+        let down = |ahead: [f64; 3], by: f64| {
+            let tilted = [ahead[0], ahead[1], ahead[2] - by];
+            let length = (tilted[0] * tilted[0] + tilted[1] * tilted[1] + tilted[2] * tilted[2]).sqrt();
+            tilted.map(|part| part / length)
+        };
         match self {
-            Self::Player => [[0.5 * width - 0.3, -0.25, 0.45], [0.5 * width + 0.3, -0.25, 0.45]],
-            Self::Close => [[0.25 * width, 0.25 * depth, 0.25], [0.75 * width, 0.25 * depth, 0.25]],
-            Self::Wide => [[0.1 * width, 0.33 * depth, 0.35], [0.9 * width, 0.33 * depth, 0.35]],
-            Self::Audience => [[width + 1.2, 0.35 * depth - 0.4, 0.8], [width + 1.2, 0.35 * depth + 0.4, 0.8]],
+            Self::Player => turned_apart([OFF_MIDDLE * width, -0.25, 0.45], [1.0, 0.0, 0.0], down([0.0, 1.0, 0.0], 0.5)),
+            Self::Close => turned_apart([OFF_MIDDLE * width, 0.25 * depth, 0.25], [1.0, 0.0, 0.0], [0.0, 0.0, -1.0]),
+            Self::Wide => [
+                Microphone::all_round([0.1 * width, 0.33 * depth, 0.35]),
+                Microphone::all_round([0.9 * width, 0.33 * depth, 0.35]),
+            ],
+            Self::Audience => {
+                turned_apart([width + 1.2, 0.35 * depth, 0.8], [0.0, 1.0, 0.0], down([-1.0, 0.0, 0.0], 0.4))
+            }
         }
     }
 }
@@ -156,7 +227,7 @@ pub struct Hearing {
 impl Hearing {
     /// What the pair hears of modes `from` up to `to`.
     pub fn part(board: &Board, pair: &Pair, from: usize, to: usize) -> Vec<[Complex; 2]> {
-        (from..to.min(board.count())).map(|m| [board.heard(m, pair[0]), board.heard(m, pair[1])]).collect()
+        (from..to.min(board.count())).map(|m| [board.heard(m, &pair[0]), board.heard(m, &pair[1])]).collect()
     }
 
     /// What the pair hears of every mode, on this thread.
@@ -180,7 +251,7 @@ pub fn line_length(design: &super::board::Design, pair: &Pair, rate: f64) -> usi
     let mut farthest = 0.0f64;
     for point in bus_points(design) {
         for microphone in pair {
-            farthest = farthest.max(distance(point, *microphone));
+            farthest = farthest.max(microphone.hears([point[0], point[1], 0.0]).0);
         }
     }
     (((farthest / super::board::SOUND + AFTER) * rate).ceil() as usize + 4).next_power_of_two()
@@ -189,11 +260,6 @@ pub fn line_length(design: &super::board::Design, pair: &Pair, rate: f64) -> usi
 /// How long after the last of the direct sound the modes are first heard, in seconds: the
 /// board's ring is what has crossed it, and follows what comes straight from the bridge.
 pub const AFTER: f64 = 0.002;
-
-fn distance(point: [f64; 2], microphone: [f64; 3]) -> f64 {
-    let (x, y) = (point[0] - microphone[0], point[1] - microphone[1]);
-    (x * x + y * y + microphone[2] * microphone[2]).sqrt().max(0.05)
-}
 
 /// The board ringing.
 pub struct Bank {
@@ -255,9 +321,10 @@ impl Bank {
             + line * size_of::<[f32; 2]>()
     }
 
-    /// The bank of `board`, heard by `pair` as `hearing` has it, at `rate`. It allocates: not for
-    /// the audio thread.
-    pub fn new(board: &Board, hearing: &Hearing, pair: &Pair, rate: f64) -> Self {
+    /// The bank of `board`, heard by `pair` as `hearing` has it, its modes spread between the
+    /// two by `spread` or heard by each as it hears them (`Microphones::spread`), at `rate`. It
+    /// allocates: not for the audio thread.
+    pub fn new(board: &Board, hearing: &Hearing, pair: &Pair, spread: Option<f64>, rate: f64) -> Self {
         let modes = board.count();
         let count = (0..modes).take_while(|&m| board.hertz(m) < 0.45 * rate).count();
         let list = || vec![0.0f32; modes].into_boxed_slice();
@@ -275,6 +342,22 @@ impl Bank {
                 drive[bus * modes + m] = (board.shape(m, point) / (mass * rate)) as f32;
             }
             let [l, r] = hearing.heard.get(m).copied().unwrap_or([Complex::ZERO; 2]);
+            let (l, r) = match spread {
+                None => (l, r),
+                Some(spread) => {
+                    // Which side leads, by a draw for each run of eight modes, some 160 Hz of
+                    // them: SplitMix64 of the run's number. Drawn mode by mode, a partial between
+                    // two modes that led opposite ways was made of them differently on each side,
+                    // and one note in six leaned 6 to 9 dB.
+                    let mut z = ((m / 8) as u64 + 1).wrapping_mul(0x9E37_79B9_7F4A_7C15);
+                    z = (z ^ (z >> 30)).wrapping_mul(0xBF58_476D_1CE4_E5B9);
+                    z = (z ^ (z >> 27)).wrapping_mul(0x94D0_49BB_1331_11EB);
+                    let leads = if (z ^ (z >> 31)) & 1 == 0 { 1.0 } else { -1.0 };
+                    let middle = (l + r).scale(0.5);
+                    let turned = Complex::new(0.0, leads * spread.clamp(0.0, 1.0)) * middle;
+                    (middle + turned, middle - turned)
+                }
+            };
             left[m] = [l.re as f32, l.im as f32];
             right[m] = [r.re as f32, r.im as f32];
         }
@@ -283,10 +366,13 @@ impl Bank {
         let mut farthest = 0.0f64;
         for (bus, &point) in points.iter().enumerate() {
             for side in 0..2 {
-                let away = distance(point, pair[side]);
+                // Never nearer than 5 cm, so that the direct sound is never louder than a
+                // microphone that close would hear it.
+                let (away, gain) = pair[side].hears([point[0], point[1], 0.0]);
+                let away = away.max(0.05);
                 farthest = farthest.max(away);
                 late[bus][side] = (away / super::board::SOUND * rate) as f32;
-                loud[bus][side] = (AIR / (TAU * away) * PIECE * board.design.point()) as f32;
+                loud[bus][side] = (AIR / (TAU * away) * PIECE * board.design.point() * gain) as f32;
             }
         }
         Self {

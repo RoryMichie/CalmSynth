@@ -78,7 +78,7 @@ const KNOCK_SHARE: f32 = 0.4;
 
 /// The share of the strings' pull along themselves that moves the board, at a longitudinal of 0
 /// dB: the bridge is rocked by it, and the board bent by the rocking.
-const ALONG_SHARE: f32 = 0.3;
+const ALONG_SHARE: f32 = 0.2;
 
 /// The key's knock on its bed: its momentum is that of [`KEY_MASS`] kilograms at a fifth of the
 /// hammer's speed, of which [`BED_SHARE`] reaches the board, over [`KEY_DOWN`] seconds; and the
@@ -382,7 +382,7 @@ impl ModuleSpec for PianoKit {
         let hearing = self.heard(&made.board);
         let pair = self.microphones.pair(&made.board.design);
         Box::new(PianoWhole {
-            bank: Bank::new(&made.board, &hearing, &pair, config.sample_rate),
+            bank: Bank::new(&made.board, &hearing, &pair, self.microphones.spread(), config.sample_rate),
             strings: self.sympathetic.then(|| Sympathetic::new(&made.scale, &made.board, config.sample_rate)),
             dampers_to: self.dampers_to,
             due: RESTED_EVERY,

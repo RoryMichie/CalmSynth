@@ -110,6 +110,40 @@ use super::eigen::Complex;
 pub const SOUND: f64 = 343.0;
 pub const AIR: f64 = 1.2;
 
+/// A microphone: where it is, in metres across the board, back from its front edge, and above
+/// it; which way it faces, a direction of length 1; and how much it favours what is in front of
+/// it, from 0, hearing all round alike, through 0.5, a cardioid, which hears nothing from behind.
+/// What comes from a direction at an angle a to its facing is heard (1 - pattern) + pattern *
+/// cos a times over.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct Microphone {
+    pub at: [f64; 3],
+    pub toward: [f64; 3],
+    pub pattern: f64,
+}
+
+impl Microphone {
+    /// One that hears all round alike, at `at`.
+    pub fn all_round(at: [f64; 3]) -> Self {
+        Self { at, toward: [0.0, 0.0, -1.0], pattern: 0.0 }
+    }
+
+    /// A cardioid at `at` facing `toward`, which is made of length 1.
+    pub fn cardioid(at: [f64; 3], toward: [f64; 3]) -> Self {
+        let length = (toward[0] * toward[0] + toward[1] * toward[1] + toward[2] * toward[2]).sqrt().max(1e-9);
+        Self { at, toward: toward.map(|part| part / length), pattern: 0.5 }
+    }
+
+    /// How far it is from the place `from`, in metres, never under a centimetre, and how much of
+    /// what comes from there it hears.
+    pub fn hears(&self, from: [f64; 3]) -> (f64, f64) {
+        let away: [f64; 3] = std::array::from_fn(|k| from[k] - self.at[k]);
+        let distance = (away[0] * away[0] + away[1] * away[1] + away[2] * away[2]).sqrt().max(0.01);
+        let cosine = (away[0] * self.toward[0] + away[1] * self.toward[1] + away[2] * self.toward[2]) / distance;
+        (distance, (1.0 - self.pattern) + self.pattern * cosine)
+    }
+}
+
 /// The most modes a board has.
 pub const MOST_MODES: usize = 1024;
 
@@ -341,15 +375,15 @@ impl Board {
         self.admittance(self.design.bridge(key), hertz).scale(self.design.mobility(key))
     }
 
-    /// What a microphone at `microphone` (metres across, back, and above the board) hears of mode
-    /// `m`: the integral over the board of the mode's shape, turned by the phase the sound's
-    /// way there takes at the mode's frequency and weakened by the distance. The pressure there is
+    /// What `microphone` hears of mode `m`: the integral over the board of the mode's shape,
+    /// turned by the phase the sound's way there takes at the mode's frequency, weakened by the
+    /// distance, and by how much the microphone hears from that way. The pressure there is
     /// rho_air / (2 pi) times the rate of change of the sum, over the modes, of the real part of
     /// this times the mode's velocity as a complex number.
     ///
     /// The board is summed on a grid of at least six points to each half wave of the mode and
     /// four to each wavelength in the air, each way.
-    pub fn heard(&self, m: usize, microphone: [f64; 3]) -> Complex {
+    pub fn heard(&self, m: usize, microphone: &Microphone) -> Complex {
         let [across, back] = self.waves[m];
         let (width, depth) = (self.design.width, self.design.depth);
         let wavenumber = TAU * self.hertz[m] / SOUND;
@@ -365,18 +399,16 @@ impl Board {
             (0..count).map(|k| libm::sin(f64::from(half_waves) * PI * (k as f64 + 0.5) / count as f64)).collect()
         };
         let (sx, sy) = (sines(across, nx), sines(back, ny));
-        let height_squared = microphone[2] * microphone[2];
         let mut sum = Complex::ZERO;
         for (j, &shape_y) in sy.iter().enumerate() {
-            let away_y = (j as f64 + 0.5) * dy - microphone[1];
             let (mut re, mut im) = (0.0, 0.0);
             for (i, &shape_x) in sx.iter().enumerate() {
-                let away_x = (i as f64 + 0.5) * dx - microphone[0];
                 // Never nearer than a centimetre: a microphone is not on the board.
-                let distance = (away_x * away_x + away_y * away_y + height_squared).sqrt().max(0.01);
+                let (distance, gain) = microphone.hears([(i as f64 + 0.5) * dx, (j as f64 + 0.5) * dy, 0.0]);
                 let phase = wavenumber * distance;
-                re += shape_x * libm::cos(phase) / distance;
-                im -= shape_x * libm::sin(phase) / distance;
+                let weighed = shape_x * gain / distance;
+                re += weighed * libm::cos(phase);
+                im -= weighed * libm::sin(phase);
             }
             sum = sum + Complex::new(re * shape_y, im * shape_y);
         }
@@ -466,7 +498,8 @@ mod tests {
         let design = Design::grand(64);
         let board = Board::new(design);
         let height = 30.0;
-        let heard = board.heard(0, [design.width / 2.0, design.depth / 2.0, height]);
+        let above = Microphone::all_round([design.width / 2.0, design.depth / 2.0, height]);
+        let heard = board.heard(0, &above);
         // The mean of sin sin over the board is (2 / pi)^2.
         let piston = (2.0 / PI).powi(2) * design.width * design.depth / height;
         assert!((heard.abs() / piston - 1.0).abs() < 0.02, "{} beside {piston}", heard.abs());
@@ -476,7 +509,12 @@ mod tests {
         assert!((got - wanted).abs() < 0.05, "{got:?} beside {wanted:?}");
         // A mode with a line down its middle is not heard from straight above it at all.
         let odd = (0..64).find(|&m| board.shape(m, [design.width / 2.0, design.depth / 2.0]).abs() < 1e-9).unwrap();
-        assert!(board.heard(odd, [design.width / 2.0, design.depth / 2.0, height]).abs() < 1e-3 * piston);
+        assert!(board.heard(odd, &above).abs() < 1e-3 * piston);
+        // A cardioid facing the board hears it as well, and one facing away hardly at all.
+        let facing = Microphone::cardioid(above.at, [0.0, 0.0, -1.0]);
+        let turned = Microphone::cardioid(above.at, [0.0, 0.0, 1.0]);
+        assert!((board.heard(0, &facing).abs() / heard.abs() - 1.0).abs() < 0.01);
+        assert!(board.heard(0, &turned).abs() < 0.01 * heard.abs());
     }
 
     /// A microphone nearer one side hears a high mode there sooner and louder than one far
@@ -485,11 +523,11 @@ mod tests {
     fn the_nearer_microphone_hears_more() {
         let design = Design::grand(256);
         let board = Board::new(design);
-        let (near, far) = ([0.3, 0.5, 0.3], [0.3, 0.5, 2.4]);
+        let (near, far) = (Microphone::all_round([0.3, 0.5, 0.3]), Microphone::all_round([0.3, 0.5, 2.4]));
         let (mut near_power, mut far_power) = (0.0, 0.0);
         for m in 100..200 {
-            near_power += board.heard(m, near).norm();
-            far_power += board.heard(m, far).norm();
+            near_power += board.heard(m, &near).norm();
+            far_power += board.heard(m, &far).norm();
         }
         assert!(near_power > 1.5 * far_power, "{near_power} beside {far_power}");
     }
