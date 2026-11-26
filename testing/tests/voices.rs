@@ -135,6 +135,90 @@ fn sound_for_all_voices_into_the_sum_is_added_once_whatever_is_played() {
     assert_same_bits(&none, &three);
 }
 
+/// A drone for all voices into a sum whose amplitude and dB rest as given, the sum into the
+/// output; with the patch, the drone and the sum.
+fn drone_into_the_sum(amplitude: f32, db: f32) -> (Document, calmsynth_engine::ModuleId, calmsynth_engine::ModuleId) {
+    let mut patch = Document::new();
+    let drone = patch.add(Oscillator::hertz(220.0));
+    patch.set_voicing(drone, Voicing::Global).unwrap();
+    let sum = patch.add(SummedVoices { amplitude });
+    patch.set_rest(sum.port(SummedVoices::DB), db).unwrap();
+    patch.connect(drone.port(0), sum.port(SummedVoices::AUDIO)).unwrap();
+    patch.connect(sum.port(0), patch.output().port(0)).unwrap();
+    (patch, drone, sum)
+}
+
+/// Sound that is already one signal goes through the sum's amplitude and dB, once: a drone into
+/// a sum at a quarter and 6 dB down is the drone times a quarter times half, whatever is played,
+/// where until 27 November 2026 the sum's gain did not touch it (Rory: "it should still 'go
+/// through' the voice sum (the amplitude and db values, if they are there), it just shouldn't get
+/// any louder if it's already one thing").
+#[test]
+fn sound_for_all_voices_goes_through_the_sums_gain_once() {
+    let (plain, _, _) = drone_into_the_sum(1.0, 0.0);
+    let (turned_down, _, _) = drone_into_the_sum(0.25, -6.0);
+    let as_it_is = render(&plain, CONFIG, &[3000], &[]).both();
+    let chord: Vec<Event> = [57, 61, 64].iter().map(|&key| pressed(100, key)).collect();
+    let gain = 0.25 * 10f32.powf(-6.0 / 20.0);
+    for played in [Vec::new(), vec![pressed(100, 57)], chord] {
+        let heard = render(&turned_down, CONFIG, &[3000], &played).both();
+        assert!(heard.iter().any(|&sample| sample.abs() > 0.05));
+        for (n, (&heard, &plain)) in heard.iter().zip(&as_it_is).enumerate() {
+            assert!((heard - plain * gain).abs() < 1e-6, "sample {n}: {heard} beside {}", plain * gain);
+        }
+    }
+    // As the reference has it, and the same in any blocks.
+    let played = [pressed(100, 57), pressed(700, 64), released(1500, 57)];
+    let engine = render(&turned_down, CONFIG, &[64; 40], &played);
+    let cut = render(&turned_down, CONFIG, &[1, 31, 33, 7, 500, 64, 3, 997, 924], &played);
+    assert_same_bits(&engine.both(), &cut.both());
+    let reference = calmsynth_testing::reference::render_one_sample_at_a_time(&turned_down, CONFIG, 2560, &played);
+    assert_same_bits(&engine.left, &reference[0]);
+}
+
+/// With an envelope on the sum's amplitude, such sound follows the newest voice's: nothing
+/// before a note, the envelope's shape while one sounds, and nothing once the last has ended.
+/// And a rest set while playing reaches it as it reaches the voices.
+#[test]
+fn sound_for_all_voices_follows_the_newest_voices_amplitude() {
+    let (mut patch, _, sum) = drone_into_the_sum(1.0, 0.0);
+    let shaped = patch.add(envelope(Retrigger::EveryNote));
+    patch.modulate(shaped.port(0), sum.port(SummedVoices::AMPLITUDE), 0.0, 1.0).unwrap();
+    let combines = patch.connections().find(|(_, c)| c.to == sum.port(SummedVoices::AMPLITUDE)).unwrap();
+    patch.set_combines(combines.0, calmsynth_engine::Combines::Multiplies).unwrap();
+    let played = [pressed(1000, 57), released(3000, 57)];
+    let out = render(&patch, CONFIG, &[64; 100], &played);
+    let most = |from: usize, to: usize| out.left[from..to].iter().fold(0.0f32, |m, s| m.max(s.abs()));
+    assert_eq!(most(0, 1000), 0.0, "before the note");
+    assert!(most(1500, 3000) > 0.3 && most(1500, 3000) < 0.7, "held at the sustain: {}", most(1500, 3000));
+    assert_eq!(most(5000, 6400), 0.0, "after the note has ended");
+    let reference = calmsynth_testing::reference::render_one_sample_at_a_time(&patch, CONFIG, 6400, &played);
+    assert_same_bits(&out.left, &reference[0]);
+    // A rest set while playing: the drone falls to a half with the sum's amplitude.
+    let (patch, _, sum) = drone_into_the_sum(1.0, 0.0);
+    let set = [Event { at: 0, played: Played::Rest { input: sum.port(SummedVoices::AMPLITUDE), value: 0.5 } }];
+    let out = render(&patch, CONFIG, &[64; 100], &set);
+    let late = out.left[4800..6400].iter().fold(0.0f32, |m, s| m.max(s.abs()));
+    assert!((late - 0.5).abs() < 0.02, "{late}");
+    let reference = calmsynth_testing::reference::render_one_sample_at_a_time(&patch, CONFIG, 6400, &set);
+    assert_same_bits(&out.left, &reference[0]);
+}
+
+/// A patch saved before the sum's gain touched such sound is made what it played: the drone
+/// straight to what the sum fed, as loud as it was whatever the sum's amplitude.
+#[test]
+fn a_patch_kept_past_its_sum_sounds_as_it_did() {
+    let (mut patch, drone, sum) = drone_into_the_sum(0.25, -6.0);
+    let (plain, _, _) = drone_into_the_sum(1.0, 0.0);
+    patch.keep_past_the_sums();
+    let output = patch.output();
+    assert!(patch.connections().any(|(_, c)| c.from.module == drone && c.to.module == output));
+    assert!(!patch.connections().any(|(_, c)| c.from.module == drone && c.to.module == sum));
+    let kept = render(&patch, CONFIG, &[3000], &[pressed(100, 57)]).both();
+    let was = render(&plain, CONFIG, &[3000], &[pressed(100, 57)]).both();
+    assert_same_bits(&kept, &was);
+}
+
 #[test]
 fn a_voice_with_nothing_to_hold_it_ends_with_its_key() {
     let played = [pressed(0, 69), released(1000, 69)];

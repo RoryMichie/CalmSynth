@@ -21,9 +21,9 @@
 //! modulator only as its sum over the voices. A hidden link, summed over the voices, joins them:
 //! the note placed left and right, and the note unplaced, which the board and the bank hear. The
 //! exciter and the part are joined inside the voice half's own loop, so nothing is on a cycle. A
-//! whole output connected into the voice sum is added once, not once per voice
-//! (engine/src/modules/core/voice_sum.rs), and the voice output once for each voice, as any
-//! per-voice sound is. But a whole output into a module that is per voice, such as an EQ whose
+//! whole output connected into the voice sum is added once, and goes through the sum's gain once,
+//! not once per voice (engine/src/modules/core/voice_sum.rs), and the voice output once for each
+//! voice, as any per-voice sound is. But a whole output into a module that is per voice, such as an EQ whose
 //! frequency follows the key, is heard whole by every voice, so a chord of n notes reaches the
 //! voice sum n times over: what is to be done to each note on its own belongs on the voice output.
 //!

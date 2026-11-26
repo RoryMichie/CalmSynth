@@ -751,18 +751,22 @@ impl Document {
         self.connections.iter().map(|(&id, &connection)| (id, connection))
     }
 
-    /// The connections as they are played, which is as they are made but for one kind. Sound
-    /// that is one signal and not a signal for each voice, from a module that plays for all
-    /// voices, from the whole half of a module of two halves, or from another sum, connected to
-    /// the sound of the summed voices, is added to what they give once, as it is, whatever
-    /// voices are sounding, and is not handed to every voice to be summed again, which made it
-    /// as many times louder as there were voices and stepped it down as they ended (Rory, 4
-    /// October 2026: the voice sum's job is not to multiply, for an instrument kit first and
-    /// then as the rule for the whole engine). So each such connection is played as one from
-    /// the same output to everything the sum feeds, in the sum's own connection's way, and is
-    /// given with that connection's name beside its own. The patch keeps the connection as it
-    /// was made, and the tree shows it so. The sum's amplitude, which is each voice's, does not
-    /// touch such sound, and it sounds with no key held.
+    /// The connections as they are played, which is as they are made but for mutes, solos, and
+    /// bypasses. The second of each is the connection it was played onward through, where it was
+    /// played past a bypassed module.
+    ///
+    /// Sound that is one signal and not a signal for each voice, from a module that plays for
+    /// all voices, from the whole half of a module of two halves, or from another sum, connected
+    /// to the sound of the summed voices ([`Document::played_as_one`]), is not handed to every
+    /// voice to be summed again, which made it as many times louder as there were voices and
+    /// stepped it down as they ended (Rory, 4 October 2026: the voice sum's job is not to
+    /// multiply). It is played into the sum once, through the sum's amplitude and dB as the
+    /// newest voice has them, and out wherever the sum's own sound goes (Rory, 27 November 2026:
+    /// "it should still 'go through' the voice sum (the amplitude and db values, if they are
+    /// there), it just shouldn't get any louder if it's already one thing"); the planner and the
+    /// reference scheduler give the sum a body for it (engine/src/modules/core/voice_sum.rs).
+    /// Until then it was played past the sum altogether, to everything the sum fed, and a patch
+    /// saved so is loaded so ([`Document::keep_past_the_sums`]).
     ///
     /// A connection the player's mutes and solos silence ([`crate::silence`]) is not played, nor
     /// one played onward through one.
@@ -827,40 +831,77 @@ impl Document {
 
     /// [`Document::connections_played`] before bypasses.
     fn connections_played_through(&self) -> Vec<(ConnectionId, Option<ConnectionId>, Connection)> {
-        let per_voice = self.per_voice();
         let silent = crate::silence::silenced(self).connections;
-        let mut played = Vec::new();
-        for (&id, &connection) in &self.connections {
-            if silent.contains(&id) {
+        self.connections
+            .iter()
+            .filter(|(id, _)| !silent.contains(id))
+            .map(|(&id, &connection)| (id, None, connection))
+            .collect()
+    }
+
+    /// For each connection as played, whether it brings sound that is already one signal into the
+    /// sound of the summed voices: from a module that plays for all voices, from the whole half
+    /// of a module of two halves, or from another sum. Such sound goes through the sum's gain
+    /// once, as the newest voice has it, and not through every voice's.
+    pub fn played_as_one(&self, played: &[(ConnectionId, Option<ConnectionId>, Connection)]) -> Vec<bool> {
+        let per_voice = self.per_voice();
+        played
+            .iter()
+            .map(|(_, _, connection)| {
+                let (Some(from), Some(to)) =
+                    (self.modules.get(&connection.from.module), self.modules.get(&connection.to.module))
+                else {
+                    return false;
+                };
+                let already_summed = !per_voice.contains(&connection.from.module)
+                    || from.spec.sums_voices()
+                    || from.spec.outputs().get(connection.from.port).is_some_and(|output| output.half == Half::Whole);
+                let into_sound = to.spec.inputs().get(connection.to.port).is_some_and(|input| input.audio);
+                already_summed && into_sound && to.spec.sums_voices()
+            })
+            .collect()
+    }
+
+    /// Makes of the patch what a patch saved before 27 November 2026 played: each connection
+    /// that brings one signal into the sound of the summed voices was then played past the sum
+    /// altogether, to everything the sum fed, untouched by its amplitude and dB, and is here
+    /// made into just those connections, each as the sum's own there adds or multiplies, on its
+    /// side, and delayed if either was. So a patch saved then sounds as it did, and says in its
+    /// tree what it does. One that fed nothing, the sum feeding nothing, is left as it is.
+    pub fn keep_past_the_sums(&mut self) {
+        let all: Vec<(ConnectionId, Option<ConnectionId>, Connection)> =
+            self.connections.iter().map(|(&id, &connection)| (id, None, connection)).collect();
+        let as_one = self.played_as_one(&all);
+        for ((id, _, connection), _) in all.iter().zip(&as_one).filter(|&(_, &as_one)| as_one) {
+            let onward: Vec<Connection> = self
+                .connections
+                .values()
+                .filter(|onward| onward.from.module == connection.to.module)
+                .copied()
+                .collect();
+            if onward.is_empty() {
                 continue;
             }
-            let from = &self.modules[&connection.from.module];
-            let to = &self.modules[&connection.to.module];
-            let already_summed = !per_voice.contains(&connection.from.module)
-                || from.spec.sums_voices()
-                || from.spec.outputs().get(connection.from.port).is_some_and(|output| output.half == Half::Whole);
-            let into_sound = to.spec.inputs().get(connection.to.port).is_some_and(|input| input.audio);
-            if !(already_summed && into_sound && to.spec.sums_voices()) {
-                played.push((id, None, connection));
-                continue;
-            }
-            for (&onward_id, &onward) in &self.connections {
-                if onward.from.module == connection.to.module && !silent.contains(&onward_id) {
-                    played.push((
-                        id,
-                        Some(onward_id),
-                        Connection {
-                            from: connection.from,
-                            to: onward.to,
-                            side: onward.side,
-                            delayed: connection.delayed || onward.delayed,
-                            combines: onward.combines,
-                        },
-                    ));
+            self.connections.remove(id);
+            for onward in onward {
+                let already = self.connections.values().any(|other| other.from == connection.from && other.to == onward.to);
+                if already {
+                    continue;
                 }
+                let made = ConnectionId(self.next_connection);
+                self.next_connection += 1;
+                self.connections.insert(
+                    made,
+                    Connection {
+                        from: connection.from,
+                        to: onward.to,
+                        side: onward.side,
+                        delayed: connection.delayed || onward.delayed,
+                        combines: onward.combines,
+                    },
+                );
             }
         }
-        played
     }
 
     /// Adds a module, named by its kind and the first number no module of that name has: "VA1",

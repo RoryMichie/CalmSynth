@@ -66,8 +66,11 @@ const RETUNED_EVERY: u32 = 16;
 const RESTED_EVERY: u32 = 4096;
 
 /// What a pascal at a microphone is as sound: a note struck at 2 m/s is about a pascal at its
-/// loudest, close to, and a full chord struck hard several times that.
-const PASCAL: f32 = 0.08;
+/// loudest, close to, and a full chord struck hard several times that. Through the summed voices
+/// at the starting patch's amplitude of 0.25, which the kit's sound goes through since 27
+/// November 2026, a moderate C4 is some 20 dB under full scale at its loudest and a hard chord of
+/// twelve notes 2 under.
+const PASCAL: f32 = 0.32;
 
 /// What a newton on the bridge is in the strings output.
 const NEWTON: f32 = 0.01;

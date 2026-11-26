@@ -3,6 +3,14 @@
 //! the next reads, run in order when a patch is loaded. A step works on the file as it was
 //! saved, before anything is made of it, so that the loader reads one format only; and a change
 //! to what a saved number means is a new format and a step here, not a case in the loader.
+//!
+//! One step is not here: to format 12, of 27 November 2026, when sound that is already one
+//! signal came to go through the summed voices' amplitude and dB. A patch saved before played
+//! such sound past the sum, and is made to say so: each such connection becomes one to each
+//! thing the sum fed. Which connections those are comes of how the modules settle, per voice or
+//! not, by what feeds them, which is the document's to say and not the file's; so the loader
+//! takes that step on the document it has made (`load_finding`,
+//! `calmsynth_engine::Document::keep_past_the_sums`).
 
 use std::borrow::Cow;
 

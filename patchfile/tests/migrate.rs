@@ -448,3 +448,40 @@ fn a_library_effects_knobs_become_what_the_plugin_shows() {
     let mode = document.module(dist).unwrap().inputs().iter().position(|input| input.name == "mode").unwrap();
     assert_eq!(document.rest(dist.port(mode)), Some(1.0));
 }
+
+/// A patch saved before format 12 played sound that was already one signal past the summed
+/// voices, untouched by their amplitude; loaded, it says so, a connection from that sound to what
+/// the sum fed in place of the one into the sum, and it is saved in this format and not changed
+/// again. Saved in this format, the connection into the sum is kept.
+#[test]
+fn a_patch_before_format_12_keeps_its_one_signals_past_the_sum() {
+    use calmsynth_engine::modules::{Oscillator, SummedVoices};
+    use calmsynth_engine::{Document, Voicing};
+    let mut patch = Document::new();
+    let drone = patch.add(Oscillator::hertz(220.0));
+    patch.set_voicing(drone, Voicing::Global).unwrap();
+    let voiced = patch.add(Oscillator::ratio(1.0));
+    let sum = patch.add(SummedVoices { amplitude: 0.25 });
+    let output = patch.output();
+    patch.connect(drone.port(0), sum.port(SummedVoices::AUDIO)).unwrap();
+    patch.connect(voiced.port(0), sum.port(SummedVoices::AUDIO)).unwrap();
+    patch.connect(sum.port(0), output.port(0)).unwrap();
+    let name = |document: &Document, id| document.name(id).unwrap().to_string();
+    let (drone, voiced, sum, output) = (name(&patch, drone), name(&patch, voiced), name(&patch, sum), name(&patch, output));
+    let joins = |saved: &calmsynth_patchfile::SavedPatch, from: &str, to: &str| {
+        saved.connections.iter().any(|c| c.from.0 == from && c.to.0 == to)
+    };
+    // In this format, as it was made.
+    let now = save(&patch, None);
+    let again = save(&load(&now).unwrap(), None);
+    assert!(joins(&again, &drone, &sum) && !joins(&again, &drone, &output));
+    // As a file of format 11 had it.
+    let mut then = now.clone();
+    then.calmsynth = 11;
+    let loaded = save(&load(&then).unwrap(), None);
+    assert_eq!(loaded.calmsynth, FORMAT);
+    assert!(joins(&loaded, &drone, &output) && !joins(&loaded, &drone, &sum), "{:?}", loaded.connections);
+    assert!(joins(&loaded, &voiced, &sum) && joins(&loaded, &sum, &output));
+    let once_more = save(&load(&loaded).unwrap(), None);
+    assert_eq!(once_more.connections.len(), loaded.connections.len());
+}

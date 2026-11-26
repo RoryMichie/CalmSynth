@@ -514,6 +514,9 @@ pub struct Plan {
     /// Where an input of a module played within a chain of partials is, on the chain
     /// ([`Document::alias`]).
     aliases: Vec<((ModuleId, usize), End)>,
+    /// The inputs that rest where another does: a module's input, and the port of the sum's body
+    /// for sound that is already one signal that hears the same rest.
+    mirrors: Vec<((ModuleId, usize), usize)>,
 }
 
 /// A group that plays the notes its cables bring (docs/ideas.md, section 2.4): the group, the
@@ -1072,6 +1075,16 @@ impl Handover {
         self.rests[port].set(value, length);
         if !std::mem::replace(&mut self.unsettled[port], true) {
             self.settling += 1;
+        }
+        // And whatever rests where it does.
+        for at in 0..self.plan.mirrors.len() {
+            let (of, port) = self.plan.mirrors[at];
+            if of == (input.module, input.port) {
+                self.rests[port].set(value, length);
+                if !std::mem::replace(&mut self.unsettled[port], true) {
+                    self.settling += 1;
+                }
+            }
         }
         self.tell_rest(input.module, input.port, value);
         true
@@ -3298,9 +3311,11 @@ struct SlotBefore {
 #[derive(Clone, Copy, PartialEq, Eq, Hash)]
 enum RingKey {
     Connection(ConnectionId),
-    /// A connection played past the summed voices ([`Document::connections_played`]): the
-    /// connection, and the sum's own that it follows.
-    Past(ConnectionId, ConnectionId),
+    /// The connections of the body a sum has for sound that is already one signal
+    /// (engine/src/modules/core/voice_sum.rs): out of it, beside the sum's own connection out;
+    /// and into its amplitude or dB, beside the sum's own connection in.
+    PastOut(ConnectionId),
+    PastGain(ConnectionId),
     Link(ModuleId),
     /// A hidden connection of a module's minimixer: into the module, the dry, or out of it; or
     /// for static auto gain, the input's gain, into the body after and into a shaper, and the
@@ -3461,6 +3476,14 @@ impl Planner {
         }
         let mixers: Vec<Option<crate::minimixer::Shape>> =
             ids.iter().map(|&id| document.minimixer_in_use(id)).collect();
+        // The sums that hear sound that is already one signal, each of which has a body more for
+        // it, global: a gain it goes through once (engine/src/modules/core/voice_sum.rs).
+        let played = document.connections_played();
+        let as_one = document.played_as_one(&played);
+        let mut hears_one = vec![false; ids.len()];
+        for ((_, _, connection), _) in played.iter().zip(&as_one).filter(|&(_, &as_one)| as_one) {
+            hears_one[index_of[&connection.to.module]] = true;
+        }
         let factors: Vec<usize> = ids.iter().map(|&id| document.zone_factor(id)).collect();
         let mut bodies: Vec<Body> = Vec::new();
         let mut body_of: Vec<[Option<usize>; 4]> = vec![[None; 4]; ids.len()];
@@ -3497,7 +3520,23 @@ impl Planner {
                 let half = spec.outputs()[port].half;
                 add(Half::MixerOut, voiced_at(half), Some(mixer.spec(Half::MixerOut)));
             }
+            if hears_one[module] {
+                body_of[module][Half::Whole as usize] = Some(bodies.len());
+                let mut ports = crate::modules::SummedVoices::past_ports(*spec);
+                crate::zones::widen(&mut ports, factors[module]);
+                bodies.push(Body {
+                    module,
+                    half: Half::Whole,
+                    per_voice: false,
+                    group: module_group[module],
+                    ports,
+                    mixer: None,
+                });
+            }
         }
+        // Whether a body is a sum's for sound that is already one signal: the whole body of a
+        // module of one half.
+        let past_body = |body: &Body| body.half == Half::Whole && specs[body.module].link_channels() == 0;
         // The spec a body is played by: the minimixer's for its bodies, the module's otherwise.
         let body_spec = |body: usize| -> &dyn crate::ModuleSpec {
             bodies[body].mixer.as_deref().unwrap_or(specs[bodies[body].module])
@@ -3506,6 +3545,10 @@ impl Planner {
         let mut input_body: Vec<Vec<(usize, usize)>> = vec![Vec::new(); ids.len()];
         let mut output_body: Vec<Vec<(usize, usize)>> = vec![Vec::new(); ids.len()];
         for (body, placed) in bodies.iter().enumerate() {
+            // A sum's amplitude and dB are its voice body's, which the other only hears too.
+            if past_body(placed) {
+                continue;
+            }
             let place = |list: &mut Vec<(usize, usize)>, index: usize, port: usize| {
                 if list.len() <= index {
                     list.resize(index + 1, (0, 0));
@@ -3532,19 +3575,29 @@ impl Planner {
             side: Side,
             key: RingKey,
         }
-        let mut joined: Vec<Joined> = document
-            .connections_played()
+        let mut joined: Vec<Joined> = played
             .into_iter()
-            .map(|(id, onward, connection)| Joined {
-                from: output_body[index_of[&connection.from.module]][connection.from.port],
-                to: input_body[index_of[&connection.to.module]][connection.to.port],
-                delayed: connection.delayed,
-                combines: connection.combines,
-                side: connection.side,
-                key: onward.map_or(RingKey::Connection(id), |onward| RingKey::Past(id, onward)),
+            .zip(&as_one)
+            .map(|((id, _, connection), &as_one)| {
+                let to = index_of[&connection.to.module];
+                Joined {
+                    from: output_body[index_of[&connection.from.module]][connection.from.port],
+                    // Sound that is already one signal goes into the sum's body for it.
+                    to: match body_of[to][Half::Whole as usize] {
+                        Some(past) if as_one => (past, 0),
+                        _ => input_body[to][connection.to.port],
+                    },
+                    delayed: connection.delayed,
+                    combines: connection.combines,
+                    side: connection.side,
+                    key: RingKey::Connection(id),
+                }
             })
             .collect();
         for (module, halves) in body_of.iter().enumerate() {
+            if specs[module].link_channels() == 0 {
+                continue;
+            }
             if let [Some(voice), Some(whole), ..] = *halves {
                 joined.push(Joined {
                     from: (voice, bodies[voice].ports.outputs.len() - 1),
@@ -3601,6 +3654,51 @@ impl Planner {
                     joined.push(hidden((body, last_out), (after, 3), 5));
                 }
             }
+        }
+        // A sum's body for sound that is already one signal gives its sound wherever the sum's
+        // own voice body gives its own, the output's part of its minimixer among them, and hears
+        // at its amplitude and dB whatever the voice body hears at its.
+        for module in 0..ids.len() {
+            let (Some(voice), Some(past)) = (body_of[module][Half::Voice as usize], body_of[module][Half::Whole as usize])
+            else {
+                continue;
+            };
+            if specs[module].link_channels() > 0 {
+                continue;
+            }
+            let laid = half_ports(specs[module], Half::Voice);
+            let at = |port: usize| laid.input_index.iter().position(|&index| index == Some(port));
+            let gains = [
+                (at(crate::modules::SummedVoices::AMPLITUDE), 1),
+                (at(crate::modules::SummedVoices::DB), 2),
+            ];
+            let mut twins = Vec::new();
+            for connection in &joined {
+                let twin = |from, to, key| Joined {
+                    from,
+                    to,
+                    delayed: connection.delayed,
+                    combines: connection.combines,
+                    side: connection.side,
+                    key,
+                };
+                if connection.from == (voice, 0) {
+                    let key = match connection.key {
+                        RingKey::Connection(id) => RingKey::PastOut(id),
+                        RingKey::Mixer(id, _) => RingKey::Mixer(id, 6),
+                        _ => continue,
+                    };
+                    twins.push(twin((past, 0), connection.to, key));
+                }
+                for (own, mine) in gains {
+                    if own.is_some_and(|own| connection.to == (voice, own)) {
+                        if let RingKey::Connection(id) = connection.key {
+                            twins.push(twin(connection.from, (past, mine), RingKey::PastGain(id)));
+                        }
+                    }
+                }
+            }
+            joined.extend(twins);
         }
         // Voices are numbered within their group, and split and built for as many as the engine
         // runs, spares and all; each group's voice v to shard v mod n.
@@ -3799,6 +3897,7 @@ impl Planner {
         }
 
         let mut memory = 0;
+        let mut mirrors: Vec<((ModuleId, usize), usize)> = Vec::new();
         let mut slot_of = vec![0; bodies.len()];
         let mut slots = Vec::with_capacity(ids.len());
         let mut reporters = Vec::new();
@@ -3910,7 +4009,13 @@ impl Planner {
                 module: ids[module],
                 per_voice: voiced,
                 group: placed.group,
-                document_ports: placed.ports.input_index.clone(),
+                // A sum's body for sound that is already one signal is not where the sum's
+                // amplitude and dB are found, by a tap or a rest: it hears them by `mirrors`.
+                document_ports: if past_body(placed) {
+                    vec![None; placed.ports.input_index.len()]
+                } else {
+                    placed.ports.input_index.clone()
+                },
                 document_outputs: placed.ports.output_index.clone(),
                 voices,
                 ports: ports.len()..ports.len() + inputs.len(),
@@ -3930,6 +4035,9 @@ impl Planner {
                 ticks: spec.ticks() && placed.half != Half::Whole && factor == 1,
             });
             for (index, (input, &first)) in inputs.iter().zip(&input_firsts).enumerate() {
+                if let (true, Some(own)) = (past_body(placed), placed.ports.input_index[index]) {
+                    mirrors.push(((ids[module], own), ports.len()));
+                }
                 ports.push(Port {
                     first: *input_count + first,
                     channels: input.signal.channels(),
@@ -3974,7 +4082,10 @@ impl Planner {
             let port = destination.ports.start + to_port;
             let channels = ports[port].channels;
             let summed = source.per_voice && body_spec(from).sums_voices();
-            let modulation = body_spec(from).is_modulation();
+            // What a sum's body for sound that is already one signal hears at its amplitude and
+            // dB from every voice is the newest voice's, whatever brings it, as it is that voice's
+            // gain the sound is to go through; a sum of the voices' would be a gain for each note.
+            let modulation = body_spec(from).is_modulation() || matches!(connection.key, RingKey::PastGain(_));
             // From its own voices into a module that hears them as one, as from another group's.
             let apart = source.group != destination.group || body_spec(to).hears_its_voices_as_one();
             // By note only from the source the group's voices play: its cables', or the keys.
@@ -4406,6 +4517,7 @@ impl Planner {
                 shards,
                 sample_rate: self.config.sample_rate,
                 aliases,
+                mirrors,
                 latency: arrival[output_body],
                 slots,
                 live,

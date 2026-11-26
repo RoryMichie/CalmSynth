@@ -4206,7 +4206,7 @@ static ABOUT: &[About] = &[
     },
     About {
         name: "summed voices",
-        text: "Where all the voices are added together. Everything before it runs once for each note, and everything after it once for the whole instrument, so put shared effects such as a reverb after it, where one room serves every note.\n\nIt is also a gain: a new patch sets it to 0.25, so four notes together can't pass full scale. Every patch has one, and it cannot be removed.",
+        text: "Where all the voices are added together. Everything before it runs once for each note, and everything after it once for the whole instrument, so put shared effects such as a reverb after it, where one room serves every note.\n\nIt is also a gain: a new patch sets it to 0.25, so four notes together can't pass full scale. Every patch has one, and it cannot be removed.\n\nSome sound is already one thing and not one for each note: a kit's whole output, such as a piano's soundboard, or a module set to play for all voices. Connected here, it is added once however many notes sound, and it goes through the amplitude and dB once too. If an envelope shapes the amplitude, that sound follows the newest note's envelope, and is silent between notes. For sound that should carry on regardless, connect it to whatever comes after the voice sum instead.",
         inputs: &[
             ("audio", "The sound of each voice."),
             (

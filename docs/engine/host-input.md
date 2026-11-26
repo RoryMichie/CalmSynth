@@ -22,7 +22,8 @@ The host input's settings are the port, main, sidechain 1 to 3, or channels 1 an
 
 Its voicing is global, and fixed: the host sends one signal, whatever the keys. So where it goes decides when it is heard:
 
-* into the voice sum, or after it: always. Sound for all voices into the sum is added once and passes untouched by the sum's amplitude (engine/src/modules/core/voice_sum.rs), so the patch is an effect, keys or none;
+* after the voice sum: always, as it came, so the patch is an effect, keys or none;
+* into the voice sum: once, through the sum's amplitude and dB as the newest voice has them (engine/src/modules/core/voice_sum.rs; docs/engine/voices.md, section 5). With nothing on the sum's amplitude it is heard always, at the level the sum rests at; with an envelope there it is heard as the newest note's envelope opens, and not between notes;
 * into a module per voice: every voice hears it, and it sounds through the voices while they sound. A resonator per voice tuned to its note rings the input at the chord held.
 
 ## 4. The effect

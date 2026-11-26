@@ -651,11 +651,23 @@ fn a_whole_half_goes_into_the_voice_sum_and_is_added_once() {
         !wired.iter().any(|&(from, _, to, _)| (from == kit || from == second || from == third) && to == output),
         "{wired:?}"
     );
-    // Played, each of the kits' connections goes to what the sum feeds, and the saw's stays.
+    // Played, each connection is as it was made; the kits' whole outputs are one signal into the
+    // sum, their strings outputs too, which goes through its gain once, and the saw's is every
+    // voice's.
     let played = patch.connections_played();
-    assert!(played.iter().any(|(_, onward, c)| onward.is_some() && c.from.module == kit && c.to.module == output));
-    assert!(played.iter().any(|(_, onward, c)| onward.is_none() && c.from.module == saw && c.to.module == sum));
-    assert!(!played.iter().any(|(_, _, c)| c.from.module == kit && c.to.module == sum));
+    let as_one = patch.played_as_one(&played);
+    let one = |from, port| {
+        played
+            .iter()
+            .zip(&as_one)
+            .find(|((_, _, c), _)| c.from.module == from && c.from.port == port && c.to.module == sum)
+            .map(|(_, &as_one)| as_one)
+    };
+    assert_eq!(one(kit, InstrumentKit::AUDIO), Some(true));
+    assert_eq!(one(third, InstrumentKit::AUDIO), Some(true));
+    assert_eq!(one(second, InstrumentKit::STRINGS), Some(true));
+    assert_eq!(one(saw, 0), Some(false));
+    assert!(!played.iter().any(|(_, _, c)| c.from.module == kit && c.to.module == output));
     // Three notes of the kit alone, inserted before the sum, are not three times as loud as one.
     let mut patch = Document::new();
     let sum = patch.add(SummedVoices { amplitude: 1.0 });

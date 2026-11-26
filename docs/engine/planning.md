@@ -19,7 +19,7 @@ Every edit is a new plan, a change of what a connection does included; a rest se
 
 ## 2. The run order
 
-The bodies and every connection played (`Document::connections_played`, which leaves out what mutes and solos silence and plays sound of one signal past the voice sum, docs/engine/voices.md, section 5), plus the hidden links of modules of two halves, make a graph.
+The bodies and every connection played (`Document::connections_played`, which leaves out what mutes and solos silence), plus the hidden links of modules of two halves, the minimixers' hidden connections, and those of a sum's body for sound that is already one signal (docs/engine/voices.md, section 5), make a graph.
 
 1. Its strongly connected components are found by Tarjan's algorithm, with a stack of its own rather than recursion so a long chain of modules cannot overflow the thread's. They come out in reverse topological order and are taken last first, so each comes after everything that reaches it.
 2. A component of more than one body, or of one body connected to itself, is a cycle: a group run a sample at a time. Every other body is a group of one run a span at a time.

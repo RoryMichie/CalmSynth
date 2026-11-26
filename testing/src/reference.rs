@@ -164,6 +164,13 @@ pub fn render_one_sample_at_a_time_with_input(
         .iter()
         .position(|&source| document.module(source).is_some_and(|spec| spec.plays_keys()))
         .map(|place| group_keys.len() + place);
+    // The sums that hear sound that is already one signal, each of which has a body more for it,
+    // global: a gain it goes through once (engine/src/modules/core/voice_sum.rs).
+    let joined = document.connections_played();
+    let as_one = document.played_as_one(&joined);
+    let hears_one = |id: &calmsynth_engine::ModuleId| {
+        joined.iter().zip(&as_one).any(|((_, _, connection), &as_one)| as_one && connection.to.module == *id)
+    };
     // Bodies, as the planner has them: a module of one half is one body, and a module of two
     // halves is a voice body and a whole body, the whole fed by the voice along a hidden wire.
     let mut placed: Vec<Placed> = Vec::new();
@@ -184,6 +191,7 @@ pub fn render_one_sample_at_a_time_with_input(
         let voiced_at =
             |half: Half| if spec.link_channels() > 0 { half == Half::Voice } else { settled.contains_key(id) };
         let mut bodies: Vec<(Half, bool, Option<std::sync::Arc<dyn ModuleSpec>>)> = Vec::new();
+        let past = spec.link_channels() == 0 && hears_one(id);
         if let Some((port, _)) = mixer.as_ref().and_then(|mixer| mixer.input) {
             let spec = mixer.as_ref().expect("the minimixer").spec(Half::MixerIn);
             bodies.push((Half::MixerIn, voiced_at(specs[module].inputs()[port].half), Some(spec)));
@@ -193,9 +201,19 @@ pub fn render_one_sample_at_a_time_with_input(
             let spec = mixer.as_ref().expect("the minimixer").spec(Half::MixerOut);
             bodies.push((Half::MixerOut, voiced_at(specs[module].outputs()[port].half), Some(spec)));
         }
+        // The sum's body for sound that is already one signal comes last, so that the sum's
+        // amplitude and dB are found in its voice body.
+        if past {
+            bodies.push((Half::Whole, false, None));
+        }
         let factor = document.zone_factor(*id);
         for (half, per_voice, mixer_spec) in bodies {
-            let mut ports = body_ports(*spec, half, mixer.as_ref());
+            let past = past && half == Half::Whole;
+            let mut ports = if past {
+                calmsynth_engine::modules::SummedVoices::past_ports(*spec)
+            } else {
+                body_ports(*spec, half, mixer.as_ref())
+            };
             calmsynth_engine::zones::widen(&mut ports, factor);
             let voices = if per_voice { channels(group) } else { 1 };
             let inputs: Vec<usize> = ports.inputs.iter().map(|input| input.signal.channels()).collect();
@@ -205,7 +223,7 @@ pub fn render_one_sample_at_a_time_with_input(
                 half,
                 per_voice,
                 group,
-                sums: mixer_spec.is_none() && spec.sums_voices(),
+                sums: mixer_spec.is_none() && spec.sums_voices() && !past,
                 voices,
                 rests: ports
                     .input_index
@@ -237,49 +255,62 @@ pub fn render_one_sample_at_a_time_with_input(
                 ports: ports.clone(),
                 inputs,
                 outputs,
-                document_ports: ports.input_index,
+                // The sum's amplitude and dB are found in its voice body; the other only rests
+                // where they do.
+                document_ports: if past { vec![None; ports.input_index.len()] } else { ports.input_index },
                 output_ports: ports.output_index,
                 mixer: mixer_spec,
             });
         }
     }
     let index_of = |id| ids.iter().position(|&other| other == id).expect("a module");
-    let mut wires: Vec<Wire> = document
-        .connections_played()
-        .into_iter()
-        .map(|(_, _, connection)| {
+    // A sum's body for sound that is already one signal: the whole body of a module of one half.
+    let past_of = |module: usize| {
+        placed
+            .iter()
+            .position(|here| here.module == module && here.half == Half::Whole && specs[module].link_channels() == 0)
+    };
+    let wire_of = |from: (usize, usize), to: (usize, usize), side: Side, delayed: bool, combines: Combines| Wire {
+        from,
+        to,
+        side,
+        delayed,
+        delay: 0,
+        combines,
+        // Voice for voice within a group; from one group's voices into another's, or into
+        // a module that hears its own voices as one, as into a global module, and heard by
+        // every voice.
+        voiced: placed[from.0].gives_voices()
+            && placed[to.0].per_voice
+            && placed[from.0].group == placed[to.0].group
+            && !specs[placed[to.0].module].hears_its_voices_as_one(),
+        newest: placed[from.0].gives_voices()
+            && (!placed[to.0].per_voice
+                || placed[from.0].group != placed[to.0].group
+                || specs[placed[to.0].module].hears_its_voices_as_one())
+            && specs[placed[from.0].module].is_modulation(),
+        on_the_way: Vec::new(),
+        by_note: placed[from.0].gives_voices()
+            && placed[to.0].per_voice
+            && placed[from.0].group >= group_keys.len()
+            && placed[to.0].group < group_keys.len(),
+        held: Vec::new(),
+        early: false,
+        block: None,
+    };
+    let mut wires: Vec<Wire> = joined
+        .iter()
+        .zip(&as_one)
+        .map(|((_, _, connection), &as_one)| {
             let from = output_at(&placed, index_of(connection.from.module), connection.from.port)
                 .expect("an output of the document's");
-            let to = input_at(&placed, index_of(connection.to.module), connection.to.port)
-                .expect("an input of the document's");
-            Wire {
-                from,
-                to,
-                side: connection.side,
-                delayed: connection.delayed,
-                delay: 0,
-                combines: connection.combines,
-                // Voice for voice within a group; from one group's voices into another's, or into
-                // a module that hears its own voices as one, as into a global module, and heard by
-                // every voice.
-                voiced: placed[from.0].gives_voices()
-                    && placed[to.0].per_voice
-                    && placed[from.0].group == placed[to.0].group
-                    && !specs[placed[to.0].module].hears_its_voices_as_one(),
-                newest: placed[from.0].gives_voices()
-                    && (!placed[to.0].per_voice
-                        || placed[from.0].group != placed[to.0].group
-                        || specs[placed[to.0].module].hears_its_voices_as_one())
-                    && specs[placed[from.0].module].is_modulation(),
-                on_the_way: Vec::new(),
-                by_note: placed[from.0].gives_voices()
-                    && placed[to.0].per_voice
-                    && placed[from.0].group >= group_keys.len()
-                    && placed[to.0].group < group_keys.len(),
-                held: Vec::new(),
-                early: false,
-                block: None,
-            }
+            // Sound that is already one signal goes into the sum's body for it.
+            let to = match past_of(index_of(connection.to.module)) {
+                Some(past) if as_one => (past, 0),
+                _ => input_at(&placed, index_of(connection.to.module), connection.to.port)
+                    .expect("an input of the document's"),
+            };
+            wire_of(from, to, connection.side, connection.delayed, connection.combines)
         })
         .collect();
     // The hidden links, from each voice body to the whole body made just after it.
@@ -360,6 +391,37 @@ pub fn render_one_sample_at_a_time_with_input(
             made.voiced = placed[from.0].gives_voices() && placed[to.0].per_voice;
             wires.push(made);
         }
+    }
+    // A sum's body for sound that is already one signal gives its sound wherever the sum's own
+    // voice body gives its own, the output's part of its minimixer among them, and hears at its
+    // amplitude and dB whatever the voice body hears at its.
+    for module in 0..ids.len() {
+        let Some(past) = past_of(module) else { continue };
+        let voice = placed
+            .iter()
+            .position(|here| here.module == module && here.half == Half::Voice)
+            .expect("the sum's voice body");
+        let at = |port: usize| placed[voice].document_ports.iter().position(|&index| index == Some(port));
+        let gains = [
+            (at(calmsynth_engine::modules::SummedVoices::AMPLITUDE), 1),
+            (at(calmsynth_engine::modules::SummedVoices::DB), 2),
+        ];
+        let mut twins = Vec::new();
+        for wire in &wires {
+            if wire.from == (voice, 0) {
+                twins.push(wire_of((past, 0), wire.to, wire.side, wire.delayed, wire.combines));
+            }
+            for (own, mine) in gains {
+                if own.is_some_and(|own| wire.to == (voice, own)) {
+                    // The newest voice's, whatever brings it: it is that voice's gain the sound
+                    // is to go through.
+                    let mut twin = wire_of(wire.from, (past, mine), wire.side, wire.delayed, wire.combines);
+                    twin.newest = placed[wire.from.0].gives_voices();
+                    twins.push(twin);
+                }
+            }
+        }
+        wires.extend(twins);
     }
     let latency_of = |body: usize| {
         calmsynth_engine::zones::latency(specs[placed[body].module], placed[body].half, &config, placed[body].factor).0
@@ -1422,6 +1484,21 @@ pub fn render_one_sample_at_a_time_with_input(
                                         rest_glide_samples(config.sample_rate)
                                     };
                                     placed[body].rests[port].set(value, length);
+                                    // And the sum's body for sound that is already one
+                                    // signal, which rests where the sum does.
+                                    for other in 0..placed.len() {
+                                        let mirrored = placed[other].module == module
+                                            && placed[other].half == Half::Whole
+                                            && specs[module].link_channels() == 0;
+                                        let at = placed[other]
+                                            .ports
+                                            .input_index
+                                            .iter()
+                                            .position(|&index| index == Some(input.port));
+                                        if let (true, Some(at)) = (mirrored, at) {
+                                            placed[other].rests[at].set(value, length);
+                                        }
+                                    }
                                     for other in 0..placed.len() {
                                         if placed[other].module == module && !placed[other].per_voice {
                                             modules[other].rest_moved(input.port, value);

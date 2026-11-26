@@ -56,8 +56,12 @@ pub use migrate::{input_now, migrated, module_now};
 /// be the note module's settings (docs/ideas.md, section 2.6), where it had been the patch's own;
 /// and 8 since the same day, when every patch came to have MIDI notes (section 2); and 9 since 5
 /// November 2026, when a kind was saved by its category and name, "filters/surge xt/korg 35";
-/// and 10 since 9 November 2026, when by its name and origin, "Korg 35 (Surge XT)".
-pub const FORMAT: u32 = 11;
+/// and 10 since 9 November 2026, when by its name and origin, "Korg 35 (Surge XT)"; and 11 since
+/// 10 November 2026, when an Airwindows effect came to hear its parameters in the plugin's own
+/// units; and 12 since 27 November 2026, when sound that is already one signal, a kit's whole
+/// output or a module's for all voices, came to go through the summed voices' amplitude and dB
+/// where it had been played past them.
+pub const FORMAT: u32 = 12;
 
 /// What a patch says of itself: who made it, in full, the tag their patch files end with, and
 /// what the patch is, in lines the player wrote or an import's report. Any may be absent. It
@@ -692,6 +696,11 @@ pub fn load_finding(
             saved.calmsynth
         ));
     }
+    // Before format 12, sound that was already one signal was played past the summed voices,
+    // untouched by their amplitude and dB. Which sound that is comes of how the patch's modules
+    // settle, per voice or not, which only the document knows; so this one step is taken on the
+    // document once it is made, below, and not on the file (`migrate`).
+    let past_the_sums = saved.calmsynth < 12;
     // One saved in an earlier format is brought to this one first, and read as this one.
     let saved = &*migrated(saved);
     let tables = saved
@@ -919,6 +928,9 @@ pub fn load_finding(
             SavedCombines::Multiplies => Combines::Multiplies,
         };
         document.set_combines(made.id, combines).map_err(|e| what(&e))?;
+    }
+    if past_the_sums {
+        document.keep_past_the_sums();
     }
     Ok(document)
 }

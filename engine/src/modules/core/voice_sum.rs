@@ -10,13 +10,20 @@
 //! patch rests it at 0.25, so that four notes together cannot pass full scale.
 //!
 //! Sound that is already one signal (from a global module, a follower settled global, another
-//! sum, or a kit's whole half) connected to its audio is added once, as it is, whatever voices
-//! sound: handed to every voice to be summed again it would be as many times louder as there are
-//! voices, and step down as they end. `Document::connections_played` plays each such connection as
-//! one from the same output to everything the sum feeds, in the way of the sum's own connection;
-//! the patch keeps the connection as made. So the sum's amplitude and dB do not touch such sound
-//! (a gain of its own before the sum shapes it), it sounds with no key held, and a gain set global
-//! between per-voice modules gives the sum one signal, a chord its notes added together.
+//! sum, or a kit's whole half) connected to its audio is added once, whatever voices sound:
+//! handed to every voice to be summed again it would be as many times louder as there are
+//! voices, and step down as they end. It still goes through the sum's gain, once: out = audio *
+//! amplitude * 10^(dB / 20), the amplitude and the dB as the newest sounding voice has them
+//! (Rory, 27 November 2026: "it should still 'go through' the voice sum... it just shouldn't get
+//! any louder if it's already one thing"). The planner and the reference scheduler give a sum
+//! that hears such sound a second body for it, global, [`SummedVoices::past_ports`]: a gain whose
+//! amplitude and dB rest where the sum's do and hear what the sum's hear, a modulation for every
+//! voice bringing the newest voice's value and nothing where none sounds
+//! (docs/engine/voices.md, section 5). So an envelope multiplying the amplitude closes it to
+//! such sound between notes, and with nothing connected such sound is heard with no key held,
+//! at the amplitude and dB as they rest. It goes out wherever the sum's own sound goes, through
+//! the output's part of the sum's minimixer where that is in use; the input's part it does not
+//! pass. A sum that hears no such sound has no such body, and is as it ever was, to the bit.
 //!
 //! Tested in testing/tests/voices.rs (`a_chord_is_the_sum_of_its_notes`,
 //! `sound_for_all_voices_into_the_sum_is_added_once_whatever_is_played`,
@@ -44,6 +51,19 @@ impl SummedVoices {
     pub const AMPLITUDE: usize = Gain::AMPLITUDE;
     /// The dB.
     pub const DB: usize = Gain::DB;
+
+    /// The ports of the body a sum has for sound that is already one signal: the gain's own
+    /// three inputs, the sound hidden and the amplitude and the dB the sum's own, so that they
+    /// rest where the sum's do; and the sound out, hidden. `spec` is the sum's.
+    pub fn past_ports(spec: &dyn ModuleSpec) -> crate::module::HalfPorts {
+        let inputs: Vec<Input> = spec.own_inputs().into_iter().take(3).collect();
+        crate::module::HalfPorts {
+            input_index: vec![None, Some(Self::AMPLITUDE), Some(Self::DB)],
+            inputs,
+            outputs: vec![OutputPort::audio("audio")],
+            output_index: vec![None],
+        }
+    }
 }
 
 impl ModuleSpec for SummedVoices {
@@ -90,5 +110,14 @@ impl ModuleSpec for SummedVoices {
     fn build(&self, _: &EngineConfig, numbering: Numbering) -> Box<dyn Module> {
         let voices = numbering.count;
         Each::build(voices, || GainVoice)
+    }
+
+    /// The body for sound that is already one signal: a gain, once.
+    fn whole_memory(&self, _: &EngineConfig) -> usize {
+        Each::<GainVoice>::memory(1)
+    }
+
+    fn build_whole(&self, _: &EngineConfig) -> Box<dyn Module> {
+        Each::build(1, || GainVoice)
     }
 }
