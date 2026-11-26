@@ -24,6 +24,9 @@
 //! its damper is down. A key a voice is playing is not driven: the voice's strings are that
 //! key's.
 
+// Lists side by side are clearer by their indices.
+#![allow(clippy::needless_range_loop)]
+
 use std::f64::consts::{PI, TAU};
 
 use super::bank::{BRIDGE_BUSES, BUSES, bus_of};

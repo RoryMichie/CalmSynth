@@ -16,11 +16,22 @@
 //! What cannot be worked out was set against one real piano: close recordings of a Yamaha C5,
 //! the Salamander grand (Alexander Holm, CC BY 3.0), its A0, C2, C4, C6, and C7 at four
 //! loudnesses. From them come how readily the bridge moves and how that changes along it
-//! (`board::Design::mobility`), the strings' own losses, how far a note's strings are out of tune
-//! with one another, and how much of the bridge's motion is across the board. Beside those
-//! recordings, close microphones at a moderate blow, the level of the kit's C2 and C4 over their
-//! first four seconds is within 3 dB at every second, and its C6 and C7 within 6 over their
-//! first second; its bass and middle are some 5 dB brighter between 500 Hz and 2 kHz.
+//! (`board::Design::mobility`), how much of a treble string's force reaches the board
+//! (`board::Design::reach`), the strings' own losses, how far a note's strings are out of tune
+//! with one another, how much of the bridge's motion is across the board, and how loud the
+//! direct sound and the knocks are. Beside those recordings, close microphones and a moderate
+//! blow:
+//!
+//! * the level of C4 over its first six seconds is within 5 dB at every second, and within 3
+//!   but at the second; C2 within 6 over its first four; C6 within 5 over its first two; C7 within
+//!   2 at a third of a second, 12 too loud at one, and gone sooner after; A0 falls as fast from a
+//!   third of a second on, having fallen 6 dB more before it;
+//! * C4's first ten partials are each within 4 dB, but the third and the fifth, 10 and 8 over;
+//!   C2's fundamental is 15 dB over;
+//! * beside C4, C2 is as loud, C6 3 dB louder than the Yamaha's and C7 as loud, and A0 4 quieter;
+//! * the two sides are about as alike at C2, C4, and C6, their correlation 0.2 to 0.8 where the
+//!   Yamaha's is 0.1 to 0.5, and less alike at A0 and C7, -0.4 where the Yamaha's are 0.75 and
+//!   0.36.
 //!
 //! * [`scale`]: each key's strings and hammer, and the tuning.
 //! * [`board`]: the soundboard's modes, the bridge's admittance, and what a microphone hears.
