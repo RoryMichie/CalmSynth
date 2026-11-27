@@ -201,6 +201,13 @@ pub fn lines(patch: &Patch, only: Option<u32>) -> Vec<String> {
         if module.core {
             line += ", core";
         }
+        // Stacked (engine/src/stacked.rs), as the controller's tree says it.
+        let stacked = module.settings.iter().find(|setting| setting.name == "autostack").map(|setting| &setting.value);
+        if let Some(SettingValue::Whole { value, .. }) = stacked
+            && *value > 1
+        {
+            line += &format!(", x{value}");
+        }
         if module.bypassed {
             line += ", bypassed";
         }

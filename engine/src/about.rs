@@ -47,6 +47,9 @@ pub fn part(name: &str, which: Part, part: &str) -> Option<&'static str> {
     if which == Part::Setting && part == crate::TEMPO_SYNC {
         return Some(TEMPO_SYNC_ABOUT);
     }
+    if which == Part::Setting && part == crate::AUTOSTACK {
+        return Some(AUTOSTACK_ABOUT);
+    }
     if which == Part::Input
         && let Some(about) = minimixer(part)
     {
@@ -272,6 +275,7 @@ const CHOOSING: &[(&str, &str)] = &[
 /// The skip unheard setting, which the stack, the intervals, and FM share.
 const SKIP_UNHEARD: &str = "On by default. A partial none of whose copies could be heard, because they would be at or above half the sample rate, takes no slots, which leaves them for partials that can be heard. It matters when the list isn't in rising order, such as after a merge, a ratio formula that falls, or resynthesis. Turn it off when something later in the chain lowers frequencies again.";
 
+const AUTOSTACK_ABOUT: &str = "How many of this module are played in a row, each working on the sound of the one before. At 1 it is the module alone. Every one of them has the same settings and hears the same inputs and modulations, so eight all-pass filters or four of a filter are still one module to set. The module's minimixer and its bypass are around the whole row, and the row is as late as all of them together. Changing the number starts the module from silence.";
 const TEMPO_SYNC_ABOUT: &str = "Whether the module follows the host's tempo. On, rates in hertz speed up and times in seconds shorten in proportion to the tempo over 120 beats a minute: at 120 nothing changes, a second is a half note, and 1 Hz is one cycle every two beats. The numbers read the same either way. A pitch that follows the keyboard stays in tune, and a delay's longest time stays as set, so a slow tempo can still reach it.";
 const PITCH: &str = "The pitch, in semitones from the note being played: 12 is an octave up. Connect an LFO that adds for vibrato, or an oscillator for exponential FM.";
 const PHASE: &str = "Shifts the wave along its cycle, in cycles: 0.5 is half a cycle. Connect another oscillator here for phase modulation, the technique behind nearly everything sold as FM.";

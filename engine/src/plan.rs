@@ -3343,7 +3343,8 @@ struct RingsBefore {
 /// be found in the handover before it, so every handover a planner builds must be installed, and
 /// in the order they were built.
 /// The spec a module of the patch is built from: its own, or, where it builds by the patch's
-/// rests, the one made for them (the instrument kit's evening, `ModuleSpec::at_rests`). The
+/// rests, the one made for them (the instrument kit's evening, `ModuleSpec::at_rests`), or,
+/// where the patch stacks it, the row of it (engine/src/stacked.rs). The
 /// planner and the reference scheduler both build by it, so that what they build cannot differ.
 pub enum SpecToBuild<'a> {
     Own(&'a (dyn crate::ModuleSpec + 'a)),
@@ -3363,7 +3364,15 @@ impl<'a> std::ops::Deref for SpecToBuild<'a> {
 
 /// [`SpecToBuild`] for module `id` of `document`, whose spec is `spec`.
 pub fn spec_to_build<'a>(document: &Document, id: ModuleId, spec: &'a (dyn crate::ModuleSpec + 'a)) -> SpecToBuild<'a> {
-    match spec.at_rests(&document.rests_of(id)) {
+    let rested = spec.at_rests(&document.rests_of(id));
+    // Stacked (engine/src/stacked.rs), so many of it in a row are built in its place.
+    let count = document.stacked(id);
+    if count > 1
+        && let Some(inner) = rested.clone().or_else(|| document.spec(id))
+    {
+        return SpecToBuild::AtRests(std::sync::Arc::new(crate::stacked::Stacked::new(inner, count)));
+    }
+    match rested {
         Some(rested) => SpecToBuild::AtRests(rested),
         None => SpecToBuild::Own(spec),
     }
@@ -3891,8 +3900,14 @@ impl Planner {
         for &body in &order {
             arrival[body] = from_undelayed[body].iter().map(|&from| departure[from]).max().unwrap_or(0);
             let placed = &bodies[body];
-            let (late, _) =
-                crate::zones::latency(specs[placed.module], placed.half, &self.config, factors[placed.module]);
+            let (late, _) = crate::stacked::latency(
+                document,
+                ids[placed.module],
+                specs[placed.module],
+                placed.half,
+                &self.config,
+                factors[placed.module],
+            );
             departure[body] = arrival[body] + late;
         }
 

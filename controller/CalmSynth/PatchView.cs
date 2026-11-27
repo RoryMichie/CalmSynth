@@ -855,6 +855,13 @@ internal sealed partial class PatchView(
 
     // ── Muting and soloing ──
 
+    /// <summary>What a module's line says after its name where it is
+    /// stacked, its autostack setting above 1: " (x8)".</summary>
+    private static string Stacked(Module module) =>
+        module.Settings.FirstOrDefault(s => s.Name == "autostack")?.Value is WholeValue { Value: > 1 } stack
+            ? $" (x{stack.Value})"
+            : "";
+
     /// <summary>What a module's line says after its name of its bypass,
     /// mute, and solo: bypassed, then muted, soloed, both, or silenced by
     /// another's.</summary>
@@ -1155,7 +1162,7 @@ internal sealed partial class PatchView(
         // A module's line and everything inside it.
         PatchNode ModuleNode(Module module)
         {
-            var root = Node($"m{module.Id}", Part.Module, module.Id, module.Name + Silencing(module) + (module.Pinned ? ", pinned" : ""));
+            var root = Node($"m{module.Id}", Part.Module, module.Id, module.Name + Stacked(module) + Silencing(module) + (module.Pinned ? ", pinned" : ""));
             if (module.Kind == "flow")
             {
                 FlowLines(root, module, patch, Node, Connections, ModuleNode);

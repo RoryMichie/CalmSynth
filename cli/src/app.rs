@@ -295,7 +295,8 @@ pub(crate) enum Action {
     /// Puts a module of another kind in a module's place, keeping what can be kept.
     Replace { module: String, kind: String },
     /// Copies a module with its settings and connections, each to or from the same module as
-    /// the original's, its modulations copied with it.
+    /// the original's, its modulations copied with it. An effect, a module that works on sound,
+    /// is copied before itself instead, so the sound goes through the copy and then the original.
     Duplicate { module: String },
     /// Renames a module.
     Rename { module: String, name: String },

@@ -68,7 +68,7 @@ Why a rule and not an optimum: putting a graph's nodes in a line with connected 
 
 ## 4. Inside a module
 
-A module's line is its name, then ", bypassed" where it is, then ", muted", ", soloed", ", muted, soloed", or ", silenced" (section 8.6). Inside it, in this order:
+A module's line is its name, then " (x8)" where its autostack setting is above 1, by its count (docs/engine/graph.md, section 6.1), then ", bypassed" where it is, then ", muted", ", soloed", ", muted, soloed", or ", silenced" (section 8.6). Inside it, in this order:
 
 1. Its outputs, "audio out", each with its connections inside.
    A macro module then has its macro where the host has it, as the module gives it out, "value 0.25", or "value -0.5" where its range is -1 to 1 (engine/src/modules/modulators/host_macro.rs). It is the host's: the host moving it changes the line and says nothing, as a rest the host moves does. A patch saved to a file keeps where it is, and the file opened puts it back (docs/files/patchfile.md, section 1).
@@ -181,7 +181,7 @@ Each command is in Lightspeed's command palette, category "Patch", most with a k
 
 * Insert between Ctrl+T, Insert before Ctrl+B, Insert beside Ctrl+E, Insert free Ctrl+F (docs/controller/dialogs.md, sections 1 to 4).
 * Replace Ctrl+R (dialogs, section 5).
-* Duplicate Ctrl+C: a copy of the module under the cursor, or the module of the part it is on, with its settings and connections, each to or from the same module as the original's (docs/engine/graph.md, section 7); the cursor goes to the copy, as after an insert. Named as the original with the next free number, "VA2" from "VA1", or "Bass 2" from "Bass". On a connection, "Can only duplicate a module."; on a core module, "The output can't be duplicated."
+* Duplicate Ctrl+C: a copy of the module under the cursor, or the module of the part it is on, with its settings and connections, each to or from the same module as the original's (docs/engine/graph.md, section 7); the cursor goes to the copy, as after an insert. An effect, a module that works on sound, is copied before itself: what came into its first sound input goes into the copy's, and the copy's first sound output into the original's, so the sound goes through both. Named as the original with the next free number, "VA2" from "VA1", or "Bass 2" from "Bass". On a connection, "Can only duplicate a module."; on a core module, "The output can't be duplicated."
 * Rename F2, the module under the cursor; Rename instance F3, which names the instance in its patch, so the name is saved with it.
 * Save patch Ctrl+S, Open patch Ctrl+O, Initialize Ctrl+N, Next patch Ctrl+Right bracket, Previous patch Ctrl+Left bracket (dialogs, section 7).
 * Render patch Ctrl+Shift+R (dialogs, section 9).

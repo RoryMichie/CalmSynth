@@ -472,6 +472,15 @@ pub fn insert(document: &mut Document, how: Insert, new: Arc<dyn ModuleSpec>) ->
 /// reaches into, moving its minimum or maximum, is the same one. Mutes and solos are the
 /// player's listening and are not copied. The copy is named as the original with the next free
 /// number, "VA1" making "VA2", or a name with no number "Bass 2". A core module is not copied.
+///
+/// A module that works on sound, an effect ([`stack_ports`](crate::stacked::stack_ports)), is
+/// copied before itself (Rory, 28 November 2026: "when duplicating an effect module with control
+/// c, you should get a copy before"): what came into the original's first input for sound now
+/// comes into the copy's, the same connections, and the copy's first output for sound goes into
+/// the original's first input for sound and nowhere else, so the sound goes through one and then
+/// the other, where a copy beside it played the sound twice over. Everything else that comes
+/// into the original comes into the copy as well, modulations copied; nothing else the original
+/// gives is given by the copy.
 pub fn duplicate(document: &mut Document, module: ModuleId) -> Result<ModuleId, EditError> {
     spec(document, module)?;
     if document.is_core(module) {
@@ -488,7 +497,26 @@ pub fn duplicate(document: &mut Document, module: ModuleId) -> Result<ModuleId, 
     if document.is_flow(module) {
         return copy_flow(document, module, name);
     }
-    copy_of(document, module, name, &mut Vec::new())
+    let Some((input, output)) = crate::stacked::stack_ports(&*spec(document, module)?) else {
+        return copy_of(document, module, name, &mut Vec::new(), None);
+    };
+    let was = document.clone();
+    let before = |document: &mut Document| {
+        let copy = copy_of(document, module, name, &mut Vec::new(), Some(input))?;
+        let arriving: Vec<(ConnectionId, End, End, Side)> = document
+            .connections()
+            .filter(|(_, connection)| connection.to == module.port(input))
+            .map(|(id, connection)| (id, connection.from, copy.port(input), connection.side))
+            .collect();
+        document.reroute(&arriving)?;
+        document.connect(copy.port(output), module.port(input))?;
+        Ok(copy)
+    };
+    let done = before(document);
+    if done.is_err() {
+        *document = was;
+    }
+    done
 }
 
 /// Copies a flow with everything within it, each module into the copy of its own flow, and
@@ -521,6 +549,7 @@ fn copy_flow(document: &mut Document, flow: ModuleId, name: String) -> Result<Mo
             .collect();
         let voicing = document.voicing(original).expect("the document's own module");
         let synced = document.tempo_synced(original);
+        let stacked = document.stacked(original);
         let fixed = kind.voicing_is_fixed();
         let copy = document.add_named(kind, name);
         if !fixed {
@@ -528,6 +557,9 @@ fn copy_flow(document: &mut Document, flow: ModuleId, name: String) -> Result<Mo
         }
         if synced == Some(true) {
             document.set_tempo_synced(copy, true)?;
+        }
+        if stacked > 1 {
+            document.set_stacked(copy, stacked)?;
         }
         for (port, rest) in rests {
             document.set_rest(copy.port(port), rest)?;
@@ -560,11 +592,16 @@ fn copy_flow(document: &mut Document, flow: ModuleId, name: String) -> Result<Mo
 /// `copied`, and `original` itself, swapped for its copy. A modulation joined to the original as
 /// part of one of its connections is copied in its turn: one whose output the original hears,
 /// or one the original is the signal of.
+///
+/// With `before`, the original's first input for sound, the copy is one to go before the
+/// original: nothing that leaves the original is copied, nor what comes into that input, which
+/// [`duplicate`] moves to the copy.
 fn copy_of(
     document: &mut Document,
     original: ModuleId,
     name: String,
     copied: &mut Vec<(ModuleId, ModuleId)>,
+    before: Option<usize>,
 ) -> Result<ModuleId, EditError> {
     let kind = document.spec(original).ok_or(EditError::NoSuchModule)?;
     let rests: Vec<(usize, f32)> = kind
@@ -579,6 +616,7 @@ fn copy_of(
     let fixed = kind.voicing_is_fixed();
     let voicing = document.voicing(original).expect("the document's own module");
     let synced = document.tempo_synced(original);
+    let stacked = document.stacked(original);
     let flow = document.flow(original);
     let copy = document.add_named(kind, name);
     document.set_flow(copy, flow)?;
@@ -587,6 +625,9 @@ fn copy_of(
     }
     if synced == Some(true) {
         document.set_tempo_synced(copy, true)?;
+    }
+    if stacked > 1 {
+        document.set_stacked(copy, stacked)?;
     }
     for (port, rest) in rests {
         document.set_rest(copy.port(port), rest)?;
@@ -597,6 +638,7 @@ fn copy_of(
         .connections()
         .map(|(_, connection)| connection)
         .filter(|c| c.from.module == original || c.to.module == original)
+        .filter(|c| before.is_none_or(|input| c.from.module != original && c.to != original.port(input)))
         .collect();
     for was in touching {
         let other = if was.from.module == original { was.to.module } else { was.from.module };
@@ -608,7 +650,7 @@ fn copy_of(
                 && (was.from.module == other || was.to == other.port(crate::modules::Modulation::SIGNAL)) =>
             {
                 let name = document.first_free_name(spec(document, other)?.short_name());
-                copy_of(document, other, name, copied)?;
+                copy_of(document, other, name, copied, None)?;
                 continue;
             }
             None => {}
@@ -676,6 +718,7 @@ pub fn replace(document: &mut Document, module: ModuleId, new: Arc<dyn ModuleSpe
         .collect();
     let old_stem = old.short_name();
     let voicing = document.voicing(module).expect("the document's own module");
+    let stacked = document.stacked(module);
     let name = document.name(module).unwrap_or_default().to_string();
     let touching: Vec<crate::Connection> = document
         .connections()
@@ -704,6 +747,10 @@ pub fn replace(document: &mut Document, module: ModuleId, new: Arc<dyn ModuleSpe
     document.set_flow(added, flow)?;
     if !fixed {
         document.set_voicing(added, voicing)?;
+    }
+    // A row of the old kind is a row of the new, where the new can be one.
+    if stacked > 1 {
+        let _ = document.set_stacked(added, stacked);
     }
     for (port, input) in new_inputs.iter().enumerate() {
         if let Some(&(_, rest)) = rests.iter().find(|&&(name, _)| name == input.name) {

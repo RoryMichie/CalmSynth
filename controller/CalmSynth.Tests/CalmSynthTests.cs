@@ -3616,6 +3616,26 @@ public sealed partial class PatchTreeTests
     }
 
     [Fact]
+    public void AStackedModulesLineSaysHowMany()
+    {
+        var (ui, link) = Start();
+        using var _ui = ui;
+        link.Heard.Enqueue(new LinkEvent.Patched(1, new PatchMessage(1, Changed(m => m.Id == 1
+            ? m with { Settings = [.. m.Settings, new Setting("autostack", new WholeValue(8, 1, 64))], Bypassed = true }
+            : m))));
+        ui.Wait(50);
+        ui.Input(Srui.InputKind.SpeakFocus);
+        ui.Expect("Bass tree view osc 1 (x8), bypassed (6)");
+        // At one, nothing is said of it.
+        link.Heard.Enqueue(new LinkEvent.Patched(1, new PatchMessage(2, Changed(m => m.Id == 1
+            ? m with { Settings = [.. m.Settings, new Setting("autostack", new WholeValue(1, 1, 64))] }
+            : m))));
+        ui.Wait(50);
+        ui.Input(Srui.InputKind.SpeakFocus);
+        ui.Expect("Bass tree view osc 1 (6)");
+    }
+
+    [Fact]
     public void F7BypassesAndTheLineSaysBypassedAndShiftF7PutsAllBack()
     {
         var (ui, link) = Start();

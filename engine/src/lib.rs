@@ -27,11 +27,12 @@ pub mod safety;
 pub mod samples;
 pub mod settings;
 pub mod silence;
+pub mod stacked;
 pub mod zones;
 
 pub use document::{
-    Connected, Connection, ConnectionId, Copies, Document, EditError, End, Modulated, ModuleId, PinPart, Side,
-    TEMPO_SYNC, offers_tempo_sync,
+    AUTOSTACK, Connected, Connection, ConnectionId, Copies, Document, EditError, End, Modulated, ModuleId, PinPart,
+    Side, TEMPO_SYNC, offers_tempo_sync,
 };
 pub use engine::{
     Engine, Event, MOST_READINGS, Played, Reading, SECOND_RANDOM, TapHeard, TapVoice, UNSOUND, pace_of, random_of,
@@ -44,4 +45,5 @@ pub use module::{
     Rest, SPARE_VOICES, SYNC_TEMPO, Signal, Transport, Voice, VoiceInputs, VoiceOutputs, Voices, Voicing, body_ports,
     half_ports, lasting, lasting_options, midi_place, rest_glide_samples,
 };
+pub use stacked::{MOST_STACKED, stack_ports};
 pub use plan::{Handover, Parallel, Plan, Planner, Serial, Shard, SpecToBuild, Tapped, VoiceGroup, spec_to_build};

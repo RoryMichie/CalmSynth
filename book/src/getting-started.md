@@ -201,6 +201,10 @@ Ctrl+R replaces the module under the cursor with a different kind. The module ke
 
 Ctrl+C duplicates a module. The copy has the same settings and the same connections to and from other modules, modulations included.
 
+An effect is duplicated differently, because two copies side by side would only play the sound twice. An effect is any module that works on sound, such as a filter or a distortion. Its copy goes before it. The sound now goes through the copy first, and then through the original. The copy still gets its own copies of the modulations.
+
+If you want many copies of one effect in a row, use its autostack setting instead. Every effect has it, at the end of its settings. Type a number from 1 to 64, and the module is played that many times in a row. Each one works on the sound of the one before. It is still one module in the tree, with one set of inputs and settings, and its line says how many there are: "filter1 (x8)". The module's minimixer and bypass work on the whole row.
+
 F2 renames a module.
 
 ## 2.4. Patch files

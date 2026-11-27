@@ -231,6 +231,7 @@ fn to_format_8(patch: &mut SavedPatch) {
         pinned: false,
         pins: serde_json::Map::new(),
         tempo_sync: false,
+        autostack: 1,
         flow: None,
     });
 }
@@ -308,6 +309,7 @@ fn to_format_7(patch: &mut SavedPatch) {
                 pinned: false,
                 pins: serde_json::Map::new(),
                 tempo_sync: false,
+                autostack: 1,
                 flow: None,
             });
             patch.modules.len() - 1

@@ -1453,6 +1453,11 @@ impl<'a> Inputs<'a> {
         self.to - self.from
     }
 
+    /// How many ports the body has, as [`VoiceInputs::ports`].
+    pub fn ports(&self) -> usize {
+        self.layout.firsts.len()
+    }
+
     /// What a mono input hears.
     pub fn mono(&self, port: usize, voice: usize) -> &'a [f32] {
         &self.buffers[self.layout.buffer(port, 0, voice)][self.from..self.to]
@@ -1564,6 +1569,11 @@ impl<'a> Outputs<'a> {
     /// The number of samples in the span.
     pub fn span(&self) -> usize {
         self.to - self.from
+    }
+
+    /// How many ports the body has, as [`VoiceInputs::ports`].
+    pub fn ports(&self) -> usize {
+        self.layout.firsts.len()
     }
 
     /// Where a mono output is written.

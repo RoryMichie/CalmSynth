@@ -351,6 +351,15 @@ fn mixed(name: &str) -> Option<bool> {
     kinds.get(name).copied()
 }
 
+/// Whether modules of kind `name` make sound rather than work on it: an oscillator, a kit, or one
+/// of the physical category's exciters, whose input for sound is a way back into it.
+pub fn makes_sound(name: &str) -> bool {
+    crate::kinds::by_name(name).is_some_and(|kind| {
+        (MAKERS.contains(&kind.function()) || PHYSICAL_MAKERS.contains(&kind.key))
+            && kind.key != MAKER_THAT_TAKES_SOUND
+    })
+}
+
 /// Whether modules of kind `name` have a minimixer.
 pub fn mixed_kind(name: &str) -> bool {
     mixed(name).is_some()

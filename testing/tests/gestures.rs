@@ -574,6 +574,38 @@ fn a_duplicate_sounds_as_the_original_does() {
 }
 
 #[test]
+fn a_duplicated_effect_is_a_copy_before_it() {
+    // waves1 into gain1 into the output, an envelope opening the gain: the copy takes what came
+    // into the gain and feeds the gain alone, with a modulation of its own from the envelope.
+    let (mut patch, osc, gain) = chain();
+    let env = patch.add(envelope());
+    gestures::connect(&mut patch, env.port(0), gain.port(Gain::AMPLITUDE)).unwrap();
+    patch.set_rest(gain.port(Gain::AMPLITUDE), 0.25).unwrap();
+    let coming = patch.connections().find(|(_, c)| c.from.module == osc).unwrap().0;
+    let copy = gestures::duplicate(&mut patch, gain).unwrap();
+    assert_eq!(patch.name(copy), Some("gain2"));
+    assert_eq!(patch.rest(copy.port(Gain::AMPLITUDE)), Some(0.25));
+    let output = patch.output();
+    let sound: Vec<_> = wiring(&patch)
+        .into_iter()
+        .filter(|&(from, _, to, _)| [osc, gain, copy].contains(&from) && [gain, copy, output].contains(&to))
+        .collect();
+    assert_eq!(sound.len(), 3, "{sound:?} {:?}", (osc, gain, copy, output));
+    for wire in [(osc, 0, copy, Gain::AUDIO), (copy, 0, gain, Gain::AUDIO), (gain, 0, output, 0)] {
+        assert!(sound.contains(&wire), "{wire:?}");
+    }
+    // The connection that came in is the same one, moved.
+    assert_eq!(patch.connection(coming).unwrap().to, copy.port(Gain::AUDIO));
+    assert_eq!(modulations_between(&patch, env, gain.port(Gain::AMPLITUDE)).len(), 1);
+    assert_eq!(modulations_between(&patch, env, copy.port(Gain::AMPLITUDE)).len(), 1);
+    assert_eq!(modulations(&patch), 2);
+    // Again: the newest copy is nearest the original.
+    let second = gestures::duplicate(&mut patch, gain).unwrap();
+    let wires = wiring(&patch);
+    assert!(wires.contains(&(copy, 0, second, Gain::AUDIO)) && wires.contains(&(second, 0, gain, Gain::AUDIO)));
+}
+
+#[test]
 fn a_duplicate_takes_the_next_number_or_one_of_its_own() {
     let (mut patch, osc, ..) = chain();
     patch.rename(osc, "Bass").unwrap();

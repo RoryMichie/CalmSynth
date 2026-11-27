@@ -87,6 +87,7 @@ And over random patches, built of the kinds whose interplay the engine most need
 * signals.rs: what an input hears (docs/engine/modulation.md).
 * standing.rs: an option not chosen standing still, sounding as muted, and the same bits in any blocks, among shards, and as the reference (docs/engine/planning.md, section 9).
 * programs.rs: cycles run as programs, a plucked string in every voice and integrators of gains for all voices hearing the voices' sum, with a rest set while playing on a member: the same bits in any blocks, among shards, and as the reference (docs/engine/planning.md, section 6.1).
+* stacked.rs: autostack, a module played as so many of itself in a row (docs/engine/graph.md, section 6.1).
 * steady.rs: pure modules run for a span's first sample and kept from span to span, through a note begun again in a voice after something from beyond it changed while it was silent, and rests set while playing, connected and not: the same bits in any blocks, among shards, and as the reference (docs/engine/planning.md, section 5.4).
 * stereo.rs: the binaural pan's time and shadow between the ears and its drift, and the imager's mono sum.
 * silence.rs: muting and soloing.

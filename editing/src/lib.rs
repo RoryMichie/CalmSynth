@@ -898,6 +898,13 @@ pub(crate) fn change_setting(
         };
         return document.set_tempo_synced(module, *on).map(|()| None).map_err(words);
     }
+    if name == calmsynth_engine::AUTOSTACK {
+        let SettingChange::Whole(count) = change else {
+            return Err(words(calmsynth_engine::EditError::WrongKindOfValue));
+        };
+        let count = usize::try_from(*count).map_err(|_| words(calmsynth_engine::EditError::OutOfRange))?;
+        return document.set_stacked(module, count).map(|()| None).map_err(words);
+    }
     // A setting that moves the module's inputs, as a superfilter's count of snapshots does,
     // carries their rests and connections with them.
     if gestures::change_setting_moving(document, module, name, change).map_err(words)? {

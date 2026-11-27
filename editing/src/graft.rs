@@ -242,6 +242,9 @@ pub fn graft_into(
         if from.tempo_synced(id) == Some(true) {
             let _ = document.set_tempo_synced(added, true);
         }
+        if from.stacked(id) > 1 {
+            let _ = document.set_stacked(added, from.stacked(id));
+        }
         for (port, input) in spec.inputs().iter().enumerate() {
             let rest = from.rest_set(id.port(port)).unwrap_or(input.rest);
             document.set_rest(added.port(port), rest).map_err(|e| e.to_string())?;

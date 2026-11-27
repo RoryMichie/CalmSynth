@@ -36,6 +36,7 @@ const NEVER: &[&str] = &[
     "memory",
     "spread law",
     crate::document::TEMPO_SYNC,
+    crate::document::AUTOSTACK,
 ];
 
 /// The options of a choice never drawn: a formula, which wants one typed.

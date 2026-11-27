@@ -302,6 +302,8 @@ struct Placed {
     bypassed: bool,
     /// Whether it follows the host's tempo ([`Pace`]), where it has an input that is a time.
     synced: bool,
+    /// How many of it are played in a row ([`AUTOSTACK`]), 1 for the module alone.
+    stack: usize,
     /// The flow that holds it, or none for a module of the patch itself (docs/engine/flows.md).
     flow: Option<ModuleId>,
     /// The pins the player has set against Randomize where they differ from
@@ -346,6 +348,11 @@ fn bypass_ports(spec: &dyn ModuleSpec) -> Option<(usize, usize)> {
 /// [`SYNC_TEMPO`](crate::module::SYNC_TEMPO). It is the patch's, not the spec's, so changing it
 /// rebuilds nothing.
 pub const TEMPO_SYNC: &str = "tempo sync";
+
+/// The setting every module that works on sound offers after its own
+/// ([`stack_ports`](crate::stacked::stack_ports)): how many of it are played in a row, each
+/// hearing the one before (engine/src/stacked.rs). It is the patch's, not the spec's.
+pub const AUTOSTACK: &str = "autostack";
 
 impl Default for Document {
     fn default() -> Self {
@@ -931,6 +938,7 @@ impl Document {
             soloed: false,
             bypassed: false,
             synced: false,
+            stack: 1,
             flow: None,
             pins: BTreeMap::new(),
             mixing: false,
@@ -1036,8 +1044,36 @@ impl Document {
         Ok(())
     }
 
-    /// A module's settings as the player meets them: its spec's, then [`TEMPO_SYNC`] where it
-    /// offers it.
+    /// How many of a module are played in a row, each hearing the one before at its first input
+    /// for sound (engine/src/stacked.rs): 1 for a module alone, and for one that cannot be
+    /// stacked.
+    pub fn stacked(&self, id: ModuleId) -> usize {
+        match self.modules.get(&id) {
+            Some(placed) if placed.stack > 1 && crate::stacked::stack_ports(&*placed.spec).is_some() => placed.stack,
+            _ => 1,
+        }
+    }
+
+    /// Stacks a module so many times, from 1, the module alone, to
+    /// [`MOST_STACKED`](crate::stacked::MOST_STACKED); refused for one that does not work on
+    /// sound. A count changed builds the module anew, so what it held while playing is lost.
+    pub fn set_stacked(&mut self, id: ModuleId, count: usize) -> Result<(), EditError> {
+        let placed = self.modules.get_mut(&id).ok_or(EditError::NoSuchModule)?;
+        if crate::stacked::stack_ports(&*placed.spec).is_none() {
+            return Err(EditError::NoSuchSetting);
+        }
+        if !(1..=crate::stacked::MOST_STACKED).contains(&count) {
+            return Err(EditError::OutOfRange);
+        }
+        if placed.stack != count {
+            placed.stack = count;
+            placed.generation = placed.generation.wrapping_add(1);
+        }
+        Ok(())
+    }
+
+    /// A module's settings as the player meets them: its spec's, then [`TEMPO_SYNC`] and
+    /// [`AUTOSTACK`] where it offers them.
     pub fn settings(&self, id: ModuleId) -> Vec<Setting> {
         let Some(placed) = self.modules.get(&id) else {
             return Vec::new();
@@ -1045,6 +1081,14 @@ impl Document {
         let mut settings = placed.spec.settings();
         if offers_tempo_sync(&*placed.spec) {
             settings.push(Setting { name: TEMPO_SYNC, value: SettingValue::Switch(placed.synced), category: "" });
+        }
+        if crate::stacked::stack_ports(&*placed.spec).is_some() {
+            let value = SettingValue::Whole {
+                value: placed.stack as i64,
+                least: 1,
+                most: crate::stacked::MOST_STACKED as i64,
+            };
+            settings.push(Setting { name: AUTOSTACK, value, category: "" });
         }
         settings
     }
@@ -1396,6 +1440,7 @@ impl Document {
                     soloed: order.iter().any(|id| self.modules[id].soloed),
                     bypassed: false,
                     synced: order.iter().any(|id| self.modules[id].synced),
+                    stack: 1,
                     flow: first.flow,
                     pins: BTreeMap::new(),
                     mixing: false,
@@ -1492,6 +1537,7 @@ impl Document {
                     soloed: source.soloed,
                     bypassed: false,
                     synced: false,
+                    stack: 1,
                     flow: target.flow,
                     pins: BTreeMap::new(),
                     mixing: false,

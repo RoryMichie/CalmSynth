@@ -300,6 +300,10 @@ pub struct SavedModule {
     /// tempo sync reads as it did.
     #[serde(default, skip_serializing_if = "is_false")]
     pub tempo_sync: bool,
+    /// How many of it are played in a row (engine/src/stacked.rs), written only where more than
+    /// one, so a patch from before autostack reads as it did.
+    #[serde(default = "one", skip_serializing_if = "is_one")]
+    pub autostack: u32,
     /// The name of the flow that holds it, left out for a module of the patch itself, so a
     /// patch with no flows reads as it did (docs/engine/flows.md).
     #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -308,6 +312,14 @@ pub struct SavedModule {
 
 fn is_false(x: &bool) -> bool {
     !*x
+}
+
+fn one() -> u32 {
+    1
+}
+
+fn is_one(x: &u32) -> bool {
+    *x == 1
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
@@ -553,6 +565,7 @@ pub fn save(document: &Document, name: Option<&str>) -> SavedPatch {
                     })
                     .collect(),
                 tempo_sync: document.tempo_synced(id) == Some(true),
+                autostack: document.stacked(id) as u32,
                 flow: document.flow(id).map(module_name),
             }
         })
@@ -846,6 +859,11 @@ pub fn load_finding(
         }
         if module.tempo_sync {
             document.set_tempo_synced(id, true).map_err(|e| what(&format!("{}, {e}", calmsynth_engine::TEMPO_SYNC)))?;
+        }
+        if module.autostack != 1 {
+            document
+                .set_stacked(id, module.autostack as usize)
+                .map_err(|e| what(&format!("{}, {e}", calmsynth_engine::AUTOSTACK)))?;
         }
         let inputs = document.module(id).expect("added above").inputs();
         for (name, value) in &upgraded(module) {

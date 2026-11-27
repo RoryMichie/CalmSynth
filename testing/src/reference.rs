@@ -424,7 +424,15 @@ pub fn render_one_sample_at_a_time_with_input(
         wires.extend(twins);
     }
     let latency_of = |body: usize| {
-        calmsynth_engine::zones::latency(specs[placed[body].module], placed[body].half, &config, placed[body].factor).0
+        calmsynth_engine::stacked::latency(
+            document,
+            ids[placed[body].module],
+            specs[placed[body].module],
+            placed[body].half,
+            &config,
+            placed[body].factor,
+        )
+        .0
     };
 
     // The order: repeatedly, the oldest module that waits on nothing still to come.
