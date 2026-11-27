@@ -329,6 +329,20 @@ impl Bank {
         let (mut left, mut right) = (vec![[0.0f32; 2]; modes].into_boxed_slice(), vec![[0.0f32; 2]; modes].into_boxed_slice());
         let points = bus_points(&board.design);
         let mass = board.mode_mass();
+        // What the microphones hear of each mode, the modes made alike as a piano's ribs and
+        // rim make them (`Board::evened`): for a pair spread, what the two hear together, and
+        // otherwise each its own.
+        let raw = |side: usize| -> Vec<Complex> {
+            (0..count).map(|m| hearing.heard.get(m).map_or(Complex::ZERO, |heard| heard[side])).collect()
+        };
+        let (heard_left, heard_right) = match spread {
+            None => (board.evened(&raw(0)), board.evened(&raw(1))),
+            Some(_) => {
+                let middle: Vec<Complex> = raw(0).iter().zip(&raw(1)).map(|(&l, &r)| (l + r).scale(0.5)).collect();
+                let middle = board.evened(&middle);
+                (middle.clone(), middle)
+            }
+        };
         for m in 0..count {
             let kept = exp2(-board.fall(m) / rate * std::f64::consts::LOG2_E);
             let phase = step_of(board.hertz(m) / rate);
@@ -337,7 +351,7 @@ impl Bank {
             for (bus, &point) in points.iter().enumerate() {
                 drive[bus * modes + m] = (board.shape(m, point) / (mass * rate)) as f32;
             }
-            let [l, r] = hearing.heard.get(m).copied().unwrap_or([Complex::ZERO; 2]);
+            let (l, r) = (heard_left[m], heard_right[m]);
             let (l, r) = match spread {
                 None => (l, r),
                 Some(spread) => {

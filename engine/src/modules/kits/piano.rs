@@ -28,8 +28,8 @@
 //!
 //! What a player sets is in two kinds. What the piano is made from is settings ([`KNOBS`]): the
 //! strings' stiffness and losses and how far out of tune they are, how readily the bridge moves
-//! and what it is to the strings, the board's size, stiffness, ribs, mass, and loss, and how its
-//! modes are spread between the microphones. A change to one works the piano out again, which
+//! and what it is to the strings, the board's size, stiffness, ribs, mass, and losses, how alike
+//! its modes are to the air, and how they are spread between the microphones. A change to one works the piano out again, which
 //! takes a moment and cuts what is sounding. What is done to a note as it is played is inputs:
 //! the hammers, the sustain, the dampers, and the levels, several of them in pairs, one for the
 //! bass end of the keyboard and one for the treble, as the instrument kit's are.
@@ -55,7 +55,7 @@ use std::sync::{Arc, Mutex};
 use calmsynth_dsp::decibels;
 use calmsynth_dsp::oscillator::{offset_of, sin_of_phase};
 use calmsynth_dsp::piano::bank::{self, BUSES, Bank, Hearing, MICROPHONES, Microphones};
-use calmsynth_dsp::piano::board::{Board, Design};
+use calmsynth_dsp::piano::board::{Board, Design, SCATTERED};
 use calmsynth_dsp::piano::scale::{Scale, Wire};
 use calmsynth_dsp::piano::strings::{self, Blow, Making, NoteModes};
 use calmsynth_dsp::piano::sympathetic::{self, Sympathetic};
@@ -136,7 +136,7 @@ const fn knob(
 }
 
 /// The kit's numbers, in the order [`PianoKit::knobs`] has them.
-const KNOBS: [Knob; 16] = [
+const KNOBS: [Knob; 18] = [
     knob("unison detune", "strings", "cents", 1.0, (0.0, 50.0), 0.1),
     knob("string stiffness", "strings", "", 1.0, (0.0, 8.0), 0.05),
     knob("string loss", "strings", "", 1.0, (0.05, 20.0), 0.1),
@@ -152,6 +152,8 @@ const KNOBS: [Knob; 16] = [
     knob("soundboard mass", "soundboard", "", 1.0, (0.25, 4.0), 0.05),
     knob("soundboard loss", "soundboard", "", 1.0, (0.1, 10.0), 0.1),
     knob("soundboard low cut", "soundboard", "Hz", 100.0, (10.0, 500.0), 5.0),
+    knob("soundboard air loss", "soundboard", "", 1.0, (0.0, 4.0), 0.05),
+    knob("soundboard evenness", "soundboard", "", SCATTERED as f32, (0.0, 1.0), 0.05),
     knob("microphone spread", "microphones", "", 0.5, (0.0, 1.0), 0.05),
 ];
 
@@ -262,7 +264,9 @@ impl PianoKit {
     pub const BOARD_MASS: usize = 12;
     pub const BOARD_LOSS: usize = 13;
     pub const BOARD_LOW_CUT: usize = 14;
-    pub const SPREAD: usize = 15;
+    pub const BOARD_AIR_LOSS: usize = 15;
+    pub const BOARD_EVENNESS: usize = 16;
+    pub const SPREAD: usize = 17;
 
     // The voice half's inputs, numbered as the module has them and as the voice body has them.
     // Those in pairs are for the bass end of the keyboard, A0, and the treble end, C8, a key
@@ -321,6 +325,8 @@ impl PianoKit {
         design.even = k(Self::BRIDGE_EVENNESS);
         design.mobile = k(Self::BRIDGE_MOBILITY);
         design.open = k(Self::BOARD_LOW_CUT);
+        design.air = k(Self::BOARD_AIR_LOSS);
+        design.scattered = k(Self::BOARD_EVENNESS);
         design
     }
 

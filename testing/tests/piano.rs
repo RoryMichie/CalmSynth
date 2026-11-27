@@ -313,6 +313,8 @@ fn the_settings_are_set_and_read_back() {
         "soundboard mass",
         "soundboard loss",
         "soundboard low cut",
+        "soundboard air loss",
+        "soundboard evenness",
         "microphone spread",
     ] {
         assert!(names.contains(&name), "{name}");
@@ -374,6 +376,8 @@ fn every_setting_and_every_hammer_input_changes_the_sound() {
         ("soundboard mass", 2.5),
         ("soundboard loss", 4.0),
         ("soundboard low cut", 400.0),
+        ("soundboard air loss", 3.0),
+        ("soundboard evenness", 0.0),
         ("microphone spread", 0.0),
     ] {
         let (mut patch, kit) = piano();

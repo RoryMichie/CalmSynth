@@ -34,7 +34,8 @@
 //!   outrun the air's. As stiff one way as the other (2500 and 1880), the board gave little
 //!   below 900 Hz, and the bass and the middle were 10 to 20 dB brighter than a grand's.
 //!
-//! Its loss factor, 0.02 and 8 / f more (0.05 at middle C, 0.1 at 100 Hz), makes a mode at 100
+//! Its loss factor, 0.01 and 8 / f more, with what each mode loses to the air it moves
+//! ([`Board::fall`]), some 0.04 at middle C and 0.1 at 100 Hz, makes a mode at 100
 //! Hz ring a fifth of a second and one at 5 kHz a fiftieth: the knock is long and low, and the
 //! treble is heard at once. The loss low down is more than wood's own, and stands for what a real
 //! board has and a plate has not, a bridge that joins many points and a rim that takes sound:
@@ -100,6 +101,15 @@
 //! microphone nearer where it moves, the modes a string rings are those that move at its bridge,
 //! and so a pair of microphones hears a note where it is. The lid, the rim, the room, and the
 //! sound from under the board are not here.
+//!
+//! # What the air takes
+//!
+//! Two things are a piano's and not a bare rectangle's. A mode loses to the air what it gives
+//! it ([`radiated`], [`Board::fall`]), so the modes heard best are stilled soonest. And the
+//! modes are made alike in what they give ([`Design::scattered`], [`Board::evened`]): a
+//! rectangle's come in families, a few of each sending a beam of sound and the rest next to
+//! none, where a board's ribs, bridges, and rim scatter every one of them. Without the two, a
+//! tap anywhere on the board was heard with a hump 10 to 13 dB tall about 540 Hz.
 
 use std::f64::consts::{PI, TAU};
 
@@ -144,6 +154,13 @@ impl Microphone {
     }
 }
 
+/// How far a grand's modes are alike in what they give the air ([`Design::scattered`]).
+pub const SCATTERED: f64 = 0.75;
+
+/// Over how many times a mode's frequency, either side, the modes are kept as loud together as
+/// they were when they are made alike ([`Board::evened`]).
+const KEPT_WITHIN: f64 = 4.0;
+
 /// The most modes a board has.
 pub const MOST_MODES: usize = 1024;
 
@@ -174,6 +191,12 @@ pub struct Design {
     /// where the wavelength is long beside the board. A grand's A0 has next to nothing at its
     /// first two partials, 27 and 55 Hz, and most at its third.
     pub open: f64,
+    /// How much a mode loses for what it gives the air, as so many times what a board giving
+    /// sound from one face loses ([`Board::fall`]): 1 for a piano's, 0 for none.
+    pub air: f64,
+    /// How far the board's modes are alike in what they give the air, from 0, each as a bare
+    /// rectangle's is, to 1, each as the modes about it are on average ([`Board::evened`]).
+    pub scattered: f64,
     /// How many modes, the lowest so many.
     pub modes: usize,
 }
@@ -187,12 +210,14 @@ impl Design {
             stiff_across: 20_000.0,
             stiff_back: 235.0,
             mass: 5.0,
-            loss: 0.02,
+            loss: 0.01,
             low_loss: 8.0,
             bridge_from: 800.0,
             even: 0.5,
             mobile: 1.0,
             open: 100.0,
+            air: 1.0,
+            scattered: SCATTERED,
             modes: modes.clamp(1, MOST_MODES),
         }
     }
@@ -301,6 +326,81 @@ pub struct Board {
     hertz: Box<[f64]>,
     /// Each mode's half waves across and from front to back.
     waves: Box<[[u16; 2]]>,
+    /// How well each mode gives its sound to the air, beside a piston of the board's size moving
+    /// as fast ([`radiated`]).
+    given: Box<[f64]>,
+}
+
+/// For each mode, the mean of `of` over the modes from 1 / `within` to `within` times its
+/// frequency, as `size` sizes each: what the modes about it come to.
+pub fn evened_about<T: Copy>(hertz: &[f64], of: &[T], within: f64, size: impl Fn(T) -> f64) -> Vec<f64> {
+    let (mut from, mut to, mut sum) = (0, 0, 0.0);
+    let mut about = Vec::with_capacity(hertz.len());
+    for &at in hertz {
+        while to < hertz.len() && hertz[to] <= within * at {
+            sum += size(of[to]);
+            to += 1;
+        }
+        while hertz[from] < at / within {
+            sum -= size(of[from]);
+            from += 1;
+        }
+        about.push((sum / (to - from) as f64).max(0.0));
+    }
+    about
+}
+
+/// `own` so far toward `about`, in proportion: own^(1 - by) * about^by, and nothing of nothing.
+pub fn blend(own: f64, about: f64, by: f64) -> f64 {
+    if own > 0.0 && about > 0.0 { libm::pow(own, 1.0 - by) * libm::pow(about, by) } else { own.max(0.0) * (1.0 - by) }
+}
+
+/// The square of the size of the integral of sin(q x) e^(i a x) over a length, q being so many
+/// half waves in the length: what a mode's shape one way sends in the direction whose wavenumber
+/// along the board is `a`.
+fn sent(half_waves: u16, length: f64, a: f64) -> f64 {
+    let q = f64::from(half_waves) * PI / length;
+    // Where the two agree the integral is half the length.
+    if ((a - q) * length).abs() < 1e-3 {
+        return 0.25 * length * length;
+    }
+    let sign = if half_waves % 2 == 0 { 1.0 } else { -1.0 };
+    2.0 * q * q * (1.0 - sign * libm::cos(a * length)) / ((q * q - a * a) * (q * q - a * a))
+}
+
+/// How well mode (`across`, `back`) of a board `width` by `depth`, set in a wall and ringing at
+/// `hertz`, gives its sound to the air on one face: the power it gives, over what a piston of the
+/// board's size would give moving as fast on average (Wallace, 1972). Far below 1 for a mode
+/// whose waves are slower than the air's, whose humps and hollows cancel one another all but at
+/// the edges; about 1 for one whose waves are faster; and most, some 2 or 3, where the two are as
+/// fast, the mode's sound then leaving along the board.
+///
+/// ```text
+/// given = 4 k / (pi^2 A) * integral over a from 0 to k of X(a) *
+///         integral over u from 0 to pi / 2 of Y(sqrt(k^2 - a^2) sin u)
+/// ```
+///
+/// k the air's wavenumber, A the board's area, and X and Y what the shape each way sends
+/// ([`sent`]): the far sound's power summed over every direction above the board, with the
+/// directions counted by their wavenumbers along it.
+pub fn radiated(across: u16, back: u16, width: f64, depth: f64, hertz: f64) -> f64 {
+    let k = TAU * hertz / SOUND;
+    // Four points to each lobe of what a shape sends, each way.
+    let steps = |length: f64| ((4.0 * k * length / PI).ceil() as usize).clamp(24, 4096);
+    let (na, nu) = (steps(width), steps(depth * PI / 2.0));
+    let mut sum = 0.0;
+    for i in 0..na {
+        let a = k * (i as f64 + 0.5) / na as f64;
+        let reach = (k * k - a * a).max(0.0).sqrt();
+        let mut inner = 0.0;
+        for j in 0..nu {
+            let u = 0.5 * PI * (j as f64 + 0.5) / nu as f64;
+            inner += sent(back, depth, reach * libm::sin(u));
+        }
+        sum += sent(across, width, a) * inner;
+    }
+    let (da, du) = (k / na as f64, 0.5 * PI / nu as f64);
+    4.0 * k / (PI * PI * width * depth) * sum * da * du
 }
 
 impl Board {
@@ -327,11 +427,39 @@ impl Board {
         let sure = square(side, 1).min(square(1, side));
         pairs.retain(|pair| pair.0 < sure);
         pairs.truncate(count);
-        Self {
-            design,
-            hertz: pairs.iter().map(|pair| pair.0.sqrt() / TAU).collect(),
-            waves: pairs.iter().map(|pair| [pair.1 as u16, pair.2 as u16]).collect(),
+        let hertz: Box<[f64]> = pairs.iter().map(|pair| pair.0.sqrt() / TAU).collect();
+        // What each mode gives the air, the costly part, a few modes at a time on every core.
+        let mut own = vec![0.0f64; pairs.len()];
+        let workers = std::thread::available_parallelism().map_or(1, |n| n.get()).clamp(1, 16);
+        let next = std::sync::atomic::AtomicUsize::new(0);
+        const AT_A_TIME: usize = 8;
+        let parts = std::sync::Mutex::new(Vec::new());
+        std::thread::scope(|scope| {
+            for _ in 0..workers {
+                let (next, parts, pairs, hertz) = (&next, &parts, &pairs, &hertz);
+                scope.spawn(move || {
+                    loop {
+                        let from = next.fetch_add(AT_A_TIME, std::sync::atomic::Ordering::Relaxed);
+                        if from >= pairs.len() {
+                            break;
+                        }
+                        let to = (from + AT_A_TIME).min(pairs.len());
+                        let part: Vec<f64> = (from..to)
+                            .map(|m| radiated(pairs[m].1 as u16, pairs[m].2 as u16, design.width, design.depth, hertz[m]))
+                            .collect();
+                        parts.lock().expect("no mode panics").push((from, part));
+                    }
+                });
+            }
+        });
+        for (from, part) in parts.into_inner().expect("no mode panics") {
+            own[from..from + part.len()].copy_from_slice(&part);
         }
+        // Scattered: each mode's toward the mean of those within an octave of it.
+        let about = evened_about(&hertz, &own, 2.0, |given| given);
+        let scattered = design.scattered.clamp(0.0, 1.0);
+        let given = own.iter().zip(&about).map(|(&own, &about)| blend(own, about, scattered)).collect();
+        Self { design, hertz, waves: pairs.iter().map(|pair| [pair.1 as u16, pair.2 as u16]).collect(), given }
     }
 
     pub fn count(&self) -> usize {
@@ -343,9 +471,72 @@ impl Board {
         self.hertz[m]
     }
 
-    /// Mode `m`'s fall, in nepers a second: pi * (loss + low_loss / f) * f.
+    /// How well mode `m` gives its sound to the air: its own ([`radiated`]), scattered
+    /// ([`Board::evened`]).
+    pub fn given(&self, m: usize) -> f64 {
+        self.given[m]
+    }
+
+    /// What a microphone hears of each mode, `heard` as [`Board::heard`] has it mode by mode,
+    /// with the modes made alike by [`Design::scattered`]: each keeps its phase, and its size
+    /// goes so far toward the root mean square size of the modes within an octave of it,
+    ///
+    /// ```text
+    /// |heard'| = |heard|^(1 - scattered) * about^scattered
+    /// ```
+    ///
+    /// and then by as much as leaves the modes within [`KEPT_WITHIN`] either side as loud
+    /// together as they were, so that the board is as bright and as loud as it was and only
+    /// smoother: over two octaves either side and not one, or what the loudest modes had is
+    /// handed to their near neighbours, and the hump is a wider one.
+    ///
+    /// A bare rectangle's modes come in families, one for each count of half waves across the
+    /// ribs, and what the air takes of them is all or nothing: the first few of a family send a
+    /// beam of sound along the board, loudest low over its front where a player sits, and the
+    /// rest, whose humps and hollows cancel, send next to none. With the board as stiff along
+    /// its ribs as it is here, the families of 1, 3, and 5 half waves begin at 56, 461, and 1272
+    /// Hz, so a tap anywhere was heard with a hump 10 to 13 dB tall from 480 to 600 Hz, three
+    /// modes each 25 dB over the common run, and the stretch below it all but empty (Rory, 28
+    /// November 2026: "the board of the piano has a very strong resonance... even the hammer
+    /// triggers it, and specific notes can make it sing unpleasantly"). A piano's board is no
+    /// such thing: its ribs are apart, its bridges cross them, and its rim is no rectangle, and
+    /// each scatters a wave into every direction, so that its modes are far more alike, none
+    /// silent and none a beam. That is stood for here, as the mean at the bridge is by
+    /// [`Design::even`]; what the modes lose to the air ([`Board::fall`]) is evened the same,
+    /// by their mean, since a mode heard more gives more.
+    pub fn evened(&self, heard: &[Complex]) -> Vec<Complex> {
+        let hertz = &self.hertz[..heard.len()];
+        let about = evened_about(hertz, heard, 2.0, |heard: Complex| heard.norm());
+        let before = evened_about(hertz, heard, KEPT_WITHIN, |heard: Complex| heard.norm());
+        let scattered = self.design.scattered.clamp(0.0, 1.0);
+        let evened: Vec<Complex> = heard
+            .iter()
+            .zip(&about)
+            .map(|(&heard, &about)| {
+                let own = heard.abs();
+                if own > 0.0 { heard.scale(blend(own, about.sqrt(), scattered) / own) } else { heard }
+            })
+            .collect();
+        let after = evened_about(hertz, &evened, KEPT_WITHIN, |heard: Complex| heard.norm());
+        evened
+            .iter()
+            .zip(before.iter().zip(&after))
+            .map(|(&heard, (&before, &after))| if after > 0.0 { heard.scale((before / after).sqrt()) } else { heard })
+            .collect()
+    }
+
+    /// Mode `m`'s fall, in nepers a second: the wood's and the rim's, pi * (loss + low_loss / f)
+    /// * f, and what it loses to the air, air * rho_air * c * given / (2 mass). The last is a
+    /// piston's from one face: a board moving at v gives the air rho_air c v^2 watts a square
+    /// metre from a face, and holds mass v^2 joules a square metre at its fastest, so its
+    /// motion falls by rho_air c / (2 mass) nepers a second for each face, 41 at 5 kg a square
+    /// metre, and a mode by `given` times that. So the modes the air hears best are the ones it
+    /// stills soonest. One face and not two, because this plate, as stiff along its ribs as it
+    /// is, gives the air more below 1 kHz than a piano's board does; with one, the whole loss is
+    /// what is measured of grands' boards, 2 to 4 percent from 500 Hz to 3 kHz (Ege, 2009).
     pub fn fall(&self, m: usize) -> f64 {
-        PI * (self.design.loss * self.hertz[m] + self.design.low_loss)
+        let air = self.design.air.max(0.0) * AIR * SOUND * self.given[m] / (2.0 * self.design.mass);
+        PI * (self.design.loss * self.hertz[m] + self.design.low_loss) + air
     }
 
     /// Each mode's own mass, in kilograms: a quarter of the board's.
@@ -527,6 +718,57 @@ mod tests {
         let turned = Microphone::cardioid(above.at, [0.0, 0.0, 1.0]);
         assert!((board.heard(0, &facing).abs() / heard.abs() - 1.0).abs() < 0.01);
         assert!(board.heard(0, &turned).abs() < 0.01 * heard.abs());
+    }
+
+    /// A mode whose waves are far slower than the air's gives it little, and one whose waves are
+    /// far faster gives it what a piston does; what a mode gives is what stills it, over the
+    /// wood's own loss, and nothing where the air takes nothing.
+    #[test]
+    fn a_mode_gives_the_air_what_its_waves_let_it_and_loses_as_much() {
+        let design = Design::grand(128);
+        // Twenty half waves from front to back at 100 Hz: 14 cm a wave, where the air's is 3.4 m.
+        assert!(radiated(1, 20, design.width, design.depth, 100.0) < 0.02);
+        // One hump over the whole board at 5 kHz: a piston.
+        let piston = radiated(1, 1, design.width, design.depth, 5000.0);
+        assert!((0.8..=1.3).contains(&piston), "{piston}");
+        let board = Board::new(design);
+        let still = Board::new(Design { air: 0.0, ..design });
+        for m in 0..board.count() {
+            let wood = PI * (design.loss * board.hertz(m) + design.low_loss);
+            assert!((still.fall(m) - wood).abs() < 1e-9);
+            assert!(board.fall(m) >= wood && board.fall(m) <= wood + 0.5 * AIR * SOUND * 4.0 / design.mass, "mode {m}");
+        }
+        assert!((0..board.count()).any(|m| board.fall(m) > 1.3 * still.fall(m)));
+    }
+
+    /// A bare rectangle's modes are heard all or nothing, a few of them many times over those
+    /// about them; scattered as a piano's are, none is, and the modes together are as loud as
+    /// they were.
+    #[test]
+    fn no_mode_is_heard_far_over_those_about_it() {
+        let design = Design::grand(128);
+        let player = Microphone::all_round([0.45 * design.width, -0.25, 0.45]);
+        // The most any mode from 300 Hz up is heard over the root mean square of those within
+        // an octave of it, and the modes' whole power.
+        let measured = |scattered: f64| {
+            let board = Board::new(Design { scattered, ..design });
+            let own: Vec<Complex> = (0..board.count()).map(|m| board.heard(m, &player)).collect();
+            let heard = board.evened(&own);
+            let hertz: Vec<f64> = (0..board.count()).map(|m| board.hertz(m)).collect();
+            let about = evened_about(&hertz, &heard, 2.0, |heard: Complex| heard.norm());
+            let most = (0..board.count())
+                .filter(|&m| hertz[m] > 300.0)
+                .map(|m| heard[m].abs() / about[m].sqrt())
+                .fold(0.0, f64::max);
+            (most, heard.iter().map(|heard| heard.norm()).sum::<f64>())
+        };
+        let (bare, bare_power) = measured(0.0);
+        let (grand, grand_power) = measured(SCATTERED);
+        let (even, _) = measured(1.0);
+        assert!(bare > 2.5, "{bare}");
+        assert!(grand < 1.6 && grand < 0.6 * bare, "{grand} beside {bare}");
+        assert!(even < 1.25, "{even}");
+        assert!((grand_power / bare_power).log2().abs() < 0.6, "{grand_power} beside {bare_power}");
     }
 
     /// A microphone nearer one side hears a high mode there sooner and louder than one far

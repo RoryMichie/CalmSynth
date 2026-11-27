@@ -7970,6 +7970,14 @@ static ABOUT: &[About] = &[
                 "The frequency below which the soundboard gives less and less sound to the air, in hertz. 100 is the default: a real board is too small to push out its lowest notes, so a grand's bottom octave is heard mostly by its overtones. Lower it for more weight in the bass, raise it for a lighter one.",
             ),
             (
+                "soundboard air loss",
+                "How much the soundboard is quietened by the air it moves, as a multiple of the default, from 0 to 4. The resonances that send the most sound into the air are the ones the air stops soonest, which keeps any one of them from ringing over the rest. Lower lets the board's loudest resonances ring longer and stand out more. Higher makes the board drier, and the treble a little duller.",
+            ),
+            (
+                "soundboard evenness",
+                "How alike the soundboard's resonances are in loudness, from 0 to 1. 0.75 is the default. A real board's ribs, bridges, and curved rim scatter its vibration, so no one resonance is much louder than its neighbours. At 0 the board is a bare flat rectangle, which has a few very loud resonances, the strongest near 500 Hz, heard as a hollow knock on every attack and a ring on notes near them. At 1 every resonance is as loud as those around it, the smoothest piano.",
+            ),
+            (
                 "microphone spread",
                 "How wide the soundboard's own ringing is between the two microphones, from 0 to 1. 0.5 is the default. At 0 both microphones hear the board alike, and only the direct sound places each note. Higher makes the body of the sound wider. It does not apply to the wide microphones, which hear the board as it is.",
             ),
