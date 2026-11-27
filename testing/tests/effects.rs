@@ -490,8 +490,11 @@ fn a_compressor_holds_a_steady_sound_to_its_curve() {
     assert!((heard - expected).abs() < 0.01, "{heard} dB, not {expected}");
     let reduction = steady_through(0.5, compressor, Compressor::REDUCTION);
     assert!((reduction[23_999] - (x - expected)).abs() < 0.01, "{}", reduction[23_999]);
-    // Within its attack, 20 ms, it has gone 60 dB of the way: all but a thousandth.
-    assert!((reduction[960] / (x - expected) - 0.999).abs() < 0.002, "{}", reduction[960]);
+    // Its attack, 3 ms, is a time constant: 144 samples in it has gone 1 - 1/e of the way, 63
+    // percent, and ln 1000 times as long in, 60 dB of it, all but a thousandth.
+    let gone = 1.0 - (-1.0f32).exp();
+    assert!((reduction[143] / (x - expected) - gone).abs() < 0.002, "{}", reduction[143]);
+    assert!((reduction[994] / (x - expected) - 0.999).abs() < 0.0005, "{}", reduction[994]);
 }
 
 #[test]
@@ -519,10 +522,12 @@ fn a_compressor_raises_a_quiet_sound_to_its_upward_curve_and_no_further_than_its
 }
 
 #[test]
-fn a_follower_rises_60_db_of_the_way_in_its_attack() {
+fn a_follower_rises_63_percent_of_the_way_in_its_attack() {
     let level = steady_through(1.0, Follower { attack: 0.01, release: 0.1 }, 0);
-    // 480 samples: the 480th has 1 / 1000 of the way left.
-    assert!((level[479] - 0.999).abs() < 1e-4, "{}", level[479]);
+    // A time constant of 480 samples: the 480th has 1 / e of the way left, and the one ln 1000
+    // times as far on, 1 / 1000 of it, 60 dB.
+    assert!((level[479] - (1.0 - (-1.0f32).exp())).abs() < 1e-3, "{}", level[479]);
+    assert!((level[3315] - 0.999).abs() < 1e-4, "{}", level[3315]);
     assert!(level.iter().all(|&l| (0.0..=1.0).contains(&l)));
 }
 

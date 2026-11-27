@@ -26,11 +26,12 @@ use crate::module::{
     Combines, Each, EngineConfig, Input, Module, ModuleSpec, Note, Numbering, Output, Voice, VoiceInputs, VoiceOutputs,
     Voicing,
 };
+use crate::modules::dynamics::left_each_sample;
 use crate::settings::{Setting, SettingChange, SettingValue};
 
 /// A vocoder of so many bands, 4 to 1024, a setting; the most is a guard against a slip of the
 /// keyboard, as the band splitter's is. Each band's filters and level are boxed with the voice and
-/// declared in its memory. The attack and release are seconds to go 60 dB of the way.
+/// declared in its memory. The attack and release are time constants.
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct Vocoder {
     pub bands: usize,
@@ -52,7 +53,7 @@ impl Vocoder {
 
 impl Default for Vocoder {
     fn default() -> Self {
-        Self { bands: 16, low: 100.0, high: 8000.0, attack: 0.01, release: 0.1 }
+        Self { bands: 16, low: 100.0, high: 8000.0, attack: 0.0015, release: 0.015 }
     }
 }
 
@@ -92,8 +93,9 @@ impl ModuleSpec for Vocoder {
     }
 
     fn own_inputs(&self) -> Vec<Input> {
-        let seconds =
-            |name, rest| Input::parameter(name, rest, Combines::Adds).unit("seconds").depth(0.0, 0.1).nudged_by(0.005);
+        let seconds = |name, rest| {
+            Input::parameter(name, rest, Combines::Adds).unit("seconds").depth(0.0, 0.02).nudged_by(0.0005)
+        };
         vec![
             Input::audio("carrier"),
             Input::audio("modulator"),
@@ -138,10 +140,7 @@ impl Voice for VocoderVoice {
             [Vocoder::LOW, Vocoder::HIGH, Vocoder::ATTACK, Vocoder::RELEASE].map(|port| inputs.mono(port));
         let [left, right] = outputs.stereo(0);
         let bands = self.bands;
-        // What is left of the way each sample: 10^(-3 / (seconds * rate)), 60 dB in the seconds.
-        let left_each = |seconds: f32| {
-            if seconds.is_nan() || seconds <= 0.0 { 0.0 } else { libm::powf(10.0, -3.0 / (seconds * self.rate)) }
-        };
+        let left_each = |seconds: f32| left_each_sample(seconds, self.rate);
         for at in 0..carrier[0].len() {
             let (lo, hi) = (low[at].max(10.0), high[at].max(20.0));
             // The bands' spacing, as a ratio: band b's centre is lo * step^b.

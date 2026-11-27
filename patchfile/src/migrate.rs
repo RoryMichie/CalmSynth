@@ -55,6 +55,9 @@ pub fn migrated(saved: &SavedPatch) -> Cow<'_, SavedPatch> {
     if patch.calmsynth < 11 {
         to_format_11(&mut patch);
     }
+    if patch.calmsynth < 13 {
+        to_format_13(&mut patch);
+    }
     patch.calmsynth = FORMAT;
     Cow::Owned(patch)
 }
@@ -82,6 +85,81 @@ pub fn module_now(saved: &SavedPatch, module: &str) -> String {
         name = "master".into();
     }
     name
+}
+
+/// How many time constants a time to go 60 dB of the way is: ln 1000. Before format 13 an
+/// attack of t seconds left 10^(-3 / (t rate)) of the way each sample, and since, e^(-1 / (t
+/// rate)); the two are one curve where the new t is the old over this.
+const T60_IN_TIME_CONSTANTS: f64 = 6.907_755_278_982_137;
+
+/// Whether an input of a kind, by the kind's shortname as format 12 had it, was a time to go
+/// 60 dB of the way that format 13 makes a time constant: the attack and release of the
+/// compressors, the followers, the vocoder, the buffer glitch, and the lag, and the auto
+/// morph's smoothing. A multiband compressor's are each band's, "band 2 attack", and the shared
+/// ones it had once, which the loader gives to every band. The lag's glide is left, the time to
+/// arrive; so are an envelope's stages and every decay of what rings, which are times to fall
+/// 60 dB still (docs/principles.md, section 1).
+fn was_60_db_of_the_way(kind: &str, input: &str) -> bool {
+    let kind = calmsynth_engine::kinds::renamed(crate::old_kind(kind)).unwrap_or(kind);
+    match kind {
+        "compressor"
+        | "spectral compressor"
+        | "envelope follower"
+        | "sample interleaver"
+        | "vocoder"
+        | "buffer glitch"
+        | "compressor (additive)"
+        | "lag" => matches!(input, "attack" | "release"),
+        "multiband compressor" => {
+            matches!(input, "attack" | "release") || input.ends_with(" attack") || input.ends_with(" release")
+        }
+        "auto morph" => input == "smoothing",
+        _ => false,
+    }
+}
+
+/// From format 12 to format 13, the change of 28 November 2026 (Rory: "I've been bitten one too
+/// many times by the weird compressor attack/release values we have, and am now going to punish
+/// them by standardizing them"): an attack, a release, and a smoothing are time constants, the
+/// seconds to go 63 percent of the way, as most compressors show, where they were the seconds
+/// to go 60 dB of it, ln 1000 = 6.908 times as long ([`was_60_db_of_the_way`]). Each such rest is
+/// divided by that, and plays the curve it did. A modulation into one that adds has its minimum
+/// and maximum divided likewise, and what adds to those in turn; one that multiplies is left,
+/// as it scales the new rest as it scaled the old. An input the file does not say rests where a
+/// new one does, which is where it did, rounded.
+fn to_format_13(patch: &mut SavedPatch) {
+    let by = (1.0 / T60_IN_TIME_CONSTANTS) as f32;
+    let mut kinds = Vec::new();
+    for module in &mut patch.modules {
+        for (input, rest) in module.rests.iter_mut() {
+            if !was_60_db_of_the_way(&module.kind, input) {
+                continue;
+            }
+            if let Some(seconds) = rest.as_f64() {
+                *rest = Value::from((seconds / T60_IN_TIME_CONSTANTS) as f32);
+            }
+        }
+        kinds.push((module.name.clone(), module.kind.clone()));
+    }
+    let modulations: Vec<String> = patch
+        .connections
+        .iter()
+        .filter(|c| c.combines == SavedCombines::Adds && c.from.1 == "modulation")
+        .filter(|c| kinds.iter().any(|(name, kind)| *name == c.to.0 && was_60_db_of_the_way(kind, &c.to.1)))
+        .filter(|c| patch.modules.iter().any(|m| m.name == c.from.0 && m.kind == "modulation"))
+        .map(|c| c.from.0.clone())
+        .collect();
+    let mut done: Vec<&String> = Vec::new();
+    for modulation in &modulations {
+        // One modulation into two such inputs is scaled once.
+        if done.contains(&modulation) {
+            continue;
+        }
+        done.push(modulation);
+        let Some(ends) = ends_of(patch, modulation) else { continue };
+        set_ends(patch, modulation, ends.map(|end| end * by));
+        scale_what_moves(patch, modulation, by, 0);
+    }
 }
 
 /// From format 10 to format 11, the change of 10 November 2026: an Airwindows effect of the

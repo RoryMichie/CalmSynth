@@ -1463,7 +1463,7 @@ mod phase_loudest_lag {
 
     #[test]
     fn the_lag_rises_at_its_attack_and_holds_still() {
-        // A sine at A3 through a lag of a second's attack, from a tenth of a second in to two
+        // A sine at A3 through a lag of 0.15 s attack, from a tenth of a second in to two
         // tenths; with no attack, at its level; held from the start, never heard.
         let sine = |attack: f32, hold: f32| {
             let (mut patch, ids) = through(Harmonics::of(HarmonicShape::Sine, 1), vec![Arc::new(Lag::default())]);
@@ -1472,9 +1472,9 @@ mod phase_loudest_lag {
             let heard = render(&patch, CONFIG, &[9600], &[pressed(0, 57)]);
             level(&heard.left[4800..9600], 220.0)
         };
-        let (slow, quick, held) = (sine(1.0, 0.0), sine(0.0, 0.0), sine(0.0, 1.0));
-        // 60 dB of the way in the attack: 1 - 10^(-3 t / attack), 0.645 about 0.15 s in.
-        assert!((slow - 0.645).abs() < 0.02 && (quick - 1.0).abs() < 3e-3 && held < 1e-6, "{slow}, {quick}, {held}");
+        let (slow, quick, held) = (sine(0.15, 0.0), sine(0.0, 0.0), sine(0.0, 1.0));
+        // The attack is a time constant: 1 - e^(-t / attack), 0.625 on average over that tenth.
+        assert!((slow - 0.625).abs() < 0.02 && (quick - 1.0).abs() < 3e-3 && held < 1e-6, "{slow}, {quick}, {held}");
     }
 
     #[test]

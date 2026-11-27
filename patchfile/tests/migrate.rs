@@ -467,7 +467,8 @@ fn a_patch_before_format_12_keeps_its_one_signals_past_the_sum() {
     patch.connect(voiced.port(0), sum.port(SummedVoices::AUDIO)).unwrap();
     patch.connect(sum.port(0), output.port(0)).unwrap();
     let name = |document: &Document, id| document.name(id).unwrap().to_string();
-    let (drone, voiced, sum, output) = (name(&patch, drone), name(&patch, voiced), name(&patch, sum), name(&patch, output));
+    let (drone, voiced, sum, output) =
+        (name(&patch, drone), name(&patch, voiced), name(&patch, sum), name(&patch, output));
     let joins = |saved: &calmsynth_patchfile::SavedPatch, from: &str, to: &str| {
         saved.connections.iter().any(|c| c.from.0 == from && c.to.0 == to)
     };
@@ -484,4 +485,75 @@ fn a_patch_before_format_12_keeps_its_one_signals_past_the_sum() {
     assert!(joins(&loaded, &voiced, &sum) && joins(&loaded, &sum, &output));
     let once_more = save(&load(&loaded).unwrap(), None);
     assert_eq!(once_more.connections.len(), loaded.connections.len());
+}
+
+/// A patch as format 12 wrote it: a compressor, a multiband compressor's band, a lag, and an
+/// envelope, with a modulation adding to the compressor's attack, another adding to that one's
+/// maximum, and one multiplying its release.
+const FORMAT_12: &str = r#"{
+  "calmsynth": 12,
+  "name": "Times",
+  "modules": [
+    { "kind": "output", "name": "master", "voicing": "global", "settings": {}, "rests": {} },
+    { "kind": "MIDI notes", "name": "MIDI notes", "voicing": "per_input_note", "settings": {}, "rests": {} },
+    { "kind": "compressor", "name": "comp1", "voicing": "global", "settings": {},
+      "rests": { "attack": 0.02, "release": 0.25, "threshold": -18.0 } },
+    { "kind": "multiband compressor", "name": "multi", "voicing": "global", "settings": {},
+      "rests": { "band 2 attack": 0.028, "band 2 release": 0.33, "time": 1.0 } },
+    { "kind": "lag", "name": "lag1", "voicing": "follow", "settings": {},
+      "rests": { "attack": 0.05, "release": 0.5, "glide": 0.1 } },
+    { "kind": "envelope", "name": "env1", "voicing": "per_voice", "settings": {},
+      "rests": { "attack": 0.01, "decay": 0.3, "release": 0.4 } },
+    { "kind": "basic waves", "name": "lfo", "voicing": "global", "settings": {}, "rests": {} },
+    { "kind": "modulation", "name": "mod1", "voicing": "follow",
+      "settings": { "lowest": 0.0, "highest": 1.0 }, "rests": { "minimum": 0.0, "maximum": 0.1 } },
+    { "kind": "modulation", "name": "mod2", "voicing": "follow",
+      "settings": { "lowest": 0.0, "highest": 1.0 }, "rests": { "minimum": 0.0, "maximum": 0.05 } },
+    { "kind": "modulation", "name": "mod3", "voicing": "follow",
+      "settings": { "lowest": 0.0, "highest": 1.0 }, "rests": { "minimum": 0.5, "maximum": 2.0 } }
+  ],
+  "connections": [
+    { "from": ["comp1", "audio"], "to": ["master", "audio"], "delayed": false, "combines": "adds" },
+    { "from": ["lfo", "audio"], "to": ["mod1", "signal"], "delayed": false, "combines": "adds" },
+    { "from": ["mod1", "modulation"], "to": ["comp1", "attack"], "delayed": false, "combines": "adds" },
+    { "from": ["lfo", "audio"], "to": ["mod2", "signal"], "delayed": false, "combines": "adds" },
+    { "from": ["mod2", "modulation"], "to": ["mod1", "maximum"], "delayed": false, "combines": "adds" },
+    { "from": ["lfo", "audio"], "to": ["mod3", "signal"], "delayed": false, "combines": "adds" },
+    { "from": ["mod3", "modulation"], "to": ["comp1", "release"], "delayed": false, "combines": "multiplies" }
+  ],
+  "tables": []
+}"#;
+
+/// Rory, 28 November 2026: an attack, a release, and a smoothing are time constants, as most
+/// compressors show, where they were times to go 60 dB of the way, ln 1000 times as long. A
+/// patch from before has each divided by that, so it plays the curve it did: the compressor's
+/// 20 and 250 ms are 2.9 and 36.2. What added up to 100 ms to the attack adds up to 14.5, and
+/// what moved that by 50 ms moves it by 7.2; what multiplied the release still multiplies it by
+/// as much. The lag's glide, the time to arrive, and the envelope's stages are left. Saved, it
+/// is in this format and not divided again.
+#[test]
+fn a_time_to_go_60_db_of_the_way_becomes_its_time_constant() {
+    let saved = from_text(FORMAT_12).unwrap();
+    let now = migrated(&saved);
+    assert_eq!(now.calmsynth, FORMAT);
+    let k = 1000f64.ln();
+    let near = |a: Option<f64>, b: f64| (a.unwrap() - b).abs() < 1e-6 * b.abs().max(1.0);
+    assert!(near(rest(&now, "comp1", "attack"), 0.02 / k) && near(rest(&now, "comp1", "release"), 0.25 / k));
+    assert!(near(rest(&now, "comp1", "threshold"), -18.0));
+    assert!(near(rest(&now, "multi", "band 2 attack"), 0.028 / k));
+    assert!(near(rest(&now, "multi", "band 2 release"), 0.33 / k));
+    assert!(near(rest(&now, "multi", "time"), 1.0));
+    assert!(near(rest(&now, "lag1", "attack"), 0.05 / k) && near(rest(&now, "lag1", "release"), 0.5 / k));
+    assert!(near(rest(&now, "lag1", "glide"), 0.1));
+    for (stage, seconds) in [("attack", 0.01), ("decay", 0.3), ("release", 0.4)] {
+        assert!(near(rest(&now, "env1", stage), seconds), "the envelope's {stage}");
+    }
+    assert!(near(rest(&now, "mod1", "minimum"), 0.0) && near(rest(&now, "mod1", "maximum"), 0.1 / k));
+    assert!(near(rest(&now, "mod2", "maximum"), 0.05 / k));
+    assert!(near(rest(&now, "mod3", "minimum"), 0.5) && near(rest(&now, "mod3", "maximum"), 2.0));
+    let again = save(&load(&saved).unwrap(), None);
+    assert_eq!(again.calmsynth, FORMAT);
+    assert!(near(rest(&again, "comp1", "attack"), 0.02 / k));
+    let once_more = save(&load(&again).unwrap(), None);
+    assert!(near(rest(&once_more, "comp1", "attack"), 0.02 / k));
 }

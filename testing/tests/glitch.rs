@@ -146,7 +146,8 @@ fn feedback_fades_it_and_its_release_holds_the_voice() {
     assert!(peak(&heard[4000..12_000]) < 1e-5);
     let (patch, _, _) = glitching(source, BufferGlitch::default());
     let heard = render(&patch, CONFIG, &[24_000], &[pressed(0, 60), released(12_000, 60)]).left;
-    // Its release is 13.8 ms to fall 60 dB; the voice is let go once it has, at a chunk.
+    // Its release, a time constant of 2 ms, has fallen 60 dB in 13.8 ms; the voice is let go once
+    // it has, at a chunk.
     assert!(peak(&heard[12_000..12_100]) > 0.1);
     assert!(heard[13_000..].iter().all(|&s| s == 0.0));
 }

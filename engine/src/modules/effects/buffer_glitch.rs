@@ -41,7 +41,7 @@ use crate::module::{
     Combines, Each, EngineConfig, Input, Module, ModuleSpec, Note, Numbering, Output, Voice, VoiceInputs, VoiceOutputs,
     Voicing,
 };
-use crate::modules::dynamics::seconds_input;
+use crate::modules::dynamics::{left_each_sample, seconds_input};
 use crate::settings::{Setting, SettingChange, SettingValue};
 
 const TUNINGS: &[&str] = &["whole samples", "exact"];
@@ -51,8 +51,8 @@ const OPEN_TONE: f32 = 20_000.0;
 const SHORTEST: f32 = 3.0;
 
 /// A buffer glitch. The tuning holds the period to whole samples, rounded up as Buffr Glitch's
-/// is, or exact, read between samples by the cubic. The attack and release are in seconds to go
-/// 60 dB of the way.
+/// is, or exact, read between samples by the cubic. The attack and release are time
+/// constants.
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct BufferGlitch {
     pub pitch: f32,
@@ -82,14 +82,14 @@ impl BufferGlitch {
 }
 
 impl Default for BufferGlitch {
-    /// Buffr Glitch's: its crossfade, attack, and release of 2 ms, the last two time constants as
-    /// times to go 60 dB of the way, and its lowest note, MIDI's 0 two octaves down.
+    /// Buffr Glitch's: its crossfade, attack, and release of 2 ms, the last two time constants,
+    /// and its lowest note, MIDI's 0 two octaves down.
     fn default() -> Self {
         Self {
             pitch: 0.0,
             crossfade: 0.002,
-            attack: 0.0138,
-            release: 0.0138,
+            attack: 0.002,
+            release: 0.002,
             feedback: 1.0,
             tone: OPEN_TONE,
             input: 0.0,
@@ -201,11 +201,6 @@ impl ModuleSpec for BufferGlitch {
             low: [0.0; 2],
         })
     }
-}
-
-/// What a time in seconds leaves of the way each sample: nothing for no time.
-fn left_each_sample(seconds: f32, rate: f32) -> f32 {
-    if seconds.is_nan() || seconds <= 0.0 { 0.0 } else { libm::powf(10.0, -3.0 / (seconds * rate)) }
 }
 
 impl Voice for GlitchVoice {

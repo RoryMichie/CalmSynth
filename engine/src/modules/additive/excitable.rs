@@ -14,7 +14,7 @@
 //! wherever it is. Each list is heard as its levels in dB below its own loudest, floored at
 //! -60 dB, so its shape counts and its loudness does not; lined up by number, partial n against
 //! partial n, or by frequency on a grid of 24 steps an octave from 20 Hz, for lists that are not
-//! harmonic. The distance is Euclidean. Excitement is smoothed over a time, 60 dB of the way, and
+//! harmonic. The distance is Euclidean. Excitement is smoothed over a time, a time constant, and
 //! given out as a signal, moved to in a line over each frame.
 //!
 //! The morph is a slerp. The levels of a and b, slot by slot, are each a vector, turned from one
@@ -33,6 +33,7 @@ use std::sync::Arc;
 
 use crate::document::EditError;
 use crate::module::{EngineConfig, Input, Module, ModuleSpec, Numbering, Output, Voicing};
+use crate::modules::dynamics::left_after;
 use crate::partials::{Context, FRAME, List, Unit, alone, alone_memory};
 use crate::settings::{Setting, SettingChange, SettingValue};
 
@@ -74,12 +75,6 @@ struct ExcitableUnit {
     /// The excitement given out, and its step a sample.
     now: f32,
     step: f32,
-}
-
-/// What a value keeps of the way still to go after a frame of `seconds`, for a time to go 60 dB
-/// of the way.
-fn kept(seconds: f32, time: f32) -> f32 {
-    if time <= 0.0 { 0.0 } else { libm::exp2f(-3.0 * std::f32::consts::LOG2_10 * seconds / time) }
 }
 
 impl ExcitableUnit {
@@ -150,10 +145,10 @@ impl ModuleSpec for ExcitableMorph {
             Input::partials("least excited"),
             Input::partials("most excited"),
             Input::partials("probe"),
-            Input::parameter("smoothing", 0.02, crate::module::Combines::Adds)
+            Input::parameter("smoothing", 0.003, crate::module::Combines::Adds)
                 .unit("seconds")
                 .range(0.0, 2.0)
-                .depth(-0.01, 0.01),
+                .depth(-0.002, 0.002),
         ]
     }
 
@@ -213,7 +208,7 @@ impl Unit for ExcitableUnit {
             self.fresh = false;
             self.excitement = raw;
         } else {
-            self.excitement = raw + (self.excitement - raw) * kept(context.seconds, context.values[0]);
+            self.excitement = raw + (self.excitement - raw) * left_after(context.seconds, context.values[0]);
         }
         let t = self.excitement;
         self.step = (t - self.now) / FRAME as f32;

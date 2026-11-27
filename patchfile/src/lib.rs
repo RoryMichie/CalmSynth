@@ -60,8 +60,10 @@ pub use migrate::{input_now, migrated, module_now};
 /// 10 November 2026, when an Airwindows effect came to hear its parameters in the plugin's own
 /// units; and 12 since 27 November 2026, when sound that is already one signal, a kit's whole
 /// output or a module's for all voices, came to go through the summed voices' amplitude and dB
-/// where it had been played past them.
-pub const FORMAT: u32 = 12;
+/// where it had been played past them; and 13 since 28 November 2026, when an attack, a release,
+/// and a smoothing came to be time constants, the seconds to go 63 percent of the way, where
+/// they had been the seconds to go 60 dB of it.
+pub const FORMAT: u32 = 13;
 
 /// What a patch says of itself: who made it, in full, the tag their patch files end with, and
 /// what the patch is, in lines the player wrote or an import's report. Any may be absent. It

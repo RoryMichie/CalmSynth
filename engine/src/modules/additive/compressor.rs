@@ -14,10 +14,11 @@
 //! ```
 //!
 //! in dB, and each partial's gain moves towards that by its attack where it is turning down more
-//! and its release where less, 60 dB of the way in each (docs/principles.md, section 1), a frame
+//! and its release where less, each a time constant (docs/principles.md, section 1), a frame
 //! at a time. A ratio below 1 expands instead. Every partial's gain begins at 0 dB with each note.
 
 use crate::module::{Combines, EngineConfig, Input};
+use crate::modules::dynamics::left_after;
 use crate::partials::Partial;
 
 use super::shaper::{Shape, Shaper};
@@ -42,12 +43,6 @@ pub struct CompressorState {
     seconds: f32,
 }
 
-/// What a gain keeps of the way still to go after a frame of `seconds`, for a time to go 60 dB
-/// of the way.
-fn kept(seconds: f32, time: f32) -> f32 {
-    if time <= 0.0 { 0.0 } else { libm::exp2f(-3.0 * std::f32::consts::LOG2_10 * seconds / time) }
-}
-
 impl Shape for CompressorShape {
     const NAME: &'static str = "compressor (additive)";
     const SHORT: &'static str = "compressor";
@@ -62,8 +57,8 @@ impl Shape for CompressorShape {
             decibels("threshold", -24.0, -80.0, 0.0),
             Input::parameter("ratio", 4.0, Combines::Adds).range(0.1, 50.0).depth(-1.0, 1.0),
             decibels("knee", 6.0, 0.0, 24.0),
-            seconds("attack", 0.01, 1.0).depth(-0.005, 0.005),
-            seconds("release", 0.2, 5.0).depth(-0.05, 0.05),
+            seconds("attack", 0.0015, 1.0).depth(-0.001, 0.001),
+            seconds("release", 0.03, 5.0).depth(-0.01, 0.01),
             decibels("makeup", 0.0, -24.0, 48.0),
         ]
     }
@@ -98,7 +93,7 @@ impl Shape for CompressorShape {
         };
         let gain = &mut state.gains[at];
         let time = if target < *gain { own[ATTACK] } else { own[RELEASE] };
-        *gain = target + (*gain - target) * kept(state.seconds, time);
+        *gain = target + (*gain - target) * left_after(state.seconds, time);
         p.amplitude *= libm::exp2f((*gain + own[MAKEUP]) * (std::f32::consts::LOG2_10 / 20.0));
     }
 }

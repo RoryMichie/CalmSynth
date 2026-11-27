@@ -149,7 +149,7 @@ Built 7 November 2026 (engine/src/modules/additive/loudest.rs). Every partial he
 
 ### 10.4. The lag
 
-Built 7 November 2026 (engine/src/modules/additive/lag.rs). Each slot's level follows what it is given, rising at the attack and falling at the release, each the time to go 60 dB of the way as the compressor's; its frequency in pitch at the glide, to 99.9 percent; a partial that starts from silence starts at its own frequency, and one that stops coming fades at the release, holding the voice while it does. A hold input, at 0.5 and above, freezes every partial where it is: the spectrum blurred in time, or frozen. Each slot is followed as one partial, so a partial moved to another slot glides from where that slot's was.
+Built 7 November 2026 (engine/src/modules/additive/lag.rs). Each slot's level follows what it is given, rising at the attack and falling at the release, each a time constant, the time to go 63 percent of the way, as the compressor's (docs/principles.md, section 1); its frequency in pitch at the glide, the time to arrive, 99.9 percent of the way; a partial that starts from silence starts at its own frequency, and one that stops coming fades at the release, holding the voice while it does. A hold input, at 0.5 and above, freezes every partial where it is: the spectrum blurred in time, or frozen. Each slot is followed as one partial, so a partial moved to another slot glides from where that slot's was.
 
 ### 10.5. The magnet
 

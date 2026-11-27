@@ -8,7 +8,11 @@ A player working by numbers rather than knobs must be able to work out in their 
 
 * Every input is in natural units: hertz, seconds, plain multipliers; pitch in semitones; loudness and drive in dB. A connection adds or multiplies in those units. docs/engine/modulation.md, section 1.
 * A modulation is a straight line from a minimum to a maximum, mapped from the modulator's declared lowest and highest. The shape of a modulation is the modulator's, never the connection's. docs/engine/modulation.md, section 3.
-* Times are 60 dB of the way, as a decay is, where a module says "time": an envelope's exponential stage, the follower's and compressor's attack and release. This differs from the usual time constant (63 percent), so a compressor's attack of 20 ms here does what about 3 ms does elsewhere.
+* A time is given as the kind of thing it times is given everywhere else, so that a number brought from another instrument, a manual, or a paper means here what it meant there. There are two kinds, and they are the same exponential curve named at different points:
+  * What chases a target is a time constant, tau, the seconds to go 63 percent of the way (1 - 1/e): the attack and release of the compressors, the followers, the vocoder, the buffer glitch, and the lag, and a smoothing. It is what most compressors show and what the papers use, Giannoulis, Massberg, and Reiss's among them. Each sample keeps e^(-1 / (tau * rate)) of the way still to go (engine/src/modules/dynamics.rs).
+  * What rings out to silence is a T60, the seconds to fall 60 dB: an envelope's exponential decay and release, and every decay below. It is what every reverb shows, and what a player hears as "how long it lasts".
+  * One is the other times ln 1000: T60 = 6.908 tau. Until 28 November 2026 every time was a T60, so a compressor's attack of 20 ms did what 3 ms does elsewhere, which caught settings brought in (Rory: "I've been bitten one too many times by the weird compressor attack/release values we have"); patch format 13 divides the old ones out (docs/files/patchfile.md, section 4).
+  * A glide is neither: it is the time to arrive, the note's exactly and the lag's to 99.9 percent.
 * Feedback in something that resonates (the reverbs, the string, the comb) is a decay time, T60, the seconds it takes to fall 60 dB, turned into a gain per trip round its loop:
 
       g = 10 ^ (-3 * loop_seconds / T60)

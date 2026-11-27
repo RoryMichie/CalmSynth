@@ -1,7 +1,8 @@
 //! The lag: each partial's level and pitch following what it is given, slowly: the spectrum
-//! smeared in time. A level rising moves at the attack and falling at the release, each the time
-//! to go 60 dB of the way; a frequency moves in pitch at the glide, the time to go 99.9 percent of
-//! the way. A partial that stops coming fades at the release rather than at once, and one that
+//! smeared in time. A level rising moves at the attack and falling at the release, each a time
+//! constant, the time to go 63 percent of the way (docs/principles.md, section 1); a frequency
+//! moves in pitch at the glide, the time to arrive, 99.9 percent of the way, as a note's glide
+//! is the time to arrive. A partial that stops coming fades at the release rather than at once, and one that
 //! starts from silence starts at its own frequency. Hold freezes every partial where it is, the
 //! sound held on a moment however what comes in moves: a spectral freeze.
 //!
@@ -15,6 +16,7 @@ use std::sync::Arc;
 
 use crate::document::EditError;
 use crate::module::{Combines, EngineConfig, GATE_OPENS, Input, Module, ModuleSpec, Numbering, Output, Voicing};
+use crate::modules::dynamics::left_after;
 use crate::partials::{Context, List, Partial, Unit, alone, alone_memory};
 use crate::settings::{Setting, SettingChange};
 
@@ -37,9 +39,9 @@ impl Lag {
     pub const HOLD: usize = 4;
 }
 
-/// What a value keeps of the way still to go after a frame of `seconds`, for a time to go 60 dB
-/// of the way.
-fn kept(seconds: f32, time: f32) -> f32 {
+/// What a pitch keeps of the way still to go after a frame of `seconds`, for a time to go 99.9
+/// percent of the way.
+fn kept_gliding(seconds: f32, time: f32) -> f32 {
     if time <= 0.0 { 0.0 } else { libm::exp2f(-3.0 * std::f32::consts::LOG2_10 * seconds / time) }
 }
 
@@ -83,8 +85,8 @@ impl ModuleSpec for Lag {
         let seconds = |name, rest, most| Input::parameter(name, rest, Combines::Adds).unit("seconds").range(0.0, most);
         let mut inputs = vec![
             Input::partials("partials"),
-            seconds("attack", 0.05, 10.0).depth(-0.01, 0.01),
-            seconds("release", 0.5, 30.0).depth(-0.1, 0.1),
+            seconds("attack", 0.007, 10.0).depth(-0.002, 0.002),
+            seconds("release", 0.07, 30.0).depth(-0.02, 0.02),
             seconds("glide", 0.1, 10.0).depth(-0.02, 0.02),
             Input::parameter("hold", 0.0, Combines::Adds).range(0.0, 1.0),
         ];
@@ -134,9 +136,9 @@ impl Unit for LagUnit {
         let heard = context.list();
         let [attack, release, glide, hold, from, to, edge] = [0, 1, 2, 3, 4, 5, 6].map(|at| context.values[at]);
         let held = hold >= GATE_OPENS;
-        let (rising, falling) = (kept(context.seconds, attack), kept(context.seconds, release));
+        let (rising, falling) = (left_after(context.seconds, attack), left_after(context.seconds, release));
         // Glide's time is to 99.9 percent of the way, 60 dB of it.
-        let gliding = kept(context.seconds, glide);
+        let gliding = kept_gliding(context.seconds, glide);
         let reach = heard.len.max(self.top);
         let (mut top, mut releasing) = (0, false);
         for at in 0..reach {

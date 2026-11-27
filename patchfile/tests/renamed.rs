@@ -34,7 +34,8 @@ fn runs_free_and_begins_again_are_read_as_retrigger() {
 #[test]
 fn a_follower_is_read_as_a_level_follower() {
     let mut document = Document::new();
-    document.add(Follower { attack: 0.005, release: 0.1 });
+    // Times of nothing, which format 13's step, dividing them, leaves as they are.
+    document.add(Follower { attack: 0.0, release: 0.0 });
     let now = save(&document, None);
     let mut then = now.clone();
     // Called "follower" until 30 September 2026; a format before shortnames.
@@ -89,7 +90,13 @@ fn a_sampler_with_its_key_tracking_off_loads() {
 fn a_worst_interpolator_is_read_as_a_sample_interleaver_its_smoothing_polyblep() {
     use calmsynth_engine::modules::{InterleaverSmoothing, SampleInterleaver};
     let mut document = Document::new();
-    document.add(SampleInterleaver { smoothing: InterleaverSmoothing::PolyBlep, ..SampleInterleaver::default() });
+    // Times of nothing, which format 13's step, dividing them, leaves as they are.
+    document.add(SampleInterleaver {
+        smoothing: InterleaverSmoothing::PolyBlep,
+        attack: 0.0,
+        release: 0.0,
+        ..SampleInterleaver::default()
+    });
     let now = save(&document, None);
     // As a patch saved before kinds had shortnames has it.
     let mut then = now.clone();

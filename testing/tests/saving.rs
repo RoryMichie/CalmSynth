@@ -42,7 +42,8 @@ proptest! {
 #[test]
 fn a_multiband_compressor_saved_with_shared_times_and_ratios_gives_them_to_every_band() {
     // As saved on 4 October 2026, before each band had its own; with a modulation of the shared
-    // attack, which is lost.
+    // attack, which is lost. Its times were to go 60 dB of the way, and are the time constants
+    // of the same curves now, ln 1000 times shorter (format 13).
     let text = r#"{"calmsynth": 4, "name": null, "voices": 16,
         "modules": [
             {"kind": "output", "name": "output", "voicing": "global", "settings": {}, "rests": {}},
@@ -62,8 +63,8 @@ fn a_multiband_compressor_saved_with_shared_times_and_ratios_gives_them_to_every
         loaded.rest(module.port(port)).unwrap_or(spec.inputs()[port].rest)
     };
     for band in 1..=3 {
-        assert_eq!(rest(&format!("band {band} attack")), 0.1);
-        assert_eq!(rest(&format!("band {band} release")), 1.0);
+        assert_eq!(rest(&format!("band {band} attack")), (0.1 / 1000f64.ln()) as f32);
+        assert_eq!(rest(&format!("band {band} release")), (1.0 / 1000f64.ln()) as f32);
         assert_eq!(rest(&format!("band {band} ratio")), 20.0);
         assert_eq!(rest(&format!("band {band} upward ratio")), 4.0);
     }

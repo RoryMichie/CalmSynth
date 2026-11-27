@@ -90,7 +90,7 @@ pub struct Params {
     pub upward: Way,
     /// Below this frequency, in hertz, nothing is raised: the bins a steady offset spreads into.
     pub upward_from: f32,
-    /// In seconds to go 60 dB of the way, as every time in CalmSynth.
+    /// Time constants, in seconds: the time to go 63 percent of the way.
     pub attack: f32,
     pub release: f32,
     /// How much of the other channel's sidechain each channel hears, from 0 to 1, where the
@@ -300,7 +300,7 @@ impl SpectralCompressor {
         let windows_a_second = self.rate / self.hop as f32;
         let keeps = |seconds: f32| {
             let seconds = seconds * self.settled;
-            if seconds.is_nan() || seconds <= 0.0 { 0.0 } else { libm::powf(10.0, -3.0 / (seconds * windows_a_second)) }
+            if seconds.is_nan() || seconds <= 0.0 { 0.0 } else { libm::expf(-1.0 / (seconds * windows_a_second)) }
         };
         self.keeps = [keeps(params.attack), keeps(params.release)];
         self.settled = (self.settled + 1.0 / (SETTLING_SECONDS * windows_a_second)).min(1.0);
@@ -520,8 +520,8 @@ mod tests {
             downward: Way { threshold: 0.0, ratio: 1.0, rolloff: 0.0, knee: 6.0 },
             upward: Way { threshold: 0.0, ratio: 1.0, rolloff: 0.75, knee: 6.0 },
             upward_from: 20.0,
-            attack: 1.0,
-            release: 2.0,
+            attack: 0.15,
+            release: 0.3,
             link: 0.8,
         }
     }

@@ -102,7 +102,7 @@ pub struct SampleInterleaver {
     pub hold: f32,
     /// How far b follows a's level, from 0 to 1.
     pub follow: f32,
-    /// The follower's times, in seconds to go 60 dB of the way.
+    /// The follower's times, time constants in seconds.
     pub attack: f32,
     pub release: f32,
     /// How much of each hold a fade takes, from 0 to 1, when smoothing is fade.
@@ -112,7 +112,14 @@ pub struct SampleInterleaver {
 
 impl Default for SampleInterleaver {
     fn default() -> Self {
-        Self { hold: 1.0, follow: 0.0, attack: 0.0005, release: 0.05, fade: 0.5, smoothing: InterleaverSmoothing::Off }
+        Self {
+            hold: 1.0,
+            follow: 0.0,
+            attack: 0.00007,
+            release: 0.007,
+            fade: 0.5,
+            smoothing: InterleaverSmoothing::Off,
+        }
     }
 }
 
@@ -203,8 +210,8 @@ impl ModuleSpec for SampleInterleaver {
                 .range(0.0, 1.0)
                 .nudged_by(0.1)
                 .in_category("follower"),
-            seconds_input("attack", self.attack, 0.0001).in_category("follower"),
-            seconds_input("release", self.release, 0.01).in_category("follower"),
+            seconds_input("attack", self.attack, 0.00001).in_category("follower"),
+            seconds_input("release", self.release, 0.001).in_category("follower"),
             Input::parameter("fade", self.fade, Combines::Adds).range(0.0, 1.0).nudged_by(0.1),
         ]
     }

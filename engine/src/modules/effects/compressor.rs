@@ -6,9 +6,10 @@
 //! sidechain input instead of the sound. Its reduction in dB is an output too, below 0 where it
 //! raises. It follows what feeds it, and is not late.
 //!
-//! Its times, as every time in CalmSynth, are the seconds to go 60 dB of the way, not the usual
-//! time constant of 63 percent: an attack of 20 ms here does what one of about 3 ms does on most
-//! compressors, a trap for settings brought from elsewhere.
+//! Its times are time constants, the seconds to go 63 percent of the way, as most compressors'
+//! are and as Giannoulis's, so settings brought from elsewhere mean what they did
+//! (docs/principles.md, section 1). Until 28 November 2026 they were the seconds to go 60 dB of
+//! the way, 6.908 times as long; a new one's 3 and 40 ms were 20 and 250 so.
 //!
 //! It works in dB after Giannoulis, Massberg, and Reiss. The level is the sample's size, not a
 //! mean, and the gain, not the level, is smoothed, by the level follower's smoothing
@@ -16,7 +17,7 @@
 //! as OTT does, and shares the curves [`compressed`] and [`raised`].
 //!
 //! Tested in testing/tests/effects.rs: a steady 0.5 held to Giannoulis's curve within 0.01 dB, its
-//! reduction likewise, all but a thousandth reached in the attack
+//! reduction likewise, 63 percent of it reached in the attack
 //! (`a_compressor_holds_a_steady_sound_to_its_curve`); the upward curve hard and across its knee,
 //! the limit, and an upward ratio of 1 doing nothing, to the bit
 //! (`a_compressor_raises_a_quiet_sound_to_its_upward_curve_and_no_further_than_its_limit`).
@@ -72,8 +73,8 @@ impl Default for Compressor {
         Self {
             threshold: -18.0,
             ratio: 4.0,
-            attack: 0.02,
-            release: 0.25,
+            attack: 0.003,
+            release: 0.04,
             knee: 6.0,
             makeup: 0.0,
             sidechain: false,
@@ -153,8 +154,8 @@ impl ModuleSpec for Compressor {
             Input::audio("audio"),
             decibels("threshold", self.threshold),
             Input::parameter("ratio", self.ratio, Combines::Adds).range(1.0, 20.0).depth(0.0, 2.0).nudged_by(0.5),
-            seconds_input("attack", self.attack, 0.001),
-            seconds_input("release", self.release, 0.01),
+            seconds_input("attack", self.attack, 0.0005),
+            seconds_input("release", self.release, 0.005),
             decibels("knee", self.knee),
             decibels("makeup", self.makeup),
             Input::audio("sidechain").used(self.sidechain),

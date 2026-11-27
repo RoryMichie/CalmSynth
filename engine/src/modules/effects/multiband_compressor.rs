@@ -55,7 +55,7 @@ use crate::settings::{Setting, SettingChange, SettingValue, options};
 
 /// One band's rests: where it begins, in hertz, unused for the first, which begins at nothing;
 /// its threshold and ratio, and upward threshold and ratio, in dB and plain; its attack and
-/// release, in seconds to go 60 dB of the way; and its gain, in dB, on what is compressed.
+/// release, time constants in seconds; and its gain, in dB, on what is compressed.
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct MultibandBand {
     pub from: f32,
@@ -141,9 +141,9 @@ impl Multiband {
             split: Split::LinkwitzRiley,
             latency: LATENCY,
             bands: vec![
-                band(0.0, -38.5, 44.0, -45.9, 3.7, 0.0025, 0.3, 14.7),
-                band(88.0, -33.3, 56.0, -49.2, 11.2, 0.028, 0.33, 9.0),
-                band(2500.0, -39.3, 39.0, -44.6, 4.3, 0.034, 0.16, 13.8),
+                band(0.0, -38.5, 44.0, -45.9, 3.7, 0.00036, 0.043, 14.7),
+                band(88.0, -33.3, 56.0, -49.2, 11.2, 0.0041, 0.048, 9.0),
+                band(2500.0, -39.3, 39.0, -44.6, 4.3, 0.0049, 0.023, 13.8),
             ],
             input_gain: 0.0,
             output_gain: 0.0,
@@ -262,8 +262,8 @@ impl ModuleSpec for Multiband {
             inputs.push(ratio(named("ratio"), band.ratio).in_category(category));
             inputs.push(decibels(named("upward threshold"), band.upward_threshold).in_category(category));
             inputs.push(ratio(named("upward ratio"), band.upward_ratio).in_category(category));
-            inputs.push(seconds_input(named("attack"), band.attack, 0.001).in_category(category));
-            inputs.push(seconds_input(named("release"), band.release, 0.01).in_category(category));
+            inputs.push(seconds_input(named("attack"), band.attack, 0.0002).in_category(category));
+            inputs.push(seconds_input(named("release"), band.release, 0.005).in_category(category));
             inputs.push(decibels(named("gain"), band.gain).in_category(category));
         }
         inputs

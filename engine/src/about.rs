@@ -1283,7 +1283,7 @@ static ABOUT: &[About] = &[
             ("probe", "The partials measured against them. If nothing is connected, a is used."),
             (
                 "smoothing",
-                "How long excitement takes to follow, in seconds, until it is 99.9 percent of the way there.",
+                "How long excitement takes to follow, in seconds. This is a time constant: the time to get 63 percent of the way there.",
             ),
         ],
         outputs: &[("partials", "The morph between a and b."), ("excitement", "How excited it is, from 0 to 1.")],
@@ -1443,13 +1443,16 @@ static ABOUT: &[About] = &[
             ("partials", "The partials to slow down."),
             (
                 "attack",
-                "How long a partial's level takes to rise, in seconds, until it is 99.9 percent of the way there.",
+                "How quickly a partial's level rises, in seconds. This is a time constant: the time to get 63 percent of the way there.",
             ),
             (
                 "release",
-                "How long a partial's level takes to fall, in seconds. It is also how long a partial that stops arriving takes to fade.",
+                "How quickly a partial's level falls, in seconds, a time constant like the attack. A partial that stops arriving fades at this speed too.",
             ),
-            ("glide", "How long a partial's frequency takes to reach a new one, in seconds, moving evenly in pitch."),
+            (
+                "glide",
+                "How long a partial's frequency takes to reach a new one, in seconds, moving evenly in pitch. Unlike the attack and release, this is the time to arrive.",
+            ),
             ("hold", "At 0.5 and above, every partial freezes where it is."),
         ],
         outputs: &[("partials", "The partials, slowed down.")],
@@ -1468,9 +1471,9 @@ static ABOUT: &[About] = &[
             ("knee", "How gradually compression starts around the threshold, in dB."),
             (
                 "attack",
-                "How quickly a partial is turned down once it goes over, in seconds, until it is 99.9 percent of the way there.",
+                "How quickly a partial is turned down once it goes over, in seconds. This is a time constant: the time to get 63 percent of the way there, which is the figure most compressors show.",
             ),
-            ("release", "How quickly it comes back, in seconds, until it is 99.9 percent of the way there."),
+            ("release", "How quickly it comes back, in seconds, a time constant like the attack."),
             ("makeup", "How far every partial is turned up afterwards, in dB."),
         ],
         outputs: &[("partials", "The partials, compressed.")],
@@ -1594,13 +1597,16 @@ static ABOUT: &[About] = &[
     },
     About {
         name: "envelope follower",
-        text: "It's a peak envelope follower: it measures how loud a sound is and gives that out as a modulator, from 0 for silence to 1 at full level. It's how you duck one sound under another (sidechain), open a filter on every drum hit, or build an auto-wah.\n\nIt follows the peaks rather than the average loudness, so with fast times it traces the waveform itself; below a release of about 50 ms it starts following the cycles of low notes rather than their loudness. Its times, like every time in CalmSynth, are how long it takes to get 60 dB of the way there, not the usual time constant: an attack of 20 ms here does what about 3 ms does on most compressors and followers, so settings brought from elsewhere will feel sluggish. It isn't clamped, so a sound peaking above 1 gives a level above 1.",
+        text: "It's a peak envelope follower: it measures how loud a sound is and gives that out as a modulator, from 0 for silence to 1 at full level. It's how you duck one sound under another (sidechain), open a filter on every drum hit, or build an auto-wah.\n\nIt follows the peaks rather than the average loudness, so with fast times it traces the waveform itself; below a release of about 7 ms it starts following the cycles of low notes rather than their loudness. Its times are time constants, how long it takes to get 63 percent of the way there, as on most compressors and followers, so settings brought from elsewhere mean the same here. It isn't clamped, so a sound peaking above 1 gives a level above 1.",
         inputs: &[
             ("audio", "The sound whose loudness is measured. It is not passed through."),
-            ("attack", "How quickly the level rises as the sound gets louder, in seconds to go 60 dB of the way."),
+            (
+                "attack",
+                "How quickly the level rises as the sound gets louder, in seconds. This is a time constant: the time to get 63 percent of the way there, which is the figure most compressors show.",
+            ),
             (
                 "release",
-                "How quickly the level falls as the sound gets quieter, in seconds to go 60 dB of the way. Below about 50 milliseconds it starts to follow the individual waves of low notes rather than their loudness.",
+                "How quickly the level falls as the sound gets quieter, in seconds, a time constant like the attack. Below about 7 milliseconds it starts to follow the individual waves of low notes rather than their loudness.",
             ),
         ],
         outputs: &[("level", "How loud the sound is, from 0 to 1.")],
@@ -2160,8 +2166,14 @@ static ABOUT: &[About] = &[
             ("b", "The second sound."),
             ("hold", "How many samples each sound plays before the other takes over, a whole number from 1."),
             ("follow", "How far b follows the level of a: at 0, b plays as it is; at 1, b is as loud as a is."),
-            ("attack", "How fast the follower rises when a gets louder, in seconds to go 60 dB of the way."),
-            ("release", "How fast the follower falls when a gets quieter, in seconds to go 60 dB of the way."),
+            (
+                "attack",
+                "How fast the follower rises when a gets louder, in seconds. This is a time constant: the time to get 63 percent of the way there.",
+            ),
+            (
+                "release",
+                "How fast the follower falls when a gets quieter, in seconds, a time constant like the attack.",
+            ),
             (
                 "fade",
                 "When smoothing is fade, how much of each hold the crossfade to the other sound takes, from 0 to 1: at 0 the handover is hard, at 1 one fade runs straight into the next and the swing between the sounds is a sine. It is a share of the hold, so the chop keeps its shape as the hold changes.",
@@ -4800,7 +4812,7 @@ static ABOUT: &[About] = &[
     },
     About {
         name: "compressor",
-        text: "It is a compressor with a soft knee: above the threshold it turns the sound down by the ratio, and the makeup brings the whole back up. It can also compress upward, raising quiet sound below a second threshold, which is half of what OTT does. Switch on the sidechain and it listens to another sound instead of its own, to duck one sound under another, and its gain reduction in dB is an output too, to drive other things with.\n\nOne trap for settings brought from elsewhere: its attack and release, like every time in CalmSynth, are the time to move 60 dB of the way, not the usual time constant, so an attack of 20 ms here does what about 3 ms does on most compressors.\n\nIt reacts to each sample's peak rather than an average, and smooths its gain, after the design of Giannoulis, Massberg, and Reiss. Both sides are turned down together, by the louder. For OTT's sound across several bands, use the multiband compressor.",
+        text: "It is a compressor with a soft knee: above the threshold it turns the sound down by the ratio, and the makeup brings the whole back up. It can also compress upward, raising quiet sound below a second threshold, which is half of what OTT does. Switch on the sidechain and it listens to another sound instead of its own, to duck one sound under another, and its gain reduction in dB is an output too, to drive other things with.\n\nIts attack and release are time constants, the time to move 63 percent of the way, which is the figure most compressors show, so settings brought from elsewhere mean the same here.\n\nIt reacts to each sample's peak rather than an average, and smooths its gain, after the design of Giannoulis, Massberg, and Reiss. Both sides are turned down together, by the louder. For OTT's sound across several bands, use the multiband compressor.",
         inputs: &[
             ("audio", "The sound to be compressed."),
             ("threshold", "The level, in dB, above which it begins to work."),
@@ -4810,7 +4822,7 @@ static ABOUT: &[About] = &[
             ),
             (
                 "attack",
-                "How quickly it turns the sound down, in seconds. This is about seven times the figure most compressors show: 20 ms here is like 3 ms on most others.",
+                "How quickly it turns the sound down, in seconds. This is a time constant: the time to get 63 percent of the way there, which is the figure most compressors show.",
             ),
             ("release", "How quickly it lets the sound back up, in seconds, measured the same way as the attack."),
             (
@@ -4879,7 +4891,10 @@ static ABOUT: &[About] = &[
             ),
             ("low", "The lowest band's frequency, in hertz."),
             ("high", "The highest band's frequency, in hertz."),
-            ("attack", "How quickly each band follows the modulator getting louder, in seconds."),
+            (
+                "attack",
+                "How quickly each band follows the modulator getting louder, in seconds. This is a time constant: the time to get 63 percent of the way there.",
+            ),
             (
                 "release",
                 "How quickly each band follows the modulator getting quieter, in seconds. Longer is smoother but less clear.",
@@ -6193,9 +6208,9 @@ static ABOUT: &[About] = &[
             ),
             (
                 "attack",
-                "How fast each band reacts as it gets louder, in seconds to go 60 dB of the way. Short is crisp and smeary; long evens out the spectrum over a passage.",
+                "How fast each band reacts as it gets louder, in seconds. This is a time constant: the time to get 63 percent of the way there. Short is crisp and smeary; long evens out the spectrum over a passage.",
             ),
-            ("release", "How fast each band reacts as it gets quieter, in seconds to go 60 dB of the way."),
+            ("release", "How fast each band reacts as it gets quieter, in seconds, a time constant like the attack."),
             ("output gain", "How much the compressed sound is turned up or down, in dB, before it is mixed."),
             (
                 "mix",
@@ -6250,8 +6265,14 @@ static ABOUT: &[About] = &[
                 "crossfade",
                 "How long, in seconds, the start of the loop is blended with the incoming sound the second time round, so that it does not click.",
             ),
-            ("attack", "How fast the loop fades in when the key goes down, in seconds to go 60 dB of the way."),
-            ("release", "How fast the loop fades out when the key comes up, in seconds to go 60 dB of the way."),
+            (
+                "attack",
+                "How fast the loop fades in when the key goes down, in seconds. This is a time constant: the time to get 63 percent of the way there.",
+            ),
+            (
+                "release",
+                "How fast the loop fades out when the key comes up, in seconds, a time constant like the attack.",
+            ),
             (
                 "feedback",
                 "How much of the loop is kept each time round, from -1 to 1. 1, the default, repeats it unchanged forever; lower, it fades like a plucked string; negative, it sounds an octave down with only the odd harmonics.",
@@ -6466,9 +6487,12 @@ static ABOUT: &[About] = &[
             ),
             (
                 "band # attack",
-                "How quickly this band reacts as it gets louder, in seconds to go 60 dB of the way, which is about seven times the figure most compressors show.",
+                "How quickly this band reacts as it gets louder, in seconds. This is a time constant: the time to get 63 percent of the way there, which is the figure most compressors show.",
             ),
-            ("band # release", "How quickly this band reacts as it gets quieter, in seconds to go 60 dB of the way."),
+            (
+                "band # release",
+                "How quickly this band reacts as it gets quieter, in seconds, a time constant like the attack.",
+            ),
             ("band # gain", "How much this band is turned up after it is compressed, in dB."),
         ],
         outputs: &[("audio", "The compressed sound.")],
@@ -7823,7 +7847,10 @@ static ABOUT: &[About] = &[
                 "bass level",
                 "How much louder or quieter the bass end is, in dB, on top of the level. 0 is the default. With the treble level, this tilts the balance of the keyboard. A note takes it when it is struck.",
             ),
-            ("treble level", "How much louder or quieter the treble end is, in dB, on top of the level. 0 is the default."),
+            (
+                "treble level",
+                "How much louder or quieter the treble end is, in dB, on top of the level. 0 is the default.",
+            ),
             (
                 "knock",
                 "How much of the hammer's blow reaches the soundboard through the action and the case, in dB. 0 is the default. This is the thump in a piano's attack, most heard in the treble. Lower it for a cleaner attack; at -60 there is none.",
@@ -7840,10 +7867,7 @@ static ABOUT: &[About] = &[
                 "key noise",
                 "How loud the keys are, in dB. 0 is the default. A key knocks on its bed as the note begins, harder for a harder note, and knocks again more softly as it comes back up with the damper. At -60 the keys are silent.",
             ),
-            (
-                "width",
-                "How wide the microphones' picture is. 1 is as they hear it, 0 is mono, and 2 is twice as wide.",
-            ),
+            ("width", "How wide the microphones' picture is. 1 is as they hear it, 0 is mono, and 2 is twice as wide."),
             (
                 "sympathetic level",
                 "How loud the strings you did not play are, in dB. 0 is the default, as the physics has it. They ring with the notes you play wherever no damper holds them: every string while the pedal is down, and otherwise the strings of held keys and of the top keys, which have no dampers. At -60 they are silent.",

@@ -1477,7 +1477,7 @@ pub fn kinds() -> &'static [Kind] {
             title: "envelope follower",
             tags: &["modulators", "CalmSynth"],
             insertable: true,
-            make: || Arc::new(Follower { attack: 0.005, release: 0.05 }),
+            make: || Arc::new(Follower { attack: 0.0007, release: 0.007 }),
         },
         Kind {
             key: "round robin",

@@ -4,15 +4,14 @@
 //! share, is `FollowerVoice::follow` in engine/src/modules/dynamics.rs: the larger side's size, not
 //! finite taken as 0, approached by its attack when louder and its release when quieter.
 //!
-//! Its times are seconds to go 60 dB of the way, a factor of 1000, as every time in CalmSynth is,
-//! not the usual 63 percent time constant: an attack of 20 ms here does what one of about 3 ms does
-//! on most followers and compressors, a trap for settings brought from elsewhere. Below a release
-//! of about 50 ms it follows the cycles of low notes rather than their loudness. The level is not
+//! Its times are time constants, the seconds to go 63 percent of the way, as most followers' and
+//! compressors' are (docs/principles.md, section 1); until 28 November 2026 they were the seconds
+//! to go 60 dB of the way, 6.908 times as long. Below a release of about 7 ms it follows the cycles of low notes rather than their loudness. The level is not
 //! clamped: peaks past 1 give a level past the declared 1. It is called "level follower" so as not
 //! to be taken for an envelope; a patch that calls it "follower" still loads.
 //!
-//! Tested in testing/tests/effects.rs, `a_follower_rises_60_db_of_the_way_in_its_attack`: a steady
-//! 1 is 0.999 of the way at the end of its attack, within 1e-4, and never outside 0 to 1.
+//! Tested in testing/tests/effects.rs, `a_follower_rises_63_percent_of_the_way_in_its_attack`: a steady
+//! 1 is 1 - 1/e of the way at the end of its attack, within 1e-3, and never outside 0 to 1.
 
 use crate::module::{
     Each, EngineConfig, Input, Module, ModuleSpec, Note, Numbering, Output, Voice, VoiceInputs, VoiceOutputs, Voicing,
@@ -20,8 +19,8 @@ use crate::module::{
 use crate::modules::dynamics::{FollowerVoice, seconds_input};
 
 /// An envelope follower: how loud the sound is, the larger of its two sides' sizes, rising to a
-/// louder sound in its attack and falling from a quieter one in its release, each in seconds to go
-/// 60 dB of the way. Its level is a modulator, from 0 to 1, and sound as every modulator is: so a
+/// louder sound in its attack and falling from a quieter one in its release, each a time constant
+/// in seconds. Its level is a modulator, from 0 to 1, and sound as every modulator is: so a
 /// drum may open a filter, or a bass duck a pad.
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct Follower {

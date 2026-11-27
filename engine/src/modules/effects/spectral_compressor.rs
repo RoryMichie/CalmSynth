@@ -132,9 +132,8 @@ impl SpectralCompressor {
 }
 
 impl Default for SpectralCompressor {
-    /// NIH-plug's defaults, its times as times to go 60 dB of the way and rounded, its 150 and
-    /// 300 ms time constants being 1.04 and 2.07 seconds so; and its ratios of 1, which do
-    /// nothing, made 2 either way, so that a new one is heard.
+    /// NIH-plug's defaults, its times of 150 and 300 ms time constants here as there; and its
+    /// ratios of 1, which do nothing, made 2 either way, so that a new one is heard.
     fn default() -> Self {
         Self {
             bits: 11,
@@ -144,8 +143,8 @@ impl Default for SpectralCompressor {
             centre: 420.0,
             slope: PINK,
             curve: 0.0,
-            attack: 1.0,
-            release: 2.0,
+            attack: 0.15,
+            release: 0.3,
             output_gain: 0.0,
             mix: 1.0,
             link: 0.8,

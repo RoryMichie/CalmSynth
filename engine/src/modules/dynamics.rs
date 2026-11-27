@@ -1,15 +1,25 @@
 //! Dynamics: an envelope follower, which turns sound into a modulation, and its following, which
 //! the compressors share (engine/src/modules/effects/compressor.rs).
 //!
-//! They give their times as an envelope's decay is given: the seconds to go 60 dB of the way, a
-//! factor of a thousand, to where they are going, c = 10^(-3 / (seconds * rate)) a sample.
+//! Their times are time constants, as most compressors' and followers' are (docs/principles.md,
+//! section 1): the seconds to go 63 percent of the way, 1 - 1/e, to where they are going,
+//! c = e^(-1 / (seconds * rate)) a sample. Until 28 November 2026 they were the seconds to go
+//! 60 dB of the way, ln 1000 = 6.908 times as long, which the patch file's step to format 13
+//! divides out (patchfile/src/migrate.rs).
 
 use crate::module::{Combines, Input};
 
-/// What a time in seconds leaves of the way each sample: nothing for no time.
+/// What a time constant in seconds leaves of the way after `step` seconds, e^(-step / seconds):
+/// nothing for no time.
 #[inline(always)]
-fn left_each_sample(seconds: f32, rate: f32) -> f32 {
-    if seconds.is_nan() || seconds <= 0.0 { 0.0 } else { libm::powf(10.0, -3.0 / (seconds * rate)) }
+pub(crate) fn left_after(step: f32, seconds: f32) -> f32 {
+    if seconds.is_nan() || seconds <= 0.0 { 0.0 } else { libm::expf(-step / seconds) }
+}
+
+/// What a time constant in seconds leaves of the way each sample: nothing for no time.
+#[inline(always)]
+pub(crate) fn left_each_sample(seconds: f32, rate: f32) -> f32 {
+    if seconds.is_nan() || seconds <= 0.0 { 0.0 } else { libm::expf(-1.0 / (seconds * rate)) }
 }
 
 pub(crate) struct FollowerVoice {
