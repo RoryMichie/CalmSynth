@@ -7970,6 +7970,10 @@ static ABOUT: &[About] = &[
                 "The frequency below which the soundboard gives less and less sound to the air, in hertz. 100 is the default: a real board is too small to push out its lowest notes, so a grand's bottom octave is heard mostly by its overtones. Lower it for more weight in the bass, raise it for a lighter one.",
             ),
             (
+                "auto gain",
+                "Keeps the piano at about the same loudness whatever you change. On is the default. Each time a setting changes, the new piano is played silently for half a second and its level is set to match the standard one, so a smaller board, more loss, an easier bridge, or other microphones change the sound and not the volume. A faster, heavier, or harder hammer is likewise made up for note by note, so the hammer inputs change the tone and how hard you play still changes the loudness. The level, knock, key noise, and direct inputs are left alone and are yours to set. Off, the piano is as loud as its physics makes it.",
+            ),
+            (
                 "soundboard air loss",
                 "How much the soundboard is quietened by the air it moves, as a multiple of the default, from 0 to 4. The resonances that send the most sound into the air are the ones the air stops soonest, which keeps any one of them from ringing over the rest. Lower lets the board's loudest resonances ring longer and stand out more. Higher makes the board drier, and the treble a little duller.",
             ),

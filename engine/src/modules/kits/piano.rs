@@ -40,6 +40,11 @@
 //! note rings, every [`RETUNED_EVERY`] samples from its blow; the levels are heard sample by
 //! sample; the damped decay is taken when the key comes up.
 //!
+//! With its auto gain on, as it is at first, the piano is as loud whatever it is made from: each
+//! piano made is played for half a second where no one hears it and brought to one level
+//! ([`PianoKit::loudness`], [`PianoKit::auto_gain`]), and a note's level is made up for a hammer
+//! thrown faster or heavier than the scale's ([`hammer_gain`]).
+//!
 //! Tested in testing/tests/piano.rs.
 //!
 //! The whole half also holds the strings nobody struck (calmsynth_dsp::piano::sympathetic):
@@ -78,7 +83,40 @@ const RESTED_EVERY: u32 = 4096;
 /// at the starting patch's amplitude of 0.25, which the kit's sound goes through since 27
 /// November 2026, a moderate C4 is some 20 dB under full scale at its loudest and a hard chord of
 /// twelve notes 2 under.
+/// Those are the piano's levels with its auto gain off; on, it is 6 dB under them
+/// ([`AUTO_TARGET`]).
 const PASCAL: f32 = 0.32;
+
+/// What the piano is brought to where its auto gain is on, in pascals as [`PianoKit::loudness`]
+/// measures them: the piano as it is first made measures [`AS_MADE`], and is played 6 dB under
+/// that, so that twelve keys from C2 to C6 struck together as hard as they can be, which came
+/// to full scale through the starting patch, come to 6 dB under it: room for a player to bring
+/// up the knocks, the keys, or the level (Rory, 28 November 2026: "headroom of 6 db or so").
+const AS_MADE: f32 = 0.5534;
+const AUTO_TARGET: f32 = AS_MADE * 0.5;
+
+/// How a note's level falls for a hammer thrown faster or heavier than the scale's, where the
+/// auto gain is on: by each to this power ([`hammer_gain`]). Found by measuring fifteen notes
+/// across the keyboard, in LUFS: a hammer twice as fast is 6.4 dB louder, from 1.25 to 10 metres
+/// a second; one twice as heavy 2.1 dB louder and one half as heavy 2.3 quieter, and beyond
+/// twice no louder, so the mass counts from [`MASS_COUNTS`] only. A hammer four times as hard
+/// or a quarter as hard is within 0.5 dB, and is left alone.
+const SPEED_POWER: f32 = 1.05;
+const MASS_POWER: f32 = 0.36;
+const MASS_COUNTS: (f32, f32) = (0.25, 2.0);
+
+/// The hammer speed the inputs rest at, in metres a second, which a hammer's level is beside.
+const SPEED_AT_REST: f32 = 5.0;
+
+/// What a note's level is multiplied by for its hammer, where the auto gain is on: a hammer
+/// thrown twice as fast, or twice as heavy, is a brighter note and a different one, and no
+/// louder. `speed` is the hammer speed input, a key struck as hard as can be, and not the speed
+/// of this note, so that a soft note is still soft.
+fn hammer_gain(speed: f32, mass: f32) -> f32 {
+    let part = |times: f32, power: f32| libm::powf(times.clamp(0.02, 50.0), -power);
+    (part(speed / SPEED_AT_REST, SPEED_POWER) * part(mass.clamp(MASS_COUNTS.0, MASS_COUNTS.1), MASS_POWER))
+        .clamp(0.01, 100.0)
+}
 
 /// What a newton on the bridge is in the strings output.
 const NEWTON: f32 = 0.01;
@@ -173,6 +211,9 @@ pub struct PianoKit {
     pub dampers_to: u8,
     /// Whether the strings nobody struck ring with the bridge: the halo under the pedal.
     pub sympathetic: bool,
+    /// Whether the piano is brought to one loudness whatever it is made from
+    /// ([`PianoKit::auto_gain`]).
+    pub auto_gain: bool,
 }
 
 impl Default for PianoKit {
@@ -189,6 +230,7 @@ impl Default for PianoKit {
             stretched: true,
             dampers_to: 88,
             sympathetic: true,
+            auto_gain: true,
         }
     }
 }
@@ -202,7 +244,7 @@ struct Kept<T> {
 /// What something kept was made for: the settings it comes of, as their bits, and nothing in
 /// the rest. An array and not a list, so that asking for what is already made allocates nothing:
 /// a build is held to the memory it declares.
-type KeptFor = [u32; 20];
+type KeptFor = [u32; 24];
 
 impl<T> Kept<T> {
     const MOST: usize = 4;
@@ -341,7 +383,7 @@ impl PianoKit {
     fn made(&self) -> Arc<Made> {
         static KEPT: Kept<Made> = Kept::new();
         // Everything but where the microphones are and how the modes are spread between them.
-        let mut key: KeptFor = [0; 20];
+        let mut key: KeptFor = [0; 24];
         (key[0], key[1], key[2]) = (self.modes as u32, u32::from(self.stretched), self.piano);
         for (place, knob) in key[3..].iter_mut().zip(&self.knobs[..Self::SPREAD]) {
             *place = knob.to_bits();
@@ -387,7 +429,7 @@ impl PianoKit {
         let place = MICROPHONES.iter().position(|&m| m == self.microphones).unwrap_or(0);
         // What the modes are and where the microphones stand: the board's size, stiffness, and
         // mass, and the placement.
-        let mut key: KeptFor = [0; 20];
+        let mut key: KeptFor = [0; 24];
         (key[0], key[1]) = (self.modes as u32, place as u32);
         let of = [Self::BOARD_SIZE, Self::BOARD_STIFFNESS, Self::BOARD_RIBS, Self::BOARD_MASS];
         for (place, at) in key[2..].iter_mut().zip(of) {
@@ -422,6 +464,103 @@ impl PianoKit {
             }
             Hearing { heard: heard.into_boxed_slice() }
         })
+    }
+}
+
+impl PianoKit {
+    /// How loud the piano made from these settings is, in pascals: six keys, an A in each
+    /// octave from A1 to A6, struck together at a moderate 2.5 metres a second with the scale's
+    /// own hammers, and what the microphones hear of the board over the first half second, as
+    /// the ear weighs it (the K weighting of loudness meters, BS.1770), its root mean square
+    /// over both sides. The piano is played as it is, at 48 kHz whatever the rate, so the
+    /// number is one piano's at any rate; it takes some hundredths of a second, is worked the
+    /// first time a piano set so is asked for, and is kept while it is among the last few.
+    ///
+    /// It is measured, and not reckoned from the settings, because nothing short of the piano
+    /// says how loud it is: the microphones' places, the board's size and loss, and how readily
+    /// the bridge moves each change the level by many dB, and each by the others.
+    pub fn loudness(&self) -> f32 {
+        static KEPT: Kept<f32> = Kept::new();
+        let mut key: KeptFor = [0; 24];
+        (key[0], key[1], key[2]) = (self.modes as u32, u32::from(self.stretched), self.piano);
+        for (place, knob) in key[3..].iter_mut().zip(&self.knobs) {
+            *place = knob.to_bits();
+        }
+        key[23] = MICROPHONES.iter().position(|&m| m == self.microphones).unwrap_or(0) as u32;
+        *KEPT.get(key, || {
+            const RATE: f64 = 48_000.0;
+            const KEYS: [u8; 6] = [33, 45, 57, 69, 81, 93];
+            const SAMPLES: usize = 24_000;
+            let made = self.made();
+            let hearing = self.heard(&made.board);
+            let pair = self.microphones.pair(&made.board.design);
+            let mut bank = Bank::new(&made.board, &hearing, &pair, self.spread(), RATE);
+            let blow = Blow { speed: 2.5, hardness: 1.0, mass: 1.0, exponent: 1.0, strike: 1.0, sustain: 1.0, ratio: 1.0 };
+            let mut voices: Vec<strings::Voice> = KEYS
+                .iter()
+                .map(|&key| {
+                    let mut voice = strings::Voice::new(RATE);
+                    voice.strike(key, &made.notes[usize::from(key)], &blow);
+                    voice
+                })
+                .collect();
+            // The K weighting at 48 kHz: a shelf and a high pass, each (b0, b1, b2, a1, a2).
+            const WEIGHTING: [[f64; 5]; 2] = [
+                [1.53512485958697, -2.69169618940638, 1.19839281085285, -1.69065929318241, 0.73248077421585],
+                [1.0, -2.0, 1.0, -1.99004745483398, 0.99007225036621],
+            ];
+            let mut kept = [[[0.0f64; 2]; 2]; 2];
+            let mut sum = 0.0f64;
+            let direct = [1.0f32; CHUNK];
+            let mut done = 0;
+            while done < SAMPLES {
+                let run = CHUNK.min(SAMPLES - done);
+                let mut forces = [[0.0f32; CHUNK]; BUSES];
+                for (voice, &key) in voices.iter_mut().zip(&KEYS) {
+                    let note = &made.notes[usize::from(key)];
+                    let (first, second, share) = bank::bus_of(f64::from(key));
+                    for at in 0..run {
+                        let given = voice.next(note).bridge;
+                        forces[first][at] += given * (1.0 - share);
+                        forces[second][at] += given * share;
+                    }
+                }
+                let (mut left, mut right) = ([0.0f32; CHUNK], [0.0f32; CHUNK]);
+                let driven: [&[f32]; BUSES] = std::array::from_fn(|bus| &forces[bus][..run]);
+                bank.run(driven, &direct[..run], &mut left[..run], &mut right[..run]);
+                for (side, heard) in [&left, &right].into_iter().enumerate() {
+                    for &sample in &heard[..run] {
+                        let mut x = f64::from(sample);
+                        for (stage, kept) in WEIGHTING.iter().zip(kept[side].iter_mut()) {
+                            // Transposed direct form II.
+                            let y = stage[0] * x + kept[0];
+                            kept[0] = stage[1] * x - stage[3] * y + kept[1];
+                            kept[1] = stage[2] * x - stage[4] * y;
+                            x = y;
+                        }
+                        sum += x * x;
+                    }
+                }
+                done += run;
+            }
+            (sum / (2 * SAMPLES) as f64).sqrt() as f32
+        })
+    }
+
+    /// What the microphones' sound is multiplied by so that the piano is as loud whatever it is
+    /// made from: [`AUTO_TARGET`] over how loud it is ([`PianoKit::loudness`]), within 40 dB
+    /// either way, and 1 where the auto gain is off. A piano with a board half the size, three
+    /// times the loss, or its microphones at the audience's seats is then about as loud as the
+    /// one it was (Rory, 28 November 2026: "if you change settings, the unit plays at
+    /// approximately the same volume it did before--whereas right now, it can be very loud").
+    /// What a player does to a note's level is left to the player: the levels, the knock, the
+    /// key noise, the direct sound.
+    pub fn auto_gain(&self) -> f32 {
+        if !self.auto_gain {
+            return 1.0;
+        }
+        let loudness = self.loudness();
+        if loudness.is_finite() && loudness > 0.0 { (AUTO_TARGET / loudness).clamp(0.01, 100.0) } else { 1.0 }
     }
 }
 
@@ -462,6 +601,7 @@ impl ModuleSpec for PianoKit {
                 name: "piano",
                 value: SettingValue::Whole { value: i64::from(self.piano), least: 1, most: 9999 },
             },
+            Setting { category: "", name: "auto gain", value: SettingValue::Switch(self.auto_gain) },
             Setting { category: "strings", name: "stretch tuning", value: SettingValue::Switch(self.stretched) },
             Setting { category: "strings", name: "sympathetic", value: SettingValue::Switch(self.sympathetic) },
             Setting { category: "dampers", name: "dampers to", value: SettingValue::Key { value: self.dampers_to } },
@@ -498,6 +638,7 @@ impl ModuleSpec for PianoKit {
             "microphones" => Self { microphones: MICROPHONES[change.choice(options::PIANO_MICROPHONES)?], ..changed },
             "piano" => Self { piano: change.whole(1, 9999)? as u32, ..changed },
             "stretch tuning" => Self { stretched: change.switch()?, ..changed },
+            "auto gain" => Self { auto_gain: change.switch()?, ..changed },
             "dampers to" => Self { dampers_to: change.whole(0, 127)? as u8, ..changed },
             "sympathetic" => Self { sympathetic: change.switch()?, ..changed },
             "soundboard modes" => Self { modes: change.whole(64, 1024)? as usize, ..changed },
@@ -588,6 +729,7 @@ impl ModuleSpec for PianoKit {
             case_pole: 1.0 - libm::expf(-std::f32::consts::TAU * CASE / rate as f32),
             knocks: 1.0,
             tilt: 1.0,
+            auto_gain: self.auto_gain,
             dampers_to: self.dampers_to,
             rate: rate as f32,
         })
@@ -609,6 +751,7 @@ impl ModuleSpec for PianoKit {
             strings: self.sympathetic.then(|| Sympathetic::new(&made.scale, &made.board, config.sample_rate)),
             dampers_to: self.dampers_to,
             due: RESTED_EVERY,
+            gain: PASCAL * self.auto_gain(),
         })
     }
 }
@@ -672,6 +815,8 @@ struct PianoVoice {
     knocks: f32,
     /// The note's level by where its key is between the bass level and the treble level.
     tilt: f32,
+    /// Whether a note's level is made up for its hammer ([`hammer_gain`]).
+    auto_gain: bool,
     dampers_to: u8,
     rate: f32,
 }
@@ -747,6 +892,12 @@ impl Voice for PianoVoice {
             let pair = |bass: usize, treble: usize| between(finite(mono(bass), 1.0), finite(mono(treble), 1.0), t);
             let (bass_level, treble_level) = (mono(PianoKit::BASS_LEVEL), mono(PianoKit::TREBLE_LEVEL));
             self.tilt = gain_of(finite(bass_level + (treble_level - bass_level) * t, 0.0).max(-59.0));
+            if self.auto_gain {
+                self.tilt *= hammer_gain(
+                    finite(mono(PianoKit::HAMMER_SPEED), SPEED_AT_REST),
+                    pair(PianoKit::BASS_HAMMER_MASS, PianoKit::TREBLE_HAMMER_MASS),
+                );
+            }
             let tone = finite(mono(PianoKit::KNOCK_TONE), CASE).clamp(20.0, 0.45 * self.rate);
             self.case_pole = 1.0 - libm::expf(-std::f32::consts::TAU * tone / self.rate);
             let blow = Blow {
@@ -858,6 +1009,8 @@ struct PianoWhole {
     dampers_to: u8,
     /// Samples until the board is next looked at for having come to rest.
     due: u32,
+    /// What a pascal at a microphone is as sound: [`PASCAL`], by the auto gain.
+    gain: f32,
 }
 
 impl Module for PianoWhole {
@@ -938,7 +1091,7 @@ impl Module for PianoWhole {
         // The width: the sides' difference by so much, 1 as the microphones hear it.
         for at in 0..span {
             let width = if width[at].is_finite() { width[at].clamp(0.0, 4.0) } else { 1.0 };
-            let (l, r) = (left[at] * PASCAL, right[at] * PASCAL);
+            let (l, r) = (left[at] * self.gain, right[at] * self.gain);
             let (middle, side) = (0.5 * (l + r), 0.5 * (l - r) * width);
             left[at] = middle + side;
             right[at] = middle - side;

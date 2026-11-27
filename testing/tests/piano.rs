@@ -293,6 +293,7 @@ fn the_settings_are_set_and_read_back() {
     let names: Vec<&str> = kit.settings().iter().map(|setting| setting.name).collect();
     for name in [
         "microphones",
+        "auto gain",
         "piano",
         "unison detune",
         "string stiffness",
@@ -432,4 +433,51 @@ fn stretched_the_top_is_sharp() {
     let (stretched, equal) = (pitch_of(true, 96, c7), pitch_of(false, 96, c7));
     assert!(equal.abs() < 4.0, "{equal} cents in equal temperament");
     assert!(stretched > equal + 4.0 && stretched < 50.0, "{stretched} cents stretched");
+}
+
+/// With its auto gain on, the piano is about as loud whatever it is made from, and as loud as
+/// the piano first made for a hammer thrown faster or heavier; with it off, each is as loud as
+/// its physics has it, many dB apart. And the piano first made is 6 dB under what it measures.
+#[test]
+fn the_auto_gain_keeps_the_piano_as_loud_whatever_it_is_made_from() {
+    let kit = PianoKit { modes: 128, ..PianoKit::default() };
+    assert!((PianoKit::default().auto_gain() / 0.5).log2().abs() < 0.05, "{}", PianoKit::default().auto_gain());
+    assert_eq!(PianoKit { auto_gain: false, ..kit }.auto_gain(), 1.0);
+    // How loud a chord is, in dB, for a piano with these settings and this hammer speed.
+    let loud = |auto: bool, settings: &[(&str, SettingChange)], speed: f32| {
+        let (mut patch, at) = piano();
+        let mut spec = patch.spec(at).unwrap().with_setting("auto gain", &SettingChange::Switch(auto)).unwrap();
+        for (name, change) in settings {
+            spec = spec.with_setting(name, change).unwrap();
+        }
+        patch.replace(at, spec).unwrap();
+        patch.set_rest(at.port(PianoKit::HAMMER_SPEED), speed).unwrap();
+        let mut sum = 0.0;
+        for key in [45, 57, 69, 81] {
+            let out = note(&patch, key, 0.8, 24_000);
+            sum += f64::from(rms(&out.left)).powi(2) + f64::from(rms(&out.right)).powi(2);
+        }
+        10.0 * sum.log10()
+    };
+    let pianos: [&[(&str, SettingChange)]; 5] = [
+        &[("microphones", SettingChange::Choice(2))],
+        &[("soundboard size", SettingChange::Number(0.5))],
+        &[("soundboard loss", SettingChange::Number(0.2))],
+        &[("bridge mobility", SettingChange::Number(8.0))],
+        &[("soundboard mass", SettingChange::Number(3.0)), ("bridge mobility", SettingChange::Number(0.2))],
+    ];
+    let (plain_on, plain_off) = (loud(true, &[], 5.0), loud(false, &[], 5.0));
+    assert!((plain_off - plain_on - 6.0).abs() < 0.5, "{plain_on} beside {plain_off}");
+    let mut most_off = 0.0f64;
+    for settings in pianos {
+        let (on, off) = (loud(true, settings, 5.0), loud(false, settings, 5.0));
+        assert!((on - plain_on).abs() < 4.0, "{settings:?}: {on} beside {plain_on}");
+        most_off = most_off.max((off - plain_off).abs());
+    }
+    assert!(most_off > 8.0, "{most_off}");
+    for speed in [2.0, 10.0] {
+        let (on, off) = (loud(true, &[], speed), loud(false, &[], speed));
+        assert!((on - plain_on).abs() < 2.0, "at {speed}: {on} beside {plain_on}");
+        assert!((off - plain_off).abs() > 5.0, "at {speed}: {off} beside {plain_off}");
+    }
 }
