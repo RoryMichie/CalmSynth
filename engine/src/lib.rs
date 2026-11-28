@@ -16,6 +16,7 @@ mod document;
 mod engine;
 pub mod flows;
 pub mod gestures;
+pub mod grouped;
 pub mod kinds;
 pub mod minimixer;
 mod module;

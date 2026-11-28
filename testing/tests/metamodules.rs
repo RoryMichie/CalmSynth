@@ -8,7 +8,7 @@
 
 use calmsynth_editing::flows::make_flow;
 use calmsynth_engine::modules::{
-    Compander, Gain, NoteSignals, Oscillator, Oversampler, Shape, SummedVoices, TimeMultiplier, Undersampler,
+    Compander, Gain, NoteSignals, Oscillator, Oversampler, Shape, Stacker, SummedVoices, TimeMultiplier, Undersampler,
 };
 use calmsynth_engine::settings::{SettingChange, SettingValue};
 use calmsynth_engine::{
@@ -675,4 +675,147 @@ fn a_companded_patch_however_played_and_saved() {
     patch.govern(under, clip).unwrap();
     patch.govern(under, gain).unwrap();
     assert_ne!(the_same_however_played(&patch, &NOTES, 5000), whole);
+}
+
+/// An autostack of `count` copies in `mode`.
+fn autostack(patch: &mut Document, count: i64, mode: &str) -> ModuleId {
+    let stack = patch.add(Stacker::default());
+    set(patch, stack, "count", SettingChange::Whole(count));
+    choose(patch, stack, "mode", mode);
+    stack
+}
+
+/// A new hard clipper.
+fn clipper(patch: &mut Document) -> ModuleId {
+    let name = patch.first_free_name("distortion");
+    patch.add_named((calmsynth_engine::kinds::by_key("distortion").unwrap().make)(), name)
+}
+
+/// A sine at 220 Hz through the modules of `chain`, each a gain at that amplitude or, for
+/// nothing, a clipper, into the output: the patch and the modules.
+fn through(chain: &[Option<f32>]) -> (Document, Vec<ModuleId>) {
+    let mut patch = Document::new();
+    let sine = patch.add(Oscillator::hertz(220.0));
+    let mut last = sine;
+    let mut modules = Vec::new();
+    for &link in chain {
+        let module = match link {
+            Some(amplitude) => patch.add(Gain { amplitude }),
+            None => clipper(&mut patch),
+        };
+        patch.connect(last.port(0), module.port(0)).unwrap();
+        modules.push(module);
+        last = module;
+    }
+    let output = patch.output();
+    patch.connect(last.port(0), output.port(0)).unwrap();
+    (patch, modules)
+}
+
+fn rendered(patch: &Document) -> Vec<f32> {
+    render(patch, CONFIG, &[4800], &[]).both()
+}
+
+#[test]
+fn an_autostack_in_a_row_is_each_module_so_many_times_over() {
+    // A gain of 2 and a clipper, each three times: as six modules, the gains first.
+    let (mut patch, modules) = through(&[Some(2.0), None]);
+    let stack = autostack(&mut patch, 3, "serial");
+    patch.govern(stack, modules[0]).unwrap();
+    patch.govern(stack, modules[1]).unwrap();
+    let (six, _) = through(&[Some(2.0), Some(2.0), Some(2.0), None, None, None]);
+    assert_same_bits(&rendered(&patch), &rendered(&six));
+    // One module so stacked is as the module's own autostack setting has it.
+    let (mut by_setting, modules) = through(&[Some(2.0), None]);
+    by_setting.set_stacked(modules[1], 3).unwrap();
+    let (mut by_metamodule, modules) = through(&[Some(2.0), None]);
+    let stack = autostack(&mut by_metamodule, 3, "serial");
+    by_metamodule.govern(stack, modules[1]).unwrap();
+    assert_same_bits(&rendered(&by_metamodule), &rendered(&by_setting));
+    // A count of 1 is the patch as it is, and stacks nothing.
+    set(&mut by_metamodule, stack, "count", SettingChange::Whole(1));
+    assert!(by_metamodule.with_stacks().is_none());
+}
+
+#[test]
+fn an_autostack_in_turn_is_the_run_so_many_times_over() {
+    let (mut patch, modules) = through(&[Some(2.0), None]);
+    let stack = autostack(&mut patch, 3, "alternating serial");
+    patch.govern(stack, modules[0]).unwrap();
+    patch.govern(stack, modules[1]).unwrap();
+    let (six, _) = through(&[Some(2.0), None, Some(2.0), None, Some(2.0), None]);
+    let in_turn = rendered(&patch);
+    assert_same_bits(&in_turn, &rendered(&six));
+    // Which is not what a row of each is.
+    choose(&mut patch, stack, "mode", "serial");
+    assert_ne!(rendered(&patch), in_turn);
+    // The run is one hidden module in the patch as played, and the patch's own is as it was.
+    choose(&mut patch, stack, "mode", "alternating serial");
+    let played = patch.with_stacks().unwrap();
+    assert_eq!(played.modules().filter(|(_, spec)| spec.name() == "stack").count(), 1);
+    assert!(played.module(modules[0]).is_none() && patch.module(modules[0]).is_some());
+}
+
+#[test]
+fn an_autostack_side_by_side_adds_its_copies_or_takes_their_mean() {
+    let (plain, _) = through(&[Some(0.25)]);
+    let once = rendered(&plain);
+    let (mut patch, modules) = through(&[Some(0.25)]);
+    let stack = autostack(&mut patch, 4, "parallel");
+    patch.govern(stack, modules[0]).unwrap();
+    let added = rendered(&patch);
+    assert!(once.iter().zip(&added).all(|(once, added)| (once * 4.0 - added).abs() < 1.0e-6));
+    choose(&mut patch, stack, "mode", "parallel average");
+    let mean = rendered(&patch);
+    assert!(once.iter().zip(&mean).all(|(once, mean)| (once - mean).abs() < 1.0e-6));
+    // A run side by side is the run for each copy: a gain into a clipper, four times, added.
+    let (mut patch, modules) = through(&[Some(3.0), None]);
+    let stack = autostack(&mut patch, 4, "parallel");
+    patch.govern(stack, modules[0]).unwrap();
+    patch.govern(stack, modules[1]).unwrap();
+    let (single, _) = through(&[Some(3.0), None]);
+    let (one, four) = (rendered(&single), rendered(&patch));
+    assert!(one.iter().zip(&four).all(|(one, four)| (one * 4.0 - four).abs() < 1.0e-5));
+}
+
+#[test]
+fn an_autostacked_patch_however_played_and_saved() {
+    for mode in ["serial", "alternating serial", "parallel average"] {
+        let (mut patch, [voice, clip, _, gain]) = clipped();
+        let stack = autostack(&mut patch, 3, mode);
+        patch.govern(stack, clip).unwrap();
+        patch.govern(stack, gain).unwrap();
+        let whole = the_same_however_played(&patch, &NOTES, 5000);
+        let loaded = calmsynth_patchfile::load(&calmsynth_patchfile::save(&patch, None)).unwrap();
+        assert_same_bits(&render(&loaded, CONFIG, &[5000], &NOTES).both(), &whole);
+        // An oscillator side by side, and a time multiplier and an undersampler on what is stacked.
+        let other = autostack(&mut patch, 2, "parallel average");
+        patch.govern(other, voice).unwrap();
+        let under = undersampler(&mut patch, 2, false);
+        patch.govern(under, clip).unwrap();
+        let envelope = patch.modules().find(|(_, spec)| spec.name() == "envelope").map(|(id, _)| id).unwrap();
+        let time = multiplier(&mut patch, 2.0);
+        patch.govern(time, envelope).unwrap();
+        the_same_however_played(&patch, &NOTES, 5000);
+    }
+    // What an autostack may not apply to.
+    let (mut patch, _) = clipped();
+    let stack = autostack(&mut patch, 2, "serial");
+    let sum = patch.modules().find(|(_, spec)| spec.sums_voices()).map(|(id, _)| id).unwrap();
+    assert_eq!(patch.govern(stack, sum), Err(EditError::NothingToGovern));
+    assert_eq!(patch.govern(stack, patch.output()), Err(EditError::NothingToGovern));
+}
+
+#[test]
+fn a_rest_set_while_playing_reaches_every_copy() {
+    let (mut patch, modules) = through(&[Some(0.5)]);
+    let stack = autostack(&mut patch, 3, "serial");
+    patch.govern(stack, modules[0]).unwrap();
+    let (three, gains) = through(&[Some(0.5), Some(0.5), Some(0.5)]);
+    let rest =
+        |module: ModuleId| Event { at: 1000, played: Played::Rest { input: module.port(Gain::AMPLITUDE), value: 1.5 } };
+    let stacked = render(&patch, CONFIG, &[4800], &[rest(modules[0])]).both();
+    let by_hand = render(&three, CONFIG, &[4800], &[rest(gains[0]), rest(gains[1]), rest(gains[2])]).both();
+    assert_same_bits(&stacked, &by_hand);
+    assert_ne!(stacked, rendered(&patch));
 }

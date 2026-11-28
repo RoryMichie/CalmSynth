@@ -129,6 +129,9 @@ pub fn render_one_sample_at_a_time_with_input(
     // Metamodules, a warper played by connections to what it governs, as the planner has them.
     let warped = document.with_metas();
     let document = warped.as_ref().unwrap_or(document);
+    // Autostacks, each module or run stacked one hidden module, as the planner has them.
+    let stacked = document.with_stacks();
+    let document = stacked.as_ref().unwrap_or(document);
     // Chains of partials, each one hidden module, as the planner has them.
     let chained = document.with_partials();
     let document = chained.as_ref().unwrap_or(document);

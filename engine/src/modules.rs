@@ -62,7 +62,7 @@ pub use logic::{
     FunctionRange, Logic, LogicOperator, Lookup, MOST_ENTRIES, MOST_VARIABLES, Map, Math, MathOperator,
     ProbabilityGate, Variable, VariableKind, VariableType, library_from, library_text,
 };
-pub use meta::{Compander, Oversampler, TimeMultiplier, Undersampler};
+pub use meta::{Compander, Oversampler, Stacker, TimeMultiplier, Undersampler};
 pub use specials::{FilterWheel, InterleaverSmoothing, SampleInterleaver, WheelKind, Whipcrack};
 pub use surge::SurgeAlias;
 pub use surge::SurgeChorus;

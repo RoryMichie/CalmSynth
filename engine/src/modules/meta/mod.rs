@@ -4,8 +4,10 @@
 
 mod compander;
 mod rate;
+mod stacker;
 mod time_multiplier;
 
 pub use compander::Compander;
 pub use rate::{Oversampler, Undersampler};
+pub use stacker::Stacker;
 pub use time_multiplier::TimeMultiplier;

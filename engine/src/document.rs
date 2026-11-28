@@ -1335,6 +1335,153 @@ impl Document {
             || spec.name() == crate::partials::CHAIN)
     }
 
+    /// The patch as the planner and the reference play it, where an autostack metamodule applies
+    /// to anything (engine/src/grouped.rs); nothing where none does. Each module stacked, or
+    /// each run of modules stacked together and joined first sound output to first sound input
+    /// by a connection that is played, is one hidden module, a [`Group`](crate::grouped::Group),
+    /// as a chain of partials is ([`Document::with_partials`]): its inputs and outputs are its
+    /// members', one member after another, every connection played to or from a member is made
+    /// to or from it, keeping its number, delayed where it joins the group to itself, the
+    /// connections that join a run are gone into it, and the members' rests go with their inputs,
+    /// each input's alias where a rest set while playing is sent. It is named by its first
+    /// member's number with the second highest bit set. A member is built as it would be alone
+    /// ([`shared_to_build`](crate::plan::shared_to_build)), so undersampled or companded where
+    /// it is those. Not stacked: a module bypassed, one whose minimixer is in use, and one the
+    /// first autostack that applies to it leaves at one copy.
+    pub fn with_stacks(&self) -> Option<Document> {
+        use crate::grouped::{Group, Member, Mode, main_ports, may_stack};
+        // For each module stacked, the autostack that stacks it: the first made that applies.
+        let mut by: BTreeMap<ModuleId, ModuleId> = BTreeMap::new();
+        for governing in self.governings.values() {
+            let (Some(from), Some(to)) = (self.modules.get(&governing.from), self.modules.get(&governing.to)) else {
+                continue;
+            };
+            if from.spec.as_stacker().is_some_and(|stacker| stacker.count > 1)
+                && may_stack(&*to.spec)
+                && !self.bypassed(governing.to)
+                && self.minimixer_in_use(governing.to).is_none()
+            {
+                by.entry(governing.to).or_insert(governing.from);
+            }
+        }
+        if by.is_empty() {
+            return None;
+        }
+        let stacker = |id: ModuleId| self.modules[&by[&id]].spec.as_stacker().expect("found as one above");
+        let played = self.connections_played();
+        let settled = self.voice_groups();
+        let ports: BTreeMap<ModuleId, (Option<usize>, Option<usize>)> =
+            by.keys().map(|&id| (id, main_ports(&*self.modules[&id].spec))).collect();
+        // The connections that join a run: from a member's first sound output to the first sound
+        // input of another member of the same autostack, stacked together, with the same voices.
+        let joins = |c: &Connection| {
+            let (Some(&a), Some(&b)) = (by.get(&c.from.module), by.get(&c.to.module)) else { return false };
+            a == b
+                && c.from.module != c.to.module
+                && !c.delayed
+                && stacker(c.from.module).mode.together()
+                && ports[&c.from.module].1 == Some(c.from.port)
+                && ports[&c.to.module].0 == Some(c.to.port)
+                && settled.get(&c.from.module) == settled.get(&c.to.module)
+                && self.modules[&c.from.module].flow == self.modules[&c.to.module].flow
+        };
+        // Each member's next in its run: the first such connection out of it, into a member
+        // nothing else is joined to.
+        let mut next: BTreeMap<ModuleId, ModuleId> = BTreeMap::new();
+        let mut joined: BTreeSet<ModuleId> = BTreeSet::new();
+        let mut links: BTreeSet<ConnectionId> = BTreeSet::new();
+        for (id, _, c) in &played {
+            if joins(c) && !next.contains_key(&c.from.module) && !joined.contains(&c.to.module) {
+                next.insert(c.from.module, c.to.module);
+                joined.insert(c.to.module);
+                links.insert(*id);
+            }
+        }
+        let mut made = self.clone();
+        let mut group_of: BTreeMap<ModuleId, (ModuleId, usize)> = BTreeMap::new();
+        let mut groups: BTreeMap<ModuleId, Group> = BTreeMap::new();
+        for &start in by.keys().filter(|id| !joined.contains(id)) {
+            let mut run = vec![start];
+            while let Some(&after) = next.get(run.last().expect("a run has a first")) {
+                if run.contains(&after) || run.len() >= crate::grouped::MOST_MEMBERS {
+                    break;
+                }
+                run.push(after);
+            }
+            let stacking = stacker(start);
+            let members: Vec<Member> = run
+                .iter()
+                .map(|&id| Member {
+                    id,
+                    spec: crate::plan::shared_to_build(self, id).expect("the document's own module"),
+                    main_in: ports[&id].0,
+                    main_out: ports[&id].1,
+                    scales: Vec::new(),
+                })
+                .collect();
+            let voicing = if settled.contains_key(&start) { Voicing::PerVoice } else { Voicing::Global };
+            let mode = if run.len() == 1 && stacking.mode == Mode::Alternating { Mode::Serial } else { stacking.mode };
+            let group = Group { members, count: stacking.count, mode, voicing };
+            let hidden = ModuleId(CHAINED | start.0);
+            let mut generation = group.stamp();
+            for (at, &id) in run.iter().enumerate() {
+                group_of.insert(id, (hidden, at));
+                let placed = &self.modules[&id];
+                generation = (generation ^ placed.generation).wrapping_mul(0x0100_0193);
+                for port in 0..placed.spec.inputs().len() {
+                    let to = hidden.port(group.input_of(at, port));
+                    made.aliases.insert((id, port), to);
+                    if let Some(&rest) = self.rests.get(&(id, port)) {
+                        made.rests.insert((to.module, to.port), rest);
+                    }
+                }
+            }
+            let first = &self.modules[&start];
+            made.modules.insert(
+                hidden,
+                Placed {
+                    spec: Arc::new(group.clone()),
+                    voicing,
+                    name: format!("{} {}", crate::grouped::GROUP, start.0),
+                    generation,
+                    muted: false,
+                    soloed: run.iter().any(|id| self.modules[id].soloed),
+                    bypassed: false,
+                    synced: run.iter().any(|id| self.modules[id].synced),
+                    stack: 1,
+                    flow: first.flow,
+                    pins: BTreeMap::new(),
+                    mixing: false,
+                },
+            );
+            groups.insert(hidden, group);
+        }
+        // A run broken off, as one longer than a group holds, leaves members in no group.
+        let member = |id: ModuleId| group_of.contains_key(&id);
+        made.connections.retain(|_, c| !member(c.from.module) && !member(c.to.module));
+        made.rests.retain(|(id, _), _| !member(*id));
+        made.governings.retain(|_, governing| !member(governing.to));
+        for id in group_of.keys() {
+            made.modules.remove(id);
+        }
+        for (id, _, connection) in &played {
+            if links.contains(id) || (!member(connection.from.module) && !member(connection.to.module)) {
+                continue;
+            }
+            let from = match group_of.get(&connection.from.module) {
+                Some(&(hidden, at)) => hidden.port(groups[&hidden].output_of(at, connection.from.port)),
+                None => connection.from,
+            };
+            let to = match group_of.get(&connection.to.module) {
+                Some(&(hidden, at)) => hidden.port(groups[&hidden].input_of(at, connection.to.port)),
+                None => connection.to,
+            };
+            let delayed = connection.delayed || from.module == to.module;
+            made.connections.insert(*id, Connection { from, to, delayed, ..*connection });
+        }
+        Some(made)
+    }
+
     /// Every input played on a chain of partials, and where on the chain.
     pub(crate) fn aliases(&self) -> Vec<((ModuleId, usize), End)> {
         self.aliases.iter().map(|(&at, &to)| (at, to)).collect()
@@ -2241,6 +2388,7 @@ impl Document {
             Governs::Faster(_) => Self::may_change_rate(spec),
             Governs::Slower { .. } => crate::slowed::may_slow(spec),
             Governs::Compand { .. } => crate::companded::may_compand(spec),
+            Governs::Stack => crate::grouped::may_stack(spec),
         }
     }
 
@@ -2280,7 +2428,9 @@ impl Document {
                 .filter_map(|(port, input)| Some((port, time_output(input)?)))
                 .collect(),
             // A builder is played by no connection.
-            Some(Governs::Faster(_) | Governs::Slower { .. } | Governs::Compand { .. }) | None => Vec::new(),
+            Some(Governs::Faster(_) | Governs::Slower { .. } | Governs::Compand { .. } | Governs::Stack) | None => {
+                Vec::new()
+            }
         }
     }
 

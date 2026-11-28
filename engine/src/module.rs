@@ -238,6 +238,9 @@ pub enum Governs {
     /// Their sound, compressed where it enters them and expanded where it leaves
     /// (engine/src/companded.rs): by `ratio`, its followers' `attack` and `release` in seconds.
     Compand { ratio: f32, attack: f32, release: f32 },
+    /// How many of them are played, and how joined (engine/src/grouped.rs), as the autostack
+    /// metamodule itself says ([`ModuleSpec::as_stacker`]).
+    Stack,
 }
 
 /// How sound entering and leaving undersampled modules is low-passed (engine/src/slowed.rs), the
@@ -2507,6 +2510,11 @@ pub trait ModuleSpec: Debug + Send + Sync {
 
     /// The modulation it is, where it is one, for the planner to read its lowest.
     fn as_modulation(&self) -> Option<&crate::modules::Modulation> {
+        None
+    }
+
+    /// The autostack metamodule it is, where it is one, for what it says of its copies.
+    fn as_stacker(&self) -> Option<&crate::modules::Stacker> {
         None
     }
 

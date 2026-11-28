@@ -1748,6 +1748,19 @@ static ABOUT: &[About] = &[
         ],
     },
     About {
+        name: "autostack",
+        text: "It is a metamodule: it plays so many copies of each module it applies to, and gives no signal of its own. Hold Shift from it to a module, or from the module to it, to apply it to that module; what it applies to is listed inside its meta out. Every copy hears the module's inputs and settings, so you still set one module.\n\nSerial plays each module's copies in a row, each hearing the one before: eight all-pass filters for a disperser, or four of a filter for a steeper one. It is what a module's own autostack setting does, for as many modules as you like at once.\n\nAlternating serial takes modules that feed one another, a filter into a saturator say, and plays the pair in turn, so many times over: filter, saturator, filter, saturator. That is how to build your own filter with a saturation stage after every pole.\n\nParallel plays the copies side by side, each hearing what the first would, and adds them together; parallel average takes their mean instead, so the level stays where it was. Modules that feed one another are copied as a whole, each copy its own chain.",
+        inputs: &[],
+        outputs: &[],
+        settings: &[
+            ("count", "How many copies of each module it applies to are played, from 1, the module alone, to 64."),
+            (
+                "mode",
+                "How the copies are joined. Serial: each module's copies in a row. Alternating serial: modules that feed one another, in turn, so many times over. Parallel: side by side, added together. Parallel average: side by side, their mean.",
+            ),
+        ],
+    },
+    About {
         name: "compander",
         text: "It is a metamodule: it compresses sound as it enters the modules it applies to and expands it again as it leaves them, and gives no signal of its own. Hold Shift from it to a module, or from the module to it, to apply it to that module; what it applies to is listed inside its meta out.\n\nThe modules between hear the sound with its quiet parts brought up and its loud parts brought down. Whatever they add, the hiss of a tape, the steps of a bit crusher, the grit of a short delay, is pushed back down with the quiet parts as the sound is expanded, which is how tape noise reduction works. And whatever they do by level, a distortion or a waveshaper, they do more evenly to loud and quiet notes alike, while the notes come out as loud or quiet as they went in.\n\nThe expander follows the sound that reaches it, not the compressor's own gain, so if the modules between change the level, that change is expanded too: a reverb's tail falls away faster, and a filter's cut is deepened. Modules it applies to that feed one another are compressed once going in and expanded once coming out.",
         inputs: &[],

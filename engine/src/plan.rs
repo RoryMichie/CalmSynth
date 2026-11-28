@@ -3362,6 +3362,16 @@ impl<'a> std::ops::Deref for SpecToBuild<'a> {
     }
 }
 
+/// What module `id` of `document` is built as, shared: for a member of a group stacked
+/// (engine/src/grouped.rs), which builds its members itself.
+pub fn shared_to_build(document: &Document, id: ModuleId) -> Option<std::sync::Arc<dyn crate::ModuleSpec>> {
+    let spec = document.spec(id)?;
+    Some(match spec_to_build(document, id, &*spec) {
+        SpecToBuild::Own(_) => spec.clone(),
+        SpecToBuild::AtRests(built) => built,
+    })
+}
+
 /// [`SpecToBuild`] for module `id` of `document`, whose spec is `spec`.
 pub fn spec_to_build<'a>(document: &Document, id: ModuleId, spec: &'a (dyn crate::ModuleSpec + 'a)) -> SpecToBuild<'a> {
     let rested = spec.at_rests(&document.rests_of(id));
@@ -3444,6 +3454,9 @@ impl Planner {
         // governs.
         let warped = document.with_metas();
         let document = warped.as_ref().unwrap_or(document);
+        // Autostacks (engine/src/grouped.rs): each module or run stacked one hidden module.
+        let stacked = document.with_stacks();
+        let document = stacked.as_ref().unwrap_or(document);
         // Chains of partials (docs/engine/partials.md): each one hidden module.
         let chained = document.with_partials();
         let document = chained.as_ref().unwrap_or(document);
