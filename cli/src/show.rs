@@ -320,6 +320,19 @@ pub fn lines(patch: &Patch, only: Option<u32>) -> Vec<String> {
             if connection.delayed { ", delayed" } else { "" },
         ));
     }
+    // What each metamodule governs: its meta output to the other's meta input.
+    for governing in &patch.governings {
+        if only.is_some_and(|only| governing.from != only && governing.to != only) {
+            continue;
+        }
+        lines.push(format!(
+            "connection {}: \"{}\" meta to \"{}\" meta{}",
+            governing.id,
+            name_of(patch, governing.from),
+            name_of(patch, governing.to),
+            if governing.delayed { ", delayed" } else { "" },
+        ));
+    }
     lines
 }
 
@@ -395,6 +408,9 @@ pub fn find_connection(patch: &Patch, id: u32) -> Result<&Connection, String> {
 /// moves.
 pub fn connection_named(patch: &Patch, name: &str) -> Result<u32, String> {
     if let Ok(id) = name.trim().parse::<u32>() {
+        if patch.governings.iter().any(|governing| governing.id == id) {
+            return Ok(id);
+        }
         return find_connection(patch, id).map(|c| c.id);
     }
     // "<module> to <module>": the plain connection from the one straight to the other, which
@@ -402,6 +418,10 @@ pub fn connection_named(patch: &Patch, name: &str) -> Result<u32, String> {
     if find_module(patch, name).is_err() {
         if let Some((from, to)) = name.split_once(" to ") {
             let (from, to) = (find_module(patch, from.trim())?, find_module(patch, to.trim())?);
+            // A metamodule to what it governs.
+            if let Some(governing) = patch.governings.iter().find(|g| g.from == from.id && g.to == to.id) {
+                return Ok(governing.id);
+            }
             return patch
                 .connections
                 .iter()

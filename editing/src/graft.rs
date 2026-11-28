@@ -309,6 +309,17 @@ pub fn graft_into(
         }
     }
 
+    // What a metamodule governs, where both came.
+    for (_, governing) in from.governings() {
+        if let (Some(&a), Some(&b)) = (here.get(&governing.from), here.get(&governing.to))
+            && let Ok(made) = document.govern(a, b)
+            && governing.delayed
+            && !made.delayed
+        {
+            document.set_delayed(made.id, true).map_err(|e| e.to_string())?;
+        }
+    }
+
     // Joined where the insert is.
     let start_here: Vec<End> = starts.iter().map(|&(m, input)| here[&m].port(input)).collect();
     let end_here: Vec<ModuleId> = ends.iter().map(|m| here[m]).collect();

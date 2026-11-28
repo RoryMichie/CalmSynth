@@ -50,7 +50,8 @@ pub fn module_rolls(spec: &dyn ModuleSpec) -> bool {
     !spec.is_core()
         && !spec.is_modulation()
         && spec.code_source().is_none()
-        && !matches!(category, "core" | "flows" | "debugging")
+        // Nor a metamodule, whose one number moves everything it governs.
+        && !matches!(category, "core" | "flows" | "debugging" | "metamodules")
 }
 
 /// Whether Randomize rolls one of a module's settings: a choice or a switch, but none of

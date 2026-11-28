@@ -3425,6 +3425,10 @@ impl Planner {
     }
 
     pub fn plan(&mut self, document: &Document) -> Box<Handover> {
+        // Metamodules (docs/engine/metamodules.md): a warper played by connections to what it
+        // governs.
+        let warped = document.with_metas();
+        let document = warped.as_ref().unwrap_or(document);
         // Chains of partials (docs/engine/partials.md): each one hidden module.
         let chained = document.with_partials();
         let document = chained.as_ref().unwrap_or(document);
@@ -3668,7 +3672,8 @@ impl Planner {
         // own voice body gives its own, the output's part of its minimixer among them, and hears
         // at its amplitude and dB whatever the voice body hears at its.
         for module in 0..ids.len() {
-            let (Some(voice), Some(past)) = (body_of[module][Half::Voice as usize], body_of[module][Half::Whole as usize])
+            let (Some(voice), Some(past)) =
+                (body_of[module][Half::Voice as usize], body_of[module][Half::Whole as usize])
             else {
                 continue;
             };
@@ -3677,10 +3682,7 @@ impl Planner {
             }
             let laid = half_ports(specs[module], Half::Voice);
             let at = |port: usize| laid.input_index.iter().position(|&index| index == Some(port));
-            let gains = [
-                (at(crate::modules::SummedVoices::AMPLITUDE), 1),
-                (at(crate::modules::SummedVoices::DB), 2),
-            ];
+            let gains = [(at(crate::modules::SummedVoices::AMPLITUDE), 1), (at(crate::modules::SummedVoices::DB), 2)];
             let mut twins = Vec::new();
             for connection in &joined {
                 let twin = |from, to, key| Joined {
@@ -4100,7 +4102,10 @@ impl Planner {
             // What a sum's body for sound that is already one signal hears at its amplitude and
             // dB from every voice is the newest voice's, whatever brings it, as it is that voice's
             // gain the sound is to go through; a sum of the voices' would be a gain for each note.
-            let modulation = body_spec(from).is_modulation() || matches!(connection.key, RingKey::PastGain(_));
+            // What a warper does to a module for all voices is, likewise, the newest voice's.
+            let modulation = body_spec(from).is_modulation()
+                || body_spec(from).governs().is_some()
+                || matches!(connection.key, RingKey::PastGain(_));
             // From its own voices into a module that hears them as one, as from another group's.
             let apart = source.group != destination.group || body_spec(to).hears_its_voices_as_one();
             // By note only from the source the group's voices play: its cables', or the keys.

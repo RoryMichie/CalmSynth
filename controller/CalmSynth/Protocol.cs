@@ -145,7 +145,15 @@ public sealed record Patch(
     IReadOnlyList<Module> Modules,
     IReadOnlyList<Connection> Connections,
     string? Author = null, string? AuthorTag = null,
-    string? Description = null);
+    string? Description = null,
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] IReadOnlyList<Governing>? Governings = null);
+
+/// <summary>A metamodule governing a module: from the meta output of the
+/// one to the meta input of the other, numbered among the connections, so
+/// that RemoveConnection and SetDelayed take it.</summary>
+public sealed record Governing(
+    uint Id, uint From, uint To,
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)] bool Delayed = false);
 
 /// <summary>How a resampled table is brought to full scale: each frame
 /// to its own peak, the whole table by one gain, or not at all.</summary>
@@ -166,7 +174,9 @@ public sealed record Module(
     bool Muted = false, bool Soloed = false, bool Silenced = false, bool Bypassed = false,
     [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] uint? Flow = null,
     [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] Face? Face = null,
-    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)] bool Pinned = false);
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)] bool Pinned = false,
+    // What it governs where it is a metamodule, "time" for a time multiplier.
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] string? Governs = null);
 
 /// <summary>A control as its flow shows it outside (docs/engine/flows.md):
 /// its label, its categories outermost first, what it carries, its
@@ -409,6 +419,7 @@ public sealed record Free : Place;
 [JsonPolymorphic(TypeDiscriminatorPropertyName = "kind")]
 [JsonDerivedType(typeof(Connect), "connect")]
 [JsonDerivedType(typeof(Modulate), "modulate")]
+[JsonDerivedType(typeof(Govern), "govern")]
 [JsonDerivedType(typeof(RemoveConnection), "remove_connection")]
 [JsonDerivedType(typeof(RemoveModule), "remove_module")]
 [JsonDerivedType(typeof(SwapModules), "swap_modules")]
@@ -481,6 +492,8 @@ public sealed record Connect(
 public sealed record Modulate(
     End From, End To, float Minimum, float Maximum,
     [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)] Side Side = Side.Both) : Command;
+/// <summary>A metamodule's meta output to a module's meta input.</summary>
+public sealed record Govern(uint From, uint To) : Command;
 public sealed record RemoveConnection(uint Connection) : Command;
 public sealed record RemoveModule(uint Module) : Command;
 /// <summary>Two modules trade places in the sound; what moves each, and
@@ -859,7 +872,7 @@ public sealed partial class ProtocolJsonContext : JsonSerializerContext
 public static class Framing
 {
     /// <summary>The protocol's version.</summary>
-    public const uint Version = 57;
+    public const uint Version = 58;
 
     /// <summary>The longest frame either side sends: a sample's audio goes
     /// in one.</summary>

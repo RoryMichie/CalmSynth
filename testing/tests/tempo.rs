@@ -152,7 +152,9 @@ fn tempo_sync_is_offered_where_a_module_has_a_time_and_nowhere_else() {
         let spec = (kind.make)();
         let timed =
             spec.inputs().iter().any(|input| matches!(input.unit, "Hz" | "seconds" | "milliseconds") && !input.pitched);
-        assert_eq!(calmsynth_engine::offers_tempo_sync(&*spec), timed, "{}", kind.key);
+        // And the time multiplier, whose tempo sync is that of what it governs.
+        let offers = timed || kind.key == "time multiplier";
+        assert_eq!(calmsynth_engine::offers_tempo_sync(&*spec), offers, "{}", kind.key);
     }
 }
 

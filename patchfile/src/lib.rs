@@ -133,6 +133,10 @@ pub struct SavedPatch {
     pub poly_glide: Option<SavedPolyGlide>,
     pub modules: Vec<SavedModule>,
     pub connections: Vec<SavedConnection>,
+    /// What each metamodule governs (docs/engine/metamodules.md), absent where none does, so a
+    /// patch from before metamodules reads as it did.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub governs: Vec<SavedGoverning>,
     #[serde(default)]
     pub tables: Vec<SavedTable>,
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
@@ -344,6 +348,16 @@ pub struct SavedConnection {
     pub side: Option<SavedSide>,
     pub delayed: bool,
     pub combines: SavedCombines,
+}
+
+/// A metamodule governing a module: from the meta output of the one to the meta input of the
+/// other, each by its name.
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+pub struct SavedGoverning {
+    pub from: String,
+    pub to: String,
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub delayed: bool,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
@@ -598,6 +612,14 @@ pub fn save(document: &Document, name: Option<&str>) -> SavedPatch {
             },
         })
         .collect();
+    let governs = document
+        .governings()
+        .map(|(_, governing)| SavedGoverning {
+            from: module_name(governing.from),
+            to: module_name(governing.to),
+            delayed: governing.delayed,
+        })
+        .collect();
     SavedPatch {
         calmsynth: FORMAT,
         name: name.map(str::to_string),
@@ -615,6 +637,7 @@ pub fn save(document: &Document, name: Option<&str>) -> SavedPatch {
         poly_glide: None,
         modules,
         connections,
+        governs,
         tables: tables.iter().map(|table| SavedTable { data: BASE64.encode(compress(&table.to_saved())) }).collect(),
         samples: samples
             .iter()
@@ -951,6 +974,19 @@ pub fn load_finding(
     }
     if past_the_sums {
         document.keep_past_the_sums();
+    }
+    for governing in &saved.governs {
+        let module = |name: &String| {
+            ids.iter()
+                .find(|(other, _)| other == name)
+                .map(|&(_, id)| id)
+                .ok_or_else(|| format!("no module called {name}"))
+        };
+        let what = |error: &dyn std::fmt::Display| format!("{} governing {}: {error}", governing.from, governing.to);
+        let made = document.govern(module(&governing.from)?, module(&governing.to)?).map_err(|e| what(&e))?;
+        if made.delayed != governing.delayed {
+            document.set_delayed(made.id, governing.delayed).map_err(|e| what(&e))?;
+        }
     }
     Ok(document)
 }

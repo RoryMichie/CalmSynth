@@ -126,6 +126,9 @@ pub fn render_one_sample_at_a_time_with_input(
 ) -> [Vec<f32>; 2] {
     let host_input = calmsynth_engine::HostInput { start: 0, channels: input };
     let up_at_presses = up_at_presses(played);
+    // Metamodules, a warper played by connections to what it governs, as the planner has them.
+    let warped = document.with_metas();
+    let document = warped.as_ref().unwrap_or(document);
     // Chains of partials, each one hidden module, as the planner has them.
     let chained = document.with_partials();
     let document = chained.as_ref().unwrap_or(document);
@@ -288,7 +291,7 @@ pub fn render_one_sample_at_a_time_with_input(
             && (!placed[to.0].per_voice
                 || placed[from.0].group != placed[to.0].group
                 || specs[placed[to.0].module].hears_its_voices_as_one())
-            && specs[placed[from.0].module].is_modulation(),
+            && (specs[placed[from.0].module].is_modulation() || specs[placed[from.0].module].governs().is_some()),
         on_the_way: Vec::new(),
         by_note: placed[from.0].gives_voices()
             && placed[to.0].per_voice

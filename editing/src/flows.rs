@@ -437,6 +437,17 @@ pub fn update_flow(document: &mut Document, flow: ModuleId) -> Result<Vec<String
         .filter(|face| document.module(face.control).and_then(|spec| spec.as_control()).is_some_and(|c| c.pinned))
         .map(|face| face.label.clone())
         .collect();
+    // What governs a module within from outside, or is governed from within, by the names within.
+    let inside = document.within(flow);
+    let governed: Vec<(calmsynth_engine::Governing, String)> = document
+        .governings()
+        .map(|(_, governing)| governing)
+        .filter(|g| inside.contains(&g.from) != inside.contains(&g.to))
+        .map(|g| {
+            let within = if inside.contains(&g.from) { g.from } else { g.to };
+            (g, document.name(within).unwrap_or_default().to_string())
+        })
+        .collect();
     // Read before anything is removed, so that a file that cannot be read leaves the flow.
     crate::read_patch(&path)?;
     let mut trial = document.clone();
@@ -497,6 +508,20 @@ pub fn update_flow(document: &mut Document, flow: ModuleId) -> Result<Vec<String
     if !kept.is_empty() {
         let gone: Vec<String> = kept.into_keys().collect();
         said.push(format!("Gone: {}.", gone.join(", ")));
+    }
+    // Governed again across the flow's edge, each module within found by its name.
+    let now_inside = trial.within(made);
+    for (was, name) in governed {
+        let Some(&within) = now_inside.iter().find(|&&id| trial.name(id) == Some(name.as_str())) else {
+            continue;
+        };
+        let (from, to) = if inside.contains(&was.from) { (within, was.to) } else { (was.from, within) };
+        if let Ok(made) = trial.govern(from, to)
+            && was.delayed
+            && !made.delayed
+        {
+            let _ = trial.set_delayed(made.id, true);
+        }
     }
     // A modulation left moving nothing goes.
     let idle: Vec<ModuleId> = trial

@@ -4,14 +4,26 @@ use std::collections::{BTreeMap, BTreeSet};
 use std::fmt;
 use std::sync::Arc;
 
-use crate::module::{Combines, Half, ModuleSpec, Pace, Signal, Voicing};
+use crate::module::{Combines, Governs, Half, ModuleSpec, Pace, Signal, Voicing};
 use crate::modules::{Modulation, Output};
 use crate::polyphony::{Glide, OldNotes, PolyGlide, Polyphony, VoiceSettings};
 use crate::settings::{Setting, SettingChange, SettingValue};
 
-/// Whether a module of this spec offers [`TEMPO_SYNC`]: it has an input that is a time.
+/// Whether a module of this spec offers [`TEMPO_SYNC`]: it has an input that is a time, or it is
+/// a time multiplier, whose tempo sync is that of every module it governs.
 pub fn offers_tempo_sync(spec: &dyn ModuleSpec) -> bool {
-    spec.inputs().iter().any(|input| !matches!(input.pace(), Pace::Free | Pace::Beats))
+    spec.governs() == Some(Governs::Time)
+        || spec.inputs().iter().any(|input| !matches!(input.pace(), Pace::Free | Pace::Beats))
+}
+
+/// Which of the played time multiplier's outputs an input hears where its module is governed
+/// ([`Document::with_metas`]), or nothing for an input that is not a time.
+fn time_output(input: &crate::module::Input) -> Option<usize> {
+    match input.pace() {
+        Pace::Free => None,
+        Pace::Rate => Some(crate::modules::TimeMultiplier::RATE),
+        Pace::Duration | Pace::Beats => Some(crate::modules::TimeMultiplier::DURATION),
+    }
 }
 
 /// Names a module for the life of the document. Never reused.
@@ -99,6 +111,20 @@ pub struct Connection {
     pub combines: Combines,
 }
 
+/// A metamodule governing a module (docs/engine/metamodules.md): from the meta output of the one
+/// to the meta input of the other. It is named as a connection is, by a number no connection of
+/// the patch has, and carries no signal.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct Governing {
+    /// The metamodule.
+    pub from: ModuleId,
+    /// The module governed.
+    pub to: ModuleId,
+    /// Whether what the metamodule does arrives a sample late, as a delayed connection's signal
+    /// does: so where the governing would otherwise close a loop.
+    pub delayed: bool,
+}
+
 /// What [`Document::modulate`] made: the modulation, the connection from the modulator to it, and
 /// the connection from it to the input.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -184,6 +210,11 @@ pub enum EditError {
     /// A module moves only where it has sound out and is not a modulation, a flow, or core but for
     /// the voice sum.
     CannotMove,
+    /// Only a metamodule governs another module.
+    NotAMetamodule,
+    /// The module has nothing the metamodule changes: for a time multiplier, no input that is a
+    /// time.
+    NothingToGovern,
 }
 
 impl fmt::Display for EditError {
@@ -215,6 +246,8 @@ impl fmt::Display for EditError {
                 "only two modules with sound out, and sound in on both or neither, can swap; not a modulation, a flow, the note, or the output"
             }
             Self::CannotMove => "only a module with sound out can move; not a modulation, a flow, the note, or the output",
+            Self::NotAMetamodule => "only a metamodule's meta output goes to a meta input",
+            Self::NothingToGovern => "that module has nothing for it to change: no input in hertz, seconds, or beats",
             Self::NoSuchSetting => "the module has no such setting",
             Self::WrongKindOfValue => "that setting takes another kind of value",
             Self::OutOfRange => "that setting does not go so far",
@@ -256,6 +289,8 @@ pub enum Copies {
 pub struct Document {
     modules: BTreeMap<ModuleId, Placed>,
     connections: BTreeMap<ConnectionId, Connection>,
+    /// What each metamodule governs, numbered among the connections.
+    governings: BTreeMap<ConnectionId, Governing>,
     /// Inputs whose resting value the patch sets, in place of what their module's spec says.
     rests: BTreeMap<(ModuleId, usize), f32>,
     output: ModuleId,
@@ -275,6 +310,10 @@ pub struct Document {
 /// The second highest bit of a module's number, set in the names of the hidden modules that are
 /// chains of partials ([`Document::with_partials`]).
 const CHAINED: u32 = 1 << 30;
+
+/// The second highest bit of a connection's number, set in the names of the connections a
+/// warper is played by ([`Document::with_metas`]).
+const WARPED: u32 = 1 << 30;
 
 /// The highest bit of a module's or connection's number, set in the names of the crossings
 /// between rates and their connections ([`Document::with_zones`]), which a document's own never
@@ -369,6 +408,7 @@ impl Document {
         let mut document = Self {
             modules: BTreeMap::new(),
             connections: BTreeMap::new(),
+            governings: BTreeMap::new(),
             rests: BTreeMap::new(),
             output: ModuleId(0),
             next_module: 0,
@@ -682,6 +722,22 @@ impl Document {
         let follows = |id: &ModuleId, copied: &BTreeMap<ModuleId, Copies>| {
             self.modules[id].voicing == Voicing::Follow && !copied.contains_key(id) && !for_all_voices.contains(id)
         };
+        // A warper is played by connections to what it governs ([`Document::with_metas`]), so a
+        // module that follows follows it as it would them.
+        let carrying: Vec<Connection> = self
+            .connections
+            .values()
+            .copied()
+            .chain(self.governings.values().filter(|governing| !self.governed_inputs(governing).is_empty()).map(
+                |governing| Connection {
+                    from: governing.from.port(0),
+                    to: governing.to.port(0),
+                    side: Side::Both,
+                    delayed: governing.delayed,
+                    combines: Combines::Multiplies,
+                },
+            ))
+            .collect();
         // A chain of partials is one module played per voice where any member is
         // (`Document::with_partials`), so a join of partials within a group carries the voices
         // either way, whatever a member says of itself: a spectral echo told to play for all
@@ -694,9 +750,8 @@ impl Document {
                 && group[&connection.from.module] == group[&connection.to.module]
         };
         loop {
-            let mut joining: Vec<ModuleId> = self
-                .connections
-                .values()
+            let mut joining: Vec<ModuleId> = carrying
+                .iter()
                 .filter(|connection| {
                     follows(&connection.to.module, &copied)
                         && copied.get(&connection.from.module) == Some(&Copies::Voices(group[&connection.to.module]))
@@ -726,9 +781,8 @@ impl Document {
         }
         // The notes, each source's, for what the voices have not taken.
         loop {
-            let joining: Vec<(ModuleId, Copies)> = self
-                .connections
-                .values()
+            let joining: Vec<(ModuleId, Copies)> = carrying
+                .iter()
                 .filter(|connection| follows(&connection.to.module, &copied) && gives_copies(connection))
                 .filter_map(|connection| match copied.get(&connection.from.module) {
                     Some(&notes @ Copies::Notes(_)) => Some((connection.to.module, notes)),
@@ -891,7 +945,8 @@ impl Document {
             }
             self.connections.remove(id);
             for onward in onward {
-                let already = self.connections.values().any(|other| other.from == connection.from && other.to == onward.to);
+                let already =
+                    self.connections.values().any(|other| other.from == connection.from && other.to == onward.to);
                 if already {
                     continue;
                 }
@@ -1083,11 +1138,8 @@ impl Document {
             settings.push(Setting { name: TEMPO_SYNC, value: SettingValue::Switch(placed.synced), category: "" });
         }
         if crate::stacked::stack_ports(&*placed.spec).is_some() {
-            let value = SettingValue::Whole {
-                value: placed.stack as i64,
-                least: 1,
-                most: crate::stacked::MOST_STACKED as i64,
-            };
+            let value =
+                SettingValue::Whole { value: placed.stack as i64, least: 1, most: crate::stacked::MOST_STACKED as i64 };
             settings.push(Setting { name: AUTOSTACK, value, category: "" });
         }
         settings
@@ -1636,6 +1688,10 @@ impl Document {
         if !keeps_ends {
             self.ranges_moved(id, &before, follows);
         }
+        // What is no longer a metamodule governs nothing.
+        if self.modules[&id].spec.governs().is_none() {
+            self.governings.retain(|_, governing| governing.from != id);
+        }
         Ok(())
     }
 
@@ -1995,6 +2051,7 @@ impl Document {
         for id in gone {
             self.modules.remove(&id);
             self.connections.retain(|_, connection| connection.from.module != id && connection.to.module != id);
+            self.governings.retain(|_, governing| governing.from != id && governing.to != id);
             self.rests.retain(|&(module, _), _| module != id);
         }
         Ok(())
@@ -2138,9 +2195,138 @@ impl Document {
         self.connections.remove(&id).map(drop).ok_or(EditError::NoSuchConnection)
     }
 
+    /// Has a metamodule govern a module: its meta output to the other's meta input
+    /// (docs/engine/metamodules.md). Refused from a module that is no metamodule, to a
+    /// metamodule or a module with nothing it changes, and twice between the same two. One that
+    /// would close a loop, the metamodule moved by what it governs, is made delayed, as
+    /// [`Document::connect`] makes a connection.
+    pub fn govern(&mut self, from: ModuleId, to: ModuleId) -> Result<Connected, EditError> {
+        let metamodule = self.modules.get(&from).ok_or(EditError::NoSuchModule)?;
+        let governed = self.modules.get(&to).ok_or(EditError::NoSuchModule)?;
+        let governs = metamodule.spec.governs().ok_or(EditError::NotAMetamodule)?;
+        if governed.spec.governs().is_some() || !Self::has_governed(governs, &*governed.spec) {
+            return Err(EditError::NothingToGovern);
+        }
+        if self.governings.values().any(|governing| governing.from == from && governing.to == to) {
+            return Err(EditError::AlreadyConnected);
+        }
+        let delayed = self.reaches(to, from);
+        let id = ConnectionId(self.next_connection);
+        self.next_connection += 1;
+        self.governings.insert(id, Governing { from, to, delayed });
+        Ok(Connected { id, delayed })
+    }
+
+    /// Whether a module of `spec` has anything a metamodule that `governs` so changes.
+    fn has_governed(governs: Governs, spec: &dyn ModuleSpec) -> bool {
+        match governs {
+            Governs::Time => spec.inputs().iter().any(|input| time_output(input).is_some()),
+        }
+    }
+
+    /// Whether a metamodule that governs so could govern the module: what a controller offers.
+    pub fn may_govern(&self, governs: Governs, id: ModuleId) -> bool {
+        self.modules
+            .get(&id)
+            .is_some_and(|placed| placed.spec.governs().is_none() && Self::has_governed(governs, &*placed.spec))
+    }
+
+    pub fn governing(&self, id: ConnectionId) -> Option<Governing> {
+        self.governings.get(&id).copied()
+    }
+
+    /// What every metamodule governs, in the order made.
+    pub fn governings(&self) -> impl Iterator<Item = (ConnectionId, Governing)> {
+        self.governings.iter().map(|(&id, &governing)| (id, governing))
+    }
+
+    /// Takes a module from under a metamodule.
+    pub fn ungovern(&mut self, id: ConnectionId) -> Result<(), EditError> {
+        self.governings.remove(&id).map(drop).ok_or(EditError::NoSuchConnection)
+    }
+
+    /// The inputs a governing reaches, each with the output of the metamodule as played that it
+    /// hears: none where either module is gone, or the one no longer governs.
+    fn governed_inputs(&self, governing: &Governing) -> Vec<(usize, usize)> {
+        let (Some(from), Some(to)) = (self.modules.get(&governing.from), self.modules.get(&governing.to)) else {
+            return Vec::new();
+        };
+        match from.spec.governs() {
+            Some(Governs::Time) => to
+                .spec
+                .inputs()
+                .iter()
+                .enumerate()
+                .filter_map(|(port, input)| Some((port, time_output(input)?)))
+                .collect(),
+            None => Vec::new(),
+        }
+    }
+
+    /// The patch as the planner and the reference play it, where a metamodule governs anything
+    /// (docs/engine/metamodules.md); nothing where none does. A warper is played by connections:
+    /// each time multiplier that governs is the module as played, with its outputs
+    /// ([`TimeMultiplier::played`](crate::modules::TimeMultiplier::played)), and each input in
+    /// hertz of a module it governs hears its multiplier, and each in seconds, milliseconds, or
+    /// beats one over it, by a multiplying connection, delayed where the governing is, named by
+    /// the governing's number and the input's with the second highest bit set, so that it comes
+    /// after every connection of the player's and keeps its name from plan to plan. Where the
+    /// time multiplier's tempo sync is on and it is not muted, every module it governs is synced.
+    /// The governings themselves are gone from what is given, the connections standing for them.
+    pub fn with_metas(&self) -> Option<Document> {
+        let governed: Vec<(ConnectionId, Governing, Vec<(usize, usize)>)> = self
+            .governings
+            .iter()
+            .map(|(&id, governing)| (id, *governing, self.governed_inputs(governing)))
+            .filter(|(_, _, inputs)| !inputs.is_empty())
+            .collect();
+        if governed.is_empty() {
+            return None;
+        }
+        let mut made = self.clone();
+        made.governings.clear();
+        for (id, governing, inputs) in governed {
+            let synced = {
+                let from = &self.modules[&governing.from];
+                from.synced && !from.muted
+            };
+            made.modules.get_mut(&governing.from).expect("the document's own module").spec =
+                Arc::new(crate::modules::TimeMultiplier::played());
+            let to = made.modules.get_mut(&governing.to).expect("the document's own module");
+            if synced && offers_tempo_sync(&*to.spec) {
+                to.synced = true;
+            }
+            for (port, output) in inputs {
+                // A number for each input of each governing: 16 bits of the governing's and 14
+                // of the input's. Past them, which no patch reaches, the input is left as it is.
+                if id.0 >= 1 << 16 || port >= 1 << 14 {
+                    continue;
+                }
+                made.connections.insert(
+                    ConnectionId(WARPED | id.0 << 14 | port as u32),
+                    Connection {
+                        from: governing.from.port(output),
+                        to: governing.to.port(port),
+                        side: Side::Both,
+                        delayed: governing.delayed,
+                        combines: Combines::Multiplies,
+                    },
+                );
+            }
+        }
+        Some(made)
+    }
+
     /// Puts one sample of latency on a connection, or takes it off. Taking it off is refused
     /// where that would leave a cycle with no delay in it.
     pub fn set_delayed(&mut self, id: ConnectionId, delayed: bool) -> Result<(), EditError> {
+        if let Some(&governing) = self.governings.get(&id) {
+            if governing.delayed && !delayed && self.reaches(governing.to, governing.from) {
+                return Err(EditError::WouldCloseCycle);
+            }
+            self.governings.get_mut(&id).expect("found above").delayed = delayed;
+            return Ok(());
+        }
         let connection = *self.connections.get(&id).ok_or(EditError::NoSuchConnection)?;
         if connection.delayed && !delayed && self.reaches(connection.to.module, connection.from.module) {
             return Err(EditError::WouldCloseCycle);
@@ -2178,6 +2364,12 @@ impl Document {
                     && seen.insert(connection.to.module)
                 {
                     pending.push(connection.to.module);
+                }
+            }
+            // A metamodule reaches what it governs, as the connections it is played by do.
+            for (&id, governing) in &self.governings {
+                if id != past && governing.from == module && !governing.delayed && seen.insert(governing.to) {
+                    pending.push(governing.to);
                 }
             }
         }

@@ -519,6 +519,16 @@ pub fn duplicate(document: &mut Document, module: ModuleId) -> Result<ModuleId, 
     done
 }
 
+/// Has `from` govern `to` as a governing copied did, delayed where that was; one already there
+/// is left as it is.
+fn govern_as(document: &mut Document, from: ModuleId, to: ModuleId, delayed: bool) -> Result<(), EditError> {
+    match document.govern(from, to) {
+        Ok(made) if delayed && !made.delayed => document.set_delayed(made.id, true),
+        Ok(_) | Err(EditError::AlreadyConnected) => Ok(()),
+        Err(error) => Err(error),
+    }
+}
+
 /// Copies a flow with everything within it, each module into the copy of its own flow, and
 /// every modulation that moves anything within it from outside, from the same modulator; the
 /// connections among them and to the rest of the patch are made as they were, in their order.
@@ -584,6 +594,16 @@ fn copy_flow(document: &mut Document, flow: ModuleId, name: String) -> Result<Mo
         if was.delayed && !made.delayed {
             document.set_delayed(made.id, true)?;
         }
+    }
+    // What a metamodule governs: among the copies as among the originals, and a copy governed
+    // from outside as its original is.
+    let governing: Vec<crate::Governing> = document
+        .governings()
+        .map(|(_, governing)| governing)
+        .filter(|g| originals.contains(&g.from) || originals.contains(&g.to))
+        .collect();
+    for was in governing {
+        govern_as(document, swap(was.from), swap(was.to), was.delayed)?;
     }
     Ok(copies[0])
 }
@@ -663,6 +683,16 @@ fn copy_of(
         if was.delayed && !made.delayed {
             document.set_delayed(made.id, true)?;
         }
+    }
+    // A copy is governed as its original is, and a metamodule's copy governs what it does.
+    let governing: Vec<crate::Governing> = document
+        .governings()
+        .map(|(_, governing)| governing)
+        .filter(|g| g.from == original || g.to == original)
+        .collect();
+    for was in governing {
+        let swap = |module: ModuleId| if module == original { copy } else { module };
+        govern_as(document, swap(was.from), swap(was.to), was.delayed)?;
     }
     Ok(copy)
 }

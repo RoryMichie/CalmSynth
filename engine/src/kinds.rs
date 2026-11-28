@@ -32,8 +32,8 @@ use crate::modules::{
     SpectralCompressor, SpectralMatch, Splitter, SpreadPhaserEffect, SpringReverb, Stack, StagePhaserFilter,
     StaticPhaser, StepSequencer, StringResonator, SummedVoices, Superfilter, Supertap, SurgeClassic,
     SurgeEnvelopeModule, SurgeFm2, SurgeFm3, SurgeLfo, SurgeSampleHold, SurgeSine, SurgeTwist, SurgeWavetable,
-    SweepFlangerEffect, TapeMachine, ThreeBandCompressor, TransportSignals, Tube, UnisonEffect, Vocoder, VowelFilter,
-    WavetableOscillator, Whipcrack, Width,
+    SweepFlangerEffect, TapeMachine, ThreeBandCompressor, TimeMultiplier, TransportSignals, Tube, UnisonEffect,
+    Vocoder, VowelFilter, WavetableOscillator, Whipcrack, Width,
 };
 use crate::modules::{CascadeSvfFilter, FastSvfFilter};
 use crate::modules::{ObxdFilter, ObxdPoles};
@@ -98,6 +98,7 @@ pub const FUNCTIONS: &[&str] = &[
     "DSP code",
     "notes",
     "flows",
+    "metamodules",
     "debugging",
     "Rory's specials",
 ];
@@ -122,6 +123,10 @@ pub const TAGS: &[(&str, &str)] = &[
     ("DSP code", "DSP code: a module you program, a line of code at a time, run every sample."),
     ("notes", "Notes: sequencers, arpeggiators, and other sources of notes, and what works on notes."),
     ("flows", "Flows: groups of modules saved and shared as one, and their controls."),
+    (
+        "metamodules",
+        "Metamodules: modules that change how other modules are played, joined to them by meta connections.",
+    ),
     ("debugging", "Debugging: modules for seeing what a patch does."),
     ("Rory's specials", "Rory's specials: modules made for the fun of them."),
     ("reverb", "Reverbs, and effects of space and ambience."),
@@ -1639,6 +1644,13 @@ pub fn kinds() -> &'static [Kind] {
             tags: &["flows", "CalmSynth"],
             insertable: true,
             make: || Arc::new(Morph::default()),
+        },
+        Kind {
+            key: "time multiplier",
+            title: "time multiplier",
+            tags: &["metamodules", "CalmSynth"],
+            insertable: true,
+            make: || Arc::new(TimeMultiplier::default()),
         },
         Kind {
             key: "probe",

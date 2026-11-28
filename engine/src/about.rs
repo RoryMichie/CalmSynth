@@ -44,6 +44,11 @@ pub fn of(name: &str) -> Option<&'static About> {
 /// [`TEMPO_SYNC`](crate::TEMPO_SYNC), which every module with a time offers, is described once
 /// for all of them.
 pub fn part(name: &str, which: Part, part: &str) -> Option<&'static str> {
+    if which == Part::Setting && part == crate::TEMPO_SYNC && name == "time multiplier" {
+        return Some(
+            "On, every module it governs follows the host's tempo as well, as if its own tempo sync were on: at 120 beats a minute nothing changes, and the multiplier is then of the tempo's pace.",
+        );
+    }
     if which == Part::Setting && part == crate::TEMPO_SYNC {
         return Some(TEMPO_SYNC_ABOUT);
     }
@@ -1741,6 +1746,16 @@ static ABOUT: &[About] = &[
                 "The input or setting of the exposed module it shows, by name; empty, the whole module, points and all for an MSEG.",
             ),
         ],
+    },
+    About {
+        name: "time multiplier",
+        text: "It is a metamodule: it changes how other modules keep time, and gives no signal of its own. Hold Shift from it to a module, or from the module to it, to have it govern that module; what it governs is listed inside its meta out. Every rate of a governed module in hertz is multiplied by its multiplier, and every time in seconds, milliseconds, or beats divided by it. At 2, an LFO runs twice as fast and an envelope takes half as long; at 0.5, the other way. A pitch is not a time, so oscillators that follow the keys stay in tune.\n\nThe multiplier is an input like any other: set it, automate it, or modulate it. Modulated for each voice, by the key or the velocity, it shortens the envelopes of high or hard notes, as a DX7's rate scaling does. It may even be moved by a module it governs, an LFO that speeds itself up.\n\nA time that sizes memory, as a delay's longest time does, is not changed, so a delay slowed far enough is held to its longest. One module may be governed by several multipliers, which multiply.",
+        inputs: &[(
+            "multiplier",
+            "How many times as fast the modules it governs are played: 1 leaves them as they are, 2 doubles every rate and halves every time, 0.5 halves every rate and doubles every time. Heard from a 1024th to 1024.",
+        )],
+        outputs: &[],
+        settings: &[],
     },
     About {
         name: "morph",

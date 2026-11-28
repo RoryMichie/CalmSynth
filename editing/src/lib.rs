@@ -198,6 +198,9 @@ fn message(
             let rolls = calmsynth_engine::rolling::module_rolls(spec);
             protocol::Module {
                 pinned: document.pinned(id, &calmsynth_engine::PinPart::Module),
+                governs: spec.governs().map(|governs| match governs {
+                    calmsynth_engine::Governs::Time => "time".to_string(),
+                }),
                 muted: document.muted(id),
                 soloed: document.soloed(id),
                 silenced: silenced.contains(&id),
@@ -323,6 +326,15 @@ fn message(
             velocity_add,
             modules,
             connections,
+            governings: document
+                .governings()
+                .map(|(id, governing)| protocol::Governing {
+                    id: id.number(),
+                    from: governing.from.number(),
+                    to: governing.to.number(),
+                    delayed: governing.delayed,
+                })
+                .collect(),
         },
         unsaved: false,
     }
@@ -578,6 +590,12 @@ fn edit_waiting(
         Command::Modulate { from, to, side, minimum, maximum } => done(
             document.modulate_side(engine_end(from), engine_end(to), engine_side(side), minimum, maximum).map(drop),
         ),
+        Command::Govern { from, to } => done(document.govern(module(from), module(to)).map(drop)),
+        Command::RemoveConnection { connection }
+            if document.governing(ConnectionId::from_number(connection)).is_some() =>
+        {
+            done(document.ungovern(ConnectionId::from_number(connection)))
+        }
         Command::RemoveConnection { connection } => {
             done(gestures::remove_connection(document, ConnectionId::from_number(connection)))
         }

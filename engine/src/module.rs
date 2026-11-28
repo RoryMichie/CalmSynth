@@ -223,6 +223,14 @@ impl Map {
 /// own, so that turning tempo sync on in a new project changes nothing, and a second is a minim.
 pub const SYNC_TEMPO: f64 = 120.0;
 
+/// What a metamodule does to the modules it governs (docs/engine/metamodules.md).
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Governs {
+    /// Their time: every input in hertz multiplied, and every one in seconds, milliseconds, or
+    /// beats divided, by what the time multiplier hears.
+    Time,
+}
+
 /// How an input of a module synced to the host's tempo follows it. The module is played at
 /// `pace = tempo / SYNC_TEMPO`: what is in hertz is multiplied by the pace, and what is in seconds
 /// or milliseconds divided by it, after everything else the input hears. A semitone is not a
@@ -2464,6 +2472,13 @@ pub trait ModuleSpec: Debug + Send + Sync {
 
     /// The modulation it is, where it is one, for the planner to read its lowest.
     fn as_modulation(&self) -> Option<&crate::modules::Modulation> {
+        None
+    }
+
+    /// What it governs, where it is a metamodule (docs/engine/metamodules.md): a module that
+    /// changes how the modules its meta output is connected to are played, and gives no signal a
+    /// player connects. Nothing for every other kind.
+    fn governs(&self) -> Option<Governs> {
         None
     }
 

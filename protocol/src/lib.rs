@@ -9,7 +9,7 @@
 use serde::{Deserialize, Serialize};
 
 /// The protocol's version. A controller and a plugin that differ in it say so and go no further.
-pub const PROTOCOL: u32 = 57;
+pub const PROTOCOL: u32 = 58;
 
 /// How a resampled table is brought to full scale.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
@@ -258,6 +258,23 @@ pub struct Patch {
     pub velocity_add: i32,
     pub modules: Vec<Module>,
     pub connections: Vec<Connection>,
+    /// What each metamodule governs, left out where none does. Since version 58.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub governings: Vec<Governing>,
+}
+
+/// A metamodule governing a module: from the meta output of the one to the meta input of the
+/// other. Its `id` is numbered among the connections', and `remove_connection` and `set_delayed`
+/// take it.
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+pub struct Governing {
+    pub id: u32,
+    /// The metamodule.
+    pub from: u32,
+    /// The module governed.
+    pub to: u32,
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub delayed: bool,
 }
 
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
@@ -291,6 +308,10 @@ pub struct Module {
     /// Pinned whole against Randomize.
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     pub pinned: bool,
+    /// What it governs where it is a metamodule, "time" for a time multiplier; left out for
+    /// every other module. A metamodule has a meta output. Since version 58.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub governs: Option<String>,
     pub inputs: Vec<Input>,
     pub outputs: Vec<Output>,
     pub settings: Vec<Setting>,
@@ -956,7 +977,13 @@ pub enum Command {
         minimum: f32,
         maximum: f32,
     },
-    /// Deletes a connection, and puts back together what it leaves apart.
+    /// Has a metamodule govern a module: its meta output to the other's meta input. Since
+    /// version 58.
+    Govern {
+        from: u32,
+        to: u32,
+    },
+    /// Deletes a connection, and puts back together what it leaves apart; or a governing.
     RemoveConnection {
         connection: u32,
     },

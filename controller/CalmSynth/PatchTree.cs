@@ -21,6 +21,11 @@ internal enum Part
     /// once, or as its inputs do; for a module whose nature does not
     /// settle it.</summary>
     Voicing,
+    /// <summary>A metamodule's meta output, with the modules it governs
+    /// inside; and a governed module's meta input, with the metamodules
+    /// that govern it.</summary>
+    MetaOut,
+    MetaIn,
     Connection,
     /// <summary>One side of an input with two channels, inside the
     /// input: what is connected to it moves that side alone.</summary>

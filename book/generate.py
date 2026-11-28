@@ -44,6 +44,7 @@ CATEGORIES = [
     ("DSP code", "DSP code"),
     ("notes", "Notes"),
     ("flows", "Flows"),
+    ("metamodules", "Metamodules"),
     ("airwindows", "Airwindows"),
     ("airwindows ports", "Airwindows ports"),
     ("debugging", "Debugging"),

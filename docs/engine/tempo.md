@@ -13,6 +13,7 @@ where the tempo is the host's, in beats a minute: every one of its inputs in her
 * The numbers read the same either way: the rest, the controller, and the host's parameter all say the seconds or hertz as set, and the pace is applied after them.
 * Only hertz and seconds. A pitch in semitones that follows the key is left in tune: an oscillator with key tracking plays its note at any tempo, and one with key tracking 0, an LFO, plays its frequency at the pace. A filter's cutoff in hertz is a time by this rule, and moves with the tempo. An input may say it is a pitch instead (`Input::pitched`), and stays where it is set: the filter wheel's frequency, whose module is synced for its rate.
 * Only inputs. A setting in seconds or hertz, a delay's longest time, a granulator's memory, a splitter's latency, the lowest pitch a buffer is sized for, sizes memory made once with the module, and stays as it is set; a synced delay at a slow tempo is held to its longest.
+* A time multiplier (docs/engine/metamodules.md) offers the setting too, though it has no time of its own: on, every module it governs is synced.
 * Until the host says a tempo, it is 120. A tempo that is not above nothing is passed over.
 * An input in beats, a sequencer's step length, follows the tempo always, synced or not, and does not make its module offer the setting: it is heard as so many seconds, beats times 60 over the tempo, 0.5 over the pace (`Pace::Beats`). A module that counts beats itself, the polyphonic sequencer, is given the pace by `Voices::pace`.
 

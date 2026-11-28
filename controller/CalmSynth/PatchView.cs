@@ -1209,6 +1209,35 @@ internal sealed partial class PatchView(
                 node.Children.AddRange(Connections(key, module, (uint)i, output: true));
                 Under(output.Category).Add(node);
             }
+            // A metamodule's meta output, with what it governs, and a governed
+            // module's meta input, with what governs it (Rory, 29 November 2026).
+            // Right on one leads to the other end.
+            PatchNode Governed(string under, Governing governing, bool output)
+            {
+                var other = output ? governing.To : governing.From;
+                var name = modules.TryGetValue(other, out var found) ? found.Name : $"module {other}";
+                var node = Node($"{under}c{governing.Id}", Part.Connection, module.Id, name + (governing.Delayed ? ", delayed" : ""));
+                node.Link = new PatchLink(
+                    governing.Id, new End(governing.From, 0), new End(governing.To, 0), Combines.Multiplies, governing.Delayed,
+                    null, 0, 0);
+                node.Far = output ? $"m{governing.To}mi" : $"m{governing.From}mo";
+                return node;
+            }
+            var governings = patch.Governings ?? [];
+            if (module.Governs is not null)
+            {
+                var key = $"m{module.Id}mo";
+                var node = Node(key, Part.MetaOut, module.Id, "meta out");
+                node.Children.AddRange(governings.Where(g => g.From == module.Id).Select(g => Governed(key, g, output: true)));
+                root.Children.Add(node);
+            }
+            if (governings.Any(g => g.To == module.Id))
+            {
+                var key = $"m{module.Id}mi";
+                var node = Node(key, Part.MetaIn, module.Id, "meta in");
+                node.Children.AddRange(governings.Where(g => g.To == module.Id).Select(g => Governed(key, g, output: false)));
+                root.Children.Add(node);
+            }
             // A macro module's macro, where the host has it, as the module gives
             // it out, set and nudged as a rest is (Rory, 7 October 2026).
             if (MacroOf(module) is var (number, bipolar))
@@ -1304,8 +1333,14 @@ internal sealed partial class PatchView(
             root.Children.AddRange(categories);
             return root;
         }
+        // A metamodule is placed as a modulator of what it governs is, above it.
+        var governing = (patch.Governings ?? []).Where(g => modules.ContainsKey(g.To)).Select(g =>
+        {
+            var parameter = modules[g.To].Inputs.Select((input, port) => (input, port)).FirstOrDefault(pair => !pair.input.Audio);
+            return new PatchLink(g.Id, new End(g.From, 0), new End(g.To, (uint)parameter.port), Combines.Multiplies, g.Delayed, null, 0, 0);
+        });
         foreach (var module in Ordered(patch.Modules.Where(m => !through.ContainsKey(m.Id) && m.Flow == InFlow).ToList(),
-                     ShownLinks(links, modules), through))
+                     [.. ShownLinks(links, modules), .. governing], through))
             _roots.Add(ModuleNode(module));
         // A flow opened has its own settings after its modules.
         if (InFlow is not null)
@@ -1550,6 +1585,8 @@ internal sealed partial class PatchView(
                 && bass.Port < module.Inputs.Count => module.Inputs[(int)bass.Port].Description,
             Part.Output when node.Port < module.Outputs.Count => module.Outputs[(int)node.Port].Description,
             Part.Setting => module.Settings.FirstOrDefault(s => s.Name == node.Setting)?.Description ?? "",
+            Part.MetaOut => "Its meta output: the modules it governs are inside. Connect it to a module, or to a module's meta input, to govern that module.",
+            Part.MetaIn => "Its meta input: the metamodules that govern it are inside.",
             _ => "",
         };
         return part.Length > 0 ? part : module.Description;
@@ -1662,7 +1699,7 @@ internal sealed partial class PatchView(
         {
             // Said only once Shift is released elsewhere, as a module is
             // pressed on with Shift for Shift and Tab and the like.
-            if (node.Part == Part.Module || node is { Part: Part.Connection, Link: not null })
+            if (node.Part == Part.Module || (node is { Part: Part.Connection, Link: not null } && !IsMeta(node)))
                 _from = node;
             else
                 app.Announce(settings.Drag == DragMode.Move
@@ -1670,13 +1707,14 @@ internal sealed partial class PatchView(
                     : "Can only swap modules or connections.");
             return;
         }
-        if (Connects(node))
+        if (Connects(node) || node.Part is Part.MetaOut or Part.MetaIn)
             _from = node;
         else if (node.Part == Part.Module)
             _pressedOn = node;
         else
             app.Announce(node.Part switch
             {
+                Part.Connection when IsMeta(node) => "A meta connection can't be modulated.",
                 Part.Connection => "A plain connection can't be modulated.",
                 Part.Category => "Not a port; the ports are inside.",
                 Part.Pair => "Not a port; its bass and treble are inside.",
@@ -1700,6 +1738,11 @@ internal sealed partial class PatchView(
             }
             return;
         }
+        // Meta: between a metamodule and a module, in either order, each by
+        // its own line or its meta port (Rory, 29 November 2026).
+        if ((from ?? pressedOn) is { } began && node is not null && !ReferenceEquals(began, node)
+            && _nodes.ContainsKey(began.Key) && FinishMeta(began, node, pressedOn is not null))
+            return;
         if (pressedOn is not null && node is not null && !ReferenceEquals(pressedOn, node))
             app.Announce("Can only connect from an input, an output, or a modulation.");
         if (from is null || node is null || ReferenceEquals(from, node) || !_nodes.ContainsKey(from.Key))
@@ -1745,6 +1788,49 @@ internal sealed partial class PatchView(
             return;
         }
         Connect(source, new End(input.Module, input.Port), input.Part == Part.Side ? input.Side : Side.Both, afterDialog: false);
+    }
+
+    /// <summary>Whether a node is a meta port's connection: a metamodule
+    /// governing a module.</summary>
+    private static bool IsMeta(PatchNode node) =>
+        node is { Part: Part.Connection, Parent.Part: Part.MetaOut or Part.MetaIn };
+
+    /// <summary>Shift released where the press or the release was on a meta
+    /// port, or both were on modules and one is a metamodule: the metamodule
+    /// governs the other. False where it is no meta connection, for the
+    /// rest of connecting to answer.</summary>
+    private bool FinishMeta(PatchNode began, PatchNode ended, bool onModule)
+    {
+        static bool Port(PatchNode node) => node.Part is Part.MetaOut or Part.MetaIn;
+        if (!Port(began) && !Port(ended))
+        {
+            // Module to module: only where exactly one is a metamodule.
+            if (!onModule || ended.Part != Part.Module
+                || ModuleOf(began) is not { } a || ModuleOf(ended) is not { } b
+                || (a.Governs is null) == (b.Governs is null))
+                return false;
+        }
+        else if (!(Port(began) || began.Part == Part.Module) || !(Port(ended) || ended.Part == Part.Module))
+        {
+            app.Announce("Meta connects only to meta; nothing connected.");
+            return true;
+        }
+        if (ModuleOf(began) is not { } one || ModuleOf(ended) is not { } other)
+            return true;
+        // Which governs: the one whose meta output it is, or the metamodule.
+        bool Gives(PatchNode node, Module module) => node.Part == Part.MetaOut || (node.Part == Part.Module && module.Governs is not null);
+        var (meta, governed) = Gives(began, one) ? (one, other) : (other, one);
+        if (meta.Governs is null || (Gives(began, one) && Gives(ended, other) && ended.Part != Part.Module))
+        {
+            app.Announce(began.Part == Part.MetaIn && ended.Part == Part.MetaIn
+                ? "Both are meta inputs; nothing connected."
+                : began.Part == Part.MetaOut && ended.Part == Part.MetaOut
+                    ? "Both are meta outputs; nothing connected."
+                    : "A metamodule governs a module that is not one; nothing connected.");
+            return true;
+        }
+        SendSaying(new Govern(meta.Id, governed.Id), $"{meta.Name} governs {governed.Name}.");
+        return true;
     }
 
     /// <summary>Comma, period, or slash: what Shift held from one node to

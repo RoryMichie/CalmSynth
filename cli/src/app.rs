@@ -129,7 +129,8 @@ pub(crate) enum Action {
     /// Says what a module is, and each of its parts, or one part.
     Describe { module: String, part: Option<String> },
     /// Connects an output to an input. Sound to sound is a plain connection; anything else goes
-    /// by way of a new modulation, at the depth the input starts at.
+    /// by way of a new modulation, at the depth the input starts at. A metamodule governs a
+    /// module by its meta output to the other's meta input: `connect time1 meta lfo1 meta`.
     Connect {
         from: String,
         output: String,
@@ -2321,6 +2322,12 @@ pub(crate) fn edit(session: &mut dyn Session, action: Action) -> Result<bool, St
         naming = Some(name.clone());
     }
     let command = match action {
+        // A metamodule's meta output to a module's meta input: it governs the module.
+        Action::Connect { from, output, to, input, .. }
+            if output.eq_ignore_ascii_case("meta") && input.eq_ignore_ascii_case("meta") =>
+        {
+            Command::Govern { from: module(&from)?.id, to: module(&to)?.id }
+        }
         Action::Connect { from, output, to, input, side: to_side, .. } => Command::Connect {
             from: output_end(&patch, &from, &output)?,
             to: input_end(&patch, &to, &input)?,

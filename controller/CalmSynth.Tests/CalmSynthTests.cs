@@ -3301,6 +3301,77 @@ public sealed partial class PatchTreeTests
         Assert.Empty(link.Sent);
     }
 
+    private static Module TimeMultiplier() => new(7, "time 1", "time multiplier", "A metamodule.", false, false, Voicing.Follow, false,
+        [Parameter("multiplier", 1)], [], [], Governs: "time");
+
+    /// <summary>Shift held from a module to a metamodule, or the other way,
+    /// has the metamodule govern the module (Rory, 29 November 2026).</summary>
+    [Fact]
+    public void ShiftFromAModuleToAMetamoduleGoverns()
+    {
+        var (ui, link) = Start(TimeMultiplier());
+        using var _ui = ui;
+        // From osc 1 down to time 1, the last of the roots.
+        ui.Down(KeyCombo.WithShift(Key.Shift));
+        for (var i = 0; i < 4; i++)
+            ui.Press("shift+down");
+        ui.Expect("time 1 (3)");
+        ui.Up(KeyCombo.Plain(Key.Shift));
+        Assert.Equal(new Govern(7, 1), Assert.Single(link.Sent));
+        link.Sent.Clear();
+        // And from the metamodule up to gain 1.
+        ui.Down(KeyCombo.WithShift(Key.Shift));
+        ui.Press("shift+up");
+        ui.Press("shift+up");
+        ui.Press("shift+up");
+        ui.Expect("gain 1 (4)");
+        ui.Up(KeyCombo.Plain(Key.Shift));
+        Assert.Equal(new Govern(7, 4), Assert.Single(link.Sent));
+        link.Sent.Clear();
+        // Two modules, neither a metamodule, are as they were.
+        ui.Down(KeyCombo.WithShift(Key.Shift));
+        ui.Press("shift+up");
+        ui.Up(KeyCombo.Plain(Key.Shift));
+        ui.Expect("Can only connect from an input, an output, or a modulation.");
+        Assert.Empty(link.Sent);
+    }
+
+    /// <summary>A metamodule has a meta out with what it governs inside, and
+    /// what it governs a meta in; Right on either's connection leads to the
+    /// other, Delete takes the governing away, and the metamodule is above
+    /// what it governs.</summary>
+    [Fact]
+    public void AGoverningIsShownAtBothEnds()
+    {
+        var (ui, link) = StartOnTheFirst(TimeMultiplier());
+        using var _ui = ui;
+        link.Heard.Enqueue(new LinkEvent.Patched(1, new PatchMessage(1,
+            ThePatch(TimeMultiplier()) with { Governings = [new Governing(20, 7, 2)] })));
+        ui.Wait(50);
+        ui.Press("home");
+        ui.Press("down");
+        ui.Expect("time 1 (3)");
+        ui.Press("right");
+        ui.Expect("meta out (1)");
+        ui.Press("right");
+        ui.Expect("lfo 1");
+        ui.Press("right");
+        ui.Expect("meta in (1)");
+        ui.Press("right");
+        ui.Expect("time 1");
+        // A meta port to an ordinary port is refused.
+        ui.Press("left");
+        ui.Down(KeyCombo.WithShift(Key.Shift));
+        ui.Press("shift+up");
+        ui.Up(KeyCombo.Plain(Key.Shift));
+        ui.Expect("Meta connects only to meta; nothing connected.");
+        Assert.Empty(link.Sent);
+        ui.Press("down");
+        ui.Press("right");
+        ui.Press("delete");
+        Assert.Equal(new RemoveConnection(20), Assert.Single(link.Sent));
+    }
+
     [Fact]
     public void ShiftWhereNothingCanBeConnectedSaysSo()
     {

@@ -1,0 +1,9 @@
+{
+  "type": "request",
+  "id": 1,
+  "command": {
+    "kind": "govern",
+    "from": 6,
+    "to": 1
+  }
+}

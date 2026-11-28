@@ -67,6 +67,7 @@ fn sample_patch() -> Patch {
                 silenced: false,
                 bypassed: false,
                 pinned: false,
+                governs: None,
                 flow: None,
                 face: None,
                 inputs: vec![input("audio", true, Combines::Adds)],
@@ -87,6 +88,7 @@ fn sample_patch() -> Patch {
                 silenced: false,
                 bypassed: false,
                 pinned: false,
+                governs: None,
                 flow: None,
                 face: None,
                 inputs: vec![
@@ -171,6 +173,7 @@ fn sample_patch() -> Patch {
                 silenced: false,
                 bypassed: false,
                 pinned: false,
+                governs: None,
                 flow: None,
                 face: None,
                 inputs: vec![input("pitch", false, Combines::Adds)],
@@ -242,6 +245,7 @@ fn sample_patch() -> Patch {
                 silenced: false,
                 bypassed: false,
                 pinned: false,
+                governs: None,
                 flow: None,
                 face: None,
                 inputs: vec![],
@@ -271,6 +275,7 @@ fn sample_patch() -> Patch {
                 silenced: false,
                 bypassed: false,
                 pinned: false,
+                governs: None,
                 flow: Some(3),
                 face: Some(Face {
                     label: "shape".into(),
@@ -305,6 +310,7 @@ fn sample_patch() -> Patch {
                 silenced: false,
                 bypassed: false,
                 pinned: false,
+                governs: None,
                 flow: Some(3),
                 face: Some(Face {
                     label: "drive".into(),
@@ -319,6 +325,34 @@ fn sample_patch() -> Patch {
                     fit: Some(FaceFit { confidence: Confidence::Middle, lowest: 0.0, highest: 10.0 }),
                 }),
                 inputs: vec![input("drive", false, Combines::Adds)],
+                outputs: vec![],
+                settings: vec![],
+            },
+            // A metamodule: a time multiplier, which governs the oscillator.
+            Module {
+                id: 6,
+                name: "time multiplier 1".into(),
+                kind: "time multiplier".into(),
+                description: "A metamodule that changes how other modules keep time.".into(),
+                core: false,
+                modulation: false,
+                voicing: Voicing::Follow,
+                voicing_fixed: false,
+                muted: false,
+                soloed: false,
+                silenced: false,
+                bypassed: false,
+                pinned: false,
+                governs: Some("time".into()),
+                flow: None,
+                face: None,
+                inputs: vec![Input {
+                    stereo: false,
+                    rest: 1.0,
+                    unit: String::new(),
+                    nudge: 0.05,
+                    ..input("multiplier", false, Combines::Multiplies)
+                }],
                 outputs: vec![],
                 settings: vec![],
             },
@@ -342,6 +376,7 @@ fn sample_patch() -> Patch {
                 combines: Combines::Adds,
             },
         ],
+        governings: vec![Governing { id: 2, from: 6, to: 1, delayed: false }],
     }
 }
 
@@ -739,6 +774,7 @@ fn requests() {
     let request = |id, command| FromController::Request(Request { id, command });
     let end = |module, port| End { module, port };
     check("request-connect", request(1, Command::Connect { from: end(1, 0), to: end(0, 0), side: Side::Both }));
+    check("request-govern", request(1, Command::Govern { from: 6, to: 1 }));
     check("request-connect-side", request(1, Command::Connect { from: end(2, 0), to: end(1, 0), side: Side::Right }));
     check(
         "request-modulate",

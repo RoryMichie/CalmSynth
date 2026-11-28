@@ -372,6 +372,38 @@
             "highest": 10.0
           }
         }
+      },
+      {
+        "id": 6,
+        "name": "time multiplier 1",
+        "kind": "time multiplier",
+        "description": "A metamodule that changes how other modules keep time.",
+        "core": false,
+        "modulation": false,
+        "voicing": "follow",
+        "voicing_fixed": false,
+        "muted": false,
+        "soloed": false,
+        "silenced": false,
+        "bypassed": false,
+        "governs": "time",
+        "inputs": [
+          {
+            "name": "multiplier",
+            "stereo": false,
+            "audio": false,
+            "rest": 1.0,
+            "unit": "",
+            "nudge": 0.05,
+            "used": true,
+            "usually": "multiplies",
+            "description": "What the multiplier is.",
+            "category": "",
+            "randomized": true
+          }
+        ],
+        "outputs": [],
+        "settings": []
       }
     ],
     "connections": [
@@ -401,6 +433,13 @@
         "side": "left",
         "delayed": true,
         "combines": "adds"
+      }
+    ],
+    "governings": [
+      {
+        "id": 2,
+        "from": 6,
+        "to": 1
       }
     ]
   }
