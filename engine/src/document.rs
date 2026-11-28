@@ -247,7 +247,7 @@ impl fmt::Display for EditError {
             }
             Self::CannotMove => "only a module with sound out can move; not a modulation, a flow, the note, or the output",
             Self::NotAMetamodule => "only a metamodule's meta output goes to a meta input",
-            Self::NothingToGovern => "that module has nothing for it to change: no input in hertz, seconds, or beats",
+            Self::NothingToGovern => "that module has nothing for it to change",
             Self::NoSuchSetting => "the module has no such setting",
             Self::WrongKindOfValue => "that setting takes another kind of value",
             Self::OutOfRange => "that setting does not go so far",
@@ -1302,20 +1302,37 @@ impl Document {
     /// by notes and not by samples, are always at the host's rate, as is a crossing between rates.
     pub fn zone_factor(&self, id: ModuleId) -> usize {
         let Some(spec) = self.module(id) else { return 1 };
-        if spec.is_core()
+        if !Self::may_change_rate(spec) {
+            return 1;
+        }
+        let by_flow = self
+            .flows_around(id)
+            .into_iter()
+            .find_map(|flow| self.module(flow).and_then(|spec| spec.oversamples_within()))
+            .map_or(1, |factor| factor.times());
+        // An oversampler that governs it (docs/engine/metamodules.md, section 5): the higher.
+        self.governings
+            .values()
+            .filter(|governing| governing.to == id)
+            .filter_map(|governing| match self.module(governing.from)?.governs()? {
+                Governs::Faster(factor) => Some(factor.times()),
+                _ => None,
+            })
+            .fold(by_flow, usize::max)
+    }
+
+    /// Whether a module of `spec` may be built and run at another rate than the host's: not one
+    /// every patch has, a flow, a metamodule, a crossing between rates, a source of notes, nor
+    /// one that hears or gives partials.
+    pub fn may_change_rate(spec: &dyn ModuleSpec) -> bool {
+        !(spec.is_core()
             || spec.name() == "flow"
+            || spec.governs().is_some()
             || spec.name() == crate::zones::CROSSING
             || spec.note_channels().is_some()
             || spec.plays_keys()
-            || crate::partials::carries(&*spec)
-            || spec.name() == crate::partials::CHAIN
-        {
-            return 1;
-        }
-        self.flows_around(id)
-            .into_iter()
-            .find_map(|flow| self.module(flow).and_then(|spec| spec.oversamples_within()))
-            .map_or(1, |factor| factor.times())
+            || crate::partials::carries(spec)
+            || spec.name() == crate::partials::CHAIN)
     }
 
     /// Every input played on a chain of partials, and where on the chain.
@@ -2221,6 +2238,8 @@ impl Document {
     fn has_governed(governs: Governs, spec: &dyn ModuleSpec) -> bool {
         match governs {
             Governs::Time => spec.inputs().iter().any(|input| time_output(input).is_some()),
+            Governs::Faster(_) => Self::may_change_rate(spec),
+            Governs::Slower { .. } => crate::slowed::may_slow(spec),
         }
     }
 
@@ -2259,7 +2278,8 @@ impl Document {
                 .enumerate()
                 .filter_map(|(port, input)| Some((port, time_output(input)?)))
                 .collect(),
-            None => Vec::new(),
+            // A builder is played by no connection.
+            Some(Governs::Faster(_) | Governs::Slower { .. }) | None => Vec::new(),
         }
     }
 
@@ -2272,7 +2292,7 @@ impl Document {
     /// the governing's number and the input's with the second highest bit set, so that it comes
     /// after every connection of the player's and keeps its name from plan to plan. Where the
     /// time multiplier's tempo sync is on and it is not muted, every module it governs is synced.
-    /// The governings themselves are gone from what is given, the connections standing for them.
+    /// The warpers' governings are gone from what is given, the connections standing for them.
     pub fn with_metas(&self) -> Option<Document> {
         let governed: Vec<(ConnectionId, Governing, Vec<(usize, usize)>)> = self
             .governings
@@ -2284,7 +2304,10 @@ impl Document {
             return None;
         }
         let mut made = self.clone();
-        made.governings.clear();
+        // A builder's governings are kept, for what is built to be found by.
+        made.governings.retain(|_, governing| {
+            self.modules.get(&governing.from).and_then(|placed| placed.spec.governs()).is_some_and(Governs::builds)
+        });
         for (id, governing, inputs) in governed {
             let synced = {
                 let from = &self.modules[&governing.from];

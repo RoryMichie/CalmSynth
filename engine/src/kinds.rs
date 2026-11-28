@@ -26,7 +26,7 @@ use crate::modules::{
     GranularOscillator, Granulator, HallReverb, HostInputSignals, Imager, InstrumentKit, Korg35, Ladder, Logic,
     LogicOperator, LoopedLowPassFilter, Lorenz, Macro, Mallet, Map, Math, MathOperator, MidSideJoin, MidSideSplit,
     MidiController, MidiNotes, Modulation, Morph, Mseg, Multiband, Nimbus, Noise, NoiseColour, NoteSignals, Oscillator,
-    Oversampling, Pan, PhaseInverter, Phaser, Pickup, PitchDetector, PitchShifter, PlateReverb, PolySequencer,
+    Oversampler, Oversampling, Pan, PhaseInverter, Phaser, Pickup, PitchDetector, PitchShifter, PlateReverb, PolySequencer,
     ProbabilityGate, Probe, QuadChorusEffect, Resonator, ResonatorKind, Retrigger, Reverb, Reverb1, Reverb2,
     RingModulator, SampleAndHold, SampleInterleaver, SaturatingLadderFilter, ScreamFilter, ShaperTable,
     SpectralCompressor, SpectralMatch, Splitter, SpreadPhaserEffect, SpringReverb, Stack, StagePhaserFilter,
@@ -35,6 +35,7 @@ use crate::modules::{
     SweepFlangerEffect, TapeMachine, ThreeBandCompressor, TimeMultiplier, TransportSignals, Tube, UnisonEffect,
     Vocoder, VowelFilter, WavetableOscillator, Whipcrack, Width,
 };
+use crate::modules::Undersampler;
 use crate::modules::{CascadeSvfFilter, FastSvfFilter};
 use crate::modules::{ObxdFilter, ObxdPoles};
 // Surge XT's EQ and tone effects.
@@ -1651,6 +1652,20 @@ pub fn kinds() -> &'static [Kind] {
             tags: &["metamodules", "CalmSynth"],
             insertable: true,
             make: || Arc::new(TimeMultiplier::default()),
+        },
+        Kind {
+            key: "oversampler",
+            title: "oversampler",
+            tags: &["metamodules", "CalmSynth"],
+            insertable: true,
+            make: || Arc::new(Oversampler::default()),
+        },
+        Kind {
+            key: "undersampler",
+            title: "undersampler",
+            tags: &["metamodules", "lo-fi", "CalmSynth"],
+            insertable: true,
+            make: || Arc::new(Undersampler::default()),
         },
         Kind {
             key: "probe",

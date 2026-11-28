@@ -200,6 +200,8 @@ fn message(
                 pinned: document.pinned(id, &calmsynth_engine::PinPart::Module),
                 governs: spec.governs().map(|governs| match governs {
                     calmsynth_engine::Governs::Time => "time".to_string(),
+                    calmsynth_engine::Governs::Faster(_) => "oversampling".to_string(),
+                    calmsynth_engine::Governs::Slower { .. } => "undersampling".to_string(),
                 }),
                 muted: document.muted(id),
                 soloed: document.soloed(id),

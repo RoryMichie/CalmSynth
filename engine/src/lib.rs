@@ -27,6 +27,7 @@ pub mod safety;
 pub mod samples;
 pub mod settings;
 pub mod silence;
+pub mod slowed;
 pub mod stacked;
 pub mod zones;
 

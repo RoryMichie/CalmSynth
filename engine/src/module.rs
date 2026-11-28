@@ -229,6 +229,20 @@ pub enum Governs {
     /// Their time: every input in hertz multiplied, and every one in seconds, milliseconds, or
     /// beats divided, by what the time multiplier hears.
     Time,
+    /// Their rate, raised: built and run at so many times the host's, as an oversampled flow's
+    /// modules are.
+    Faster(calmsynth_dsp::oversample::Factor),
+    /// Their rate, lowered: built at the host's over `divisor` and run once in so many samples
+    /// (engine/src/slowed.rs), low-passed at the edges where `antialiased`.
+    Slower { divisor: usize, antialiased: bool },
+}
+
+impl Governs {
+    /// Whether it is a builder's, done as the patch is planned, and not a warper's, done by
+    /// signals while it plays (docs/engine/metamodules.md, section 1).
+    pub fn builds(self) -> bool {
+        !matches!(self, Self::Time)
+    }
 }
 
 /// How an input of a module synced to the host's tempo follows it. The module is played at

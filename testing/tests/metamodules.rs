@@ -7,8 +7,11 @@
 //! kept through saving, loading, and removal.
 
 use calmsynth_editing::flows::make_flow;
-use calmsynth_engine::modules::{Gain, NoteSignals, Oscillator, Shape, SummedVoices, TimeMultiplier};
+use calmsynth_engine::modules::{
+    Gain, NoteSignals, Oscillator, Oversampler, Shape, SummedVoices, TimeMultiplier, Undersampler,
+};
 use calmsynth_engine::settings::{SettingChange, SettingValue};
+use calmsynth_engine::slowed;
 use calmsynth_engine::{
     Document, EditError, Engine, EngineConfig, Event, Governs, ModuleId, ModuleSpec, Planner, Played, Serial, Tapped,
     pace_of,
@@ -46,6 +49,48 @@ fn multiplier(patch: &mut Document, multiplier: f32) -> ModuleId {
     let time = patch.add(TimeMultiplier::default());
     patch.set_rest(time.port(TimeMultiplier::MULTIPLIER), multiplier).unwrap();
     time
+}
+
+/// Sets a module's choice to the option of that name.
+fn choose(patch: &mut Document, module: ModuleId, setting: &str, option: &str) {
+    let spec = patch.spec(module).unwrap();
+    let options = spec
+        .settings()
+        .into_iter()
+        .find_map(|each| match (each.name, each.value) {
+            (name, SettingValue::Choice { options, .. }) if name == setting => Some(options),
+            _ => None,
+        })
+        .unwrap();
+    let chosen = options.iter().position(|&each| each == option).unwrap();
+    patch.replace(module, spec.with_setting(setting, &SettingChange::Choice(chosen)).unwrap()).unwrap();
+}
+
+/// Sets a module's setting.
+fn set(patch: &mut Document, module: ModuleId, setting: &str, change: SettingChange) {
+    let changed = patch.spec(module).unwrap().with_setting(setting, &change).unwrap();
+    patch.replace(module, changed).unwrap();
+}
+
+/// An undersampler dividing by `divisor`.
+fn undersampler(patch: &mut Document, divisor: i64, antialiased: bool) -> ModuleId {
+    let under = patch.add(Undersampler::default());
+    set(patch, under, "divide by", SettingChange::Whole(divisor));
+    set(patch, under, "antialiasing", SettingChange::Switch(antialiased));
+    under
+}
+
+/// The level in dB of `frequency` in `samples`, over their second half, at 48 kHz.
+fn level(samples: &[f32], frequency: f64) -> f64 {
+    let half = &samples[samples.len() / 2..];
+    let (mut re, mut im) = (0.0, 0.0);
+    for (k, &s) in half.iter().enumerate() {
+        let window = 0.5 - 0.5 * (std::f64::consts::TAU * k as f64 / half.len() as f64).cos();
+        let w = std::f64::consts::TAU * frequency * k as f64 / 48_000.0;
+        re += f64::from(s) * window * w.cos();
+        im += f64::from(s) * window * w.sin();
+    }
+    20.0 * (4.0 * (re * re + im * im).sqrt() / half.len() as f64).log10()
 }
 
 /// What one input of a module heard over `samples`, its first channel, as the engine plays.
@@ -217,17 +262,7 @@ fn a_governed_module_within_an_oversampled_flow_however_played() {
     patch.connect(vibrato.port(0), voice.port(Oscillator::PITCH)).unwrap();
     patch.govern(time, vibrato).unwrap();
     let flow = make_flow(&mut patch, &[envelope, vibrato]).unwrap();
-    let spec = patch.spec(flow).unwrap();
-    let options = spec
-        .settings()
-        .into_iter()
-        .find_map(|setting| match (setting.name, setting.value) {
-            ("oversampling", SettingValue::Choice { options, .. }) => Some(options),
-            _ => None,
-        })
-        .unwrap();
-    let chosen = options.iter().position(|&each| each == "2x").unwrap();
-    patch.replace(flow, spec.with_setting("oversampling", &SettingChange::Choice(chosen)).unwrap()).unwrap();
+    choose(&mut patch, flow, "oversampling", "2x");
     assert!(patch.with_metas().unwrap().with_zones().is_some());
     let played = [pressed(0, 48, 0.25), pressed(500, 60, 1.0), released(2500, 48), released(3000, 60)];
     the_same_however_played(&patch, &played, 5000);
@@ -307,4 +342,179 @@ fn governings_are_saved_with_the_patch() {
     let (plain, _) = self::lfo(1.0);
     let text = serde_json::to_string(&calmsynth_patchfile::save(&plain, None)).unwrap();
     assert!(!text.contains("governs"));
+}
+
+/// A saw for each note through a hard clipper and a gain an envelope opens, into the voice sum.
+fn clipped() -> (Document, [ModuleId; 4]) {
+    let mut patch = Document::new();
+    let note = patch.add(NoteSignals::default());
+    let voice = patch.add(Oscillator::ratio(1.0).shaped(Shape::Saw));
+    let name = patch.first_free_name("distortion");
+    let clip = patch.add_named((calmsynth_engine::kinds::by_key("distortion").unwrap().make)(), name);
+    let envelope = envelope(&mut patch);
+    let gain = patch.add(Gain { amplitude: 1.0 });
+    let sum = patch.add(SummedVoices { amplitude: 0.25 });
+    let output = patch.output();
+    patch.connect(note.port(NoteSignals::GATE), envelope.port(0)).unwrap();
+    patch.connect(voice.port(0), clip.port(0)).unwrap();
+    patch.connect(clip.port(0), gain.port(Gain::AUDIO)).unwrap();
+    patch.connect(envelope.port(0), gain.port(Gain::AMPLITUDE)).unwrap();
+    patch.connect(gain.port(0), sum.port(SummedVoices::AUDIO)).unwrap();
+    patch.connect(sum.port(0), output.port(0)).unwrap();
+    (patch, [voice, clip, envelope, gain])
+}
+
+const NOTES: [Event; 4] = [
+    Event { at: 0, played: Played::Pressed { key: 48, velocity: 0.5 } },
+    Event { at: 501, played: Played::Pressed { key: 67, velocity: 1.0 } },
+    Event { at: 2500, played: Played::Released { key: 48 } },
+    Event { at: 3003, played: Played::Released { key: 67 } },
+];
+
+#[test]
+fn an_oversampler_makes_a_zone_of_what_it_governs_as_a_flow_does() {
+    let (mut patch, [voice, clip, _, gain]) = clipped();
+    let over = patch.add(Oversampler::default());
+    choose(&mut patch, over, "oversampling", "4x");
+    patch.govern(over, clip).unwrap();
+    patch.govern(over, gain).unwrap();
+    assert_eq!((patch.zone_factor(clip), patch.zone_factor(gain), patch.zone_factor(voice)), (4, 4, 1));
+    assert!(patch.with_zones().is_some());
+    let whole = the_same_however_played(&patch, &NOTES, 5000);
+    // The same bits as the same modules made a flow oversampled as much.
+    let (mut flowed, [_, clip, _, gain]) = clipped();
+    let flow = make_flow(&mut flowed, &[clip, gain]).unwrap();
+    choose(&mut flowed, flow, "oversampling", "4x");
+    assert_same_bits(&render(&flowed, CONFIG, &[5000], &NOTES).both(), &whole);
+    // And not those of the patch at the host's rate.
+    let (plain, _) = clipped();
+    assert_ne!(render(&plain, CONFIG, &[5000], &NOTES).both(), whole);
+    // Within a flow oversampled less, it is the higher of the two.
+    choose(&mut flowed, flow, "oversampling", "2x");
+    let over = flowed.add(Oversampler::default());
+    choose(&mut flowed, over, "oversampling", "8x");
+    flowed.govern(over, clip).unwrap();
+    assert_eq!((flowed.zone_factor(clip), flowed.zone_factor(gain)), (8, 2));
+    the_same_however_played(&flowed, &NOTES, 5000);
+}
+
+#[test]
+fn an_undersampled_oscillator_is_the_oscillator_at_the_lower_rate_each_sample_held() {
+    let (mut patch, lfo) = lfo(440.0);
+    let under = undersampler(&mut patch, 4, false);
+    patch.govern(under, lfo).unwrap();
+    let heard = render(&patch, CONFIG, &[4800], &[]).left;
+    let (plain, _) = self::lfo(440.0);
+    let slow = render(&plain, EngineConfig::at(12_000.0), &[1200], &[]).left;
+    let held: Vec<f32> = (0..4800).map(|n| slow[n / 4]).collect();
+    assert_same_bits(&heard, &held);
+    // So its pitch is as it is set.
+    assert!(level(&heard, 440.0) > -3.0);
+}
+
+#[test]
+fn an_undersampled_patch_however_played() {
+    for antialiased in [false, true] {
+        let (mut patch, [voice, clip, envelope, gain]) = clipped();
+        let under = undersampler(&mut patch, 3, antialiased);
+        for module in [voice, clip, envelope, gain] {
+            patch.govern(under, module).unwrap();
+        }
+        let whole = the_same_however_played(&patch, &NOTES, 5000);
+        let (plain, _) = clipped();
+        assert_ne!(render(&plain, CONFIG, &[5000], &NOTES).both(), whole);
+        // Another divisor is another sound, a module built anew as the setting changes.
+        let mut other = patch.clone();
+        set(&mut other, under, "divide by", SettingChange::Whole(5));
+        assert_ne!(render(&other, CONFIG, &[5000], &NOTES).both(), whole);
+    }
+}
+
+#[test]
+fn antialiasing_keeps_what_is_above_the_lower_rate_from_folding_back() {
+    // 9 kHz through a gain at 12 kHz folds back to 3 kHz.
+    let folded = |antialiased: bool| {
+        let mut patch = Document::new();
+        let sine = patch.add(Oscillator::hertz(9000.0));
+        let gain = patch.add(Gain { amplitude: 1.0 });
+        let output = patch.output();
+        patch.connect(sine.port(0), gain.port(Gain::AUDIO)).unwrap();
+        patch.connect(gain.port(0), output.port(0)).unwrap();
+        let under = undersampler(&mut patch, 4, antialiased);
+        patch.govern(under, gain).unwrap();
+        level(&render(&patch, CONFIG, &[9600], &[]).left, 3000.0)
+    };
+    let (raw, clean) = (folded(false), folded(true));
+    assert!(raw > -12.0, "{raw}");
+    assert!(clean < raw - 40.0, "{clean} against {raw}");
+    // What is below it passes: 1 kHz, within a dB.
+    let mut patch = Document::new();
+    let sine = patch.add(Oscillator::hertz(1000.0));
+    let gain = patch.add(Gain { amplitude: 1.0 });
+    let output = patch.output();
+    patch.connect(sine.port(0), gain.port(Gain::AUDIO)).unwrap();
+    patch.connect(gain.port(0), output.port(0)).unwrap();
+    let before = level(&render(&patch, CONFIG, &[9600], &[]).left, 1000.0);
+    let under = undersampler(&mut patch, 4, true);
+    patch.govern(under, gain).unwrap();
+    let after = level(&render(&patch, CONFIG, &[9600], &[]).left, 1000.0);
+    assert!((after - before).abs() < 1.0, "{before} to {after}");
+}
+
+#[test]
+fn a_stretch_of_undersampled_modules_is_filtered_at_its_edges_alone() {
+    let mut patch = Document::new();
+    let sine = patch.add(Oscillator::hertz(1000.0));
+    let (first, second) = (patch.add(Gain { amplitude: 1.0 }), patch.add(Gain { amplitude: 1.0 }));
+    let output = patch.output();
+    patch.connect(sine.port(0), first.port(Gain::AUDIO)).unwrap();
+    patch.connect(first.port(0), second.port(Gain::AUDIO)).unwrap();
+    patch.connect(second.port(0), output.port(0)).unwrap();
+    let under = undersampler(&mut patch, 4, true);
+    patch.govern(under, first).unwrap();
+    patch.govern(under, second).unwrap();
+    let (a, b) = (slowed::shape(&patch, first).unwrap(), slowed::shape(&patch, second).unwrap());
+    assert_eq!((a.divisor, b.divisor), (4, 4));
+    assert!(a.filtered_inputs[Gain::AUDIO] && !a.filtered_outputs[0]);
+    assert!(!b.filtered_inputs[Gain::AUDIO] && b.filtered_outputs[0]);
+    // A parameter is never filtered.
+    assert!(!a.filtered_inputs[Gain::AMPLITUDE]);
+    // Without antialiasing nothing is.
+    set(&mut patch, under, "antialiasing", SettingChange::Switch(false));
+    let raw = slowed::shape(&patch, first).unwrap();
+    assert!(raw.filtered_inputs.iter().chain(&raw.filtered_outputs).all(|&filtered| !filtered));
+    assert_ne!(raw.stamp(), a.stamp());
+    // Of two undersamplers the greater divisor is taken; an oversampled module is not undersampled.
+    let more = undersampler(&mut patch, 8, false);
+    patch.govern(more, first).unwrap();
+    assert_eq!(slowed::shape(&patch, first).unwrap().divisor, 8);
+    let over = patch.add(Oversampler::default());
+    patch.govern(over, first).unwrap();
+    assert!(slowed::shape(&patch, first).is_none());
+    assert_eq!(patch.zone_factor(first), 2);
+}
+
+#[test]
+fn builders_govern_what_may_change_its_rate_and_are_saved() {
+    let (mut patch, [voice, clip, ..]) = clipped();
+    let sum = patch.modules().find(|(_, spec)| spec.sums_voices()).map(|(id, _)| id).unwrap();
+    let (over, under) = (patch.add(Oversampler::default()), undersampler(&mut patch, 6, true));
+    assert_eq!(patch.govern(over, patch.output()), Err(EditError::NothingToGovern));
+    assert_eq!(patch.govern(under, sum), Err(EditError::NothingToGovern));
+    assert_eq!(patch.govern(under, over), Err(EditError::NothingToGovern));
+    patch.govern(over, clip).unwrap();
+    patch.govern(under, voice).unwrap();
+    // A builder is played by no connection.
+    assert!(patch.with_metas().is_none());
+    let loaded = calmsynth_patchfile::load(&calmsynth_patchfile::save(&patch, None)).unwrap();
+    assert_eq!(loaded.governings().count(), 2);
+    assert_same_bits(&render(&loaded, CONFIG, &[4000], &NOTES).both(), &render(&patch, CONFIG, &[4000], &NOTES).both());
+    // With a time multiplier besides, the builders' governings are kept in the patch as played.
+    let time = multiplier(&mut patch, 2.0);
+    let envelope = patch.modules().find(|(_, spec)| spec.name() == "envelope").map(|(id, _)| id).unwrap();
+    patch.govern(time, envelope).unwrap();
+    let played = patch.with_metas().unwrap();
+    assert_eq!(played.governings().count(), 2);
+    assert_eq!(played.zone_factor(clip), 2);
+    the_same_however_played(&patch, &NOTES, 5000);
 }

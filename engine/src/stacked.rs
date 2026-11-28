@@ -322,8 +322,19 @@ pub fn latency(
     factor: usize,
 ) -> (usize, usize) {
     let count = if half == Half::Voice { document.stacked(id) } else { 1 };
-    match document.spec(id) {
-        Some(inner) if count > 1 => crate::zones::latency(&Stacked::new(inner, count), half, config, factor),
-        _ => crate::zones::latency(spec, half, config, factor),
+    let stacked: Option<Arc<dyn ModuleSpec>> = match document.spec(id) {
+        Some(inner) if count > 1 => Some(Arc::new(Stacked::new(inner, count))),
+        _ => None,
+    };
+    // Undersampled (engine/src/slowed.rs), it is late by its own samples, each so many of the host's.
+    if half == Half::Voice
+        && let Some(shape) = crate::slowed::shape(document, id)
+        && let Some(inner) = stacked.clone().or_else(|| document.spec(id))
+    {
+        return crate::zones::latency(&crate::slowed::Slowed::new(inner, shape), half, config, factor);
+    }
+    match stacked {
+        Some(stacked) => crate::zones::latency(&*stacked, half, config, factor),
+        None => crate::zones::latency(spec, half, config, factor),
     }
 }

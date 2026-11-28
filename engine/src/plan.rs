@@ -3367,10 +3367,18 @@ pub fn spec_to_build<'a>(document: &Document, id: ModuleId, spec: &'a (dyn crate
     let rested = spec.at_rests(&document.rests_of(id));
     // Stacked (engine/src/stacked.rs), so many of it in a row are built in its place.
     let count = document.stacked(id);
-    if count > 1
-        && let Some(inner) = rested.clone().or_else(|| document.spec(id))
+    let stacked = (count > 1)
+        .then(|| rested.clone().or_else(|| document.spec(id)))
+        .flatten()
+        .map(|inner| std::sync::Arc::new(crate::stacked::Stacked::new(inner, count)) as std::sync::Arc<dyn crate::ModuleSpec>);
+    // Undersampled (engine/src/slowed.rs), it, or the row of it, is built at the lower rate.
+    if let Some(shape) = crate::slowed::shape(document, id)
+        && let Some(inner) = stacked.clone().or_else(|| rested.clone()).or_else(|| document.spec(id))
     {
-        return SpecToBuild::AtRests(std::sync::Arc::new(crate::stacked::Stacked::new(inner, count)));
+        return SpecToBuild::AtRests(std::sync::Arc::new(crate::slowed::Slowed::new(inner, shape)));
+    }
+    if let Some(stacked) = stacked {
+        return SpecToBuild::AtRests(stacked);
     }
     match rested {
         Some(rested) => SpecToBuild::AtRests(rested),
@@ -3944,7 +3952,11 @@ impl Planner {
             let voices = if voiced { in_a_shard } else { 1 };
             // A module whose number of voices has changed, or whose spec has been replaced, is a
             // new module.
-            let generation = document.generation(ids[module]).expect("the document's own module");
+            // So is one undersampled otherwise than it was (engine/src/slowed.rs).
+            let generation = document
+                .generation(ids[module])
+                .expect("the document's own module")
+                .wrapping_add(crate::slowed::shape(document, ids[module]).map_or(0, |shape| shape.stamp()));
             // Within an oversampled flow, built at its rate: a module whose rate has changed is a
             // new module.
             let factor = factors[module];

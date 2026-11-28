@@ -308,7 +308,8 @@ pub struct Module {
     /// Pinned whole against Randomize.
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     pub pinned: bool,
-    /// What it governs where it is a metamodule, "time" for a time multiplier; left out for
+    /// What it governs where it is a metamodule, "time" for a time multiplier, "oversampling"
+    /// for an oversampler, "undersampling" for an undersampler; left out for
     /// every other module. A metamodule has a meta output. Since version 58.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub governs: Option<String>,
