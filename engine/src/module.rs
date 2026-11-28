@@ -233,8 +233,26 @@ pub enum Governs {
     /// modules are.
     Faster(calmsynth_dsp::oversample::Factor),
     /// Their rate, lowered: built at the host's over `divisor` and run once in so many samples
-    /// (engine/src/slowed.rs), low-passed at the edges where `antialiased`.
-    Slower { divisor: usize, antialiased: bool },
+    /// (engine/src/slowed.rs), low-passed at the edges as `antialiasing` says.
+    Slower { divisor: usize, antialiasing: Antialiasing },
+}
+
+/// How sound entering and leaving undersampled modules is low-passed (engine/src/slowed.rs), the
+/// later the steeper.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, PartialOrd, Ord, Hash)]
+pub enum Antialiasing {
+    /// Not at all: what is above half the lower rate folds back, and the held steps ring.
+    #[default]
+    Off,
+    /// A Butterworth of order 8 at 0.7 of half the lower rate: smooth, with no ripple and little
+    /// ringing, 25 dB down at half the lower rate.
+    Gentle,
+    /// A Chebyshev of order 12 with 0.1 dB of ripple, at 0.8 of half the lower rate: 50 dB down
+    /// there.
+    Steep,
+    /// A Chebyshev of order 16 with 0.5 dB of ripple, at 0.9 of half the lower rate: 50 dB down
+    /// there, keeping the most below it and ringing the most at its edge.
+    Brickwall,
 }
 
 impl Governs {

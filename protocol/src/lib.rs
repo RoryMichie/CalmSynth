@@ -9,7 +9,7 @@
 use serde::{Deserialize, Serialize};
 
 /// The protocol's version. A controller and a plugin that differ in it say so and go no further.
-pub const PROTOCOL: u32 = 58;
+pub const PROTOCOL: u32 = 59;
 
 /// How a resampled table is brought to full scale.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
@@ -948,6 +948,10 @@ pub enum Place {
     Beside { module: u32 },
     /// Connected to nothing.
     Free,
+    /// By a meta connection with a module (since version 59): a metamodule made applies to it;
+    /// any other module made, where it is a metamodule, is applied to by it. Only `insert`
+    /// takes it.
+    Meta { module: u32 },
 }
 
 /// A control and what it is set to, for [`Command::SetControls`].

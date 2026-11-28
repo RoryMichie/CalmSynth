@@ -14,7 +14,8 @@
 //! begun between two such samples waits for the next, less than the divisor's samples, giving
 //! nothing meanwhile.
 //!
-//! Without antialiasing a sample is taken as it stands and held as it is: what was above half
+//! Antialiasing is the undersampler's to choose ([`Antialiasing`]): off, gentle, steep, or
+//! brickwall. Without it a sample is taken as it stands and held as it is: what was above half
 //! the lower rate folds back, and each held step rings above it, the sound of a sample-rate
 //! reducer. With it, sound coming in from outside the undersampled modules is first low-passed
 //! at the host's rate, and sound going out to them after, by [`Lowpass`]; sound between two
@@ -28,8 +29,8 @@
 use std::sync::Arc;
 
 use crate::module::{
-    Buffer, CHUNK, EngineConfig, Governs, Half, Input, Inputs, Layout, Module, ModuleSpec, Numbering, Output, Outputs,
-    Report, Voices, Voicing, half_ports,
+    Antialiasing, Buffer, CHUNK, EngineConfig, Governs, Half, Input, Inputs, Layout, Module, ModuleSpec, Numbering,
+    Output, Outputs, Report, Voices, Voicing, half_ports,
 };
 use crate::{Document, ModuleId};
 
@@ -41,6 +42,8 @@ pub const MOST_DIVISOR: usize = 64;
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Shape {
     pub divisor: usize,
+    /// The low pass at the filtered ports.
+    pub antialiasing: Antialiasing,
     /// For each of the module's inputs, and each of its outputs, by its number: whether it is
     /// low-passed, as sound that comes from, or goes to, what is not undersampled alike.
     pub filtered_inputs: Vec<bool>,
@@ -54,6 +57,7 @@ impl Shape {
         let mut hash: u32 = 0x811C_9DC5;
         let mut mix = |value: u32| hash = (hash ^ value).wrapping_mul(0x0100_0193);
         mix(self.divisor as u32);
+        mix(self.antialiasing as u32);
         for &filtered in self.filtered_inputs.iter().chain([&true]).chain(&self.filtered_outputs) {
             mix(u32::from(filtered) + 1);
         }
@@ -77,7 +81,8 @@ pub fn may_slow(spec: &dyn ModuleSpec) -> bool {
 /// divisor of the undersamplers that govern it, antialiased where any of that divisor is. A
 /// module within an oversampled flow, or governed by an oversampler, is not undersampled.
 pub fn shape(document: &Document, id: ModuleId) -> Option<Shape> {
-    let (divisor, antialiased) = slowing(document, id)?;
+    let (divisor, antialiasing) = slowing(document, id)?;
+    let antialiased = antialiasing != Antialiasing::Off;
     let spec = document.module(id)?;
     let alike = |other: ModuleId| slowing(document, other).is_some_and(|(theirs, _)| theirs == divisor);
     let sound_out = |end: crate::End| {
@@ -108,26 +113,26 @@ pub fn shape(document: &Document, id: ModuleId) -> Option<Shape> {
                 && document.connections().any(|(_, c)| c.from == id.port(port) && sound_in(c.to) && !alike(c.to.module))
         })
         .collect();
-    Some(Shape { divisor, filtered_inputs, filtered_outputs })
+    Some(Shape { divisor, antialiasing, filtered_inputs, filtered_outputs })
 }
 
 /// The divisor a module is undersampled by, and whether antialiased.
-fn slowing(document: &Document, id: ModuleId) -> Option<(usize, bool)> {
+fn slowing(document: &Document, id: ModuleId) -> Option<(usize, Antialiasing)> {
     let spec = document.module(id)?;
     if !may_slow(spec) || document.zone_factor(id) != 1 {
         return None;
     }
-    let mut found: Option<(usize, bool)> = None;
+    let mut found: Option<(usize, Antialiasing)> = None;
     for (_, governing) in document.governings().filter(|(_, governing)| governing.to == id) {
-        let Some(Governs::Slower { divisor, antialiased }) = document.module(governing.from).and_then(|s| s.governs())
+        let Some(Governs::Slower { divisor, antialiasing }) = document.module(governing.from).and_then(|s| s.governs())
         else {
             continue;
         };
         found = Some(match found {
-            Some((most, _)) if divisor > most => (divisor, antialiased),
-            Some((most, already)) if divisor == most => (most, already || antialiased),
+            Some((most, _)) if divisor > most => (divisor, antialiasing),
+            Some((most, already)) if divisor == most => (most, already.max(antialiasing)),
             Some(kept) => kept,
-            None => (divisor, antialiased),
+            None => (divisor, antialiasing),
         });
     }
     found.filter(|&(divisor, _)| divisor >= LEAST_DIVISOR)
@@ -221,7 +226,7 @@ impl ModuleSpec for Slowed {
             inner: self.inner.build(&self.config(config), voices),
             divisor: self.shape.divisor as u64,
             voices: count,
-            coefficients: Coefficients::below(self.shape.divisor),
+            coefficients: Coefficients::below(self.shape.antialiasing, self.shape.divisor),
             filtered_in: flags(&self.shape.filtered_inputs, ins.len()),
             filtered_out: flags(&self.shape.filtered_outputs, outs.len()),
             in_firsts: Layout::firsts(ins.iter().copied(), count).into_boxed_slice(),
@@ -238,41 +243,74 @@ impl ModuleSpec for Slowed {
     }
 }
 
-/// The low pass's coefficients: a Butterworth of order 8, four state variable sections
-/// (Zavalishin's trapezoidal ones), at 0.7 of half the lower rate. Half the lower rate, 1.43
-/// times the cutoff, is then 25 dB down, and what would fold back onto the cutoff, 1.86 times
-/// it, 43 dB.
+/// The most state variable sections a low pass has: the brickwall's 8, of order 16.
+const MOST_SECTIONS: usize = 8;
+
+/// The low pass's coefficients: Zavalishin's trapezoidal state variable sections in a row, each a
+/// pair of poles of the analog filter, its frequency warped as the bilinear transform warps it
+/// (`g = w0 tan(pi cutoff / rate)`), and a gain. [`Antialiasing`] says which filter:
+///
+/// * gentle, a Butterworth of order 8 at 0.7 of half the lower rate: half the lower rate, 1.43
+///   times the cutoff, is 25 dB down, and what would fold back onto the cutoff, 1.86 times it,
+///   43 dB;
+/// * steep, a Chebyshev (type I) of order 12 with 0.1 dB of ripple at 0.8: 50 dB and 78 dB;
+/// * brickwall, a Chebyshev of order 16 with 0.5 dB of ripple at 0.9: 50 dB and 76 dB.
+///
+/// A Chebyshev of even order rests its ripple below 1, so its gain at nothing is
+/// `1 / sqrt(1 + eps^2)`, the sections' own being 1.
 #[derive(Clone, Copy, Debug)]
 struct Coefficients {
     /// For each section: a1, a2, a3.
-    sections: [[f32; 3]; 4],
+    sections: [[f32; 3]; MOST_SECTIONS],
+    count: usize,
+    gain: f32,
 }
 
 impl Coefficients {
-    /// For a rate of the host's over `divisor`: the cutoff is 0.35 / divisor of the host's rate.
-    fn below(divisor: usize) -> Self {
-        let g = (std::f64::consts::PI * 0.35 / divisor as f64).tan();
-        let sections = [1.0f64, 3.0, 5.0, 7.0].map(|odd| {
-            // k = 1 / Q, the Butterworth's Q being 1 / (2 cos(odd pi / 16)).
-            let k = 2.0 * (odd * std::f64::consts::PI / 16.0).cos();
-            let a1 = 1.0 / (1.0 + g * (g + k));
+    /// For a rate of the host's over `divisor`.
+    fn below(antialiasing: Antialiasing, divisor: usize) -> Self {
+        use std::f64::consts::PI;
+        // The order, the ripple in dB (none for a Butterworth), and the cutoff over half the
+        // lower rate.
+        let (order, ripple, cutoff) = match antialiasing {
+            Antialiasing::Off | Antialiasing::Gentle => (8usize, 0.0f64, 0.7f64),
+            Antialiasing::Steep => (12, 0.1, 0.8),
+            Antialiasing::Brickwall => (16, 0.5, 0.9),
+        };
+        let warped = (PI * cutoff * 0.5 / divisor as f64).tan();
+        let eps = (10f64.powf(ripple / 10.0) - 1.0).sqrt();
+        let a = if ripple > 0.0 { (1.0 / eps).asinh() / order as f64 } else { 0.0 };
+        let mut sections = [[0.0f32; 3]; MOST_SECTIONS];
+        for (k, section) in sections.iter_mut().enumerate().take(order / 2) {
+            let theta = (2 * k + 1) as f64 * PI / (2 * order) as f64;
+            // The pole pair's frequency and 1 / Q: a Butterworth's are on the circle.
+            let (w0, damping) = if ripple > 0.0 {
+                let (real, imaginary) = (a.sinh() * theta.sin(), a.cosh() * theta.cos());
+                let w0 = real.hypot(imaginary);
+                (w0, 2.0 * real / w0)
+            } else {
+                (1.0, 2.0 * theta.sin())
+            };
+            let g = w0 * warped;
+            let a1 = 1.0 / (1.0 + g * (g + damping));
             let a2 = g * a1;
-            [a1 as f32, a2 as f32, (g * a2) as f32]
-        });
-        Self { sections }
+            *section = [a1 as f32, a2 as f32, (g * a2) as f32];
+        }
+        Self { sections, count: order / 2, gain: (1.0 / (1.0 + eps * eps).sqrt()) as f32 }
     }
 }
 
 /// One channel's low pass.
 #[derive(Clone, Copy, Debug, Default)]
 struct Lowpass {
-    state: [[f32; 2]; 4],
+    state: [[f32; 2]; MOST_SECTIONS],
 }
 
 impl Lowpass {
     #[inline]
     fn run(&mut self, coefficients: &Coefficients, mut x: f32) -> f32 {
-        for (state, &[a1, a2, a3]) in self.state.iter_mut().zip(&coefficients.sections) {
+        let sections = &coefficients.sections[..coefficients.count];
+        for (state, &[a1, a2, a3]) in self.state.iter_mut().zip(sections) {
             let v3 = x - state[1];
             let v1 = a1 * state[0] + a2 * v3;
             let v2 = state[1] + a2 * state[0] + a3 * v3;
@@ -280,7 +318,7 @@ impl Lowpass {
             state[1] = 2.0 * v2 - state[1];
             x = v2;
         }
-        x
+        x * coefficients.gain
     }
 }
 

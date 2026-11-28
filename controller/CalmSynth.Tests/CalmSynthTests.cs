@@ -1365,6 +1365,24 @@ public sealed partial class PatchTreeTests
         Assert.Equal(new Insert(new Before(4, 1), "lfo"), link.Sent[^1]);
     }
 
+    /// <summary>Insert before on a meta in asks for a kind and inserts it by
+    /// a meta connection with the module (Rory, 29 November 2026).</summary>
+    [Fact]
+    public void InsertBeforeAMetaPortInsertsByAMetaConnection()
+    {
+        var (ui, link) = Start();
+        using var _ui = ui;
+        // osc 1's last line is its meta in.
+        ui.Press("right");
+        ui.Press("end");
+        ui.Expect("meta in");
+        ui.Press("ctrl+b");
+        ui.Press("down");
+        ui.Press("enter");
+        ui.Press("enter");
+        Assert.Equal(new Insert(new Meta(1), "gain"), Assert.Single(link.Sent));
+    }
+
     [Fact]
     public void InsertBeforeAnOutputGoesBeforeTheConnectionsLeavingIt()
     {

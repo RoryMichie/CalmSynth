@@ -13,8 +13,8 @@ use calmsynth_engine::modules::{
 use calmsynth_engine::settings::{SettingChange, SettingValue};
 use calmsynth_engine::slowed;
 use calmsynth_engine::{
-    Document, EditError, Engine, EngineConfig, Event, Governs, ModuleId, ModuleSpec, Planner, Played, Serial, Tapped,
-    pace_of,
+    Antialiasing, Document, EditError, Engine, EngineConfig, Event, Governs, ModuleId, ModuleSpec, Planner, Played,
+    Serial, Tapped, pace_of,
 };
 use calmsynth_render::{render, render_split};
 use calmsynth_testing::reference::render_one_sample_at_a_time;
@@ -517,4 +517,76 @@ fn builders_govern_what_may_change_its_rate_and_are_saved() {
     assert_eq!(played.governings().count(), 2);
     assert_eq!(played.zone_factor(clip), 2);
     the_same_however_played(&patch, &NOTES, 5000);
+}
+
+/// A sine at `hertz` through a gain undersampled by 4, antialiased as `mode` says: the level of
+/// `heard` hertz in what comes out.
+fn through_a_gain_at_12k(hertz: f64, mode: &str, heard: f64) -> f64 {
+    let mut patch = Document::new();
+    let sine = patch.add(Oscillator::hertz(hertz));
+    let gain = patch.add(Gain { amplitude: 1.0 });
+    let output = patch.output();
+    patch.connect(sine.port(0), gain.port(Gain::AUDIO)).unwrap();
+    patch.connect(gain.port(0), output.port(0)).unwrap();
+    let under = undersampler(&mut patch, 4, false);
+    choose(&mut patch, under, "antialiasing", mode);
+    patch.govern(under, gain).unwrap();
+    let made = render(&patch, CONFIG, &[19_200], &[]).left;
+    assert!(made.iter().all(|x| x.is_finite()));
+    level(&made, heard)
+}
+
+#[test]
+fn each_antialiasing_cuts_harder_and_keeps_more_than_the_one_before() {
+    // 6.5 kHz, just above half of 12 kHz, folds back to 5.5 kHz.
+    let folded: Vec<f64> = ["off", "gentle", "steep", "brickwall"]
+        .iter()
+        .map(|mode| through_a_gain_at_12k(6500.0, mode, 5500.0))
+        .collect();
+    assert!(folded[0] > -12.0, "{folded:?}");
+    assert!(folded[1] < folded[0] - 20.0, "{folded:?}");
+    assert!(folded[2] < folded[1] - 20.0, "{folded:?}");
+    assert!(folded[3] < folded[1] - 20.0, "{folded:?}");
+    // 5 kHz, below it, is kept: more by each.
+    let kept: Vec<f64> =
+        ["gentle", "steep", "brickwall"].iter().map(|mode| through_a_gain_at_12k(5000.0, mode, 5000.0)).collect();
+    assert!(kept[0] < kept[1] - 6.0 && kept[1] < kept[2], "{kept:?}");
+    assert!(kept[2] > -5.0, "{kept:?}");
+    // And 1 kHz within a dB of what it is without, by all.
+    let plain = through_a_gain_at_12k(1000.0, "off", 1000.0);
+    for mode in ["gentle", "steep", "brickwall"] {
+        let passed = through_a_gain_at_12k(1000.0, mode, 1000.0);
+        assert!((passed - plain).abs() < 1.0, "{mode}: {plain} to {passed}");
+    }
+    // Every divisor's filters are sound, the highest Q at the lowest cutoff among them.
+    for divisor in [2, 3, 17, 64] {
+        for mode in ["gentle", "steep", "brickwall"] {
+            let (mut patch, lfo) = lfo(100.0);
+            let gain = patch.add(Gain { amplitude: 1.0 });
+            let output = patch.output();
+            patch.connect(lfo.port(0), gain.port(Gain::AUDIO)).unwrap();
+            patch.connect(gain.port(0), output.port(0)).unwrap();
+            let under = undersampler(&mut patch, divisor, false);
+            choose(&mut patch, under, "antialiasing", mode);
+            patch.govern(under, gain).unwrap();
+            let made = render(&patch, CONFIG, &[48_000], &[]).left;
+            assert!(made.iter().all(|x| x.is_finite() && x.abs() < 4.0), "{mode} at {divisor}");
+        }
+    }
+}
+
+#[test]
+fn an_antialiasing_saved_as_a_switch_loads_as_off_or_gentle() {
+    let (mut patch, lfo) = lfo(440.0);
+    let under = undersampler(&mut patch, 4, false);
+    choose(&mut patch, under, "antialiasing", "gentle");
+    patch.govern(under, lfo).unwrap();
+    let text = serde_json::to_string(&calmsynth_patchfile::save(&patch, None)).unwrap();
+    assert!(text.contains(r#""antialiasing":"gentle""#));
+    for (was, now) in [("true", Antialiasing::Gentle), ("false", Antialiasing::Off)] {
+        let old = text.replace(r#""antialiasing":"gentle""#, &format!(r#""antialiasing":{was}"#));
+        let loaded = calmsynth_patchfile::load(&serde_json::from_str(&old).unwrap()).unwrap();
+        let (_, spec) = loaded.modules().find(|(_, spec)| spec.name() == "undersampler").unwrap();
+        assert_eq!(spec.governs(), Some(Governs::Slower { divisor: 4, antialiasing: now }));
+    }
 }

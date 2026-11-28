@@ -2945,6 +2945,11 @@ internal sealed partial class PatchView(
                                 _asking = (null, to, Side.Both, [.. _links.Select(l => l.Connection)]);
                         }, (path, names) =>
                         {
+                            if (where is Meta)
+                            {
+                                app.Announce("Only a new module goes on a meta port.");
+                                return false;
+                            }
                             if (!SendAndGo(new InsertFrom(path, names, where)))
                                 return false;
                             // Every end chosen modulates it, each asked about in turn.
@@ -2959,6 +2964,7 @@ internal sealed partial class PatchView(
         AddInsert("Insert between", 't', node => node switch
         {
             { Part: Part.Connection, Link.Modulation: not null } => (null, "Can't insert into a modulation."),
+            _ when IsMeta(node) => (null, "Can't insert into a meta connection."),
             { Part: Part.Connection, Link: { } link } => (new Between(link.Connection), ""),
             _ => (null, "Can only insert into a connection."),
         });
@@ -2974,6 +2980,10 @@ internal sealed partial class PatchView(
                 return (new Before(module.Id, node.Port), "");
             if (node.Part == Part.Output)
                 return (new Leaving(module.Id, node.Port), "");
+            // Before a meta in, a new metamodule that applies to the module; before a
+            // meta out, a new module the metamodule applies to (Rory, 29 November 2026).
+            if (node.Part is Part.MetaIn or Part.MetaOut)
+                return (new Meta(module.Id), "");
             // On a module, its one input for sound, if it has only one.
             var sound = module.Inputs.Select((input, port) => (input, port)).Where(p => p.input.Audio).ToList();
             return node.Part == Part.Module && sound.Count == 1

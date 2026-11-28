@@ -424,7 +424,8 @@ fn insert_at(place: protocol::Place) -> Insert {
         protocol::Place::Before { module: id, port } => Insert::Before(module(id).port(port as usize)),
         protocol::Place::Leaving { module: id, port } => Insert::Leaving(module(id).port(port as usize)),
         protocol::Place::Beside { module: id } => Insert::Beside(module(id)),
-        protocol::Place::Free => Insert::Free,
+        // Only an insert of a kind goes by a meta connection; anything else is free.
+        protocol::Place::Free | protocol::Place::Meta { .. } => Insert::Free,
     }
 }
 
@@ -659,6 +660,23 @@ fn edit_waiting(
             flows::dissolve_flow(&mut trial, module(id))?;
             *document = trial;
             Ok(None)
+        }
+        // By a meta connection: a metamodule made applies to the module, and any other module
+        // made is applied to by it, where it is a metamodule. In the module's flow.
+        Command::Insert { place: protocol::Place::Meta { module: with }, module_kind, .. } => {
+            let entry = calmsynth_engine::kinds::entry(&module_kind)
+                .ok_or_else(|| format!("there is no kind of module called {module_kind}"))?;
+            let with = module(with);
+            let mut trial = document.clone();
+            let spec = entry.make();
+            let governs = spec.governs().is_some();
+            let name = trial.first_free_name(spec.short_name());
+            let made = trial.add_named(spec, name);
+            trial.set_flow(made, document.flow(with)).map_err(words)?;
+            let (from, to) = if governs { (made, with) } else { (with, made) };
+            trial.govern(from, to).map_err(words)?;
+            *document = trial;
+            Ok(Some(made))
         }
         Command::Insert { place, module_kind, flow } => {
             let entry = calmsynth_engine::kinds::entry(&module_kind)

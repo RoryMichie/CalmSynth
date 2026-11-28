@@ -17,7 +17,7 @@ use std::sync::Arc;
 
 use crate::document::EditError;
 use crate::module::{
-    EngineConfig, Governs, Input, Inputs, Module, ModuleSpec, Numbering, Output, Outputs, Voices, Voicing,
+    Antialiasing, EngineConfig, Governs, Input, Inputs, Module, ModuleSpec, Numbering, Output, Outputs, Voices, Voicing,
 };
 use crate::modules::Oversampling;
 use crate::settings::{Setting, SettingChange, SettingValue};
@@ -101,17 +101,21 @@ impl ModuleSpec for Oversampler {
     }
 }
 
+const ANTIALIASING_OPTIONS: &[&str] = &["off", "gentle", "steep", "brickwall"];
+const ANTIALIASINGS: [Antialiasing; 4] =
+    [Antialiasing::Off, Antialiasing::Gentle, Antialiasing::Steep, Antialiasing::Brickwall];
+
 /// The undersampler.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct Undersampler {
     /// What the host's rate is divided by.
     pub divisor: usize,
-    pub antialiased: bool,
+    pub antialiasing: Antialiasing,
 }
 
 impl Default for Undersampler {
     fn default() -> Self {
-        Self { divisor: 4, antialiased: false }
+        Self { divisor: 4, antialiasing: Antialiasing::Off }
     }
 }
 
@@ -121,7 +125,7 @@ impl ModuleSpec for Undersampler {
     }
 
     fn governs(&self) -> Option<Governs> {
-        Some(Governs::Slower { divisor: self.divisor, antialiased: self.antialiased })
+        Some(Governs::Slower { divisor: self.divisor, antialiasing: self.antialiasing })
     }
 
     fn settings(&self) -> Vec<Setting> {
@@ -135,7 +139,14 @@ impl ModuleSpec for Undersampler {
                     most: MOST_DIVISOR as i64,
                 },
             },
-            Setting { category: "", name: "antialiasing", value: SettingValue::Switch(self.antialiased) },
+            Setting {
+                category: "",
+                name: "antialiasing",
+                value: SettingValue::Choice {
+                    chosen: ANTIALIASINGS.iter().position(|&each| each == self.antialiasing).unwrap_or(0),
+                    options: ANTIALIASING_OPTIONS,
+                },
+            },
         ]
     }
 
@@ -145,7 +156,14 @@ impl ModuleSpec for Undersampler {
                 divisor: change.whole(LEAST_DIVISOR as i64, MOST_DIVISOR as i64)? as usize,
                 ..*self
             })),
-            "antialiasing" => Ok(Arc::new(Self { antialiased: change.switch()?, ..*self })),
+            // A switch, as it was on the day it was made (29 November 2026): on is gentle.
+            "antialiasing" => Ok(Arc::new(Self {
+                antialiasing: match change {
+                    SettingChange::Switch(on) => ANTIALIASINGS[usize::from(*on)],
+                    _ => ANTIALIASINGS[change.choice(ANTIALIASING_OPTIONS)?],
+                },
+                ..*self
+            })),
             _ => Err(EditError::NoSuchSetting),
         }
     }

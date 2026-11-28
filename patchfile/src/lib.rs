@@ -1353,6 +1353,11 @@ fn change(
         SettingValue::Whole { .. } | SettingValue::Key { .. } => {
             SettingChange::Whole(value.as_i64().ok_or_else(wrong)?)
         }
+        // A choice that was a switch when the patch was saved, its first option "off", as an
+        // undersampler's antialiasing was on 29 November 2026: off, or the first that is not.
+        SettingValue::Choice { options, .. } if value.is_boolean() && options.first() == Some(&"off") => {
+            SettingChange::Choice(usize::from(value.as_bool() == Some(true)).min(options.len() - 1))
+        }
         SettingValue::Choice { options, .. } => {
             let words = value.as_str().ok_or_else(wrong)?;
             let chosen = options

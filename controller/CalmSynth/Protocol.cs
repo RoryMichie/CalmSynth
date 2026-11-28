@@ -407,6 +407,7 @@ public sealed record Request(ulong Id, Command Command) : FromController;
 [JsonDerivedType(typeof(Leaving), "leaving")]
 [JsonDerivedType(typeof(Beside), "beside")]
 [JsonDerivedType(typeof(Free), "free")]
+[JsonDerivedType(typeof(Meta), "meta")]
 public abstract record Place;
 
 public sealed record Between(uint Connection) : Place;
@@ -414,6 +415,9 @@ public sealed record Before(uint Module, uint Port) : Place;
 public sealed record Leaving(uint Module, uint Port) : Place;
 public sealed record Beside(uint Module) : Place;
 public sealed record Free : Place;
+/// <summary>By a meta connection with a module: a metamodule made applies to
+/// it, and any other module made is applied to by it.</summary>
+public sealed record Meta(uint Module) : Place;
 
 /// <summary>A change to the patch.</summary>
 [JsonPolymorphic(TypeDiscriminatorPropertyName = "kind")]
@@ -872,7 +876,7 @@ public sealed partial class ProtocolJsonContext : JsonSerializerContext
 public static class Framing
 {
     /// <summary>The protocol's version.</summary>
-    public const uint Version = 58;
+    public const uint Version = 59;
 
     /// <summary>The longest frame either side sends: a sample's audio goes
     /// in one.</summary>

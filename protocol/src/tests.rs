@@ -775,6 +775,13 @@ fn requests() {
     let end = |module, port| End { module, port };
     check("request-connect", request(1, Command::Connect { from: end(1, 0), to: end(0, 0), side: Side::Both }));
     check("request-govern", request(1, Command::Govern { from: 6, to: 1 }));
+    check(
+        "request-insert-meta",
+        request(
+            1,
+            Command::Insert { place: Place::Meta { module: 1 }, module_kind: "time multiplier".into(), flow: None },
+        ),
+    );
     check("request-connect-side", request(1, Command::Connect { from: end(2, 0), to: end(1, 0), side: Side::Right }));
     check(
         "request-modulate",

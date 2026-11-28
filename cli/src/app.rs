@@ -515,6 +515,9 @@ pub(crate) enum PlaceArg {
     Beside { module: String },
     /// Connected to nothing.
     Free,
+    /// By a meta connection with a module: a metamodule made applies to it, and any other
+    /// module made is applied to by it, where it is a metamodule.
+    Meta { module: String },
 }
 
 #[derive(Clone, Copy, ValueEnum)]
@@ -2647,6 +2650,7 @@ fn place_of(patch: &Patch, place: PlaceArg) -> Result<Place, String> {
         }
         PlaceArg::Beside { module } => Place::Beside { module: show::find_module(patch, &module)?.id },
         PlaceArg::Free => Place::Free,
+        PlaceArg::Meta { module } => Place::Meta { module: show::find_module(patch, &module)?.id },
     })
 }
 

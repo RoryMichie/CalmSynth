@@ -1,0 +1,12 @@
+{
+  "type": "request",
+  "id": 1,
+  "command": {
+    "kind": "insert",
+    "place": {
+      "kind": "meta",
+      "module": 1
+    },
+    "module_kind": "time multiplier"
+  }
+}

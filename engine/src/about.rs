@@ -1759,7 +1759,7 @@ static ABOUT: &[About] = &[
     },
     About {
         name: "undersampler",
-        text: "It is a metamodule: it runs the modules it applies to at a fraction of the host's sample rate, and gives no signal of its own. Hold Shift from it to a module, or from the module to it, to apply it to that module; what it applies to is listed inside its meta out.\n\nEach module it applies to is built for the lower rate and run once in so many samples, its output held between. Without antialiasing it is a sample-rate reducer for whatever it applies to: an oscillator, a filter, or a reverb running at 6 kHz, with the folded-back tones and the stepped edge of an early sampler. With antialiasing the sound is low-passed coming in and going out, so it is only duller, losing what is above the lower rate's reach; that is also a way to run a costly module for a fraction of its cost where its top end is not needed. Pitches and times stay as they are set.\n\nModules it applies to that feed one another run as one stretch at the lower rate. A module that is oversampled, by a flow or an oversampler, is not undersampled.",
+        text: "It is a metamodule: it runs the modules it applies to at a fraction of the host's sample rate, and gives no signal of its own. Hold Shift from it to a module, or from the module to it, to apply it to that module; what it applies to is listed inside its meta out.\n\nEach module it applies to is built for the lower rate and run once in so many samples, its output held between. Without antialiasing it is a sample-rate reducer for whatever it applies to: an oscillator, a filter, or a reverb running at 6 kHz, with the folded-back tones and the stepped edge of an early sampler. With antialiasing, gentle, steep, or brickwall, the sound is low-passed coming in and going out, so it is only duller, losing what is above the lower rate's reach; that is also a way to run a costly module for a fraction of its cost where its top end is not needed. Pitches and times stay as they are set.\n\nModules it applies to that feed one another run as one stretch at the lower rate. A module that is oversampled, by a flow or an oversampler, is not undersampled.",
         inputs: &[],
         outputs: &[],
         settings: &[
@@ -1769,7 +1769,7 @@ static ABOUT: &[About] = &[
             ),
             (
                 "antialiasing",
-                "Off, sound is taken and held as it stands: frequencies above half the lower rate fold back, and the held steps ring above it. On, sound entering and leaving the modules it applies to is low-passed, so nothing folds back and nothing rings.",
+                "How sound is low-passed as it enters and leaves the modules it applies to. Off, it is taken and held as it stands: frequencies above half the lower rate fold back, and the held steps ring above it. Gentle is smooth and rings least, but lets a little fold back near the top and dulls the top third. Steep cuts far harder and keeps more of the top. Brickwall keeps nearly everything below half the lower rate and cuts as hard, at the cost of ringing at its edge, which you may hear as a faint whistle on sharp sounds.",
             ),
         ],
     },

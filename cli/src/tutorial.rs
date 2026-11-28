@@ -513,7 +513,7 @@ fn made_by(action: &Action, patch: &Patch, by: usize) -> Option<Made> {
                 PlaceArg::Leaving { module, output } => id(module).map(|m| Placed::Leaving(m, output.clone())),
                 PlaceArg::Beside { module } => id(module).map(Placed::Beside),
                 PlaceArg::Free => Some(Placed::Free),
-                PlaceArg::Between { .. } => None,
+                PlaceArg::Between { .. } | PlaceArg::Meta { .. } => None,
             };
             Some(Made { kind: title(kind), placed: placed.unwrap_or(Placed::Elsewhere), by })
         }
