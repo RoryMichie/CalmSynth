@@ -3372,13 +3372,20 @@ pub fn spec_to_build<'a>(document: &Document, id: ModuleId, spec: &'a (dyn crate
         .flatten()
         .map(|inner| std::sync::Arc::new(crate::stacked::Stacked::new(inner, count)) as std::sync::Arc<dyn crate::ModuleSpec>);
     // Undersampled (engine/src/slowed.rs), it, or the row of it, is built at the lower rate.
+    let mut wrapped = stacked;
     if let Some(shape) = crate::slowed::shape(document, id)
-        && let Some(inner) = stacked.clone().or_else(|| rested.clone()).or_else(|| document.spec(id))
+        && let Some(inner) = wrapped.clone().or_else(|| rested.clone()).or_else(|| document.spec(id))
     {
-        return SpecToBuild::AtRests(std::sync::Arc::new(crate::slowed::Slowed::new(inner, shape)));
+        wrapped = Some(std::sync::Arc::new(crate::slowed::Slowed::new(inner, shape)));
     }
-    if let Some(stacked) = stacked {
-        return SpecToBuild::AtRests(stacked);
+    // Companded (engine/src/companded.rs), around whatever else it is.
+    if let Some(shape) = crate::companded::shape(document, id)
+        && let Some(inner) = wrapped.clone().or_else(|| rested.clone()).or_else(|| document.spec(id))
+    {
+        wrapped = Some(std::sync::Arc::new(crate::companded::Companded::new(inner, shape)));
+    }
+    if let Some(wrapped) = wrapped {
+        return SpecToBuild::AtRests(wrapped);
     }
     match rested {
         Some(rested) => SpecToBuild::AtRests(rested),
@@ -3956,7 +3963,8 @@ impl Planner {
             let generation = document
                 .generation(ids[module])
                 .expect("the document's own module")
-                .wrapping_add(crate::slowed::shape(document, ids[module]).map_or(0, |shape| shape.stamp()));
+                .wrapping_add(crate::slowed::shape(document, ids[module]).map_or(0, |shape| shape.stamp()))
+                .wrapping_add(crate::companded::shape(document, ids[module]).map_or(0, |shape| shape.stamp()));
             // Within an oversampled flow, built at its rate: a module whose rate has changed is a
             // new module.
             let factor = factors[module];

@@ -35,7 +35,7 @@ use crate::modules::{
     SweepFlangerEffect, TapeMachine, ThreeBandCompressor, TimeMultiplier, TransportSignals, Tube, UnisonEffect,
     Vocoder, VowelFilter, WavetableOscillator, Whipcrack, Width,
 };
-use crate::modules::Undersampler;
+use crate::modules::{Compander, Undersampler};
 use crate::modules::{CascadeSvfFilter, FastSvfFilter};
 use crate::modules::{ObxdFilter, ObxdPoles};
 // Surge XT's EQ and tone effects.
@@ -1652,6 +1652,13 @@ pub fn kinds() -> &'static [Kind] {
             tags: &["metamodules", "CalmSynth"],
             insertable: true,
             make: || Arc::new(TimeMultiplier::default()),
+        },
+        Kind {
+            key: "compander",
+            title: "compander",
+            tags: &["metamodules", "dynamics", "CalmSynth"],
+            insertable: true,
+            make: || Arc::new(Compander::default()),
         },
         Kind {
             key: "oversampler",

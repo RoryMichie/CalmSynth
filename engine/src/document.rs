@@ -2240,6 +2240,7 @@ impl Document {
             Governs::Time => spec.inputs().iter().any(|input| time_output(input).is_some()),
             Governs::Faster(_) => Self::may_change_rate(spec),
             Governs::Slower { .. } => crate::slowed::may_slow(spec),
+            Governs::Compand { .. } => crate::companded::may_compand(spec),
         }
     }
 
@@ -2279,7 +2280,7 @@ impl Document {
                 .filter_map(|(port, input)| Some((port, time_output(input)?)))
                 .collect(),
             // A builder is played by no connection.
-            Some(Governs::Faster(_) | Governs::Slower { .. }) | None => Vec::new(),
+            Some(Governs::Faster(_) | Governs::Slower { .. } | Governs::Compand { .. }) | None => Vec::new(),
         }
     }
 

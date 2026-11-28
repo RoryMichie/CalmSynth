@@ -1748,6 +1748,26 @@ static ABOUT: &[About] = &[
         ],
     },
     About {
+        name: "compander",
+        text: "It is a metamodule: it compresses sound as it enters the modules it applies to and expands it again as it leaves them, and gives no signal of its own. Hold Shift from it to a module, or from the module to it, to apply it to that module; what it applies to is listed inside its meta out.\n\nThe modules between hear the sound with its quiet parts brought up and its loud parts brought down. Whatever they add, the hiss of a tape, the steps of a bit crusher, the grit of a short delay, is pushed back down with the quiet parts as the sound is expanded, which is how tape noise reduction works. And whatever they do by level, a distortion or a waveshaper, they do more evenly to loud and quiet notes alike, while the notes come out as loud or quiet as they went in.\n\nThe expander follows the sound that reaches it, not the compressor's own gain, so if the modules between change the level, that change is expanded too: a reverb's tail falls away faster, and a filter's cut is deepened. Modules it applies to that feed one another are compressed once going in and expanded once coming out.",
+        inputs: &[],
+        outputs: &[],
+        settings: &[
+            (
+                "ratio",
+                "How hard it compresses and expands, from 1, not at all, to 8. At 2, every 2 dB of level coming in is 1 dB between, and 2 dB again going out.",
+            ),
+            (
+                "attack",
+                "How fast its level followers rise, a time constant in seconds: 0.001 is a millisecond. Shorter catches the start of a note sooner.",
+            ),
+            (
+                "release",
+                "How fast its level followers fall, a time constant in seconds. Shorter follows the sound more closely and distorts low notes more; longer is smoother and lets more of what was added be heard after a loud sound.",
+            ),
+        ],
+    },
+    About {
         name: "oversampler",
         text: "It is a metamodule: it runs the modules it applies to at 2, 4, or 8 times the host's sample rate, and gives no signal of its own. Hold Shift from it to a module, or from the module to it, to apply it to that module; what it applies to is listed inside its meta out.\n\nDistortion, hard sync, fast modulation, and anything else that makes frequencies above what the rate can hold fold them back down as aliasing: harsh, out-of-tune tones. At a higher rate there is room for them, and they are filtered away where the sound comes back to the host's rate. Modules it applies to that feed one another run as one stretch at the higher rate, the sound raised once going in and lowered once coming out, so apply it to a whole chain rather than to its parts. Modulation at the rate of sound, FM, wants it applied to the modulator too.\n\nIt costs as many times the processor as it oversamples. A module inside an oversampled flow as well runs at the higher of the two.",
         inputs: &[],

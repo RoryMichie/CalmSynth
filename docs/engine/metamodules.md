@@ -1,6 +1,6 @@
 # Metamodules
 
-A metamodule changes how other modules are played, and gives no signal a player connects (Rory, 29 November 2026: "like HTML tags... everything in between them, something happens to it"). There are three: the time multiplier, engine/src/modules/meta/time_multiplier.rs, and the oversampler and the undersampler, engine/src/modules/meta/rate.rs. This file is what they are, how the patch holds them, and how one is played.
+A metamodule changes how other modules are played, and gives no signal a player connects (Rory, 29 November 2026: "like HTML tags... everything in between them, something happens to it"). There are four: the time multiplier, engine/src/modules/meta/time_multiplier.rs, the oversampler and the undersampler, engine/src/modules/meta/rate.rs, and the compander, engine/src/modules/meta/compander.rs. This file is what they are, how the patch holds them, and how one is played.
 
 ## 1. Two kinds
 
@@ -42,7 +42,7 @@ So blocks, voices, shards, zones, loops, mutes, and latency are what they are fo
 * Two multipliers on one module multiply.
 * At a multiplier of 1 a governed module plays the same bits as ungoverned.
 
-## 5. The oversampler and the undersampler
+## 5. The builders
 
 Builders: the planner and the reference are given a patch whose builders' governings are still in it (`with_metas` takes only the warpers' away), and what is built is found by them.
 
@@ -73,13 +73,29 @@ Its settings are "divide by", a whole number from 2 to 64, and "antialiasing", o
 
 Why not a zone of a factor below 1: a zone lays out each port with the zone's samples within each of the host's, which a fraction has not. A module wrapped keeps one layout, and costs a copy of its ports.
 
+### 5.3. The compander
+
+Its settings are "ratio", from 1 to 8, 2 at first, and "attack" and "release", time constants in seconds, 1 ms and 50 ms at first (docs/principles.md, section 1). A module it applies to is built as `Companded` (engine/src/companded.rs), around whatever else it is built as, the undersampled module or the row. It was to be a warper; it is a builder for now, its amounts settings, as amounts that are signals would have to reach every edge.
+
+* An input for sound that hears anything from outside the compander's modules is compressed, and an output for sound that goes to anything outside them is expanded (`companded::shape`); sound between two of its modules is neither, so a stretch is companded at its edges alone, as an undersampled stretch is filtered.
+* Each edge follows the level of what it hears, the greatest of its channels without its sign, for each voice:
+
+      level += (heard - level) * (1 - exp(-1 / (tau * rate)))     tau the attack rising, the release falling
+      compressed = heard * max(level, 0.0001) ^ (1 / ratio - 1)
+      expanded   = heard * max(level, 0.0001) ^ (ratio - 1)
+
+* The expander follows what reaches it, as a tape machine's decoder does, and not the compressor's gain. A steady sound at level L is L^(1 / ratio) between and L again after: at 2, a sine at -12 dB is at -6 between and -12 after, within half a dB at -26, -12, and -2. What the modules between do to the level is expanded too: 6 dB down between is 12 down after. At a ratio of 1 nothing changes, within a hundredth of a dB.
+* Below -80 dB the gains stop growing. A level of 1 is where neither changes anything.
+* The first compander made of those that apply to a module is the one that does. Neither pure nor on a cycle's program; no latency of its own; a change of its settings or of which ports are edges builds the module anew.
+
+
 ## 6. In the controller and the command line
 
 docs/controller/tree.md, sections 4 and 8.2: a metamodule has a "meta out" line and every module one might govern a "meta in" line, last in the module, each with its connections inside; Shift from a module to a metamodule, in either order, governs. Insert before on a meta port makes a new module joined by a meta connection. The command line: `connect <metamodule> meta <module> meta`, `insert <kind> meta <module>`, and `disconnect` and `delay` by the number `show` gives or "<metamodule> to <module>".
 
 ## 7. Tests
 
-testing/tests/metamodules.rs: a governed rate multiplied, the same bits as an oscillator at that rate; a governed time divided and a pitch left alone; two multipliers multiplying; a multiplier of 1, and one governing nothing, the same bits as none; the multiplier held to its range; a multiplier moved for each voice by the velocity, an LFO that moves the multiplier that governs it, with the governing or the modulation delayed as each was made last, and a governed envelope and LFO within a 2x flow, each the same bits in blocks of 1 to 4096, among 2 and 5 shards on threads and in turn, and as the reference; tempo sync on the multiplier syncing what it governs, once; what may govern what, and governings gone with either module; saved and loaded, a loop delayed where it was, and nothing written where nothing governs. An oversampler's modules a zone, the same bits as the same modules in a flow oversampled as much, and the higher factor within a flow oversampled less; an undersampled oscillator the oscillator at the lower rate with each sample held, to the bit; an undersampled patch, per voice, with antialiasing and without, and one with all three metamodules, the same bits however played and as the reference, and another divisor another sound; antialiasing taking a folded tone down 40 dB and leaving 1 kHz within one; each antialiasing cutting harder and keeping more than the one before, and sound at every divisor; one saved as a switch loading as off or gentle; a stretch filtered at its edges alone, a parameter never; the greater divisor taken, and an oversampled module not undersampled; what a builder may govern, saved and loaded. controller/CalmSynth.Tests: Shift from a module to a metamodule and back sending `govern`; a governing shown at both ends, Right leading across, Delete removing it, and a meta port refused an ordinary one. protocol/src/tests.rs: the patch's `governings`, a module's `governs`, and `govern`.
+testing/tests/metamodules.rs: a governed rate multiplied, the same bits as an oscillator at that rate; a governed time divided and a pitch left alone; two multipliers multiplying; a multiplier of 1, and one governing nothing, the same bits as none; the multiplier held to its range; a multiplier moved for each voice by the velocity, an LFO that moves the multiplier that governs it, with the governing or the modulation delayed as each was made last, and a governed envelope and LFO within a 2x flow, each the same bits in blocks of 1 to 4096, among 2 and 5 shards on threads and in turn, and as the reference; tempo sync on the multiplier syncing what it governs, once; what may govern what, and governings gone with either module; saved and loaded, a loop delayed where it was, and nothing written where nothing governs. An oversampler's modules a zone, the same bits as the same modules in a flow oversampled as much, and the higher factor within a flow oversampled less; an undersampled oscillator the oscillator at the lower rate with each sample held, to the bit; an undersampled patch, per voice, with antialiasing and without, and one with all three metamodules, the same bits however played and as the reference, and another divisor another sound; antialiasing taking a folded tone down 40 dB and leaving 1 kHz within one; each antialiasing cutting harder and keeping more than the one before, and sound at every divisor; one saved as a switch loading as off or gentle; a stretch filtered at its edges alone, a parameter never; the greater divisor taken, and an oversampled module not undersampled; what a builder may govern, saved and loaded. A compander's sound at its level after and at the root of it between, a level changed between expanded, a ratio of 1 changing nothing, its edges alone compressed and expanded, and a companded patch, with an undersampler besides, however played and saved. controller/CalmSynth.Tests: Shift from a module to a metamodule and back sending `govern`; a governing shown at both ends, Right leading across, Delete removing it, and a meta port refused an ordinary one. protocol/src/tests.rs: the patch's `governings`, a module's `governs`, and `govern`.
 
 ## 8. Open
 
@@ -87,7 +103,8 @@ testing/tests/metamodules.rs: a governed rate multiplied, the same bits as an os
 * **An elliptic low pass** would cut as hard as the brickwall from nearer half the lower rate, and one of linear phase would not smear a transient, at a latency.
 * **An undersampled module within a zone,** and a divisor that is not whole.
 * **More builders.** Autostack for a set with one way in and one way out, the module's own setting kept as the shorthand for one. Voicing and seed.
-* **More warpers.** A compander, an emphasis, a drive, a mid/side wrapper, and a band, each two modules at a set's edges with paired settings; a transpose, the time multiplier's sibling for pitches.
+* **The compander's amounts as inputs,** a warper's; and a sidechain.
+* **More warpers.** An emphasis, a drive, a mid/side wrapper, and a band, each two modules at a set's edges with paired settings; a transpose, the time multiplier's sibling for pitches.
 * **A start and an end as a gesture:** Shift from the first module to the last, governing everything on a path between.
 * The host's parameter for the multiplier is its rest, from a sixteenth to 16, in a straight line; equal ratios would suit it better.
 * What a multiplier per voice brings a module for all voices while no voice sounds is not tested.

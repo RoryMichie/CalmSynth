@@ -224,7 +224,7 @@ impl Map {
 pub const SYNC_TEMPO: f64 = 120.0;
 
 /// What a metamodule does to the modules it governs (docs/engine/metamodules.md).
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[derive(Clone, Copy, Debug, PartialEq)]
 pub enum Governs {
     /// Their time: every input in hertz multiplied, and every one in seconds, milliseconds, or
     /// beats divided, by what the time multiplier hears.
@@ -235,6 +235,9 @@ pub enum Governs {
     /// Their rate, lowered: built at the host's over `divisor` and run once in so many samples
     /// (engine/src/slowed.rs), low-passed at the edges as `antialiasing` says.
     Slower { divisor: usize, antialiasing: Antialiasing },
+    /// Their sound, compressed where it enters them and expanded where it leaves
+    /// (engine/src/companded.rs): by `ratio`, its followers' `attack` and `release` in seconds.
+    Compand { ratio: f32, attack: f32, release: f32 },
 }
 
 /// How sound entering and leaving undersampled modules is low-passed (engine/src/slowed.rs), the

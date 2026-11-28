@@ -8,14 +8,14 @@
 
 use calmsynth_editing::flows::make_flow;
 use calmsynth_engine::modules::{
-    Gain, NoteSignals, Oscillator, Oversampler, Shape, SummedVoices, TimeMultiplier, Undersampler,
+    Compander, Gain, NoteSignals, Oscillator, Oversampler, Shape, SummedVoices, TimeMultiplier, Undersampler,
 };
 use calmsynth_engine::settings::{SettingChange, SettingValue};
-use calmsynth_engine::slowed;
 use calmsynth_engine::{
     Antialiasing, Document, EditError, Engine, EngineConfig, Event, Governs, ModuleId, ModuleSpec, Planner, Played,
     Serial, Tapped, pace_of,
 };
+use calmsynth_engine::{companded, slowed};
 use calmsynth_render::{render, render_split};
 use calmsynth_testing::reference::render_one_sample_at_a_time;
 use calmsynth_testing::{Threads, assert_same_bits};
@@ -589,4 +589,90 @@ fn an_antialiasing_saved_as_a_switch_loads_as_off_or_gentle() {
         let (_, spec) = loaded.modules().find(|(_, spec)| spec.name() == "undersampler").unwrap();
         assert_eq!(spec.governs(), Some(Governs::Slower { divisor: 4, antialiasing: now }));
     }
+}
+
+/// A sine at 1 kHz at `level`, through a gain at `between` and a gain at 1, both companded at
+/// `ratio`, to the output: the patch, the two gains, and the compander.
+fn companded_gains(level: f32, between: f32, ratio: f64) -> (Document, [ModuleId; 2], ModuleId) {
+    let mut patch = Document::new();
+    let sine = patch.add(Oscillator::hertz(1000.0));
+    let before = patch.add(Gain { amplitude: level });
+    let (first, second) = (patch.add(Gain { amplitude: between }), patch.add(Gain { amplitude: 1.0 }));
+    let output = patch.output();
+    patch.connect(sine.port(0), before.port(Gain::AUDIO)).unwrap();
+    patch.connect(before.port(0), first.port(Gain::AUDIO)).unwrap();
+    patch.connect(first.port(0), second.port(Gain::AUDIO)).unwrap();
+    patch.connect(second.port(0), output.port(0)).unwrap();
+    let compander = patch.add(Compander::default());
+    set(&mut patch, compander, "ratio", SettingChange::Number(ratio));
+    patch.govern(compander, first).unwrap();
+    patch.govern(compander, second).unwrap();
+    (patch, [first, second], compander)
+}
+
+#[test]
+fn a_compander_compresses_going_in_and_expands_coming_out() {
+    for level in [0.05f32, 0.25, 0.8] {
+        let (patch, [_, second], _) = companded_gains(level, 1.0, 2.0);
+        // With nothing done between, what comes out is what went in, within half a dB.
+        let out = level_of(&render(&patch, CONFIG, &[24_000], &[]).left);
+        assert!((out - 20.0 * f64::from(level).log10()).abs() < 0.5, "{level}: {out}");
+        // Between, it is at the root of its level: half as many dB down.
+        let between = heard(&patch, second, Gain::AUDIO, &[], 24_000);
+        let inside = level_of(&between);
+        assert!((inside - 10.0 * f64::from(level).log10()).abs() < 0.5, "{level}: {inside}");
+    }
+    // What is done to the level between is expanded too: 6 dB down between is 12 down after.
+    let (patch, ..) = companded_gains(0.5, 0.5, 2.0);
+    let out = level_of(&render(&patch, CONFIG, &[24_000], &[]).left);
+    assert!((out - 20.0 * 0.125f64.log10()).abs() < 0.5, "{out}");
+    // At a ratio of 1 it does nothing to speak of.
+    let (patch, ..) = companded_gains(0.25, 0.5, 1.0);
+    let out = level_of(&render(&patch, CONFIG, &[24_000], &[]).left);
+    assert!((out - 20.0 * 0.125f64.log10()).abs() < 0.01, "{out}");
+}
+
+/// The level in dB of 1 kHz over the second half of `samples`.
+fn level_of(samples: &[f32]) -> f64 {
+    level(samples, 1000.0)
+}
+
+#[test]
+fn a_companded_stretch_is_compressed_and_expanded_at_its_edges_alone() {
+    let (mut patch, [first, second], compander) = companded_gains(0.25, 1.0, 2.0);
+    let (a, b) = (companded::shape(&patch, first).unwrap(), companded::shape(&patch, second).unwrap());
+    assert!(a.compressed[Gain::AUDIO] && !a.expanded[0]);
+    assert!(!b.compressed[Gain::AUDIO] && b.expanded[0]);
+    assert!(!a.compressed[Gain::AMPLITUDE]);
+    // Another ratio is another module built.
+    set(&mut patch, compander, "ratio", SettingChange::Number(4.0));
+    assert_ne!(companded::shape(&patch, first).unwrap().stamp(), a.stamp());
+    assert_eq!(
+        patch.spec(compander).unwrap().with_setting("ratio", &SettingChange::Number(9.0)).err(),
+        Some(EditError::OutOfRange)
+    );
+    // Nothing without sound is companded, nor a metamodule.
+    let envelope = envelope(&mut patch);
+    let time = multiplier(&mut patch, 1.0);
+    assert_eq!(patch.govern(compander, time), Err(EditError::NothingToGovern));
+    let _ = envelope;
+}
+
+#[test]
+fn a_companded_patch_however_played_and_saved() {
+    let (mut patch, [_, clip, _, gain]) = clipped();
+    let compander = patch.add(Compander::default());
+    set(&mut patch, compander, "release", SettingChange::Number(0.01));
+    patch.govern(compander, clip).unwrap();
+    patch.govern(compander, gain).unwrap();
+    let whole = the_same_however_played(&patch, &NOTES, 5000);
+    let (plain, _) = clipped();
+    assert_ne!(render(&plain, CONFIG, &[5000], &NOTES).both(), whole);
+    let loaded = calmsynth_patchfile::load(&calmsynth_patchfile::save(&patch, None)).unwrap();
+    assert_same_bits(&render(&loaded, CONFIG, &[5000], &NOTES).both(), &whole);
+    // With an undersampler on the same modules besides, the compander is around it.
+    let under = undersampler(&mut patch, 3, false);
+    patch.govern(under, clip).unwrap();
+    patch.govern(under, gain).unwrap();
+    assert_ne!(the_same_however_played(&patch, &NOTES, 5000), whole);
 }
