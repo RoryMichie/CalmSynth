@@ -405,6 +405,7 @@ fn setting(kind: &str, setting: calmsynth_engine::settings::Setting, described: 
                     FormulaAbout::ModeRatio => protocol::FormulaAbout::ModeRatio,
                     FormulaAbout::ModeLevel => protocol::FormulaAbout::ModeLevel,
                     FormulaAbout::Function => protocol::FormulaAbout::Function,
+                    FormulaAbout::Copies => protocol::FormulaAbout::Copies,
                 },
             },
             SettingValue::Text { text } => protocol::SettingValue::Text { text },

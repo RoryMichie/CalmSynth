@@ -40,6 +40,8 @@ internal static class Snippets
         FormulaAbout.ModeRatio => All.Ratios,
         FormulaAbout.ModeLevel => All.Levels,
         FormulaAbout.Function => All.Function,
+        // An autostack's function of k and m has no snippets yet.
+        FormulaAbout.Copies => [],
         _ => All.Curve,
     };
 

@@ -50,6 +50,9 @@ fn every_part_of_a_described_kind_is_described() {
                     let changes: Vec<SettingChange> = match setting.value {
                         SettingValue::Choice { options, .. } => (0..options.len()).map(SettingChange::Choice).collect(),
                         SettingValue::Switch(on) => vec![SettingChange::Switch(!on)],
+                        // A count that starts at none, with one: an autostack's functions, whose formulas
+                        // and outputs are there only then.
+                        SettingValue::Whole { value: 0, least: 0, most } if most > 0 => vec![SettingChange::Whole(1)],
                         _ => Vec::new(),
                     };
                     changes.into_iter().filter_map(move |change| spec.with_setting(setting.name, &change).ok())

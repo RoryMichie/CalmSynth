@@ -1089,6 +1089,7 @@ pub fn formula_table(text: &str, about: FormulaAbout) -> Result<Vec<f32>, calmsy
         FormulaAbout::Curve => calmsynth_wavetables::curve(text),
         FormulaAbout::ModeRatio | FormulaAbout::ModeLevel => calmsynth_wavetables::modes(text, about.places()),
         FormulaAbout::Function => calmsynth_wavetables::function(text),
+        FormulaAbout::Copies => calmsynth_wavetables::copies(text),
     }
 }
 

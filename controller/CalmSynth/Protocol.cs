@@ -303,6 +303,8 @@ public enum FormulaAbout
     [JsonStringEnumMemberName("mode_ratio")] ModeRatio,
     [JsonStringEnumMemberName("mode_level")] ModeLevel,
     [JsonStringEnumMemberName("function")] Function,
+    /// <summary>An autostack's function of the copy, k, and the member, m.</summary>
+    [JsonStringEnumMemberName("copies")] Copies,
 }
 
 /// <summary>A key of the keyboard, as MIDI numbers keys, spoken by its
@@ -876,7 +878,7 @@ public sealed partial class ProtocolJsonContext : JsonSerializerContext
 public static class Framing
 {
     /// <summary>The protocol's version.</summary>
-    public const uint Version = 59;
+    public const uint Version = 60;
 
     /// <summary>The longest frame either side sends: a sample's audio goes
     /// in one.</summary>

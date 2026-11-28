@@ -87,6 +87,69 @@ pub fn modes(text: &str, count: usize) -> Result<Vec<f32>, FormulaError> {
     Ok(table)
 }
 
+/// How many copies and how many members an autostack's function is worked out for.
+pub const COPIES: usize = 64;
+pub const MEMBERS: usize = 16;
+
+/// At which copy and member a formula about copies is being worked out, and its draws.
+struct Copy {
+    k: f64,
+    m: f64,
+    random: Cell<u64>,
+}
+
+impl Scope for Copy {
+    fn variable(&self, variable: Variable) -> f64 {
+        match variable {
+            Variable::K => self.k,
+            Variable::M => self.m,
+            _ => 0.0,
+        }
+    }
+
+    fn wave(&self, _: f64, _: Option<f64>) -> f64 {
+        0.0
+    }
+
+    fn amplitude(&self, _: f64, _: Option<f64>) -> f64 {
+        0.0
+    }
+
+    fn phase(&self, _: f64, _: Option<f64>) -> f64 {
+        0.0
+    }
+
+    fn random(&self) -> f64 {
+        let mut x = self.random.get();
+        x ^= x << 13;
+        x ^= x >> 7;
+        x ^= x << 17;
+        self.random.set(x);
+        (x >> 11) as f64 / (1u64 << 53) as f64 * 2.0 - 1.0
+    }
+}
+
+/// An autostack's function as a table: the formula of `k`, the copy, and `m`, the member, each
+/// from 1, for every member up to [`MEMBERS`] and within each every copy up to [`COPIES`], the
+/// member's copies together. Where it cannot be read, or is not a number for some copy, why, in
+/// words to be spoken.
+pub fn copies(text: &str) -> Result<Vec<f32>, FormulaError> {
+    let formula = Formula::parse(text, About::Copies)?;
+    let mut scope = Copy { k: 1.0, m: 1.0, random: Cell::new(0x434F_5059_9E37_79B9) };
+    let mut table = Vec::with_capacity(COPIES * MEMBERS);
+    for m in 1..=MEMBERS {
+        for k in 1..=COPIES {
+            (scope.k, scope.m) = (k as f64, m as f64);
+            let value = formula.value(&scope) as f32;
+            if !value.is_finite() {
+                return Err(FormulaError(format!("the formula is not a number at k = {k}, m = {m}")));
+            }
+            table.push(value);
+        }
+    }
+    Ok(table)
+}
+
 /// How many places a function's table has: the formula of `x` at [`FUNCTION_TABLE`] + 1
 /// places, evenly from -1 to 1, so that from 0 to 1 it has as many as a curve.
 pub const FUNCTION_TABLE: usize = 2 * TABLE;

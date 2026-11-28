@@ -55,6 +55,8 @@ pub enum About {
     Modes,
     /// A function module's formula of its input, x.
     Function,
+    /// An autostack's function of the copy, k, and the member, m.
+    Copies,
     /// An expression of the code module's (code.rs): its names are the code's own, and are
     /// left for the code to make sense of.
     Code,
@@ -69,13 +71,14 @@ impl About {
             Self::Curve => "a curve formula",
             Self::Modes => "a formula about modes",
             Self::Function => "a function formula",
+            Self::Copies => "a formula about copies",
             Self::Code => "code",
         }
     }
 
     /// Whether there is a table behind the formula, for `wave`, `amp`, and `phase` to read.
     fn has_table(self) -> bool {
-        !matches!(self, Self::Curve | Self::Modes | Self::Function | Self::Code)
+        !matches!(self, Self::Curve | Self::Modes | Self::Function | Self::Copies | Self::Code)
     }
 
     fn names(self) -> &'static [(&'static str, Variable)] {
@@ -115,6 +118,7 @@ impl About {
             Self::Curve => &[("t", Variable::T)],
             Self::Modes => &[("n", Variable::N)],
             Self::Function => &[("x", Variable::X), ("m", Variable::M)],
+            Self::Copies => &[("k", Variable::K), ("m", Variable::M)],
             Self::Code => &[],
         }
     }
@@ -146,8 +150,11 @@ pub enum Variable {
     Odd,
     T,
     N,
-    /// A function's memory: what it gave at the sample before, where it has one.
+    /// A function's memory: what it gave at the sample before, where it has one; and, of an
+    /// autostack's copies, which member, from 1.
     M,
+    /// Which copy, from 1.
+    K,
     /// The second table's wave here, its amplitude of this harmonic, and its phase.
     W2,
     A2,
@@ -880,6 +887,9 @@ impl Reader {
                     format!("there is no {name} in a formula about modes; it has n, the mode's number, from 1")
                 }
                 About::Function => format!("there is no {name} in a function formula; it has x, the input"),
+                About::Copies => {
+                    format!("there is no {name} in a formula about copies; it has k, the copy, and m, the module, each from 1")
+                }
                 About::Code => format!("there is no {name} in code yet: it reads no table"),
                 _ => format!("there is no {name} in a curve formula; it has t, from 0 to 1 along the segment"),
             }));

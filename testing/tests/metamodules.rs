@@ -819,3 +819,93 @@ fn a_rest_set_while_playing_reaches_every_copy() {
     assert_same_bits(&stacked, &by_hand);
     assert_ne!(stacked, rendered(&patch));
 }
+
+/// Gives an autostack one more function, of `formula`, and says which output it is.
+fn function(patch: &mut Document, stack: ModuleId, formula: &str) -> usize {
+    let count = patch.module(stack).unwrap().outputs().len();
+    set(patch, stack, "functions", SettingChange::Whole(count as i64 + 1));
+    let about = calmsynth_engine::settings::FormulaAbout::Copies;
+    let table = calmsynth_patchfile::formula_table(formula, about).unwrap();
+    let name = format!("function {} formula", count + 1);
+    set(patch, stack, &name, calmsynth_patchfile::formula_change(formula, about, table));
+    count
+}
+
+fn close(a: &[f32], b: &[f32], times: f32) -> bool {
+    a.iter().zip(b).all(|(a, b)| (a * times - b).abs() < 1.0e-5)
+}
+
+#[test]
+fn an_autostacks_function_multiplies_an_input_for_each_copy() {
+    // Four gains at a quarter side by side, each copy's amplitude times its number: 1 + 2 + 3 + 4
+    // quarters, ten times one.
+    let (plain, _) = through(&[Some(0.25)]);
+    let (mut patch, modules) = through(&[Some(0.25)]);
+    let stack = autostack(&mut patch, 4, "parallel");
+    patch.govern(stack, modules[0]).unwrap();
+    let k = function(&mut patch, stack, "k");
+    calmsynth_engine::gestures::connect(&mut patch, stack.port(k), modules[0].port(Gain::AMPLITUDE)).unwrap();
+    // It is connected straight, multiplying, by no modulation.
+    let (_, made) = patch.connections().find(|(_, c)| c.from.module == stack).unwrap();
+    assert_eq!((made.to, made.combines), (modules[0].port(Gain::AMPLITUDE), calmsynth_engine::Combines::Multiplies));
+    assert!(close(&rendered(&plain), &rendered(&patch), 10.0));
+    // The module: two gains in turn, twice, the second's amplitude times 3: 0.5 * 1.5 twice over.
+    let (plain, _) = through(&[Some(0.5)]);
+    let (mut patch, modules) = through(&[Some(0.5), Some(0.5)]);
+    let stack = autostack(&mut patch, 2, "alternating serial");
+    patch.govern(stack, modules[0]).unwrap();
+    patch.govern(stack, modules[1]).unwrap();
+    let m = function(&mut patch, stack, "2 * m - 1");
+    for &module in &modules {
+        calmsynth_engine::gestures::connect(&mut patch, stack.port(m), module.port(Gain::AMPLITUDE)).unwrap();
+    }
+    assert!(close(&rendered(&plain), &rendered(&patch), 2.0 * 0.75 * 0.75));
+    // In a row the module is still its place in the run: 0.5 twice, then 1.5 twice.
+    choose(&mut patch, stack, "mode", "serial");
+    assert!(close(&rendered(&plain), &rendered(&patch), 2.0 * 0.5 * 0.5 * 1.5 * 1.5));
+    // Both: the second copy of the second module alone is times 4.
+    let both = function(&mut patch, stack, "1 + 3 * (k - 1) * (m - 1)");
+    calmsynth_engine::gestures::connect(&mut patch, stack.port(both), modules[1].port(Gain::AMPLITUDE)).unwrap();
+    assert!(close(&rendered(&plain), &rendered(&patch), 2.0 * 0.5 * 0.5 * 1.5 * 1.5 * 4.0));
+    // Saved and loaded, formulas and all.
+    let loaded = calmsynth_patchfile::load(&calmsynth_patchfile::save(&patch, None)).unwrap();
+    assert_same_bits(&rendered(&loaded), &rendered(&patch));
+    the_same_however_played(&patch, &[], 3000);
+}
+
+#[test]
+fn an_autostacks_function_elsewhere_changes_nothing() {
+    // Connected to a module the autostack does not apply to, or with nothing stacked, it is 1.
+    let (plain, _) = through(&[Some(0.5)]);
+    let (mut patch, modules) = through(&[Some(0.5)]);
+    let stack = autostack(&mut patch, 3, "serial");
+    let k = function(&mut patch, stack, "k + 7");
+    calmsynth_engine::gestures::connect(&mut patch, stack.port(k), modules[0].port(Gain::AMPLITUDE)).unwrap();
+    assert_same_bits(&rendered(&patch), &rendered(&plain));
+    // A formula names k and m, and nothing else.
+    let about = calmsynth_engine::settings::FormulaAbout::Copies;
+    assert!(calmsynth_patchfile::formula_table("x + 1", about).is_err());
+    assert!(calmsynth_patchfile::formula_table("1 / (k - 3)", about).unwrap_err().to_string().contains("k = 3"));
+    assert_eq!(calmsynth_patchfile::formula_table("2 ^ (k / 12)", about).unwrap().len(), 64 * 16);
+    // Fewer functions: the last goes, and what it was connected to with it.
+    let lost = patch.spec(stack).unwrap().with_setting("functions", &SettingChange::Whole(0)).unwrap();
+    assert_eq!(patch.replace(stack, lost), Err(EditError::DifferentPorts));
+}
+
+#[test]
+fn a_wavetable_oscillator_is_stacked_side_by_side_with_its_copies_apart() {
+    // Three of the oscillator a new patch has, each a fifth of a semitone above the last.
+    let mut patch = calmsynth_editing::default_patch();
+    let voice = patch.modules().find(|(_, spec)| spec.name() == "wavetable").map(|(id, _)| id).unwrap();
+    let pitch = patch.module(voice).unwrap().inputs().iter().position(|input| input.name == "pitch").unwrap();
+    let stack = autostack(&mut patch, 3, "parallel average");
+    patch.govern(stack, voice).unwrap();
+    let alike = the_same_however_played(&patch, &NOTES, 5000);
+    // Identical copies averaged are the one.
+    let plain = render(&calmsynth_editing::default_patch(), CONFIG, &[5000], &NOTES).both();
+    assert!(plain.iter().zip(&alike).all(|(one, three)| (one - three).abs() < 1.0e-5));
+    let detune = function(&mut patch, stack, "2 ^ ((k - 1) / 60)");
+    calmsynth_engine::gestures::connect(&mut patch, stack.port(detune), voice.port(pitch)).unwrap();
+    let apart = the_same_however_played(&patch, &NOTES, 5000);
+    assert_ne!(apart, alike);
+}

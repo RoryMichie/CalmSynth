@@ -9,5 +9,5 @@ mod time_multiplier;
 
 pub use compander::Compander;
 pub use rate::{Oversampler, Undersampler};
-pub use stacker::Stacker;
+pub use stacker::{StackFunction, Stacker};
 pub use time_multiplier::TimeMultiplier;

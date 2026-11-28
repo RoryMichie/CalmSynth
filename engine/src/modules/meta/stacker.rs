@@ -5,6 +5,15 @@
 //! mode)"): the modules it applies to are played as so many copies of themselves
 //! (engine/src/grouped.rs). A builder: its count and its mode are settings.
 //!
+//! Its functions (Rory, 29 November 2026: "a weird kind of output from one of its 'functions'
+//! (you could choose how many of them there were, starting at 0). You would enter a formula for
+//! the function, where k is the copy from 1 to however-many, and m is which module this is if
+//! there are more than one, in the order of signal flow") tell the copies apart: each is a
+//! formula and an output, and an input of a module it applies to that the output is connected
+//! to is multiplied, for each copy, by the formula's value at that copy and module. The engine
+//! knows no formulas: it is handed the values ([`FormulaAbout::Copies`]). While the patch
+//! plays, the output itself gives 1, so that connected to anything else it changes nothing.
+//!
 //! The setting every module that works on sound has, autostack, is its shorthand for one module
 //! in a row, and is kept.
 //!
@@ -13,16 +22,49 @@
 use std::sync::Arc;
 
 use crate::document::EditError;
-use crate::grouped::{MOST_COPIES, Mode};
+use crate::grouped::{MOST_COPIES, MOST_MEMBERS, Mode};
 use crate::module::{
-    EngineConfig, Governs, Input, Inputs, Module, ModuleSpec, Numbering, Output, Outputs, Voices, Voicing,
+    EngineConfig, Governs, Input, Inputs, Module, ModuleSpec, Numbering, Output, Outputs, Voices, Voicing, lasting,
 };
-use crate::settings::{Setting, SettingChange, SettingValue};
+use crate::settings::{FormulaAbout, Setting, SettingChange, SettingValue};
 
-struct Idle;
+/// The autostack as it is run: each function's output gives 1.
+struct Ones {
+    outputs: usize,
+}
 
-impl Module for Idle {
-    fn process(&mut self, _: &Voices<'_>, _: Inputs<'_>, _: Outputs<'_>) {}
+impl Module for Ones {
+    fn process(&mut self, voices: &Voices<'_>, _: Inputs<'_>, mut outputs: Outputs<'_>) {
+        for &voice in voices.sounding() {
+            for port in 0..self.outputs.min(outputs.ports()) {
+                outputs.mono(port, voice).fill(1.0);
+            }
+        }
+    }
+}
+
+/// The most functions an autostack has.
+pub const MOST_FUNCTIONS: usize = 8;
+
+/// One of an autostack's functions: its formula as typed, and its value for each member's each
+/// copy, the member's copies together.
+#[derive(Clone, Debug, PartialEq)]
+pub struct StackFunction {
+    pub text: Arc<str>,
+    pub table: Arc<[f32]>,
+}
+
+impl Default for StackFunction {
+    fn default() -> Self {
+        Self { text: Arc::from("1"), table: Arc::from(vec![1.0; MOST_COPIES * MOST_MEMBERS]) }
+    }
+}
+
+impl StackFunction {
+    /// Its value at copy `k` of member `m`, each from 0; 1 past what it was worked out for.
+    pub fn at(&self, k: usize, m: usize) -> f32 {
+        if k < MOST_COPIES && m < MOST_MEMBERS { self.table[m * MOST_COPIES + k] } else { 1.0 }
+    }
 }
 
 const MODE_OPTIONS: &[&str] = &["serial", "alternating serial", "parallel", "parallel average"];
@@ -34,11 +76,23 @@ pub struct Stacker {
     /// How many copies of each module it applies to are played.
     pub count: usize,
     pub mode: Mode,
+    pub functions: Vec<StackFunction>,
 }
 
 impl Default for Stacker {
     fn default() -> Self {
-        Self { count: 2, mode: Mode::Serial }
+        Self { count: 2, mode: Mode::Serial, functions: Vec::new() }
+    }
+}
+
+impl Stacker {
+    /// The name of function `number`'s formula setting, and of its output, from 1.
+    fn formula_name(number: usize) -> &'static str {
+        lasting(&format!("function {number} formula"))
+    }
+
+    fn output_name(number: usize) -> &'static str {
+        lasting(&format!("function {number}"))
     }
 }
 
@@ -56,7 +110,7 @@ impl ModuleSpec for Stacker {
     }
 
     fn settings(&self) -> Vec<Setting> {
-        vec![
+        let mut settings = vec![
             Setting {
                 category: "",
                 name: "count",
@@ -70,14 +124,47 @@ impl ModuleSpec for Stacker {
                     options: MODE_OPTIONS,
                 },
             },
-        ]
+            Setting {
+                category: "",
+                name: "functions",
+                value: SettingValue::Whole {
+                    value: self.functions.len() as i64,
+                    least: 0,
+                    most: MOST_FUNCTIONS as i64,
+                },
+            },
+        ];
+        settings.extend(self.functions.iter().enumerate().map(|(at, function)| Setting {
+            category: "",
+            name: Self::formula_name(at + 1),
+            value: SettingValue::Formula { text: function.text.to_string(), about: FormulaAbout::Copies },
+        }));
+        settings
     }
 
     fn with_setting(&self, name: &str, change: &SettingChange) -> Result<Arc<dyn ModuleSpec>, EditError> {
         match name {
             "count" => Ok(Arc::new(Self { count: change.whole(1, MOST_COPIES as i64)? as usize, ..self.clone() })),
             "mode" => Ok(Arc::new(Self { mode: MODES[change.choice(MODE_OPTIONS)?], ..self.clone() })),
-            _ => Err(EditError::NoSuchSetting),
+            "functions" => {
+                let mut changed = self.clone();
+                changed.functions.resize(change.whole(0, MOST_FUNCTIONS as i64)? as usize, StackFunction::default());
+                Ok(Arc::new(changed))
+            }
+            _ => {
+                let at = (0..self.functions.len())
+                    .find(|&at| Self::formula_name(at + 1) == name)
+                    .ok_or(EditError::NoSuchSetting)?;
+                let mut changed = self.clone();
+                changed.functions[at] = match change {
+                    SettingChange::Formula(table, text) if table.len() == FormulaAbout::Copies.places() => {
+                        StackFunction { text: Arc::from(text.as_str()), table: Arc::clone(table) }
+                    }
+                    SettingChange::Formula(..) => return Err(EditError::OutOfRange),
+                    _ => return Err(EditError::WrongKindOfValue),
+                };
+                Ok(Arc::new(changed))
+            }
         }
     }
 
@@ -86,7 +173,7 @@ impl ModuleSpec for Stacker {
     }
 
     fn outputs(&self) -> Vec<Output> {
-        Vec::new()
+        (1..=self.functions.len()).map(|number| Output::mono(Self::output_name(number), 0.0, 2.0)).collect()
     }
 
     fn voicing(&self) -> Voicing {
@@ -106,6 +193,6 @@ impl ModuleSpec for Stacker {
     }
 
     fn build(&self, _: &EngineConfig, _: Numbering) -> Box<dyn Module> {
-        Box::new(Idle)
+        Box::new(Ones { outputs: self.functions.len() })
     }
 }

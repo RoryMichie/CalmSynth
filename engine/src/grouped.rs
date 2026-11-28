@@ -101,15 +101,13 @@ pub fn main_ports(spec: &dyn ModuleSpec) -> (Option<usize>, Option<usize>) {
     )
 }
 
-/// Whether an autostack may apply to a module of `spec`: one with sound out, of one half, whose
-/// every port is of one channel or two, not one every patch has, a flow, a metamodule, a
-/// modulation, a source of notes, where the voices are summed, nor one of partials.
+/// Whether an autostack may apply to a module of `spec`: one with sound out of one channel or
+/// two, of one half, not one every patch has, a flow, a metamodule, a modulation, a source of
+/// notes, where the voices are summed, nor one of partials. Its other ports may be of any
+/// number of channels, as a wavetable oscillator's copies are: every copy hears and gives them
+/// channel for channel.
 pub fn may_stack(spec: &dyn ModuleSpec) -> bool {
-    let plain = |signal: Signal| matches!(signal, Signal::Mono | Signal::Stereo);
-    crate::slowed::may_slow(spec)
-        && main_ports(spec).1.is_some()
-        && spec.inputs().iter().all(|input| plain(input.signal))
-        && spec.outputs().iter().all(|output| plain(output.signal))
+    crate::slowed::may_slow(spec) && main_ports(spec).1.is_some()
 }
 
 /// Modules stacked, played as one hidden module.
@@ -318,7 +316,13 @@ impl Row {
         for &voice in voices.sounding() {
             for (port, &channels) in member.ins.iter().enumerate() {
                 let from = member.in_ports[port];
-                let factor = member.scales.iter().find(|(scaled, _)| *scaled == port).map(|(_, factors)| factors[copy]);
+                // Every function connected to it multiplies it.
+                let factor = member
+                    .scales
+                    .iter()
+                    .filter(|(scaled, _)| *scaled == port)
+                    .map(|(_, factors)| factors[copy])
+                    .reduce(|product, factor| product * factor);
                 let carried = joined && member.main_in == Some(port) && self.carries > 0;
                 for channel in 0..channels {
                     let into = &mut member.in_buffers[member.in_firsts[port] + channel * count + voice][..span];

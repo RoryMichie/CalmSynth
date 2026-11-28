@@ -1379,7 +1379,6 @@ impl Document {
             a == b
                 && c.from.module != c.to.module
                 && !c.delayed
-                && stacker(c.from.module).mode.together()
                 && ports[&c.from.module].1 == Some(c.from.port)
                 && ports[&c.to.module].0 == Some(c.to.port)
                 && settled.get(&c.from.module) == settled.get(&c.to.module)
@@ -1409,18 +1408,40 @@ impl Document {
                 run.push(after);
             }
             let stacking = stacker(start);
+            // Each member, with the inputs its autostack's functions multiply: by the function's
+            // value at each copy and at the member's place in the run, in the order of the sound.
             let members: Vec<Member> = run
                 .iter()
-                .map(|&id| Member {
+                .enumerate()
+                .map(|(m, &id)| Member {
                     id,
                     spec: crate::plan::shared_to_build(self, id).expect("the document's own module"),
                     main_in: ports[&id].0,
                     main_out: ports[&id].1,
-                    scales: Vec::new(),
+                    scales: played
+                        .iter()
+                        .filter(|(_, _, c)| c.from.module == by[&id] && c.to.module == id)
+                        .filter_map(|(_, _, c)| {
+                            let function = stacking.functions.get(c.from.port)?;
+                            Some(crate::grouped::Scale {
+                                port: c.to.port,
+                                factors: (0..stacking.count).map(|k| function.at(k, m)).collect(),
+                            })
+                        })
+                        .collect(),
                 })
                 .collect();
             let voicing = if settled.contains_key(&start) { Voicing::PerVoice } else { Voicing::Global };
-            let mode = if run.len() == 1 && stacking.mode == Mode::Alternating { Mode::Serial } else { stacking.mode };
+            // In a row, every member of the run is a group of its own.
+            let grouped: Vec<Vec<Member>> = if stacking.mode.together() {
+                vec![members]
+            } else {
+                members.into_iter().map(|member| vec![member]).collect()
+            };
+            for members in grouped {
+            let run: Vec<ModuleId> = members.iter().map(|member| member.id).collect();
+            let start = run[0];
+            let mode = if stacking.mode == Mode::Alternating && run.len() == 1 { Mode::Serial } else { stacking.mode };
             let group = Group { members, count: stacking.count, mode, voicing };
             let hidden = ModuleId(CHAINED | start.0);
             let mut generation = group.stamp();
@@ -1455,6 +1476,7 @@ impl Document {
                 },
             );
             groups.insert(hidden, group);
+            }
         }
         // A run broken off, as one longer than a group holds, leaves members in no group.
         let member = |id: ModuleId| group_of.contains_key(&id);
@@ -1465,7 +1487,15 @@ impl Document {
             made.modules.remove(id);
         }
         for (id, _, connection) in &played {
-            if links.contains(id) || (!member(connection.from.module) && !member(connection.to.module)) {
+            if !member(connection.from.module) && !member(connection.to.module) {
+                continue;
+            }
+            // A connection that joins two members of one group is gone into it, and so is one
+            // from an autostack's function to a member it stacks, which the group multiplies by.
+            let within = links.contains(id)
+                && group_of.get(&connection.from.module).map(|&(hidden, _)| hidden)
+                    == group_of.get(&connection.to.module).map(|&(hidden, _)| hidden);
+            if within || by.get(&connection.to.module) == Some(&connection.from.module) {
                 continue;
             }
             let from = match group_of.get(&connection.from.module) {

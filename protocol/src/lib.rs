@@ -9,7 +9,7 @@
 use serde::{Deserialize, Serialize};
 
 /// The protocol's version. A controller and a plugin that differ in it say so and go no further.
-pub const PROTOCOL: u32 = 59;
+pub const PROTOCOL: u32 = 60;
 
 /// How a resampled table is brought to full scale.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
@@ -588,6 +588,9 @@ pub enum FormulaAbout {
     ModeLevel,
     /// A function module's function of its input, `x`.
     Function,
+    /// An autostack's function of the copy, `k`, and the member, `m`, each from 1. Since
+    /// version 60.
+    Copies,
 }
 
 impl FormulaAbout {

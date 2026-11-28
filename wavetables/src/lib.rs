@@ -18,6 +18,6 @@ mod table;
 pub mod units;
 pub mod wav;
 
-pub use curve::{FUNCTION_TABLE, curve, function, modes};
+pub use curve::{COPIES, FUNCTION_TABLE, MEMBERS, copies, curve, function, modes};
 pub use formula::{About, Formula, FormulaError};
 pub use table::{Measure, SILENT, Table, TableError};

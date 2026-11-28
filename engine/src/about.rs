@@ -1749,11 +1749,19 @@ static ABOUT: &[About] = &[
     },
     About {
         name: "autostack",
-        text: "It is a metamodule: it plays so many copies of each module it applies to, and gives no signal of its own. Hold Shift from it to a module, or from the module to it, to apply it to that module; what it applies to is listed inside its meta out. Every copy hears the module's inputs and settings, so you still set one module.\n\nSerial plays each module's copies in a row, each hearing the one before: eight all-pass filters for a disperser, or four of a filter for a steeper one. It is what a module's own autostack setting does, for as many modules as you like at once.\n\nAlternating serial takes modules that feed one another, a filter into a saturator say, and plays the pair in turn, so many times over: filter, saturator, filter, saturator. That is how to build your own filter with a saturation stage after every pole.\n\nParallel plays the copies side by side, each hearing what the first would, and adds them together; parallel average takes their mean instead, so the level stays where it was. Modules that feed one another are copied as a whole, each copy its own chain.",
+        text: "It is a metamodule: it plays so many copies of each module it applies to, and gives no signal of its own. Hold Shift from it to a module, or from the module to it, to apply it to that module; what it applies to is listed inside its meta out. Every copy hears the module's inputs and settings, so you still set one module.\n\nSerial plays each module's copies in a row, each hearing the one before: eight all-pass filters for a disperser, or four of a filter for a steeper one. It is what a module's own autostack setting does, for as many modules as you like at once.\n\nAlternating serial takes modules that feed one another, a filter into a saturator say, and plays the pair in turn, so many times over: filter, saturator, filter, saturator. That is how to build your own filter with a saturation stage after every pole.\n\nParallel plays the copies side by side, each hearing what the first would, and adds them together; parallel average takes their mean instead, so the level stays where it was. Modules that feed one another are copied as a whole, each copy its own chain.\n\nIdentical copies side by side are only louder, so its functions tell the copies apart. Set how many functions it has, type a formula for each, and connect a function's output to any input of a module it applies to: that input is then multiplied, for each copy, by the formula's value there. In a formula, k is the copy, from 1, and m is which module this is, from 1 in the order the sound goes through them. A pitch times 2 ^ ((k - 1) / 12) puts each copy a semitone above the last; a cutoff times k makes a bank of filters at the harmonics; a delay time times 1 + 0.1 * k smears an echo.",
         inputs: &[],
-        outputs: &[],
+        outputs: &[(
+            "function #",
+            "The function's value for each copy, to connect to an input of a module the autostack applies to, which it multiplies. Connected to anything else, it is 1 and changes nothing.",
+        )],
         settings: &[
             ("count", "How many copies of each module it applies to are played, from 1, the module alone, to 64."),
+            ("functions", "How many functions it has, from none to 8. Each has a formula and an output."),
+            (
+                "function # formula",
+                "What the function is for each copy: a formula of k, the copy, from 1 to the count, and m, the module, from 1 in the order of the sound. 1 changes nothing.",
+            ),
             (
                 "mode",
                 "How the copies are joined. Serial: each module's copies in a row. Alternating serial: modules that feed one another, in turn, so many times over. Parallel: side by side, added together. Parallel average: side by side, their mean.",

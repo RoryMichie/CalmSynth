@@ -71,6 +71,10 @@ pub enum FormulaAbout {
     /// [`calmsynth_dsp::mseg::TABLE`] + 1 places, evenly from -1 to 1, whatever the module's
     /// range, which is applied by the module; a place where it is not a number is kept so.
     Function,
+    /// An autostack's function of `k`, the copy, and `m`, the member, each from 1: its value for
+    /// every member up to [`MOST_MEMBERS`](crate::grouped::MOST_MEMBERS) and within each every
+    /// copy up to [`MOST_COPIES`](crate::grouped::MOST_COPIES).
+    Copies,
 }
 
 impl FormulaAbout {
@@ -80,6 +84,7 @@ impl FormulaAbout {
             Self::Curve => calmsynth_dsp::mseg::TABLE + 1,
             Self::ModeRatio | Self::ModeLevel => calmsynth_dsp::modal::MOST_MODES,
             Self::Function => 2 * calmsynth_dsp::mseg::TABLE + 1,
+            Self::Copies => crate::grouped::MOST_COPIES * crate::grouped::MOST_MEMBERS,
         }
     }
 }
