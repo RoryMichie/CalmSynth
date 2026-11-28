@@ -246,7 +246,7 @@ impl fmt::Display for EditError {
                 "only two modules with sound out, and sound in on both or neither, can swap; not a modulation, a flow, the note, or the output"
             }
             Self::CannotMove => "only a module with sound out can move; not a modulation, a flow, the note, or the output",
-            Self::NotAMetamodule => "only a metamodule's meta output goes to a meta input",
+            Self::NotAMetamodule => "only a metamodule applies to other modules",
             Self::NothingToGovern => "that module has nothing for it to change",
             Self::NoSuchSetting => "the module has no such setting",
             Self::WrongKindOfValue => "that setting takes another kind of value",

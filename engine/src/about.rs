@@ -46,7 +46,7 @@ pub fn of(name: &str) -> Option<&'static About> {
 pub fn part(name: &str, which: Part, part: &str) -> Option<&'static str> {
     if which == Part::Setting && part == crate::TEMPO_SYNC && name == "time multiplier" {
         return Some(
-            "On, every module it governs follows the host's tempo as well, as if its own tempo sync were on: at 120 beats a minute nothing changes, and the multiplier is then of the tempo's pace.",
+            "On, every module it applies to follows the host's tempo as well, as if its own tempo sync were on: at 120 beats a minute nothing changes, and the multiplier is then of the tempo's pace.",
         );
     }
     if which == Part::Setting && part == crate::TEMPO_SYNC {
@@ -1749,36 +1749,36 @@ static ABOUT: &[About] = &[
     },
     About {
         name: "oversampler",
-        text: "It is a metamodule: it runs the modules it governs at 2, 4, or 8 times the host's sample rate, and gives no signal of its own. Hold Shift from it to a module, or from the module to it, to have it govern that module; what it governs is listed inside its meta out.\n\nDistortion, hard sync, fast modulation, and anything else that makes frequencies above what the rate can hold fold them back down as aliasing: harsh, out-of-tune tones. At a higher rate there is room for them, and they are filtered away where the sound comes back to the host's rate. Modules it governs that feed one another run as one stretch at the higher rate, the sound raised once going in and lowered once coming out, so govern a whole chain rather than its parts. Modulation at the rate of sound, FM, wants its modulator governed too.\n\nIt costs as many times the processor as it oversamples. A module inside an oversampled flow as well runs at the higher of the two.",
+        text: "It is a metamodule: it runs the modules it applies to at 2, 4, or 8 times the host's sample rate, and gives no signal of its own. Hold Shift from it to a module, or from the module to it, to apply it to that module; what it applies to is listed inside its meta out.\n\nDistortion, hard sync, fast modulation, and anything else that makes frequencies above what the rate can hold fold them back down as aliasing: harsh, out-of-tune tones. At a higher rate there is room for them, and they are filtered away where the sound comes back to the host's rate. Modules it applies to that feed one another run as one stretch at the higher rate, the sound raised once going in and lowered once coming out, so apply it to a whole chain rather than to its parts. Modulation at the rate of sound, FM, wants it applied to the modulator too.\n\nIt costs as many times the processor as it oversamples. A module inside an oversampled flow as well runs at the higher of the two.",
         inputs: &[],
         outputs: &[],
         settings: &[(
             "oversampling",
-            "How many times the host's sample rate the modules it governs run at: 2x, 4x, or 8x.",
+            "How many times the host's sample rate the modules it applies to run at: 2x, 4x, or 8x.",
         )],
     },
     About {
         name: "undersampler",
-        text: "It is a metamodule: it runs the modules it governs at a fraction of the host's sample rate, and gives no signal of its own. Hold Shift from it to a module, or from the module to it, to have it govern that module; what it governs is listed inside its meta out.\n\nEach governed module is built for the lower rate and run once in so many samples, its output held between. Without antialiasing it is a sample-rate reducer for whatever it governs: an oscillator, a filter, or a reverb running at 6 kHz, with the folded-back tones and the stepped edge of an early sampler. With antialiasing the sound is low-passed coming in and going out, so it is only duller, losing what is above the lower rate's reach; that is also a way to run a costly module for a fraction of its cost where its top end is not needed. Pitches and times stay as they are set.\n\nModules it governs that feed one another run as one stretch at the lower rate. A module that is oversampled, by a flow or an oversampler, is not undersampled.",
+        text: "It is a metamodule: it runs the modules it applies to at a fraction of the host's sample rate, and gives no signal of its own. Hold Shift from it to a module, or from the module to it, to apply it to that module; what it applies to is listed inside its meta out.\n\nEach module it applies to is built for the lower rate and run once in so many samples, its output held between. Without antialiasing it is a sample-rate reducer for whatever it applies to: an oscillator, a filter, or a reverb running at 6 kHz, with the folded-back tones and the stepped edge of an early sampler. With antialiasing the sound is low-passed coming in and going out, so it is only duller, losing what is above the lower rate's reach; that is also a way to run a costly module for a fraction of its cost where its top end is not needed. Pitches and times stay as they are set.\n\nModules it applies to that feed one another run as one stretch at the lower rate. A module that is oversampled, by a flow or an oversampler, is not undersampled.",
         inputs: &[],
         outputs: &[],
         settings: &[
             (
                 "divide by",
-                "What the host's sample rate is divided by, from 2 to 64: at 48 kHz, 4 runs the modules it governs at 12 kHz, and 8 at 6 kHz.",
+                "What the host's sample rate is divided by, from 2 to 64: at 48 kHz, 4 runs the modules it applies to at 12 kHz, and 8 at 6 kHz.",
             ),
             (
                 "antialiasing",
-                "Off, sound is taken and held as it stands: frequencies above half the lower rate fold back, and the held steps ring above it. On, sound entering and leaving the governed modules is low-passed, so nothing folds back and nothing rings.",
+                "Off, sound is taken and held as it stands: frequencies above half the lower rate fold back, and the held steps ring above it. On, sound entering and leaving the modules it applies to is low-passed, so nothing folds back and nothing rings.",
             ),
         ],
     },
     About {
         name: "time multiplier",
-        text: "It is a metamodule: it changes how other modules keep time, and gives no signal of its own. Hold Shift from it to a module, or from the module to it, to have it govern that module; what it governs is listed inside its meta out. Every rate of a governed module in hertz is multiplied by its multiplier, and every time in seconds, milliseconds, or beats divided by it. At 2, an LFO runs twice as fast and an envelope takes half as long; at 0.5, the other way. A pitch is not a time, so oscillators that follow the keys stay in tune.\n\nThe multiplier is an input like any other: set it, automate it, or modulate it. Modulated for each voice, by the key or the velocity, it shortens the envelopes of high or hard notes, as a DX7's rate scaling does. It may even be moved by a module it governs, an LFO that speeds itself up.\n\nA time that sizes memory, as a delay's longest time does, is not changed, so a delay slowed far enough is held to its longest. One module may be governed by several multipliers, which multiply.",
+        text: "It is a metamodule: it changes how other modules keep time, and gives no signal of its own. Hold Shift from it to a module, or from the module to it, to apply it to that module; what it applies to is listed inside its meta out. Every rate of a module it applies to in hertz is multiplied by its multiplier, and every time in seconds, milliseconds, or beats divided by it. At 2, an LFO runs twice as fast and an envelope takes half as long; at 0.5, the other way. A pitch is not a time, so oscillators that follow the keys stay in tune.\n\nThe multiplier is an input like any other: set it, automate it, or modulate it. Modulated for each voice, by the key or the velocity, it shortens the envelopes of high or hard notes, as a DX7's rate scaling does. It may even be moved by a module it applies to, an LFO that speeds itself up.\n\nA time that sizes memory, as a delay's longest time does, is not changed, so a delay slowed far enough is held to its longest. Several multipliers may apply to one module, and they multiply.",
         inputs: &[(
             "multiplier",
-            "How many times as fast the modules it governs are played: 1 leaves them as they are, 2 doubles every rate and halves every time, 0.5 halves every rate and doubles every time. Heard from a 1024th to 1024.",
+            "How many times as fast the modules it applies to are played: 1 leaves them as they are, 2 doubles every rate and halves every time, 0.5 halves every rate and doubles every time. Heard from a 1024th to 1024.",
         )],
         outputs: &[],
         settings: &[],

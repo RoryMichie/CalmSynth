@@ -1589,8 +1589,8 @@ internal sealed partial class PatchView(
                 && bass.Port < module.Inputs.Count => module.Inputs[(int)bass.Port].Description,
             Part.Output when node.Port < module.Outputs.Count => module.Outputs[(int)node.Port].Description,
             Part.Setting => module.Settings.FirstOrDefault(s => s.Name == node.Setting)?.Description ?? "",
-            Part.MetaOut => "Its meta output: the modules it governs are inside. Connect it to a module, or to a module's meta input, to govern that module.",
-            Part.MetaIn => "Its meta input: the metamodules that govern it are inside.",
+            Part.MetaOut => "Its meta output: the modules it applies to are inside. Connect it to a module, or to a module's meta input, to apply it to that module.",
+            Part.MetaIn => "Its meta input: the metamodules that apply to it are inside.",
             _ => "",
         };
         return part.Length > 0 ? part : module.Description;
@@ -1830,10 +1830,16 @@ internal sealed partial class PatchView(
                 ? "Both are meta inputs; nothing connected."
                 : began.Part == Part.MetaOut && ended.Part == Part.MetaOut
                     ? "Both are meta outputs; nothing connected."
-                    : "A metamodule governs a module that is not one; nothing connected.");
+                    : "A metamodule applies to a module that is not one; nothing connected.");
             return true;
         }
-        SendSaying(new Govern(meta.Id, governed.Id), $"{meta.Name} governs {governed.Name}.");
+        // Said only where it was dropped on a module's own line, which does not
+        // change; on a meta port the tree reads the new connection itself (Rory,
+        // 29 November 2026).
+        if (ended.Part == Part.Module)
+            SendSaying(new Govern(meta.Id, governed.Id), $"{meta.Name} applies to {governed.Name}.");
+        else
+            Send(new Govern(meta.Id, governed.Id));
         return true;
     }
 
