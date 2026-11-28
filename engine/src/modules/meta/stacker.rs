@@ -189,7 +189,7 @@ impl ModuleSpec for Stacker {
     }
 
     fn memory(&self, _: &EngineConfig, _: usize) -> usize {
-        0
+        size_of::<Ones>()
     }
 
     fn build(&self, _: &EngineConfig, _: Numbering) -> Box<dyn Module> {
