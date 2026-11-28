@@ -59,7 +59,7 @@ public sealed partial class PatchTreeTests
             Palette(ui, "analyze");
             ui.Expect("Note edit selected C 3");
             ui.Press("enter");
-            ui.Expect("Analysing.", "Bass tree view osc 1 (5)");
+            ui.Expect("Analysing.", "Bass tree view osc 1 (6)");
             Assert.Equal(["--instance", "a", "analyze", "--notes", "48:1", "--tree"], fake.Runs[0]);
             fake.Lines.Enqueue(Tree);
             fake.Ended = true;
@@ -117,7 +117,7 @@ public sealed partial class PatchTreeTests
             ui.Wait(50);
             ui.Expect("Not measured: no instance is called \"a\"");
             Palette(ui, "show report");
-            ui.Expect("No report yet.", "Bass tree view osc 1 (5)");
+            ui.Expect("No report yet.", "Bass tree view osc 1 (6)");
         }
         finally
         {
@@ -143,7 +143,7 @@ public sealed partial class PatchTreeTests
             ui.Press("tab");
             ui.Expect("OK button");
             ui.Press("enter");
-            ui.Expect("Comparing.", "Bass tree view osc 1 (5)");
+            ui.Expect("Comparing.", "Bass tree view osc 1 (6)");
             Assert.Equal(
                 ["--instance", "a", "compare", "--against", "target.wav", "--notes", "48:1", "--tree", "--no-align"],
                 fake.Runs[0]);
@@ -164,7 +164,7 @@ public sealed partial class PatchTreeTests
         {
             using var _ui = ui;
             Palette(ui, "differ");
-            ui.Expect("Comparing.", "Bass tree view osc 1 (5)");
+            ui.Expect("Comparing.", "Bass tree view osc 1 (6)");
             Assert.Equal(["differ", "a.wav", "--against", "a.wav", "--tree"], fake.Runs[0]);
         }
         finally

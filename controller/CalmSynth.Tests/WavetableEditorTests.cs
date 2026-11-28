@@ -82,7 +82,7 @@ public sealed class WavetableEditorTests
     {
         var (ui, link) = Start();
         using var _ui = ui;
-        ui.Expect("wavetable 1 (5)");
+        ui.Expect("wavetable 1 (6)");
         ui.Press("alt+e");
         Assert.Equal(new ReadTable(Table, 1), Assert.Single(link.Sent));
         // Nothing until there is a table to show.

@@ -1223,21 +1223,6 @@ internal sealed partial class PatchView(
                 node.Far = output ? $"m{governing.To}mi" : $"m{governing.From}mo";
                 return node;
             }
-            var governings = patch.Governings ?? [];
-            if (module.Governs is not null)
-            {
-                var key = $"m{module.Id}mo";
-                var node = Node(key, Part.MetaOut, module.Id, "meta out");
-                node.Children.AddRange(governings.Where(g => g.From == module.Id).Select(g => Governed(key, g, output: true)));
-                root.Children.Add(node);
-            }
-            if (governings.Any(g => g.To == module.Id))
-            {
-                var key = $"m{module.Id}mi";
-                var node = Node(key, Part.MetaIn, module.Id, "meta in");
-                node.Children.AddRange(governings.Where(g => g.To == module.Id).Select(g => Governed(key, g, output: false)));
-                root.Children.Add(node);
-            }
             // A macro module's macro, where the host has it, as the module gives
             // it out, set and nudged as a rest is (Rory, 7 October 2026).
             if (MacroOf(module) is var (number, bipolar))
@@ -1331,6 +1316,25 @@ internal sealed partial class PatchView(
                 Under(setting.Category).Add(node);
             }
             root.Children.AddRange(categories);
+            // The meta ports are last, after the minimixer (Rory, 29 November
+            // 2026). Every module a metamodule might govern has a meta in,
+            // governed or not: not one every patch has, a modulation, or a
+            // metamodule, which nothing governs.
+            var governings = patch.Governings ?? [];
+            if (module.Governs is not null)
+            {
+                var key = $"m{module.Id}mo";
+                var node = Node(key, Part.MetaOut, module.Id, "meta out");
+                node.Children.AddRange(governings.Where(g => g.From == module.Id).Select(g => Governed(key, g, output: true)));
+                root.Children.Add(node);
+            }
+            if (governings.Any(g => g.To == module.Id) || (!module.Core && !module.Modulation && module.Governs is null))
+            {
+                var key = $"m{module.Id}mi";
+                var node = Node(key, Part.MetaIn, module.Id, "meta in");
+                node.Children.AddRange(governings.Where(g => g.To == module.Id).Select(g => Governed(key, g, output: false)));
+                root.Children.Add(node);
+            }
             return root;
         }
         // A metamodule is placed as a modulator of what it governs is, above it.

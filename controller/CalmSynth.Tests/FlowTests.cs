@@ -85,7 +85,7 @@ public sealed partial class PatchTreeTests
         ui.Press("enter");
         ui.ExpectNoSpeech();
         ui.Wait(50);
-        ui.Expect("Mini in Bass tree view control1 (3)");
+        ui.Expect("Mini in Bass tree view control1 (4)");
         ui.Press("ctrl+shift+p");
         ui.Type("insert free");
         ui.Press("enter");
@@ -103,7 +103,7 @@ public sealed partial class PatchTreeTests
         ui.Press("ctrl+shift+p");
         ui.Type("update flow");
         ui.Press("enter");
-        ui.Expect("Can only update a flow.", "Bass tree view osc 1 (5)");
+        ui.Expect("Can only update a flow.", "Bass tree view osc 1 (6)");
         ui.Press("end");
         foreach (var (typed, sent) in new (string, Command)[]
                  {
@@ -158,7 +158,7 @@ public sealed partial class PatchTreeTests
         ui.Press("alt+space");
         ui.Expect("Osc 2's pitch, as it is.");
         ui.Press("down");
-        ui.Expect("second oscillator (5)");
+        ui.Expect("second oscillator (6)");
         ui.Press("up");
         ui.Press("enter");
         ui.Type("3");
@@ -230,7 +230,7 @@ public sealed partial class PatchTreeTests
         ui.Type("open flow");
         ui.Press("enter");
         ui.Wait(50);
-        ui.Expect("Mini in Bass tree view control1 (3)");
+        ui.Expect("Mini in Bass tree view control1 (4)");
         ui.Press("down");
         ui.Press("right");
         ui.Press("down");
@@ -363,7 +363,7 @@ public sealed partial class PatchTreeTests
         ui.Press("ctrl+shift+p");
         ui.Type("flow information");
         ui.Press("enter");
-        ui.Expect("Can only show a flow's information.", "Bass tree view osc 1 (5)");
+        ui.Expect("Can only show a flow's information.", "Bass tree view osc 1 (6)");
         ui.Press("end");
         ui.Press("ctrl+shift+p");
         ui.Type("flow information");
@@ -429,13 +429,13 @@ public sealed partial class PatchTreeTests
             ui.Press("ctrl+shift+p");
             ui.Type("allow silent randomize");
             ui.Press("enter");
-            ui.Expect("Silent rolls allowed.", "Bass tree view osc 1 (5)");
+            ui.Expect("Silent rolls allowed.", "Bass tree view osc 1 (6)");
             ui.Press("alt+shift+r");
             Assert.Equal(new Randomize(1, null, 1, 7, MayBeSilent: true), link.Sent[^1]);
             ui.Press("ctrl+shift+p");
             ui.Type("allow silent randomize");
             ui.Press("enter");
-            ui.Expect("Silent rolls refused.", "Bass tree view osc 1 (5)");
+            ui.Expect("Silent rolls refused.", "Bass tree view osc 1 (6)");
             // A pinned part says so, and is unpinned; one not pinned is pinned.
             ui.Press("right");
             ui.Press("down");

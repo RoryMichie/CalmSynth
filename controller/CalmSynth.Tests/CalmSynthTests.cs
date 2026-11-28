@@ -316,7 +316,7 @@ public sealed class ControllerTests
         link.Heard.Enqueue(new LinkEvent.Patched(1, OnePatch()));
         ui.Wait(50);
         ui.Press("tab");
-        ui.Expect("Bass tree view osc 1 (3)");
+        ui.Expect("Bass tree view osc 1 (4)");
     }
 
     [Fact]
@@ -339,7 +339,7 @@ public sealed class ControllerTests
         link.Heard.Enqueue(new LinkEvent.Patched(1, OnePatch()));
         ui.Wait(50);
         ui.Press("tab");
-        ui.Expect("Bass tree view osc 1 (3)");
+        ui.Expect("Bass tree view osc 1 (4)");
         ui.Press("ctrl+i");
         ui.Expect("The instance hasn't said how it runs yet.");
         link.Heard.Enqueue(new LinkEvent.Informed(1, new Info(
@@ -581,7 +581,7 @@ public sealed partial class PatchTreeTests
         var (ui, _) = Start(Paired());
         using var _ui = ui;
         ui.Press("end");
-        ui.Expect("kit 1 (4)");
+        ui.Expect("kit 1 (5)");
         ui.Press("right");
         ui.Expect("audio out");
         ui.Press("down");
@@ -626,7 +626,7 @@ public sealed partial class PatchTreeTests
         var (ui, link) = Start(Shaper());
         using var _ui = ui;
         ui.Press("end");
-        ui.Expect("dist 1 (4)");
+        ui.Expect("dist 1 (5)");
         ui.Press("right");
         ui.Expect("audio out");
         ui.Press("down");
@@ -660,7 +660,7 @@ public sealed partial class PatchTreeTests
         var (ui, _) = Start(Kit());
         using var _ui = ui;
         ui.Press("end");
-        ui.Expect("fm 1 (6)");
+        ui.Expect("fm 1 (7)");
         ui.Press("right");
         ui.Expect("audio out");
         ui.Press("down");
@@ -684,7 +684,7 @@ public sealed partial class PatchTreeTests
         ui.Press("down");
         ui.Expect("operator 2 (1)");
         ui.Press("left");
-        ui.Expect("fm 1 (6)");
+        ui.Expect("fm 1 (7)");
     }
 
     [Fact]
@@ -709,9 +709,9 @@ public sealed partial class PatchTreeTests
     {
         var (ui, _) = StartOnTheFirst();
         using var _ui = ui;
-        ui.Expect("Bass tree view lfo 1 (5)");
+        ui.Expect("Bass tree view lfo 1 (6)");
         ui.Press("down");
-        ui.Expect("osc 1 (5)");
+        ui.Expect("osc 1 (6)");
         ui.Press("right");
         ui.Expect("audio out (1)");
         ui.Press("right");
@@ -719,7 +719,7 @@ public sealed partial class PatchTreeTests
         ui.Press("right");
         ui.Expect("audio in (1)");
         ui.Press("left");
-        ui.Expect("gain 1 (4)");
+        ui.Expect("gain 1 (5)");
     }
 
     [Fact]
@@ -735,7 +735,7 @@ public sealed partial class PatchTreeTests
         ui.Press("right");
         ui.Expect("audio out (1)");
         ui.Press("left");
-        ui.Expect("lfo 1 (5)");
+        ui.Expect("lfo 1 (6)");
     }
 
     [Fact]
@@ -812,7 +812,9 @@ public sealed partial class PatchTreeTests
         // The plugin has not answered, so the reading is held until a key: that key reads the
         // arrival back in the tree, where it now is.
         ui.Press("end");
-        ui.Expect("Bass tree view shape sine");
+        ui.Expect("Bass tree view meta in");
+        ui.Press("up");
+        ui.Expect("shape sine");
         ui.Press("enter");
         ui.Press("down");
         ui.Press("enter");
@@ -838,7 +840,7 @@ public sealed partial class PatchTreeTests
         link.Heard.Enqueue(new LinkEvent.Patched(1, new PatchMessage(1, ThePatch(Osc(9, "free osc 1")))));
         ui.Wait(50);
         // Back in the tree from the dialog, once, on the new module.
-        ui.Expect("Bass tree view free osc 1 (5)");
+        ui.Expect("Bass tree view free osc 1 (6)");
     }
 
     [Fact]
@@ -852,7 +854,7 @@ public sealed partial class PatchTreeTests
         ui.ExpectNoSpeech();
         link.Heard.Enqueue(new LinkEvent.Replied(1, new Reply(1, 0, "the synthesizer is busy; try again", null)));
         ui.Wait(50);
-        ui.Expect("the synthesizer is busy; try again", "Bass tree view osc 1 (5)");
+        ui.Expect("the synthesizer is busy; try again", "Bass tree view osc 1 (6)");
     }
 
     [Fact]
@@ -1086,6 +1088,7 @@ public sealed partial class PatchTreeTests
         ui.Press("alt+space");
         ui.Expect("Its sound.");
         ui.Press("end");
+        ui.Press("up");
         ui.Press("alt+space");
         ui.Expect("Which wave it plays.");
         ui.Press("alt+shift+space");
@@ -1111,7 +1114,7 @@ public sealed partial class PatchTreeTests
         var (ui, link) = Start(twist);
         using var _ui = ui;
         ui.Press("end");
-        ui.Expect("twist 1 (3)");
+        ui.Expect("twist 1 (4)");
         ui.Press("right");
         ui.Expect("audio out");
         ui.Press("down");
@@ -1188,7 +1191,7 @@ public sealed partial class PatchTreeTests
         // The macros at the top, below the note, which this patch has not.
         ui.Press("home");
         ui.Press("down");
-        ui.Expect("speed (4)");
+        ui.Expect("speed (5)");
         ui.Press("right");
         ui.Press("down");
         ui.Expect("value 0");
@@ -1468,9 +1471,9 @@ public sealed partial class PatchTreeTests
         link.Heard.Enqueue(new LinkEvent.Patched(1, new PatchMessage(1, ThePatch("Wobble"))));
         ui.Wait(50);
         // Back on the tree once, by its new name.
-        ui.Expect("Wobble tree view osc 1 (5)");
+        ui.Expect("Wobble tree view osc 1 (6)");
         ui.Input(Srui.InputKind.SpeakFocus);
-        ui.Expect("Wobble tree view osc 1 (5)");
+        ui.Expect("Wobble tree view osc 1 (6)");
     }
 
     [Fact]
@@ -1481,6 +1484,7 @@ public sealed partial class PatchTreeTests
         // osc 1 plays per voice: its outputs, inputs, then its voicing.
         ui.Press("right");
         ui.Press("end");
+        ui.Press("up");
         ui.Press("up");
         ui.Expect("voicing per voice");
         ui.Press("enter");
@@ -1526,6 +1530,7 @@ public sealed partial class PatchTreeTests
         ui.Expect("edit selected 1");
         ui.Press("escape");
         ui.Press("end");
+        ui.Press("up");
         ui.Press("enter");
         ui.Expect("list sine");
     }
@@ -1684,9 +1689,9 @@ public sealed partial class PatchTreeTests
         link.Heard.Enqueue(new LinkEvent.Patched(1, new PatchMessage(2, made)));
         ui.Wait(50);
         // Back in the tree, once, on the new module, which is above the gain it moves.
-        ui.Expect("Bass tree view lfo 2 (5)");
+        ui.Expect("Bass tree view lfo 2 (6)");
         ui.Press("down");
-        ui.Expect("gain 1 (4)");
+        ui.Expect("gain 1 (5)");
     }
 
     [Fact]
@@ -1712,7 +1717,7 @@ public sealed partial class PatchTreeTests
                 new Connection(16, new End(9, 0), new End(4, 0), false, Combines.Adds)],
         })));
         ui.Wait(50);
-        ui.Expect("Bass tree view lfo 2 (4)");
+        ui.Expect("Bass tree view lfo 2 (5)");
     }
 
     private const string OtherPatch = @"C:\Patches\Other.calmsynth";
@@ -1738,7 +1743,7 @@ public sealed partial class PatchTreeTests
             ui.Wait(50);
             ui.Expect("Modules of Other multi select tree view osc 1, oscillator collapsed (2)");
             ui.Press("escape");
-            ui.Expect("Bass tree view osc 1 (5)");
+            ui.Expect("Bass tree view osc 1 (6)");
             // Read again and cancelled while reading: back on the tree, and a late answer opens
             // nothing.
             ui.Press("ctrl+f");
@@ -1747,7 +1752,7 @@ public sealed partial class PatchTreeTests
             ui.Press("enter");
             ui.Expect("Reading Other. Cancel button");
             ui.Press("escape");
-            ui.Expect("Bass tree view osc 1 (5)");
+            ui.Expect("Bass tree view osc 1 (6)");
             link.Heard.Enqueue(new LinkEvent.Replied(1, ReadOther(2)));
             ui.Wait(50);
             ui.ExpectNoSpeech();
@@ -1792,7 +1797,7 @@ public sealed partial class PatchTreeTests
             link.Heard.Enqueue(new LinkEvent.Replied(1, new Reply(2, 1, null, 9, Said: ["osc 1 is osc 2 here."])));
             link.Heard.Enqueue(new LinkEvent.Patched(1, new PatchMessage(1, ThePatch(Osc(9, "osc 2")))));
             ui.Wait(50);
-            ui.Expect("osc 1 is osc 2 here.", "Bass tree view osc 2 (5)");
+            ui.Expect("osc 1 is osc 2 here.", "Bass tree view osc 2 (6)");
         }
         finally
         {
@@ -1918,7 +1923,7 @@ public sealed partial class PatchTreeTests
         ui.Wait(50);
         link.Heard.Enqueue(new LinkEvent.Replied(1, new Reply(1, 0, "that patch has no module called lfo 1", null)));
         ui.Wait(50);
-        ui.Expect("that patch has no module called lfo 1. Entry removed.", "Bass tree view osc 1 (5)");
+        ui.Expect("that patch has no module called lfo 1. Entry removed.", "Bass tree view osc 1 (6)");
         Assert.Empty(RecentFromPatches.Load());
     }
 
@@ -2285,12 +2290,12 @@ public sealed partial class PatchTreeTests
         ui.Type("clear from");
         ui.Press("enter");
         ui.Press("enter");
-        ui.Expect("Cleared.", "Bass tree view osc 1 (5)");
+        ui.Expect("Cleared.", "Bass tree view osc 1 (6)");
         Assert.Empty(RecentFromPatches.Load());
         ui.Press("ctrl+shift+p");
         ui.Type("clear from");
         ui.Press("enter");
-        ui.Expect("From patches is empty.", "Bass tree view osc 1 (5)");
+        ui.Expect("From patches is empty.", "Bass tree view osc 1 (6)");
     }
 
     [Fact]
@@ -2438,8 +2443,8 @@ public sealed partial class PatchTreeTests
         ui.Expect("Bass tree view note (1)");
         foreach (var root in new[]
                  {
-                     "VA1 (3)", "VA2 (3)", "env2 (3)", "filter1 (3)", "probe1 (2)", "env1 (3)", "gain1 (3)",
-                     "delay1 (3)", "voice sum (3)", "output (2)", "free lfo1 (3)",
+                     "VA1 (4)", "VA2 (4)", "env2 (4)", "filter1 (4)", "probe1 (3)", "env1 (4)", "gain1 (4)",
+                     "delay1 (4)", "voice sum (3)", "output (2)", "free lfo1 (4)",
                  })
         {
             ui.Press("down");
@@ -2458,7 +2463,7 @@ public sealed partial class PatchTreeTests
         ui.Wait(50);
         ui.Press("tab");
         ui.Type("Fr");
-        ui.Expect("free lfo1 (3)");
+        ui.Expect("free lfo1 (4)");
         // Connected to VA2's amount, it is above the row of oscillators VA2 is in, and nothing
         // is said of the move.
         link.Heard.Enqueue(new LinkEvent.Patched(1, new PatchMessage(1,
@@ -2466,9 +2471,9 @@ public sealed partial class PatchTreeTests
         ui.Wait(50);
         ui.ExpectNoSpeech();
         ui.Press("down");
-        ui.Expect("VA1 (3)");
+        ui.Expect("VA1 (4)");
         ui.Press("down");
-        ui.Expect("VA2 (3)");
+        ui.Expect("VA2 (4)");
         ui.Press("up");
         ui.Press("up");
         ui.Press("up");
@@ -2633,10 +2638,12 @@ public sealed partial class PatchTreeTests
     {
         var (ui, link) = Start(Mseg(points));
         ui.Type("M");
-        ui.Expect($"MSEG1 ({4 + points})");
+        ui.Expect($"MSEG1 ({5 + points})");
         // Its output, its speed, its voicing, and how many points it has; then the points.
         ui.Press("right");
+        // The last line is its meta in.
         ui.Press("end");
+        ui.Press("up");
         for (var above = 1; above < points; above++)
             ui.Press("up");
         ui.Expect("point 1 (4)");
@@ -2698,9 +2705,10 @@ public sealed partial class PatchTreeTests
         var (ui, link) = Start(FunctionModule());
         using var _ui = ui;
         ui.Type("F");
-        ui.Expect("fn1 (4)");
+        ui.Expect("fn1 (5)");
         ui.Press("right");
         ui.Press("end");
+        ui.Press("up");
         ui.Expect("formula x");
         ui.Press("enter");
         ui.Expect("edit selected x");
@@ -2764,6 +2772,7 @@ public sealed partial class PatchTreeTests
         ui.Type("C");
         ui.Press("right");
         ui.Press("end");
+        ui.Press("up");
         ui.Press("enter");
         ui.Expect("Code edit multi line y = x * level Converted: line 1: level, in db, taken as its gain.");
     }
@@ -2774,9 +2783,10 @@ public sealed partial class PatchTreeTests
         var (ui, link) = Start(CodeModule());
         using var _ui = ui;
         ui.Type("C");
-        ui.Expect("code1 (4)");
+        ui.Expect("code1 (5)");
         ui.Press("right");
         ui.Press("end");
+        ui.Press("up");
         ui.Expect("code y = x");
         ui.Press("enter");
         ui.Expect("Code edit multi line y = x");
@@ -2841,6 +2851,7 @@ public sealed partial class PatchTreeTests
         ui.Type("C");
         ui.Press("right");
         ui.Press("end");
+        ui.Press("up");
         ui.Expect("code 2 lines, v = x, does not compile: line 2: there is no v");
     }
 
@@ -2860,9 +2871,10 @@ public sealed partial class PatchTreeTests
         var (ui, link) = Start(Resonator());
         using var _ui = ui;
         ui.Type("R");
-        ui.Expect("resonator1 (5)");
+        ui.Expect("resonator1 (6)");
         ui.Press("right");
         ui.Press("end");
+        ui.Press("up");
         ui.Expect("level formula 1");
         ui.Press("up");
         ui.Expect("ratio formula n");
@@ -2945,6 +2957,7 @@ public sealed partial class PatchTreeTests
         ui.Press("right");
         ui.Press("end");
         ui.Press("up");
+        ui.Press("up");
         ui.Expect("step 1 (1)");
         ui.Press("ctrl+l");
         Assert.Equal(new SplitPoint(7, 1), Assert.Single(link.Sent));
@@ -2962,10 +2975,10 @@ public sealed partial class PatchTreeTests
             ui.Press("ctrl+shift+p");
             ui.Type("import midi");
             ui.Press("enter");
-            ui.Expect("Only a polyphonic sequencer takes a MIDI clip.", "Bass tree view osc 1 (5)");
+            ui.Expect("Only a polyphonic sequencer takes a MIDI clip.", "Bass tree view osc 1 (6)");
             Assert.Empty(link.Sent);
             ui.Type("Z");
-            ui.Expect("Zed (4)");
+            ui.Expect("Zed (5)");
             ui.Press("ctrl+shift+p");
             ui.Type("import midi");
             ui.Press("enter");
@@ -3012,7 +3025,7 @@ public sealed partial class PatchTreeTests
             var (ui, link) = Start(Sequencer(true));
             using var _ui = ui;
             ui.Type("Z");
-            ui.Expect("Zed (4)");
+            ui.Expect("Zed (5)");
             ui.Press("ctrl+v");
             ui.Expect("Nothing on the file clipboard. Copy a file in an explorer tab.");
             clipboard.SetCopy([clip]);
@@ -3071,7 +3084,7 @@ public sealed partial class PatchTreeTests
         ui.Expect("point 2 (3)");
         // Off a point there is nothing to split.
         ui.Press("left");
-        ui.Expect("MSEG1 (7)");
+        ui.Expect("MSEG1 (8)");
         ui.Press("ctrl+l");
         ui.Expect("Can only split a point of an MSEG or a remap curve, a step, or a superfilter's filter or snapshot.");
         Assert.Single(link.Sent);
@@ -3104,6 +3117,7 @@ public sealed partial class PatchTreeTests
         ui.Press("right");
         ui.Press("end");
         ui.Press("up");
+        ui.Press("up");
         ui.Expect("remap point 1 (3)");
         ui.Press("ctrl+l");
         Assert.Equal(new SplitPoint(8, 1), Assert.Single(link.Sent));
@@ -3135,6 +3149,7 @@ public sealed partial class PatchTreeTests
         ui.Type("S");
         ui.Press("right");
         ui.Press("end");
+        ui.Press("up");
         ui.Press("up");
         ui.Expect("filter 1 (5)");
         ui.Press("right");
@@ -3259,7 +3274,7 @@ public sealed partial class PatchTreeTests
         // osc 1, with Shift held down to gain 1.
         ui.Down(KeyCombo.WithShift(Key.Shift));
         ui.Press("shift+down");
-        ui.Expect("gain 1 (4)");
+        ui.Expect("gain 1 (5)");
         ui.Up(KeyCombo.Plain(Key.Shift));
         Assert.Equal(new SwapModules(1, 4), Assert.Single(link.Sent));
         link.Sent.Clear();
@@ -3324,7 +3339,7 @@ public sealed partial class PatchTreeTests
         ui.Press("shift+up");
         ui.Press("shift+up");
         ui.Press("shift+up");
-        ui.Expect("gain 1 (4)");
+        ui.Expect("gain 1 (5)");
         ui.Up(KeyCombo.Plain(Key.Shift));
         Assert.Equal(new Govern(7, 4), Assert.Single(link.Sent));
         link.Sent.Clear();
@@ -3352,6 +3367,7 @@ public sealed partial class PatchTreeTests
         ui.Press("down");
         ui.Expect("time 1 (3)");
         ui.Press("right");
+        ui.Press("end");
         ui.Expect("meta out (1)");
         ui.Press("right");
         ui.Expect("lfo 1");
@@ -3380,6 +3396,7 @@ public sealed partial class PatchTreeTests
         // osc 1's shape, a setting: said as Shift goes down, and not again as it comes up.
         ui.Press("right");
         ui.Press("end");
+        ui.Press("up");
         ui.Down(KeyCombo.WithShift(Key.Shift));
         ui.Expect("Settings can't be modulated.");
         ui.Press("shift+up");
@@ -3418,13 +3435,13 @@ public sealed partial class PatchTreeTests
         ui.Expect("gain 1 audio");
         ui.Press("left");
         ui.Type("g");
-        ui.Expect("gain 1 (4)");
+        ui.Expect("gain 1 (5)");
         // And from the connection itself.
         ui.Press("home");
         ui.Press("right");
         ui.Press("right");
         ui.Type("g");
-        ui.Expect("gain 1 (4)");
+        ui.Expect("gain 1 (5)");
     }
 
     /// <summary>The patch with a second modulation, osc 1 moving the
@@ -3574,7 +3591,7 @@ public sealed partial class PatchTreeTests
         })));
         ui.Wait(50);
         ui.Type("F");
-        ui.Expect("filter 1 (4)");
+        ui.Expect("filter 1 (5)");
         ui.Press("right");
         ui.Press("down");
         ui.Press("down");
@@ -3597,7 +3614,7 @@ public sealed partial class PatchTreeTests
         ui.Down(KeyCombo.WithShift(Key.Shift));
         ui.Press("shift+left");
         ui.Type("F");
-        ui.Expect("filter 1 (4)");
+        ui.Expect("filter 1 (5)");
         ui.Press("shift+right");
         ui.Press("shift+down");
         ui.Press("shift+down");
@@ -3643,7 +3660,7 @@ public sealed partial class PatchTreeTests
         ui.Press("ctrl+up");
         Assert.Equal(new SetRest(8, 1, 900), link.Sent[^1]);
         ui.Press("left");
-        ui.Expect("filter 1 (4)");
+        ui.Expect("filter 1 (5)");
     }
 
     [Fact]
@@ -3676,7 +3693,7 @@ public sealed partial class PatchTreeTests
         ui.Wait(50);
         ui.Expect("Muted.");
         ui.Input(Srui.InputKind.SpeakFocus);
-        ui.Expect("Bass tree view osc 1, muted (5)");
+        ui.Expect("Bass tree view osc 1, muted (6)");
         // Again, unmuted.
         ui.Press("f5");
         Assert.Equal(new SetMuted(1, false), link.Sent[^1]);
@@ -3696,14 +3713,14 @@ public sealed partial class PatchTreeTests
             : m))));
         ui.Wait(50);
         ui.Input(Srui.InputKind.SpeakFocus);
-        ui.Expect("Bass tree view osc 1 (x8), bypassed (6)");
+        ui.Expect("Bass tree view osc 1 (x8), bypassed (7)");
         // At one, nothing is said of it.
         link.Heard.Enqueue(new LinkEvent.Patched(1, new PatchMessage(2, Changed(m => m.Id == 1
             ? m with { Settings = [.. m.Settings, new Setting("autostack", new WholeValue(1, 1, 64))] }
             : m))));
         ui.Wait(50);
         ui.Input(Srui.InputKind.SpeakFocus);
-        ui.Expect("Bass tree view osc 1 (6)");
+        ui.Expect("Bass tree view osc 1 (7)");
     }
 
     [Fact]
@@ -3719,7 +3736,7 @@ public sealed partial class PatchTreeTests
         ui.Wait(50);
         ui.Expect("Bypassed.");
         ui.Input(Srui.InputKind.SpeakFocus);
-        ui.Expect("Bass tree view osc 1, bypassed, muted (5)");
+        ui.Expect("Bass tree view osc 1, bypassed, muted (6)");
         ui.Press("shift+f7");
         Assert.Equal(new ClearBypasses(), link.Sent[^1]);
         link.Heard.Enqueue(new LinkEvent.Replied(1, new Reply(2, 2, null, null)));
@@ -3747,7 +3764,7 @@ public sealed partial class PatchTreeTests
         ui.Wait(50);
         ui.Expect("Soloed; silenced lfo 1 and gain 1.");
         ui.Press("up");
-        ui.Expect("lfo 1, silenced (5)");
+        ui.Expect("lfo 1, silenced (6)");
     }
 
     [Fact]
@@ -4018,6 +4035,7 @@ public sealed class SampleTests
         ui.Press("tab");
         ui.Press("right");
         ui.Press("end");
+        ui.Press("up");
         ui.Expect("sample none");
         return (ui, link);
     }

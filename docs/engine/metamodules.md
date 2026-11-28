@@ -68,7 +68,7 @@ Why not a zone of a factor below 1: a zone lays out each port with the zone's sa
 
 ## 6. In the controller and the command line
 
-docs/controller/tree.md, sections 4 and 8.2: a metamodule has a "meta out" line and a governed module a "meta in" line, each with its connections inside; Shift from a module to a metamodule, in either order, governs. The command line: `connect <metamodule> meta <module> meta`, and `disconnect` and `delay` by the number `show` gives or "<metamodule> to <module>".
+docs/controller/tree.md, sections 4 and 8.2: a metamodule has a "meta out" line and every module one might govern a "meta in" line, last in the module, each with its connections inside; Shift from a module to a metamodule, in either order, governs. The command line: `connect <metamodule> meta <module> meta`, and `disconnect` and `delay` by the number `show` gives or "<metamodule> to <module>".
 
 ## 7. Tests
 
