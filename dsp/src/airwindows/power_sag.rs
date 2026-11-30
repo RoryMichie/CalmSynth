@@ -37,13 +37,13 @@ pub const INFO: Info = Info {
     title: "Power Sag",
     category: "airwindows/saturation",
     order: 362,
-    about: "Airwindows' Power Sag, as Surge XT carries it: an amplifier's power supply drooping under load, the sound fattened when quiet and thinned and pulled down as loud passages sag it, recovering after. Depth sets how much it sags, speed how quickly it follows.",
+    about: "Airwindows' Power Sag, ported directly from Surge XT. It imitates an amplifier's power supply drooping under load. Quiet sound is fattened, loud passages are thinned and pulled down as the supply sags, and it recovers afterwards. Depth sets how much it sags, and speed sets how quickly it follows.",
     parameters: &[
-        Parameter::plain("depth", 0.5, "How strongly loud sound sags the supply, from 0, never, to 1."),
+        Parameter::plain("depth", 0.5, "How strongly loud sound sags the supply, from 0 (never) to 1."),
         Parameter::plain(
             "speed",
             0.25,
-            "How long a stretch of sound the sag follows, from 0, a sample, quick, to 1, about 3900 samples, slow.",
+            "How long a stretch of sound the sag follows, from 0 (one sample, quick) to 1 (about 3900 samples, slow).",
         ),
     ],
     flush_denormals: false,

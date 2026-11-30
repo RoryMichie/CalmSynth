@@ -35,28 +35,24 @@ pub const INFO: Info = Info {
     title: "Bright Ambience",
     category: "airwindows/ambience",
     order: 220,
-    about: "Airwindows' Bright Ambience, as Surge XT carries it: a cloud of short, unfiltered echoes, hundreds of taps on a delay line at prime-numbered distances, that gives a sound a bright sense of space without the darkening of a usual reverb. Start sets how far off the first echoes are, length how many there are and so how long the cloud lasts, and feedback lets it carry on into a longer wash.",
+    about: "Airwindows' Bright Ambience, ported directly from Surge XT. It's a cloud of short, unfiltered echoes: hundreds of taps on a delay line at prime-numbered distances. It gives a sound a bright sense of space without the darkening of a typical reverb. Start sets how late the first echoes are. Length sets how many echoes there are, and so how long the cloud lasts. Feedback extends it into a longer wash.",
     parameters: &[
         Parameter::plain(
             "start",
             0.2,
-            "How far into the table of delays the taps begin, from 0, the shortest (a fraction of a millisecond), to 1, the latest (about three quarters of a second at 44.1 kHz).",
+            "How far into the table of delays the taps begin, from 0 (the shortest, a fraction of a millisecond) to 1 (the latest, about three quarters of a second at 44.1 kHz).",
         ),
         Parameter::plain(
             "length",
             0.2,
-            "How many taps are summed, from 0, one, to 1, 481: few give a short flutter, many a long, dense cloud.",
+            "How many taps are summed, from 0 (one tap) to 1 (481 taps). A few taps make a short flutter, and many make a long, dense cloud.",
         ),
         Parameter::plain(
             "feedback",
             0.0,
-            "How much of each side's echoes is fed back into the other side's line, from 0, none, to 1, the most.",
+            "How much of each channel's echoes is fed back into the other channel's delay line, from 0 (none) to 1 (the most).",
         ),
-        Parameter::plain(
-            "mix",
-            0.5,
-            "How much of the ambience is heard against the sound, from 0, dry, to 1, all ambience.",
-        ),
+        Parameter::plain("mix", 0.5, "How much of the ambience is in the output, from 0 (dry) to 1 (only ambience)."),
     ],
     flush_denormals: false,
     make: |_| Box::new(BrightAmbience::new()),

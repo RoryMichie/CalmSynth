@@ -48,7 +48,7 @@ pub const INFO: Info = Info {
     title: "Fire Amp",
     category: "airwindows/saturation",
     order: 312,
-    about: "Airwindows' Fire Amp, as Surge XT carries it: a bright, fierce lead guitar amp with its four-by-twelve cabinet, a dozen gain stages that each cut a little bass and overdrive a little, for a tight, cutting distortion that stays clear rather than woolly. For leads and hard rhythm parts, or any synth that wants to scream.",
+    about: "Airwindows' Fire Amp, ported directly from Surge XT. It's a bright, fierce lead guitar amp with a four-by-twelve cabinet. It has a dozen gain stages that each cut a little bass and overdrive a little, which gives a tight, cutting distortion that stays clear rather than muddy. Use it for leads and hard rhythm parts, or for any synth that needs to scream.",
     parameters: &[
         Parameter::plain(
             "gain",
@@ -58,14 +58,18 @@ pub const INFO: Info = Info {
         Parameter::plain(
             "tone",
             0.5,
-            "The amp's low pass, from 0, dark, to 1, open; it also sets the ultrasonic filters.",
+            "The amp's low pass, from 0 (dark) to 1 (open). It also sets the ultrasonic filters.",
         ),
         Parameter::plain(
             "output",
             0.5,
-            "The level out of the amp and cabinet, which also drives its last saturation and how much of the speakers' room is heard, from 0 to 1.",
+            "The output level of the amp and cabinet, from 0 to 1. It also sets how hard the last saturation stage is driven and how much of the speakers' room you hear.",
         ),
-        Parameter::plain("mix", 1.0, "How much of the amp is heard against the sound, from 0, dry, to 1, all amp."),
+        Parameter::plain(
+            "mix",
+            1.0,
+            "How much of the amp is in the output, from 0 (only the dry sound) to 1 (only the amp).",
+        ),
     ],
     flush_denormals: false,
     make: |rate| Box::new(FireAmp::new(rate)),

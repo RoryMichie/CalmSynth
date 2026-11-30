@@ -45,7 +45,7 @@ pub const INFO: Info = Info {
     title: "Compresaturator",
     category: "airwindows/dynamics",
     order: 40,
-    about: "Airwindows' Compresaturator, as Surge XT carries it: a soft sine saturator that, when it is pushed for long, gives way to compression, so short peaks are rounded and held notes are turned down instead of fuzzing. A way to get the loudness of clipping without its grit on sustained sound.",
+    about: "Airwindows' Compresaturator, ported directly from Surge XT. It's a soft sine saturator that switches to compression when it is pushed for a long time. Short peaks are rounded, and sustained notes are turned down instead of distorting. It's a way to get the loudness of clipping without its grit on sustained sound.",
     parameters: &[
         Parameter {
             name: "drive",
@@ -62,7 +62,7 @@ pub const INFO: Info = Info {
         Parameter::plain(
             "clamp",
             0.5,
-            "How strongly what is clipped off turns the drive down, from 0, a plain saturator, to 1.",
+            "How strongly the clipped-off part of the sound turns the drive down, from 0 (a plain saturator) to 1.",
         ),
         Parameter {
             name: "expand",
@@ -74,14 +74,14 @@ pub const INFO: Info = Info {
                 to_plain: |samples| libm::cbrtf((samples / 5000.0).max(0.0)),
                 from_plain: |c| c * c * c * 5000.0,
             },
-            about: "How long the compression remembers what was clipped, in samples, from 0 to 5000 (at least 50): longer holds it down longer and compresses more.",
+            about: "How long the compression remembers what was clipped, in samples, from 0 to 5000 (at least 50). Longer keeps the level down for longer and compresses more.",
         },
         Parameter::plain(
             "output",
             1.0,
-            "The output level, from 0 to 1, a gain (shown in dB as 20 log10 of it, 0 dB at 1).",
+            "The output level, from 0 to 1, as a gain. It is shown in dB as 20 log10 of the value, so 1 is 0 dB.",
         ),
-        Parameter::plain("mix", 1.0, "How much of the effect is heard against the dry sound, from 0 to 1."),
+        Parameter::plain("mix", 1.0, "How much of the effect is in the output, from 0 (dry) to 1."),
     ],
     flush_denormals: false,
     make: |_| Box::new(Compresaturator::new()),

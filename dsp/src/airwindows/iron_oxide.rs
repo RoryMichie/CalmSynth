@@ -66,7 +66,7 @@ pub const INFO: Info = Info {
     title: "Iron Oxide",
     category: "airwindows/tape",
     order: 461,
-    about: "Airwindows' Iron Oxide, as Surge XT carries it: a tape machine whose two speeds set how its head rounds the highs and how its low end bumps and thins, with saturation, flutter, and a dusty noise that follows the sound. Slow speeds sound worn and lo-fi; fast ones, clean and tight.",
+    about: "Airwindows' Iron Oxide, ported directly from Surge XT. It's a tape machine with two speed controls. One sets how the head rounds off the highs, and the other sets how the low end bumps and thins. It also has saturation, flutter, and a dusty noise that follows the sound. Slow speeds sound worn and lo-fi, and fast speeds sound clean and tight.",
     parameters: &[
         Parameter {
             name: "input gain",
@@ -78,19 +78,19 @@ pub const INFO: Info = Info {
             name: "tape high",
             rest: 0.562341325190349,
             unit: IPS,
-            about: "The tape speed for the highs, in inches per second, from 1.5 to 150: slow is dull, fast is bright.",
+            about: "The tape speed for the highs, in inches per second, from 1.5 to 150. Slow is dull, and fast is bright.",
         },
         Parameter {
             name: "tape low",
             rest: 0.562341325190349,
             unit: IPS,
-            about: "The tape speed for the lows, in inches per second, from 1.5 to 150: how its low end bumps and thins.",
+            about: "The tape speed for the lows, in inches per second, from 1.5 to 150. It sets how the low end bumps and thins.",
         },
-        Parameter::plain("flutter", 0.5, "How deep the tape's wobble in pitch is, from 0, steady, to 1."),
+        Parameter::plain("flutter", 0.5, "How deep the tape's pitch wobble is, from 0 (steady) to 1."),
         Parameter::plain(
             "noise",
             0.5,
-            "How much dusty noise there is, from 0 to 1; it follows how much the sound moves.",
+            "How much dusty noise there is, from 0 to 1. The noise follows how much the sound moves.",
         ),
         Parameter {
             name: "output gain",
@@ -101,7 +101,7 @@ pub const INFO: Info = Info {
         Parameter::plain(
             "mix",
             1.0,
-            "From 0, the tape inverted against the dry sound, through 0.5, dry, to 1, all tape.",
+            "From 0 (the tape, inverted, mixed with the dry sound) through 0.5 (only the dry sound) to 1 (only the tape).",
         ),
     ],
     flush_denormals: false,

@@ -36,10 +36,10 @@ pub const INFO: Info = Info {
     title: "Block Party",
     category: "airwindows/dynamics",
     order: 20,
-    about: "Airwindows' Block Party, as Surge XT carries it: a brickwall limiter in the manner of a broadcast one, two vari-mu limiters in a row that clamp hard and bring the level up as they do. Pound sets how far it is pushed, from a safety limiter to a squashed, pumping wall of sound.",
+    about: "Airwindows' Block Party, ported directly from Surge XT. It's a brickwall limiter in the style of a broadcast limiter: two vari-mu limiters in series that clamp hard and raise the level as they do. Pound sets how far it is pushed, from a safety limiter to a squashed, pumping wall of sound.",
     parameters: &[
-        Parameter::plain("pound", 0.0, "How hard it limits, from 0, catching only peaks, to 1, pounded flat."),
-        Parameter::plain("mix", 1.0, "How much of the effect is heard against the dry sound, from 0 to 1."),
+        Parameter::plain("pound", 0.0, "How hard it limits, from 0 (catching only peaks) to 1 (squashed flat)."),
+        Parameter::plain("mix", 1.0, "How much of the effect is in the output, from 0 (dry) to 1."),
     ],
     flush_denormals: false,
     make: |rate| Box::new(BlockParty::new(rate)),

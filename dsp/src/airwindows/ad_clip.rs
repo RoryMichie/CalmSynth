@@ -54,7 +54,7 @@ pub const INFO: Info = Info {
     title: "AD Clip",
     category: "airwindows/clipping",
     order: 10,
-    about: "Airwindows' AD Clip, as Surge XT carries it: a mastering clipper for loudness that keeps the punch and edge the clipping would take off, by adding back highs and lows made from what it cut. Boost drives it, soften trades a hard clip for a softer, fuller one, and enhance sets how much is put back.",
+    about: "Airwindows' AD Clip, ported directly from Surge XT. It's a mastering clipper for loudness. It keeps the punch and edge that clipping would remove, by adding back highs and lows made from what it cut. Boost drives it, soften trades a hard clip for a softer, fuller one, and enhance sets how much is added back.",
     parameters: &[
         Parameter {
             name: "boost",
@@ -66,23 +66,23 @@ pub const INFO: Info = Info {
                 to_plain: |db| db / 18.0,
                 from_plain: |a| a * 18.0,
             },
-            about: "How far the sound is pushed into the clip, in dB, from 0 to 18.",
+            about: "How hard the sound is driven into the clip, in dB, from 0 to 18.",
         },
         Parameter::plain(
             "soften",
             0.5,
-            "How soft the clip's edges are, from 0, hard, to 1, soft, with more of the restored lows.",
+            "How soft the clip's edges are, from 0 (hard) to 1 (soft, with more of the restored lows).",
         ),
         Parameter::plain(
             "enhance",
             0.5,
-            "How much of the edge and weight the clip took off is put back, from 0, none, to 1.",
+            "How much of the edge and weight that the clip removed is added back, from 0 (none) to 1.",
         ),
         Parameter::choice(
             "mode",
             0,
             &["normal", "gain matched", "clipped only"],
-            "Normal; gain matched, the boost taken back out after the clip; or clipped only, to hear just what the clip takes off.",
+            "Normal. Gain matched removes the boost again after the clip. Clipped only plays just what the clip removes.",
         ),
     ],
     flush_denormals: false,

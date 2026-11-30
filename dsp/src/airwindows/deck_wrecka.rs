@@ -40,11 +40,11 @@ pub const INFO: Info = Info {
     title: "Deck Wrecka",
     category: "airwindows/lo-fi",
     order: 170,
-    about: "Airwindows' Deck Wrecka, as Surge XT carries it: a tape deck falling apart, the sound thinned out and replaced with a rumbling, crackling, noisy low end made from the sound itself. A little roughs a sound up; all the way, it is barely held together.",
+    about: "Airwindows' Deck Wrecka, ported directly from Surge XT. It's a tape deck falling apart. The sound is thinned out and replaced with a rumbling, crackling, noisy low end made from the sound itself. A little roughens a sound. At full, the sound barely holds together.",
     parameters: &[Parameter::plain(
         "amount",
         0.0,
-        "How wrecked the deck is, from 0, the sound untouched, to 1, mostly noisy rumble.",
+        "How wrecked the deck is, from 0 (the sound unchanged) to 1 (mostly noisy rumble).",
     )],
     flush_denormals: false,
     make: |rate| Box::new(DeckWrecka::new(rate)),

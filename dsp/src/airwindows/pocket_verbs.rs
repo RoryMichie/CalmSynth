@@ -77,28 +77,28 @@ pub const INFO: Info = Info {
     title: "Pocket Verbs",
     category: "airwindows/ambience",
     order: 250,
-    about: "Airwindows' Pocket Verbs, as Surge XT carries it: six small, dense reverbs built from chains of allpass filters, from a chamber and a spring to a smooth, stretched smear and the endless Zarathustra, with a gate that lets the reverb fall away when the sound stops. It is for putting a sound in a space cheaply and characterfully, or, with the gate, for gated reverb on drums.",
+    about: "Airwindows' Pocket Verbs, ported directly from Surge XT. It has six small, dense reverbs built from chains of allpass filters, from a chamber and a spring to a smooth, stretched smear and the endless Zarathustra. A gate lets the reverb fade away when the sound stops. Use it to put a sound in a space cheaply and with character, or, with the gate, for gated reverb on drums.",
     parameters: &[
         Parameter::choice(
             "type",
             0,
             TYPES,
-            "Which reverb: chamber, spring, tiled, room, stretch (a smooth, unreal smear), or zarathustra (a space that rings on and on).",
+            "Which reverb: chamber, spring, tiled, room, stretch (a smooth, unreal smear), or zarathustra (a space that keeps ringing).",
         ),
         Parameter::plain(
             "size",
             0.5,
-            "How long the reverb's lines are, from 0, small, to 1; past about 0.69 every line is at its longest. A change takes a moment to settle.",
+            "How long the reverb's delay lines are, from 0 (small) to 1. Above about 0.69 every line is at its longest. A change takes a moment to settle.",
         ),
         Parameter::plain(
             "gate",
             0.0,
-            "How fast the reverb falls away when the sound gets quieter, from 0, never (no gate), to 1, at once.",
+            "How fast the reverb fades away when the sound gets quieter, from 0 (never, so no gate) to 1 (immediately).",
         ),
         Parameter::plain(
             "mix",
             0.5,
-            "How much of the reverb is heard against the sound, from 0, dry, to 1, all reverb; it also drives the reverb harder.",
+            "How much reverb is in the output, from 0 (dry) to 1 (all reverb). It also drives the reverb harder.",
         ),
     ],
     flush_denormals: false,

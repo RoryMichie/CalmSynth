@@ -46,22 +46,22 @@ pub const INFO: Info = Info {
     title: "Triple Spread",
     category: "airwindows/stereo",
     order: 440,
-    about: "Airwindows' Triple Spread, as Surge XT carries it: a widener that pitch-shifts the left channel one way and the right the other, splicing at zero crossings, and mixes the pair with the dry sound in the middle. Small spreads give a wide, chorus-like doubling; large ones a detuned, glitchy shimmer.",
+    about: "Airwindows' Triple Spread, ported directly from Surge XT. It's a widener that pitch-shifts the left channel one way and the right channel the other, splicing at zero crossings. It mixes the pair with the dry sound in the middle. Small spreads give a wide, chorus-like doubling. Large spreads give a detuned, glitchy shimmer.",
     parameters: &[
         Parameter::plain(
             "spread",
             0.5,
-            "How far apart the two channels are shifted, from 0 to 1: at 0.5 neither is shifted, and towards either end the left goes one way and the right the other, up to about a semitone and a half.",
+            "How far apart the two channels are shifted, from 0 to 1. At 0.5 neither is shifted. Towards either end, the left goes one way and the right the other, up to about a semitone and a half.",
         ),
         Parameter::plain(
             "tighten",
             0.5,
-            "How short the splicing buffer is, from 0, long and smooth (about a second and a half), to 1, a few samples and grainy; higher also favours the most recent zero crossings for splices.",
+            "How short the splicing buffer is, from 0 (long and smooth, about a second and a half) to 1 (a few samples, grainy). Higher values also favour the most recent zero crossings for splices.",
         ),
         Parameter::plain(
             "mix",
             0.5,
-            "How much of the shifted sound is heard against the dry, from 0, dry, to 1, all shifted.",
+            "How much of the shifted sound is in the output, from 0 (dry) to 1 (all shifted).",
         ),
     ],
     flush_denormals: false,

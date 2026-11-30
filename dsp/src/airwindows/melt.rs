@@ -50,27 +50,27 @@ pub const INFO: Info = Info {
     title: "Melt",
     category: "airwindows/ambience",
     order: 240,
-    about: "Airwindows' Melt, as Surge XT carries it: thirty slowly creeping echoes summed into a smeared, wobbling, melting copy of the sound, somewhere between a chorus, a reverb, and a tape left in the sun. Depth sets how slowly and how far the echoes creep, range how long they are.",
+    about: "Airwindows' Melt, ported directly from Surge XT. It sums thirty echoes whose delay times drift slowly. The result is a smeared, wobbling, melting copy of the sound, somewhere between a chorus, a reverb, and a tape left in the sun. Depth sets how slowly and how far the echoes drift, and range sets how long they are.",
     parameters: &[
         Parameter::plain(
             "depth",
             0.25,
-            "How far the echoes creep and how slowly, from 0, quickly over the whole range, to 1, held almost still at its longest.",
+            "How far and how slowly the echoes drift, from 0 (quickly over the whole range) to 1 (almost fixed at the longest time).",
         ),
         Parameter::plain(
             "range",
             0.75,
-            "How long the echoes are, from 0, a few milliseconds, to 1, up to about a third of a second.",
+            "How long the echoes are, from 0 (a few milliseconds) to 1 (up to about a third of a second).",
         ),
         Parameter::plain(
             "output",
             1.0,
-            "The level of the melted sound, from 0, silent, to 1, the plugin's full level (shown as 0 dB, -inf at 0).",
+            "The level of the melted sound, from 0 (silent) to 1 (the plugin's full level). The plugin shows 1 as 0 dB and 0 as -inf.",
         ),
         Parameter::plain(
             "mix",
             1.0,
-            "How much of the melted sound is heard against the dry, from 0, dry, to 1, all melted.",
+            "How much of the melted sound is in the output, from 0 (only the dry sound) to 1 (only the melted sound).",
         ),
     ],
     flush_denormals: false,

@@ -31,18 +31,18 @@ pub const INFO: Info = Info {
     title: "Unbox",
     category: "airwindows/saturation",
     order: 395,
-    about: "Airwindows' Unbox, as Surge XT carries it: distorts the sound and keeps only part of what the distortion changed, taking away the boxy, closed-in quality of a saturated sound while keeping its weight. Opens up and warms a sound in an unusual way.",
+    about: "Airwindows' Unbox, ported directly from Surge XT. It distorts the sound and keeps only part of what the distortion changed. This removes the boxy, closed-in quality of a saturated sound while keeping its weight. It opens up and warms a sound in an unusual way.",
     parameters: &[
         Parameter::plain(
             "input",
             0.5,
-            "The level going in, from 0, silent, through 0.5, as it comes, to 1, doubled (the plugin shows it in dB).",
+            "The input level: 0 is silent, 0.5 is unchanged, and 1 is doubled (the plugin shows it in dB).",
         ),
         Parameter::plain("amount", 0.0, "How hard it is driven and how far it averages, from 0 to 1."),
         Parameter::plain(
             "output",
             0.5,
-            "The level coming out, from 0, silent, through 0.5, as it comes, to 1, doubled (the plugin shows it in dB).",
+            "The output level: 0 is silent, 0.5 is unchanged, and 1 is doubled (the plugin shows it in dB).",
         ),
     ],
     flush_denormals: false,

@@ -75,19 +75,23 @@ pub const INFO: Info = Info {
     title: "Apicolypse",
     category: "airwindows/saturation",
     order: 270,
-    about: "Airwindows' Apicolypse, as Surge XT carries it: the punchy, forward colour of a classic American console channel, its tone from a short level-dependent convolution, its overdrive a sine that skips up to a threshold and then breaks up, grungy and saggy, when pushed. For aggressive drums and guitars that want to come forward.",
+    about: "Airwindows' Apicolypse, ported directly from Surge XT. It has the punchy, forward colour of a classic American console channel. Its tone comes from a short level-dependent convolution. Its overdrive is a sine that skips up to a threshold and then breaks up, grungy and saggy, when pushed. Use it on aggressive drums and guitars that need to come forward.",
     parameters: &[
         Parameter::plain(
             "hardness",
             0.7,
-            "Where the overdrive starts, from 0, at once and soft, to 1, only at full scale and hard.",
+            "Where the overdrive starts, from 0 (immediately, and soft) to 1 (only at full scale, and hard).",
         ),
         Parameter::plain("personality", 0.3333333, "How much of the console's tone colour is added, from 0 to 1."),
-        Parameter::plain("drive", 0.3333333, "How hard the sound is driven in, from 0 to 1; a third is unity."),
+        Parameter::plain(
+            "drive",
+            0.3333333,
+            "How hard the sound is driven into it, from 0 to 1. One third is unity gain.",
+        ),
         Parameter::plain(
             "output",
             1.0,
-            "The level after it, from 0, silent, to 1, as it comes (the plugin shows it in dB).",
+            "The output level, from 0 (silent) to 1 (unchanged). The plugin shows it in dB.",
         ),
     ],
     flush_denormals: false,

@@ -42,7 +42,7 @@ pub const INFO: Info = Info {
     title: "To Vinyl",
     category: "airwindows/lo-fi",
     order: 195,
-    about: "Airwindows' To Vinyl, as Surge XT carries it: what a mix needs before it is cut to a record, a steep high pass on the middle and a steeper one on the sides so that the bass is mono, a de-esser that softens harsh highs, and a gentle softening of the highs as a worn groove has. Used lightly, it tightens the low end and takes the edge off; pushed, it is a worn record.",
+    about: "Airwindows' To Vinyl, ported directly from Surge XT. It does what a mix needs before it is cut to a record. It has a steep high pass on the middle and a steeper one on the sides, so that the bass is mono. It also has a de-esser that softens harsh highs, and a gentle softening of the highs like a worn groove. Used lightly, it tightens the low end and softens harshness. Pushed hard, it sounds like a worn record.",
     parameters: &[
         Parameter {
             name: "mid highpass",
@@ -66,17 +66,17 @@ pub const INFO: Info = Info {
                 to_plain: |hz| libm::sqrtf((hz - 10.0).max(0.0) / 290.0),
                 from_plain: |b| b * b * 290.0 + 10.0,
             },
-            about: "Where the steep high pass on the sides (left less right) begins, in hertz, from 10 to 300: above the middle's, so that the bass is mono.",
+            about: "Where the steep high pass on the sides (left minus right) begins, in hertz, from 10 to 300. Set it above the middle's so that the bass is mono.",
         },
         Parameter::plain(
             "hf limiter",
             0.33,
-            "How strongly sharp high frequencies are softened, a de-esser, from 0, not at all, to 1.",
+            "How strongly sharp high frequencies are softened, from 0 (not at all) to 1. This is a de-esser.",
         ),
         Parameter::plain(
             "groove wear",
             0.1,
-            "How worn the groove is, softening the highs, more in the middle than the sides, from 0 to 1.",
+            "How worn the groove is, from 0 to 1. It softens the highs, more in the middle than on the sides.",
         ),
     ],
     flush_denormals: false,

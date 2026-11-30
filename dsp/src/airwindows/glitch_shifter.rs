@@ -54,7 +54,7 @@ pub const INFO: Info = Info {
     title: "Glitch Shifter",
     category: "airwindows/pitch",
     order: 500,
-    about: "Airwindows' Glitch Shifter, as Surge XT carries it: a pitch shifter that splices its buffer where the sound crosses zero, choosing the crossing most like where it is, so that it can shift with surprisingly few artefacts on simple sounds and glitch, stutter and warble on everything else. Tighten narrows the buffer for quick, choppy splices; feedback makes it shift on and on, up or down in a spiral.",
+    about: "Airwindows' Glitch Shifter, ported directly from Surge XT. It's a pitch shifter that splices its buffer where the sound crosses zero, and picks the crossing that is most similar to its current position. On simple sounds it shifts with surprisingly few artefacts. On everything else it glitches, stutters and warbles. Tighten shortens the buffer for quick, choppy splices. Feedback shifts the sound again and again, so the pitch spirals up or down.",
     parameters: &[
         Parameter {
             name: "pitch",
@@ -66,27 +66,27 @@ pub const INFO: Info = Info {
                 to_plain: |semitones| (semitones + 12.5) / 24.999,
                 from_plain: |a| a * 24.999 - 12.5,
             },
-            about: "How far the pitch is shifted, in semitones, from -12 to 12, rounded to the nearest semitone; trim tunes between them.",
+            about: "How far the pitch is shifted, in semitones, from -12 to 12, rounded to the nearest semitone. Use trim to tune between semitones.",
         },
         Parameter::plain(
             "trim",
             0.5,
-            "A fine shift added to the pitch, from 0 to 1: at 0.5 none, at 0 an octave down, at 1 an octave up (shown as -100% to 100%).",
+            "A fine shift added to the pitch, from 0 to 1. 0.5 is no shift, 0 is an octave down, and 1 is an octave up. It is shown as -100% to 100%.",
         ),
         Parameter::plain(
             "tighten",
             0.5,
-            "How short the buffer is and how strongly it prefers recent crossings, from 0, long and smooth (65536 samples), to 1, very short and choppy (6 samples).",
+            "How short the buffer is and how strongly it prefers recent crossings, from 0 (long and smooth, 65536 samples) to 1 (very short and choppy, 6 samples).",
         ),
         Parameter::plain(
             "feedback",
             0.0,
-            "How much of the shifted sound is fed back into the buffer, from 0, none, to 1, two thirds: a spiral of shifts.",
+            "How much of the shifted sound is fed back into the buffer, from 0 (none) to 1 (two thirds). The feedback is shifted again each time, so the pitch spirals.",
         ),
         Parameter::plain(
             "mix",
             0.5,
-            "How much of the shifted sound is heard against the sound, from 0, dry, to 1, all shifted.",
+            "How much of the shifted sound is in the output, from 0 (only the dry sound) to 1 (only the shifted sound).",
         ),
     ],
     flush_denormals: false,

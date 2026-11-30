@@ -37,17 +37,17 @@ pub const INFO: Info = Info {
     title: "Hombre",
     category: "airwindows/filter",
     order: 420,
-    about: "Airwindows' Hombre, as Surge XT carries it: a hollow, boxy colouring made of a few very short echoes, added and taken away, for the sound of an old recording or a voice through a cardboard tube. Voicing moves the colour, slowly and smoothly.",
+    about: "Airwindows' Hombre, ported directly from Surge XT. It's a hollow, boxy colouring made of a few very short echoes, some added and some subtracted. It sounds like an old recording or a voice through a cardboard tube. Voicing moves the colour slowly and smoothly.",
     parameters: &[
         Parameter::plain(
             "voicing",
             0.421,
-            "Where the hollow colour sits, from 0, the shortest echoes and highest notches, to 1, the longest and lowest; it glides there over a few tenths of a second.",
+            "Where the hollow colour sits, from 0 (the shortest echoes and highest notches) to 1 (the longest echoes and lowest notches). It glides to a new value over a few tenths of a second.",
         ),
         Parameter::plain(
             "mix",
             0.5,
-            "How much of the coloured sound is heard against the dry, from 0, dry, to 1, all coloured.",
+            "How much of the coloured sound is in the output, from 0 (only the dry sound) to 1 (only the coloured sound).",
         ),
     ],
     flush_denormals: false,

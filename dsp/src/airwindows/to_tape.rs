@@ -50,7 +50,7 @@ pub const INFO: Info = Info {
     title: "To Tape",
     category: "airwindows/tape",
     order: 462,
-    about: "Airwindows' To Tape, as Surge XT carries it: a whole tape machine in one, with a gentle saturation that flattens peaks softly, a low resonant head bump that fattens the bass, softened highs, a wow and flutter that wobbles the pitch, and a soft clip at the end. Put it on anything to make it sound recorded to tape and played back.",
+    about: "Airwindows' To Tape, ported directly from Surge XT. It's a whole tape machine in one effect. It has a gentle saturation that flattens peaks softly, a low resonant head bump that fattens the bass, softened highs, wow and flutter that wobble the pitch, and a soft clip at the end. Put it on anything to make it sound as if it was recorded to tape and played back.",
     parameters: &[
         Parameter {
             name: "input gain",
@@ -61,13 +61,13 @@ pub const INFO: Info = Info {
         Parameter::plain(
             "soften",
             0.5,
-            "How much the highs are rounded off, loud high frequencies more than quiet ones, from 0 to 1.",
+            "How much the highs are rounded off, from 0 to 1. Loud high frequencies are rounded more than quiet ones.",
         ),
         Parameter::plain("head bump", 0.5, "How much of the tape head's low resonance is added, from 0 to 1."),
         Parameter::plain(
             "flutter",
             0.5,
-            "How deep the tape's wobble in pitch is, from 0, steady, to 1, a deep and wandering wow.",
+            "How deep the tape's pitch wobble is, from 0 (steady) to 1 (a deep, wandering wow).",
         ),
         Parameter {
             name: "output gain",
@@ -75,7 +75,7 @@ pub const INFO: Info = Info {
             unit: DB,
             about: "The level after the tape, in dB, from -12 to 12.",
         },
-        Parameter::plain("mix", 1.0, "How much of the tape is heard against the sound, from 0, dry, to 1, all tape."),
+        Parameter::plain("mix", 1.0, "How much of the tape sound is in the output, from 0 (dry) to 1 (all tape)."),
     ],
     flush_denormals: false,
     make: |rate| Box::new(ToTape::new(rate)),

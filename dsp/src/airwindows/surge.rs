@@ -36,10 +36,14 @@ pub const INFO: Info = Info {
     title: "Surge",
     category: "airwindows/dynamics",
     order: 120,
-    about: "Airwindows' Surge, as Surge XT carries it: a compressor whose gain moves on a smooth, accelerating envelope, so loud sound is drawn down and swells back in a slow, elastic way instead of clamping. Good for a pumping, breathing feel on pads, loops, and mixes.",
+    about: "Airwindows' Surge, ported directly from Surge XT. It's a compressor whose gain moves on a smooth, accelerating envelope. Loud sound is pulled down and swells back slowly and elastically instead of being clamped. It's good for a pumping, breathing feel on pads, loops, and mixes.",
     parameters: &[
-        Parameter::plain("amount", 0.0, "How strongly it draws the sound down, from 0, untouched, to 1."),
-        Parameter::plain("mix", 1.0, "How much of the effect is heard against the dry sound, from 0 to 1."),
+        Parameter::plain("amount", 0.0, "How strongly it pulls the sound down, from 0 (no change) to 1."),
+        Parameter::plain(
+            "mix",
+            1.0,
+            "How much of the effect is in the output compared with the dry sound, from 0 to 1.",
+        ),
     ],
     flush_denormals: false,
     make: |rate| Box::new(Surge::new(rate)),

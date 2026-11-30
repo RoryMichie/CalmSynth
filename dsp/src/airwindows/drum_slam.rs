@@ -33,7 +33,7 @@ pub const INFO: Info = Info {
     title: "Drum Slam",
     category: "airwindows/dynamics",
     order: 46,
-    about: "Airwindows' Drum Slam, as Surge XT carries it: a heavy drum crusher that splits the sound into lows, mids, and highs and saturates each its own way, the mids slammed hardest. Makes drums fat, loud, and aggressive, a dirty compression without any compressor.",
+    about: "Airwindows' Drum Slam, ported directly from Surge XT. It's a heavy drum crusher. It splits the sound into lows, mids, and highs and saturates each one differently, with the mids hit hardest. It makes drums fat, loud, and aggressive: a dirty compression without any compressor.",
     parameters: &[
         Parameter {
             name: "drive",
@@ -50,9 +50,9 @@ pub const INFO: Info = Info {
         Parameter::plain(
             "output",
             1.0,
-            "The output level, from 0 to 1, a gain (shown in dB as 20 log10 of it, 0 dB at 1).",
+            "The output level, from 0 to 1, as a gain. It is shown in dB as 20 log10 of the value, so 1 is 0 dB.",
         ),
-        Parameter::plain("mix", 1.0, "How much of the effect is heard against the dry sound, from 0 to 1."),
+        Parameter::plain("mix", 1.0, "How much of the effect is in the output, from 0 (dry) to 1."),
     ],
     flush_denormals: false,
     make: |rate| Box::new(DrumSlam::new(rate)),

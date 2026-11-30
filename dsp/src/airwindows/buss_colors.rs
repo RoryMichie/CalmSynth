@@ -45,7 +45,7 @@ pub const INFO: Info = Info {
     title: "Buss Colors",
     category: "airwindows/saturation",
     order: 285,
-    about: "Airwindows' Buss Colors, as Surge XT carries it: the sound of eight real mixing consoles' busses, each a short impulse that shifts as the console is driven harder, with a gentle saturation around it. Gives a mix the tone and glue of a desk: dark, rock, lush, vibe, holo, punch, steel, or tube.",
+    about: "Airwindows' Buss Colors, ported directly from Surge XT. It's the sound of the busses of eight real mixing consoles. Each is a short impulse that shifts as the console is driven harder, with a gentle saturation around it. It gives a mix the tone and glue of a mixing desk: dark, rock, lush, vibe, holo, punch, steel, or tube.",
     parameters: &[
         Parameter::choice(
             "color",
@@ -77,7 +77,7 @@ pub const INFO: Info = Info {
             },
             about: "The level after the console, in the plugin's dB, from -18 to 18.",
         },
-        Parameter::plain("mix", 1.0, "How much of the console is heard against the sound, from 0, dry, to 1."),
+        Parameter::plain("mix", 1.0, "How much of the console sound is in the output, from 0 (dry) to 1."),
     ],
     flush_denormals: false,
     make: |rate| Box::new(BussColors::new(rate)),

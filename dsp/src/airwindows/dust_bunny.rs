@@ -36,11 +36,11 @@ pub const INFO: Info = Info {
     title: "Dust Bunny",
     category: "airwindows/noise",
     order: 180,
-    about: "Airwindows' Dust Bunny, as Surge XT carries it: crackle and dust like an old record's, made by dropping out single samples of the sound itself according to their exact values, so that it follows the sound and is silent in silence. A little is a faint sprinkle of clicks; all the way it is a gritty, broken crackle.",
+    about: "Airwindows' Dust Bunny, ported directly from Surge XT. It adds crackle and dust like an old record's. It works by dropping out single samples of the sound itself according to their exact values, so it follows the sound and is silent during silence. A little is a faint sprinkle of clicks. At full, it is a gritty, broken crackle.",
     parameters: &[Parameter::plain(
         "amount",
         0.0,
-        "How much dust, from 0, a faint sprinkle of clicks, to 1, a dense crackle.",
+        "How much dust, from 0 (a faint sprinkle of clicks) to 1 (a dense crackle).",
     )],
     flush_denormals: false,
     make: |_| Box::new(DustBunny::new()),

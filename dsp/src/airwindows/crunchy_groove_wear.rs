@@ -20,13 +20,17 @@ pub const INFO: Info = Info {
     title: "Crunchy Groove Wear",
     category: "airwindows/lo-fi",
     order: 150,
-    about: "Airwindows' Crunchy Groove Wear, as Surge XT carries it: the worn record groove of Groove Wear with an edge, its stages of softening replacing the sound rather than blending with it, so that the highs are dulled with a gritty, distorted bite.",
+    about: "Airwindows' Crunchy Groove Wear, ported directly from Surge XT. It's the worn record groove of Groove Wear with an edge. Its softening stages replace the sound rather than blending with it, so the highs are dulled with a gritty, distorted bite.",
     parameters: &[
-        Parameter::plain("amount", 0.064, "How worn the groove is, how much of the highs are softened, from 0 to 1."),
+        Parameter::plain(
+            "amount",
+            0.064,
+            "How worn the groove is, which sets how much the highs are softened, from 0 to 1.",
+        ),
         Parameter::plain(
             "mix",
             1.0,
-            "How many of the four stages of wear are heard, each added in turn, from 0, dry, to 1, all four.",
+            "How many of the four stages of wear are in the output, added one after another, from 0 (dry) to 1 (all four).",
         ),
     ],
     flush_denormals: false,

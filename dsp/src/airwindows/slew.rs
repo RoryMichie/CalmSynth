@@ -24,11 +24,11 @@ pub const INFO: Info = Info {
     title: "Slew 1",
     category: "airwindows/clipping",
     order: 113,
-    about: "Airwindows' Slew 1, as Surge XT carries it: a slew clipper that limits how fast the wave may move, softening loud highs into triangle-like shapes while lows pass untouched. A gentle way to tame harsh treble or add a dark, rounded grit.",
+    about: "Airwindows' Slew 1, ported directly from Surge XT. It's a slew clipper that limits how fast the wave can move. Loud highs are softened into triangle-like shapes, while lows pass unchanged. It's a gentle way to tame harsh treble or add a dark, rounded grit.",
     parameters: &[Parameter::plain(
         "clamping",
         0.0,
-        "How tightly the movement is limited, from 0, hardly at all, to 1, nearly frozen.",
+        "How tightly the movement is limited, from 0 (hardly at all) to 1 (nearly frozen).",
     )],
     flush_denormals: false,
     make: |rate| Box::new(Slew::new(rate)),

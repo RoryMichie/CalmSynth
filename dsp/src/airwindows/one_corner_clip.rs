@@ -37,7 +37,7 @@ pub const INFO: Info = Info {
     title: "One Corner Clip",
     category: "airwindows/clipping",
     order: 70,
-    about: "Airwindows' One Corner Clip, as Surge XT carries it: a clipper whose edge is rounded by one smooth corner drawn from the sample before, with separate thresholds for the top and bottom of the wave. Clean and transparent loudness, or lopsided grit with the two thresholds apart.",
+    about: "Airwindows' One Corner Clip, ported directly from Surge XT. It's a clipper that rounds its edge with one smooth corner, which it calculates from the previous sample. It has separate thresholds for the top and bottom of the wave. It gives clean, transparent loudness, or an asymmetric grit when the two thresholds are different.",
     parameters: &[
         Parameter {
             name: "input",
@@ -54,15 +54,19 @@ pub const INFO: Info = Info {
         Parameter::plain(
             "+ threshold",
             0.966,
-            "Where the top of the wave is clipped, a level from 0 to 1 (shown in dB as 20 log10 of it).",
+            "The level where the top of the wave is clipped, from 0 to 1. It is shown in dB, as 20 log10 of this value.",
         ),
         Parameter::plain(
             "- threshold",
             0.966,
-            "Where the bottom of the wave is clipped, a level from 0 to 1 (shown in dB as 20 log10 of it).",
+            "The level where the bottom of the wave is clipped, from 0 to 1. It is shown in dB, as 20 log10 of this value.",
         ),
-        Parameter::plain("voicing", 0.618, "How soft the corner is, from 0, a hard clip, to 1, softest."),
-        Parameter::plain("mix", 1.0, "How much of the clipped sound is heard against the dry, from 0 to 1."),
+        Parameter::plain("voicing", 0.618, "How soft the corner is, from 0 (a hard clip) to 1 (softest)."),
+        Parameter::plain(
+            "mix",
+            1.0,
+            "How much of the clipped sound is in the output, from 0 (only the dry sound) to 1.",
+        ),
     ],
     flush_denormals: false,
     make: |rate| Box::new(OneCornerClip::new(rate)),

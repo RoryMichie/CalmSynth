@@ -29,14 +29,14 @@ pub const INFO: Info = Info {
     title: "Mackity",
     category: "airwindows/saturation",
     order: 353,
-    about: "Airwindows' Mackity, as Surge XT carries it: the sound of driving a Mackie mixer's channel, a warm, slightly dark saturation that rounds peaks off with a gentle fifth-power curve between two soft high-frequency roll-offs. Turn up the in trim to push it.",
+    about: "Airwindows' Mackity, ported directly from Surge XT. It's the sound of an overdriven Mackie mixer channel: a warm, slightly dark saturation. It rounds off peaks with a gentle fifth-power curve, which sits between two soft high-frequency roll-offs. Turn up in trim to drive it harder.",
     parameters: &[
         Parameter::plain(
             "in trim",
             0.1,
-            "How hard the channel is driven, from 0 to 1: the gain is (10 times it) squared, so 0.1 is unity and 1 a gain of 100.",
+            "How hard the channel is driven, from 0 to 1. The gain is (10 times this value) squared, so 0.1 is unity gain and 1 is a gain of 100.",
         ),
-        Parameter::plain("out pad", 1.0, "The level afterwards, as a gain from 0 to 1."),
+        Parameter::plain("out pad", 1.0, "The output level, as a gain from 0 to 1."),
     ],
     flush_denormals: false,
     make: |rate| Box::new(Mackity::new(rate)),

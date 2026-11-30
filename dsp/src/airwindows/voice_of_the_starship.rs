@@ -45,14 +45,14 @@ pub const INFO: Info = Info {
     title: "Voice Of The Starship",
     category: "airwindows/noise",
     order: 210,
-    about: "Airwindows' Voice Of The Starship, as Surge XT carries it: a noise of its own, in place of the sound, from a deep space rumble like a starship's engines to a bright hiss. The algorithm sets how deep and booming it is, the filter how dark.",
+    about: "Airwindows' Voice Of The Starship, ported directly from Surge XT. It's a noise generator that replaces the incoming sound, from a deep space rumble like a starship's engines to a bright hiss. The algorithm sets how deep and booming it is, and the filter sets how dark it is.",
     parameters: &[
-        Parameter::plain("filter", 0.5, "How bright the noise is, from 0, a dark rumble, to 1, open."),
+        Parameter::plain("filter", 0.5, "How bright the noise is, from 0 (a dark rumble) to 1 (open)."),
         Parameter::choice(
             "algorithm",
             0,
             TYPES,
-            "The kind of noise, how often its walk is pulled back to the middle, from type 1, the most often, a bright hiss, to type 17, the most rarely, a deep and booming rumble.",
+            "The kind of noise, set by how often its random walk is pulled back to the middle. Type 1 pulls it back most often, for a bright hiss. Type 17 pulls it back least often, for a deep, booming rumble.",
         ),
     ],
     flush_denormals: false,

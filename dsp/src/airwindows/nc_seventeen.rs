@@ -34,7 +34,7 @@ pub const INFO: Info = Info {
     title: "NC-17",
     category: "airwindows/saturation",
     order: 360,
-    about: "Airwindows' NC-17, as Surge XT carries it: a loudness maximiser and distortion that saturates lows and highs apart and then together, each holding back and adding a little second harmonic the harder it is driven. Turned up, it makes a sound dense, loud and filthy; turned down, it is a gentle warmth.",
+    about: "Airwindows' NC-17, ported directly from Surge XT. It's a loudness maximiser and distortion. It saturates the lows and highs separately and then together. The harder each stage is driven, the more it holds back and the more second harmonic it adds. At high settings it makes a sound dense, loud and dirty. At low settings it adds a gentle warmth.",
     parameters: &[
         Parameter {
             name: "louder",
@@ -51,7 +51,7 @@ pub const INFO: Info = Info {
         Parameter::plain(
             "output",
             1.0,
-            "The level after it, from 0, silent, to 1, as it comes (the plugin shows it in dB).",
+            "The output level, from 0 (silent) to 1 (unity gain). The plugin shows it in dB.",
         ),
     ],
     flush_denormals: false,

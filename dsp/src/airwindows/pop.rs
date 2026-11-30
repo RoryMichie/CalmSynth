@@ -37,15 +37,19 @@ pub const INFO: Info = Info {
     title: "Pop",
     category: "airwindows/dynamics",
     order: 90,
-    about: "Airwindows' Pop, as Surge XT carries it: a fast, aggressive compressor that makes drums and percussive sounds jump out, with a thickening blend of a short delay that comes in as it compresses. One control sets how hard it works, from a gentle lift to a squashed, punchy crack.",
+    about: "Airwindows' Pop, ported directly from Surge XT. It's a fast, aggressive compressor that makes drums and percussive sounds stand out. It blends in a short delay as it compresses, which thickens the sound. One control sets how hard it works, from a gentle boost to a squashed, punchy crack.",
     parameters: &[
-        Parameter::plain("amount", 0.3, "How hard it compresses, from 0, gentle, to 1, squashed and punchy."),
+        Parameter::plain("amount", 0.3, "How hard it compresses, from 0 (gentle) to 1 (squashed and punchy)."),
         Parameter::plain(
             "output",
             1.0,
-            "The output level, from 0 to 1, a gain (shown in dB as 20 log10 of it, 0 dB at 1).",
+            "The output level, as a gain from 0 to 1. In dB it is 20 log10 of the value, so 1 is 0 dB.",
         ),
-        Parameter::plain("mix", 1.0, "How much of the effect is heard against the dry sound, from 0 to 1."),
+        Parameter::plain(
+            "mix",
+            1.0,
+            "How much of the effect is in the output compared with the dry sound, from 0 to 1.",
+        ),
     ],
     flush_denormals: false,
     make: |rate| Box::new(Pop::new(rate)),

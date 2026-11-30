@@ -40,9 +40,9 @@ pub const INFO: Info = Info {
     title: "Chrome Oxide",
     category: "airwindows/tape",
     order: 460,
-    about: "Airwindows' Chrome Oxide, as Surge XT carries it: the sound of cheap chrome cassette tape pushed too hard, crunchy, noisy, fluttering highs over a fat, overdriven bass. Intensity drives it, bias shifts the flutter and noise.",
+    about: "Airwindows' Chrome Oxide, ported directly from Surge XT. It's the sound of cheap chrome cassette tape pushed too hard: crunchy, noisy, fluttering highs over a fat, overdriven bass. Intensity drives it, and bias shifts the flutter and noise.",
     parameters: &[
-        Parameter::plain("intensity", 0.5, "How hard the tape is driven, from 0, clean-ish, to 1, crushed."),
+        Parameter::plain("intensity", 0.5, "How hard the tape is driven, from 0 (fairly clean) to 1 (crushed)."),
         Parameter::plain(
             "bias",
             0.5,

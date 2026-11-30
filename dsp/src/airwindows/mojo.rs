@@ -25,7 +25,7 @@ pub const INFO: Info = Info {
     title: "Mojo",
     category: "airwindows/saturation",
     order: 355,
-    about: "Airwindows' Mojo, as Surge XT carries it: a saturator that leaves quiet sound almost untouched and rounds loud peaks off very softly, then, pushed harder, folds them back over for a brighter grit. Thickens a sound without the edge of a clipper.",
+    about: "Airwindows' Mojo, ported directly from Surge XT. It's a saturator that leaves quiet sound almost unchanged and rounds off loud peaks very softly. When driven harder, it folds the peaks back over for a brighter grit. It thickens a sound without the harshness of a clipper.",
     parameters: &[Parameter {
         name: "input gain",
         rest: 0.5,

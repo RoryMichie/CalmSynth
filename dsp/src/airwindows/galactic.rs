@@ -41,28 +41,32 @@ pub const INFO: Info = Info {
     title: "Galactic",
     category: "airwindows/ambience",
     order: 227,
-    about: "Airwindows' Galactic, as Surge XT carries it: a huge, dark reverb of twelve delay lines in three blocks, fed back, its predelay swept slowly for a gentle chorus in the tail. It goes on and on, filling the space behind a sound; replace sets how soon the tail turns over to new sound, and size how vast the space is.",
+    about: "Airwindows' Galactic, ported directly from Surge XT. It's a huge, dark reverb made of twelve delay lines in three blocks with feedback. Its predelay is swept slowly, which adds a gentle chorus to the tail. The tail lasts a very long time and fills the space behind a sound. Replace sets how soon new sound replaces the tail, and size sets how large the space is.",
     parameters: &[
         Parameter::plain(
             "replace",
             0.5,
-            "How soon the tail gives way to what comes in: at 0 it holds on longest, at 1 it turns over fastest, from 0 to 1.",
+            "How soon new sound replaces the tail, from 0 to 1. At 0 the tail lasts longest, and at 1 it is replaced fastest.",
         ),
-        Parameter::plain("brightness", 0.5, "The low pass before and after the reverb, from 0, very dark, to 1, open."),
+        Parameter::plain(
+            "brightness",
+            0.5,
+            "The low pass before and after the reverb, from 0 (very dark) to 1 (open).",
+        ),
         Parameter::plain(
             "modulation",
             0.5,
-            "How fast the predelay's vibrato sweeps, from 0, still, to 1: a slow drift of pitch through the tail.",
+            "How fast the predelay's vibrato sweeps, from 0 (no movement) to 1. It adds a slow pitch drift to the tail.",
         ),
         Parameter::plain(
             "size",
             1.0,
-            "How long the delay lines are, from 0, a small room, to 1, the plugin's vast space.",
+            "How long the delay lines are, from 0 (a small room) to 1 (the plugin's largest space).",
         ),
         Parameter::plain(
             "mix",
             1.0,
-            "How much of the reverb is heard against the sound, from 0, dry, to 1, all reverb.",
+            "How much of the reverb is in the output, from 0 (only the dry sound) to 1 (only the reverb).",
         ),
     ],
     flush_denormals: false,

@@ -36,23 +36,23 @@ pub const INFO: Info = Info {
     title: "Pressure",
     category: "airwindows/dynamics",
     order: 100,
-    about: "Airwindows' Pressure, as Surge XT carries it: a fast, aggressive stereo compressor in the manner of a vari-mu, its two channels moved together, with a sine clip after it. Mewiness turns it from smooth and gentle to clamping and in-your-face, for anything from bus glue to a slammed room.",
+    about: "Airwindows' Pressure, ported directly from Surge XT. It's a fast, aggressive stereo compressor in the style of a vari-mu, with its two channels linked and a sine clipper after it. Mewiness turns it from smooth and gentle to clamping and in-your-face. Use it for anything from bus glue to a slammed room.",
     parameters: &[
-        Parameter::plain("amount", 0.0, "How hard it compresses, from 0, untouched, to 1, slammed."),
+        Parameter::plain("amount", 0.0, "How hard it compresses, from 0 (no change) to 1 (slammed)."),
         Parameter::plain(
             "reaction speed",
             0.2,
-            "How quickly it lets go, from 0, slow and smooth, to 1, fast and pumping.",
+            "How quickly it releases, from 0 (slow and smooth) to 1 (fast and pumping).",
         ),
         Parameter::plain(
             "mewiness",
             1.0,
-            "The character of the compression, from 0, gentle and soft, through 0.5, plain, to 1, clamping and aggressive.",
+            "The character of the compression: 0 is gentle and soft, 0.5 is plain, and 1 is clamping and aggressive.",
         ),
         Parameter::plain(
             "output",
             1.0,
-            "The output level before the clip, from 0 to 1, a gain (shown in dB as 20 log10 of it, 0 dB at 1).",
+            "The output level before the clip, as a gain from 0 to 1. In dB it is 20 log10 of the value, so 1 is 0 dB.",
         ),
     ],
     flush_denormals: false,

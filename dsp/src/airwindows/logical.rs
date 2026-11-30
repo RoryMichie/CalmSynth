@@ -51,7 +51,7 @@ pub const INFO: Info = Info {
     title: "Logical",
     category: "airwindows/dynamics",
     order: 50,
-    about: "Airwindows' Logical, as Surge XT carries it: a stereo bus compressor in the manner of a classic console's, built from up to three soft compressors in a row, its two channels linked so the image holds still. Gentle at low ratios and dense at high ones, for gluing a mix or a group together.",
+    about: "Airwindows' Logical, ported directly from Surge XT. It's a stereo bus compressor in the style of a classic console's, built from up to three soft compressors in series. Its two channels are linked, so the stereo image stays stable. It is gentle at low ratios and dense at high ones. Use it to glue a mix or a group together.",
     parameters: &[
         Parameter {
             name: "threshold",
@@ -63,7 +63,7 @@ pub const INFO: Info = Info {
                 to_plain: |db| (db + 20.0) / 40.0,
                 from_plain: |a| a * 40.0 - 20.0,
             },
-            about: "Where compression begins, in dB, from -20 to 20: lower compresses more.",
+            about: "The level where compression starts, in dB, from -20 to 20. Lower values compress more.",
         },
         Parameter {
             name: "ratio",
@@ -75,7 +75,7 @@ pub const INFO: Info = Info {
                 to_plain: |ratio| libm::sqrtf(((ratio - 1.0) / 15.0).max(0.0)),
                 from_plain: |b| b * b * 15.0 + 1.0,
             },
-            about: "How hard it compresses, from 1:1 (untouched) to 16:1, bringing in its second and third compressors as it rises.",
+            about: "How hard it compresses, from 1:1 (no compression) to 16:1. As the ratio rises, the second and third compressors are brought in.",
         },
         Parameter {
             name: "attack",
@@ -87,7 +87,7 @@ pub const INFO: Info = Info {
                 to_plain: |ms| libm::sqrtf(((ms - 1.0) / 99.0).max(0.0)),
                 from_plain: |c| c * c * 99.0 + 1.0,
             },
-            about: "How quickly the first two compressors clamp down, from 1 to 100 ms.",
+            about: "How quickly the first two compressors react, from 1 to 100 ms.",
         },
         Parameter {
             name: "makeup gain",
@@ -101,7 +101,11 @@ pub const INFO: Info = Info {
             },
             about: "The level after compression, in dB, from -20 to 20.",
         },
-        Parameter::plain("mix", 1.0, "How much of the compressed sound is heard against the dry, from 0 to 1."),
+        Parameter::plain(
+            "mix",
+            1.0,
+            "How much of the compressed sound is in the output, from 0 (only the dry sound) to 1.",
+        ),
     ],
     flush_denormals: false,
     make: |rate| Box::new(Logical::new(rate)),

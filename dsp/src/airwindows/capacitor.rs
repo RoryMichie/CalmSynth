@@ -29,19 +29,19 @@ pub const INFO: Info = Info {
     title: "Capacitor",
     category: "airwindows/filter",
     order: 410,
-    about: "Airwindows' Capacitor, as Surge XT carries it: a low pass and a high pass made of plain one-pole filters, run in turns so that they slope off softly, like the simple capacitor filters of old consoles. Gentle and natural for taking the edge or the mud off a sound; at the low pass's top and the high pass's bottom it is out of the way.",
+    about: "Airwindows' Capacitor, ported directly from Surge XT. It's a low pass and a high pass made of plain one-pole filters, run alternately so that they roll off softly, like the simple capacitor filters of old consoles. It's gentle and natural for removing harshness or mud from a sound. With the low pass at its top and the high pass at its bottom, it does nothing.",
     parameters: &[
         Parameter::plain(
             "lowpass",
             1.0,
-            "How much is let through the low pass, from 0, almost nothing, to 1, everything.",
+            "How much the low pass lets through, from 0 (almost nothing) to 1 (everything).",
         ),
         Parameter::plain(
             "highpass",
             0.0,
-            "How much the high pass takes away from the bottom, from 0, nothing, to 1, all but the highs.",
+            "How much the high pass removes from the low end, from 0 (nothing) to 1 (everything except the highs).",
         ),
-        Parameter::plain("mix", 1.0, "How much of the filtered sound is heard against the sound, from 0, dry, to 1."),
+        Parameter::plain("mix", 1.0, "How much of the filtered sound is in the output, from 0 (dry) to 1."),
     ],
     flush_denormals: false,
     make: |_| Box::new(Capacitor::new()),

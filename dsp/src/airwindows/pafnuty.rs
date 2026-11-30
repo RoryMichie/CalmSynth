@@ -36,7 +36,7 @@ pub const INFO: Info = Info {
     title: "Pafnuty",
     category: "airwindows/filter",
     order: 428,
-    about: "Airwindows' Pafnuty, as Surge XT carries it: a harmonic shaper built from Chebyshev polynomials, each of which turns a full-scale sine into one pure harmonic. Each control adds its harmonic, from the second to the eleventh, above its centre and takes it away below, for tailoring the overtones of a sound or of a distortion it follows.",
+    about: "Airwindows' Pafnuty, ported directly from Surge XT. It's a harmonic shaper built from Chebyshev polynomials, each of which turns a full-scale sine into one pure harmonic. Each control adds its harmonic, from the second to the eleventh, when set above its centre, and removes it when set below. Use it to tailor the overtones of a sound, or of a distortion placed before it.",
     parameters: &[
         Parameter::plain("second", 0.5, HARMONIC),
         Parameter::plain("third", 0.5, HARMONIC),
@@ -51,7 +51,7 @@ pub const INFO: Info = Info {
         Parameter::plain(
             "mix",
             1.0,
-            "How much of the harmonics is added, from 0, all of it taken away instead, through 0.5, none, to 1, all of it added; the effect goes as the square of the distance from the centre.",
+            "How much of the harmonics is added. At 0 they are all removed instead, at 0.5 nothing changes, and at 1 they are all added. The effect grows with the square of the distance from the centre.",
         ),
     ],
     flush_denormals: false,
@@ -59,7 +59,7 @@ pub const INFO: Info = Info {
     memory: |_| size_of::<Pafnuty>(),
 };
 
-const HARMONIC: &str = "How much of this harmonic is added, from 0.5, none, up to 1, the most, or taken away, down to 0; the effect goes as the square of the distance from the centre, and higher harmonics are scaled down.";
+const HARMONIC: &str = "How much of this harmonic is added or removed. 0.5 is none, 1 adds the most, and 0 removes the most. The effect grows with the square of the distance from the centre, and higher harmonics are scaled down.";
 
 /// The plugin's state, in its names: its parameters A to J and M, K and L being 0.5.
 pub struct Pafnuty {

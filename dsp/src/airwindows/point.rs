@@ -35,7 +35,7 @@ pub const INFO: Info = Info {
     title: "Point",
     category: "airwindows/dynamics",
     order: 80,
-    about: "Airwindows' Point, as Surge XT carries it: a transient shaper that makes the starts of notes and hits jump out or softens them back, by comparing two envelope followers of different speeds. Brings snap to drums and plucks, or takes the edge off them.",
+    about: "Airwindows' Point, ported directly from Surge XT. It's a transient shaper that makes the starts of notes and hits stand out, or softens them, by comparing two envelope followers of different speeds. It adds snap to drums and plucks, or softens their attack.",
     parameters: &[
         Parameter {
             name: "input gain",
@@ -47,17 +47,17 @@ pub const INFO: Info = Info {
                 to_plain: |db| (db + 12.0) / 24.0,
                 from_plain: |a| a * 24.0 - 12.0,
             },
-            about: "The level going in, in dB, from -12 to 12.",
+            about: "The input level, in dB, from -12 to 12.",
         },
         Parameter::plain(
             "transient shape",
             0.5,
-            "Whether attacks are pointed up or softened, from 0, softened, through 0.5, about even, to 1, pointed up hard.",
+            "Whether attacks are emphasized or softened: 0 softens them, 0.5 leaves them about even, and 1 emphasizes them strongly.",
         ),
         Parameter::plain(
             "reaction speed",
             0.5,
-            "How quickly the followers move, from 0, fast and tight on each attack, to 1, slow and broad.",
+            "How quickly the followers move, from 0 (fast and tight on each attack) to 1 (slow and broad).",
         ),
     ],
     flush_denormals: false,

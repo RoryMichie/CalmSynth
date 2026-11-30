@@ -38,10 +38,14 @@ pub const INFO: Info = Info {
     title: "Tape Dust",
     category: "airwindows/noise",
     order: 205,
-    about: "Airwindows' Tape Dust, as Surge XT carries it: the hiss and grit of old tape, a bright noise and a random flutter of level, both following the sound. A little ages a sound; all the way it is buried in dust.",
+    about: "Airwindows' Tape Dust, ported directly from Surge XT. It adds the hiss and grit of old tape: a bright noise and a random flutter in level, both of which follow the sound. A little ages a sound. At full, the sound is buried in dust.",
     parameters: &[
-        Parameter::plain("amount", 0.5, "How much dust and flutter, from 0, none, to 1."),
-        Parameter::plain("mix", 0.5, "How much of the dusty sound is heard against the clean, from 0 to 1."),
+        Parameter::plain("amount", 0.5, "How much dust and flutter, from 0 (none) to 1."),
+        Parameter::plain(
+            "mix",
+            0.5,
+            "How much of the dusty sound is in the output compared with the clean sound, from 0 to 1.",
+        ),
     ],
     flush_denormals: false,
     make: |_| Box::new(TapeDust::new()),

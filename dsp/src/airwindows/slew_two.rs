@@ -33,11 +33,11 @@ pub const INFO: Info = Info {
     title: "Slew 2",
     category: "airwindows/clipping",
     order: 114,
-    about: "Airwindows' Slew 2, as Surge XT carries it: a smoother slew clipper that limits how fast the wave may move and adds back only what that takes away through an anti-aliasing filter. Tames harsh, loud treble with less grit than Slew 1.",
+    about: "Airwindows' Slew 2, ported directly from Surge XT. It's a smoother slew clipper. It limits how fast the wave can move, and adds back only what that removes, through an anti-aliasing filter. It tames harsh, loud treble with less grit than Slew 1.",
     parameters: &[Parameter::plain(
         "clamping",
         0.0,
-        "How tightly the movement is limited, from 0, hardly at all, to 1, nearly frozen.",
+        "How tightly the movement is limited, from 0 (hardly at all) to 1 (nearly frozen).",
     )],
     flush_denormals: false,
     make: |rate| Box::new(SlewTwo::new(rate)),

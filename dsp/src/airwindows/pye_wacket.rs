@@ -35,7 +35,7 @@ pub const INFO: Info = Info {
     title: "Pye Wacket",
     category: "airwindows/dynamics",
     order: 110,
-    about: "Airwindows' Pye Wacket, as Surge XT carries it: a brickwall limiter that works by waveshaping, swapping in a fat curve as the level climbs so loud peaks are rounded under full scale with a dense, saturated sound. Input gain drives it; release sets how fast it lets go.",
+    about: "Airwindows' Pye Wacket, ported directly from Surge XT. It's a brickwall limiter that works by waveshaping. It switches to a fatter curve as the level rises, so loud peaks are rounded off below full scale with a dense, saturated sound. Input gain drives it, and release sets how fast it lets go.",
     parameters: &[
         Parameter {
             name: "input gain",
@@ -49,7 +49,7 @@ pub const INFO: Info = Info {
             },
             about: "How hard the sound is driven into the limiter, in dB, from -12 to 12.",
         },
-        Parameter::plain("release", 0.5, "How fast it reacts and lets go, from 0, slow and smooth, to 1, fast."),
+        Parameter::plain("release", 0.5, "How fast it reacts and releases, from 0 (slow and smooth) to 1 (fast)."),
         Parameter {
             name: "output gain",
             rest: 0.5,
