@@ -46,7 +46,7 @@ pub fn of(name: &str) -> Option<&'static About> {
 pub fn part(name: &str, which: Part, part: &str) -> Option<&'static str> {
     if which == Part::Setting && part == crate::TEMPO_SYNC && name == "time multiplier" {
         return Some(
-            "On, every module it applies to follows the host's tempo as well, as if its own tempo sync were on: at 120 beats a minute nothing changes, and the multiplier is then of the tempo's pace.",
+            "Syncs every module it applies to to the host's tempo, as if each had its own tempo sync on. At 120 BPM nothing changes. The multiplier still applies on top.",
         );
     }
     if which == Part::Setting && part == crate::TEMPO_SYNC {
@@ -280,7 +280,7 @@ const CHOOSING: &[(&str, &str)] = &[
 /// The skip unheard setting, which the stack, the intervals, and FM share.
 const SKIP_UNHEARD: &str = "On by default. A partial none of whose copies could be heard, because they would be at or above half the sample rate, takes no slots, which leaves them for partials that can be heard. It matters when the list isn't in rising order, such as after a merge, a ratio formula that falls, or resynthesis. Turn it off when something later in the chain lowers frequencies again.";
 
-const AUTOSTACK_ABOUT: &str = "How many of this module are played in a row, each working on the sound of the one before. At 1 it is the module alone. Every one of them has the same settings and hears the same inputs and modulations, so eight all-pass filters or four of a filter are still one module to set. The module's minimixer and its bypass are around the whole row, and the row is as late as all of them together. Changing the number starts the module from silence.";
+const AUTOSTACK_ABOUT: &str = "How many copies of this module are chained one after another. At 1 it's just the module. All copies share the same settings, inputs and modulations, so eight all-pass filters or four filters are still one module to edit. The module's minimixer and bypass wrap the whole chain, and its latency is the sum of all the copies'. Changing the count resets the module to silence.";
 const TEMPO_SYNC_ABOUT: &str = "Whether the module follows the host's tempo. On, rates in hertz speed up and times in seconds shorten in proportion to the tempo over 120 beats a minute: at 120 nothing changes, a second is a half note, and 1 Hz is one cycle every two beats. The numbers read the same either way. A pitch that follows the keyboard stays in tune, and a delay's longest time stays as set, so a slow tempo can still reach it.";
 const PITCH: &str = "The pitch, in semitones from the note being played: 12 is an octave up. Connect an LFO that adds for vibrato, or an oscillator for exponential FM.";
 const PHASE: &str = "Shifts the wave along its cycle, in cycles: 0.5 is half a cycle. Connect another oscillator here for phase modulation, the technique behind nearly everything sold as FM.";
@@ -1749,77 +1749,74 @@ static ABOUT: &[About] = &[
     },
     About {
         name: "autostack",
-        text: "It is a metamodule: it plays so many copies of each module it applies to, and gives no signal of its own. Hold Shift from it to a module, or from the module to it, to apply it to that module; what it applies to is listed inside its meta out. Every copy hears the module's inputs and settings, so you still set one module.\n\nSerial plays each module's copies in a row, each hearing the one before: eight all-pass filters for a disperser, or four of a filter for a steeper one. It is what a module's own autostack setting does, for as many modules as you like at once.\n\nAlternating serial takes modules that feed one another, a filter into a saturator say, and plays the pair in turn, so many times over: filter, saturator, filter, saturator. That is how to build your own filter with a saturation stage after every pole.\n\nParallel plays the copies side by side, each hearing what the first would, and adds them together; parallel average takes their mean instead, so the level stays where it was. Modules that feed one another are copied as a whole, each copy its own chain.\n\nIdentical copies side by side are only louder, so its functions tell the copies apart. Set how many functions it has, type a formula for each, and connect a function's output to any input of a module it applies to: that input is then multiplied, for each copy, by the formula's value there. In a formula, k is the copy, from 1, and m is which module this is, from 1 in the order the sound goes through them. A pitch times 2 ^ ((k - 1) / 12) puts each copy a semitone above the last; a cutoff times k makes a bank of filters at the harmonics; a delay time times 1 + 0.1 * k smears an echo.",
+        text: "Plays multiple copies of each module it applies to. All copies share the original's inputs and settings, so there's still only one module to edit.\n\nSerial chains each module's copies one after another: eight all-pass filters make a disperser, and four filters make a steeper one. It's the same as a module's own autostack setting, but for any number of modules at once.\n\nAlternating serial takes modules connected in a chain, such as a filter into a saturator, and repeats the whole chain: filter, saturator, filter, saturator. Use it to build a filter with saturation after every pole.\n\nParallel runs the copies side by side on the same input and sums them. Parallel average divides the sum by the count, so the level doesn't change. Modules connected in a chain are copied as a whole chain.\n\nIdentical parallel copies are just louder, so functions make them differ. Each function has a formula and an output. Connect the output to any input of a module the autostack applies to, and that input is multiplied by the formula's value for each copy. In a formula, k is the copy number and m is the module's position in the chain, both starting at 1. Pitch times 2 ^ ((k - 1) / 12) puts each copy a semitone above the last. Cutoff times k makes a filter bank at the harmonics. Delay time times 1 + 0.1 * k smears an echo.",
         inputs: &[],
         outputs: &[(
             "function #",
-            "The function's value for each copy, to connect to an input of a module the autostack applies to, which it multiplies. Connected to anything else, it is 1 and changes nothing.",
+            "The function's value for each copy. Connect it to an input of a module the autostack applies to, and it multiplies that input. Connected anywhere else, it outputs 1 and does nothing.",
         )],
         settings: &[
-            ("count", "How many copies of each module it applies to are played, from 1, the module alone, to 64."),
-            ("functions", "How many functions it has, from none to 8. Each has a formula and an output."),
+            ("count", "How many copies of each module to play, from 1 (just the module) to 64."),
+            ("functions", "How many functions it has, from 0 to 8. Each has a formula and an output."),
             (
                 "function # formula",
-                "What the function is for each copy: a formula of k, the copy, from 1 to the count, and m, the module, from 1 in the order of the sound. 1 changes nothing.",
+                "The function's value for each copy: a formula using k, the copy number from 1 to the count, and m, the module's position in the chain from 1. A formula of 1 changes nothing.",
             ),
             (
                 "mode",
-                "How the copies are joined. Serial: each module's copies in a row. Alternating serial: modules that feed one another, in turn, so many times over. Parallel: side by side, added together. Parallel average: side by side, their mean.",
+                "How the copies are connected. Serial: each module's copies one after another. Alternating serial: a chain of modules repeated as a whole. Parallel: side by side, summed. Parallel average: side by side, averaged.",
             ),
         ],
     },
     About {
         name: "compander",
-        text: "It is a metamodule: it compresses sound as it enters the modules it applies to and expands it again as it leaves them, and gives no signal of its own. Hold Shift from it to a module, or from the module to it, to apply it to that module; what it applies to is listed inside its meta out.\n\nThe modules between hear the sound with its quiet parts brought up and its loud parts brought down. Whatever they add, the hiss of a tape, the steps of a bit crusher, the grit of a short delay, is pushed back down with the quiet parts as the sound is expanded, which is how tape noise reduction works. And whatever they do by level, a distortion or a waveshaper, they do more evenly to loud and quiet notes alike, while the notes come out as loud or quiet as they went in.\n\nThe expander follows the sound that reaches it, not the compressor's own gain, so if the modules between change the level, that change is expanded too: a reverb's tail falls away faster, and a filter's cut is deepened. Modules it applies to that feed one another are compressed once going in and expanded once coming out.",
+        text: "Compresses sound on its way into the modules it applies to and expands it again on the way out, like tape noise reduction.\n\nAnything the modules add, such as tape hiss, bit crusher steps or the grit of a short delay, is pushed down along with the quiet parts when the sound is expanded. Level-dependent effects like distortion and waveshaping act more evenly on loud and quiet notes, while the notes keep their original dynamics.\n\nThe expander follows the level it receives, not the compressor's gain, so level changes made in between are exaggerated: reverb tails fade faster and filter cuts get deeper. Modules it applies to that are connected to each other are compressed once on the way in and expanded once on the way out.",
         inputs: &[],
         outputs: &[],
         settings: &[
             (
                 "ratio",
-                "How hard it compresses and expands, from 1, not at all, to 8. At 2, every 2 dB of level coming in is 1 dB between, and 2 dB again going out.",
+                "How hard it compresses and expands, from 1 (not at all) to 8. At 2, a 2 dB change at the input becomes 1 dB in between and 2 dB again at the output.",
             ),
             (
                 "attack",
-                "How fast its level followers rise, a time constant in seconds: 0.001 is a millisecond. Shorter catches the start of a note sooner.",
+                "How fast the level detectors respond to rising levels, as a time constant in seconds: 0.001 is 1 ms. Shorter catches the start of a note sooner.",
             ),
             (
                 "release",
-                "How fast its level followers fall, a time constant in seconds. Shorter follows the sound more closely and distorts low notes more; longer is smoother and lets more of what was added be heard after a loud sound.",
+                "How fast the level detectors respond to falling levels, as a time constant in seconds. Shorter tracks the sound more closely but distorts low notes more. Longer is smoother but lets more of the added noise through after a loud sound.",
             ),
         ],
     },
     About {
         name: "oversampler",
-        text: "It is a metamodule: it runs the modules it applies to at 2, 4, or 8 times the host's sample rate, and gives no signal of its own. Hold Shift from it to a module, or from the module to it, to apply it to that module; what it applies to is listed inside its meta out.\n\nDistortion, hard sync, fast modulation, and anything else that makes frequencies above what the rate can hold fold them back down as aliasing: harsh, out-of-tune tones. At a higher rate there is room for them, and they are filtered away where the sound comes back to the host's rate. Modules it applies to that feed one another run as one stretch at the higher rate, the sound raised once going in and lowered once coming out, so apply it to a whole chain rather than to its parts. Modulation at the rate of sound, FM, wants it applied to the modulator too.\n\nIt costs as many times the processor as it oversamples. A module inside an oversampled flow as well runs at the higher of the two.",
+        text: "Runs the modules it applies to at 2, 4 or 8 times the host's sample rate to reduce aliasing: the harsh, out-of-tune tones that distortion, hard sync and fast modulation produce when they create frequencies too high for the sample rate.\n\nModules it applies to that are connected to each other are oversampled as one chain, converted up once on the way in and down once on the way out. So apply it to the whole chain rather than parts of it. For audio-rate modulation such as FM, apply it to the modulator too.\n\nCPU cost multiplies by the oversampling factor. If a module is also inside an oversampled flow, the higher of the two rates is used.",
         inputs: &[],
         outputs: &[],
-        settings: &[(
-            "oversampling",
-            "How many times the host's sample rate the modules it applies to run at: 2x, 4x, or 8x.",
-        )],
+        settings: &[("oversampling", "How many times the host's sample rate to run at: 2x, 4x or 8x.")],
     },
     About {
         name: "undersampler",
-        text: "It is a metamodule: it runs the modules it applies to at a fraction of the host's sample rate, and gives no signal of its own. Hold Shift from it to a module, or from the module to it, to apply it to that module; what it applies to is listed inside its meta out.\n\nEach module it applies to is built for the lower rate and run once in so many samples, its output held between. Without antialiasing it is a sample-rate reducer for whatever it applies to: an oscillator, a filter, or a reverb running at 6 kHz, with the folded-back tones and the stepped edge of an early sampler. With antialiasing, gentle, steep, or brickwall, the sound is low-passed coming in and going out, so it is only duller, losing what is above the lower rate's reach; that is also a way to run a costly module for a fraction of its cost where its top end is not needed. Pitches and times stay as they are set.\n\nModules it applies to that feed one another run as one stretch at the lower rate. A module that is oversampled, by a flow or an oversampler, is not undersampled.",
+        text: "Runs the modules it applies to at a fraction of the host's sample rate.\n\nWith antialiasing off, it's a sample-rate reducer for anything: an oscillator, filter or reverb running at 6 kHz, with the aliasing and stepped edges of an early sampler. With antialiasing on, the sound is just duller, which also makes it a way to run an expensive module cheaply when its top end isn't needed. Pitches and times are unaffected.\n\nModules it applies to that are connected to each other are undersampled as one chain. Modules that are oversampled, by a flow or an oversampler, are not undersampled.",
         inputs: &[],
         outputs: &[],
         settings: &[
             (
                 "divide by",
-                "What the host's sample rate is divided by, from 2 to 64: at 48 kHz, 4 runs the modules it applies to at 12 kHz, and 8 at 6 kHz.",
+                "What the host's sample rate is divided by, from 2 to 64. At 48 kHz, 4 gives 12 kHz and 8 gives 6 kHz.",
             ),
             (
                 "antialiasing",
-                "How sound is low-passed as it enters and leaves the modules it applies to. Off, it is taken and held as it stands: frequencies above half the lower rate fold back, and the held steps ring above it. Gentle is smooth and rings least, but lets a little fold back near the top and dulls the top third. Steep cuts far harder and keeps more of the top. Brickwall keeps nearly everything below half the lower rate and cuts as hard, at the cost of ringing at its edge, which you may hear as a faint whistle on sharp sounds.",
+                "The low-pass filter applied on the way in and out. Off: no filtering, so frequencies above half the lower rate alias and the output is stepped. Gentle: smooth with the least ringing, but lets a little aliasing through near the top and dulls the top third. Steep: cuts much harder and keeps more of the top. Brickwall: keeps nearly everything below half the lower rate, but rings at the cutoff, which can sound like a faint whistle on sharp sounds.",
             ),
         ],
     },
     About {
         name: "time multiplier",
-        text: "It is a metamodule: it changes how other modules keep time, and gives no signal of its own. Hold Shift from it to a module, or from the module to it, to apply it to that module; what it applies to is listed inside its meta out. Every rate of a module it applies to in hertz is multiplied by its multiplier, and every time in seconds, milliseconds, or beats divided by it. At 2, an LFO runs twice as fast and an envelope takes half as long; at 0.5, the other way. A pitch is not a time, so oscillators that follow the keys stay in tune.\n\nThe multiplier is an input like any other: set it, automate it, or modulate it. Modulated for each voice, by the key or the velocity, it shortens the envelopes of high or hard notes, as a DX7's rate scaling does. It may even be moved by a module it applies to, an LFO that speeds itself up.\n\nA time that sizes memory, as a delay's longest time does, is not changed, so a delay slowed far enough is held to its longest. Several multipliers may apply to one module, and they multiply.",
+        text: "Multiplies all time values (except some relating to pitch) of the modules it applies to, effectively speeding them up or slowing them down, without artifacts or the need to manually modulate each individual parameter.\n\nThe multiplier can be modulated like any other input. Modulate it per voice from the key or velocity to shorten the envelopes of high or hard notes, like a DX7's rate scaling.\n\nDelay memory isn't resized, so a slowed delay stops at its longest time. Several time multipliers on one module multiply together.",
         inputs: &[(
             "multiplier",
-            "How many times as fast the modules it applies to are played: 1 leaves them as they are, 2 doubles every rate and halves every time, 0.5 halves every rate and doubles every time. Heard from a 1024th to 1024.",
+            "The speed: 1 changes nothing, 2 doubles rates and halves times, and 0.5 does the opposite. Limited to between 1/1024 and 1024.",
         )],
         outputs: &[],
         settings: &[],
