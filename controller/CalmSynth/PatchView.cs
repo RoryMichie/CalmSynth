@@ -85,10 +85,9 @@ internal sealed partial class PatchView(
     /// that "From a patch" takes, without asking.</summary>
     internal static string? TestPatchPath;
 
-    /// <summary>The Serum preset the browser gives, for tests.</summary>
-    internal static string? TestPresetPath;
-    /// <summary>The DX7 sysex the browser gives, for tests.</summary>
-    internal static string? TestSysexPath;
+    /// <summary>The file Open patch's dialog gives, for tests without a
+    /// file browser: a patch, a preset, or DX7 sysex.</summary>
+    internal static string? TestOpenPath;
     /// <summary>The MIDI file Import MIDI clip takes, in place of asking, for
     /// tests.</summary>
     internal static string? TestClipPath;
@@ -3258,19 +3257,6 @@ internal sealed partial class PatchView(
         });
         commands.Add(new Lightspeed.Core.Command
         {
-            Name = "Import Serum or Surge preset",
-            Category = "Patch",
-            Execute = ImportSerumPreset,
-        });
-        commands.Add(new Lightspeed.Core.Command
-        {
-            Name = "Import DX7 sysex",
-            Category = "Patch",
-            Execute = ImportDx7Sysex,
-            Here = () => Cursor is { } node && ModuleOf(node) is { Kind: "classic FM" or "DX7 LFO" },
-        });
-        commands.Add(new Lightspeed.Core.Command
-        {
             Name = "Import MIDI clip",
             Category = "Patch",
             Execute = ImportMidiClip,
@@ -3600,21 +3586,168 @@ internal sealed partial class PatchView(
         dialog.AnnounceOpened();
     }
 
+    /// <summary>Open patch: a patch file opened, or a Serum or Surge XT
+    /// preset or DX7 sysex imported, told by the file's extension, from one
+    /// dialog (Rory, 1 December 2026: "maybe we could combine them into
+    /// control+o"). The dialog opens in the folder of the file last opened,
+    /// imported, or stepped to, of whichever kind, and previews the file
+    /// under the cursor (<see cref="FilePreview"/>).</summary>
     private void OpenPatchFile()
     {
+        if (TestOpenPath is { } chosen)
+        {
+            OpenOrImport(chosen);
+            return;
+        }
         if (files is null)
         {
             app.Announce("Files cannot be browsed here.");
             return;
         }
-        files.PushOpenFile(PatchFolder, path =>
+        var start = settings.Browsed is { } browsed && Directory.Exists(Path.GetDirectoryName(browsed))
+            ? Path.GetDirectoryName(browsed)!
+            : PatchFolder;
+        var preview = new FilePreview(this);
+        files.PushOpenFile(start, path =>
         {
-            if (path is null)
-                return;
+            preview.Stop();
+            if (path is not null)
+                OpenOrImport(path);
+        }, configure: preview.Follow);
+    }
+
+    /// <summary>A file opened as what its extension says it is.</summary>
+    private void OpenOrImport(string path)
+    {
+        if (IsDx7(path))
+        {
+            settings.Dx7Folder = Path.GetDirectoryName(path);
+            ImportDx7From(path);
+        }
+        else if (string.Equals(Path.GetExtension(path), ".fxp", StringComparison.OrdinalIgnoreCase))
+        {
+            settings.SerumFolder = Path.GetDirectoryName(path);
+            ImportSerumFrom(path);
+        }
+        else
+        {
             Remember(path);
             settings.Browsed = path;
             AfterClosing(() => _loading = SendAndGo(new LoadPatch(path)) ? _requests : null);
-        });
+        }
+    }
+
+    /// <summary>A request nothing lands after and whose failing is not
+    /// said: a preview's.</summary>
+    private void SendUnheard(Command command) => send(new Request(++_requests, command));
+
+    private void Say(string words) => app.Announce(words);
+
+    /// <summary>The names of how loud a preview is, and what each multiplies
+    /// it by: off, where a new player's starts, to as loud as the patch is.</summary>
+    internal static readonly (string Name, float Gain)[] PreviewLevels =
+    [
+        ("off", 0f), ("-24 dB", 0.0631f), ("-12 dB", 0.2512f), ("-6 dB", 0.5012f), ("normal", 1f),
+    ];
+
+    /// <summary>The preview of the file under the cursor in Open patch's
+    /// dialog (Rory, 1 December 2026): as the cursor comes onto a patch, a
+    /// preset, or DX7 sysex, the instance plays a C of it beside its own
+    /// sound, at once, each new file in place of the last; nothing is said
+    /// of it, the file's name being read. Ctrl+Up and Ctrl+Down make it
+    /// louder and quieter, down to off, which is where it starts;
+    /// Ctrl+Left and Ctrl+Right move the C an octave down and up. Both are
+    /// kept in the settings. The requests go around <see cref="Send"/>, as
+    /// nothing lands and a synth gone is not news in a file dialog.</summary>
+    private sealed class FilePreview(PatchView view)
+    {
+        private DirectoryPane? _pane;
+        private string? _heard;
+
+        private int Level
+        {
+            get => Math.Clamp(view.Settings.PreviewLevel, 0, PreviewLevels.Length - 1);
+            set => view.Settings.PreviewLevel = value;
+        }
+
+        private int Octave
+        {
+            get => Math.Clamp(view.Settings.PreviewOctave ?? 3, 0, 8);
+            set => view.Settings.PreviewOctave = value;
+        }
+
+        private void Ask(Command command) => view.SendUnheard(command);
+
+        public void Follow(DirectoryPane pane)
+        {
+            _pane = pane;
+            pane.Changed += () => Hear();
+            pane.DirectoryChanged += _ => Hear();
+            void Add(string name, Key key, Action execute) => pane.Commands.Add(new Lightspeed.Core.Command
+            {
+                Name = name,
+                Category = "Preview",
+                Binding = KeyCombo.WithCtrl(key),
+                Execute = execute,
+            });
+            Add("Preview louder", Key.Up, () => Louder(1));
+            Add("Preview quieter", Key.Down, () => Louder(-1));
+            Add("Preview octave up", Key.Right, () => Higher(1));
+            Add("Preview octave down", Key.Left, () => Higher(-1));
+            Hear();
+        }
+
+        /// <summary>The file under the cursor, where it is one that opens
+        /// and the preview is not off.</summary>
+        private string? Under() =>
+            Level > 0 && _pane?.SelectedItem is { IsDirectory: false } entry
+            && Path.GetExtension(entry.Name).ToLowerInvariant() is Extension or ".fxp" or ".syx"
+                ? _pane.FullPathOf(entry)
+                : null;
+
+        private void Hear(bool again = false)
+        {
+            var path = Under();
+            if (path == _heard && !again)
+                return;
+            if (path is null)
+            {
+                Stop();
+                return;
+            }
+            _heard = path;
+            Ask(new Preview(path, 1, (byte)(12 * (Octave + 1)), PreviewLevels[Level].Gain));
+        }
+
+        private void Louder(int by)
+        {
+            var was = Level;
+            Level = Math.Clamp(was + by, 0, PreviewLevels.Length - 1);
+            view.Say($"Preview {PreviewLevels[Level].Name}");
+            if (Level == was)
+                return;
+            if (was == 0 || Level == 0)
+                Hear();
+            else if (_heard is not null)
+                Ask(new SetPreviewGain(PreviewLevels[Level].Gain));
+        }
+
+        private void Higher(int by)
+        {
+            var was = Octave;
+            Octave = Math.Clamp(was + by, 0, 8);
+            view.Say($"Octave {Octave}");
+            if (Octave != was)
+                Hear(again: true);
+        }
+
+        public void Stop()
+        {
+            if (_heard is null)
+                return;
+            _heard = null;
+            Ask(new StopPreview());
+        }
     }
 
     /// <summary>The init patch in place of this one, as a file is opened,
@@ -3629,31 +3762,9 @@ internal sealed partial class PatchView(
             Go();
     }
 
-    /// <summary>A Serum 1 preset made into the patch by the import, as a
-    /// patch file is opened; what it stood in for is the patch's
-    /// description.</summary>
-    private void ImportSerumPreset()
-    {
-        void Import(string path) => ImportSerumFrom(path);
-        if (TestPresetPath is { } chosen)
-        {
-            Import(chosen);
-            return;
-        }
-        if (files is null)
-        {
-            app.Announce("Files cannot be browsed here.");
-            return;
-        }
-        files.PushOpenFile(Folder(settings.SerumFolder), path =>
-        {
-            if (path is null)
-                return;
-            settings.SerumFolder = Path.GetDirectoryName(path);
-            Import(path);
-        });
-    }
-
+    /// <summary>A Serum 1 or Surge XT preset made into the patch by the
+    /// import, as a patch file is opened; what it stood in for is the
+    /// patch's description.</summary>
     private void ImportSerumFrom(string path)
     {
         settings.Browsed = path;
@@ -3664,28 +3775,6 @@ internal sealed partial class PatchView(
     /// single voice, made into the patch by the import, its name said; the
     /// next and previous patch then step through the file's voices before
     /// the folder's other files of sysex (Rory, 13 October 2026).</summary>
-    private void ImportDx7Sysex()
-    {
-        void Import(string path) => ImportDx7From(path);
-        if (TestSysexPath is { } chosen)
-        {
-            Import(chosen);
-            return;
-        }
-        if (files is null)
-        {
-            app.Announce("Files cannot be browsed here.");
-            return;
-        }
-        files.PushOpenFile(Folder(settings.Dx7Folder), path =>
-        {
-            if (path is null)
-                return;
-            settings.Dx7Folder = Path.GetDirectoryName(path);
-            Import(path);
-        });
-    }
-
     private void ImportDx7From(string path)
     {
         // A file with no voice goes to the plugin all the same, which says why it is refused.

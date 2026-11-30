@@ -189,6 +189,6 @@ The factory patches include sounds made with each of these, in patches\flows. Ea
 
 ### 8.8.1. Importing DX7 voices
 
-Import DX7 sysex, in the command palette, opens a .syx file. The file can hold a single voice or a bank of 32. Its first voice is loaded as a patch on the DX7 flow.
+Open patch (Ctrl+O) opens a .syx file. The file can hold a single voice or a bank of 32. Its first voice is loaded as a patch on the DX7 flow.
 
 After that, Ctrl+Right bracket and Ctrl+Left bracket step through the file's voices, speaking each one's name. At the end of the file, they go on to the next file in the folder.

@@ -55,6 +55,7 @@ mod link;
 mod params;
 mod patch;
 mod playing;
+mod preview;
 mod safety;
 
 use editing::{Editing, ToAudio};
@@ -395,6 +396,7 @@ impl CalmSynth {
                 params: Arc::new(Params::default()),
                 from_host: Mutex::new(None),
                 effect,
+                preview: Default::default(),
             }),
             macro_of: (0..MACROS).map(|index| (macro_id(index), index)).collect(),
             job: AtomicPtr::new(std::ptr::null_mut()),
@@ -452,6 +454,7 @@ impl<'a> PluginMainThread<'a, Instance> for MainThread<'a> {
 impl Drop for MainThread<'_> {
     fn drop(&mut self) {
         self.instance.link.stopping.store(true, Ordering::Relaxed);
+        self.instance.link.preview.shut();
         if let Some(link) = self.link.take() {
             let _ = link.join();
         }
@@ -505,6 +508,8 @@ pub struct Processor<'a> {
     /// the host's buffers so that the output may be written while it is read. Its room is made
     /// for the largest block when the plugin is activated.
     input: Vec<Vec<f32>>,
+    /// A file's preview, added to the output (crate::preview).
+    preview: preview::Player,
 }
 
 impl Processor<'_> {
@@ -665,6 +670,7 @@ impl<'a> PluginAudioProcessor<'a, Instance, MainThread<'a>> for Processor<'a> {
             tone: safety::LevelTone::default(),
             tone_out: vec![0.0; audio_config.max_frames_count as usize],
             input: vec![vec![0.0; audio_config.max_frames_count as usize]; calmsynth_engine::HOST_INPUT_CHANNELS],
+            preview: shared.preview.activated(audio_config.sample_rate),
         })
     }
 
@@ -896,6 +902,14 @@ impl<'a> PluginAudioProcessor<'a, Instance, MainThread<'a>> for Processor<'a> {
                 *sample = 0.0;
             }
             peak = peak.max(sample.abs());
+        }
+        // A file's preview, made elsewhere, beside the patch's own sound: after the peak for
+        // idleness, and never over full scale while the limiter is on.
+        self.preview.mix(&self.instance.link.preview, left, right);
+        if limiting {
+            for sample in left.iter_mut().chain(right.iter_mut()) {
+                *sample = sample.clamp(-1.0, 1.0);
+            }
         }
         // The level tone, from the output before the limiter; mixed into the main output after
         // the limiter, and after the peak for idleness, or on the second output alone

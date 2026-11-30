@@ -1968,41 +1968,86 @@ public sealed partial class PatchTreeTests
     }
 
     [Fact]
-    public void ASerumPresetIsImportedFromThePaletteAndItsReportSaid()
+    public void ASerumPresetIsImportedByOpenPatch()
     {
         const string preset = @"C:\Presets\Wobble.fxp";
-        PatchView.TestPresetPath = preset;
+        PatchView.TestOpenPath = preset;
         try
         {
             var (ui, link) = Start();
             using var _ui = ui;
-            ui.Press("ctrl+shift+p");
-            ui.Type("import serum");
-            ui.Press("enter");
+            ui.Press("ctrl+o");
             ui.Wait(50);
             Assert.Equal(new ImportSerum(preset), Assert.Single(link.Sent));
         }
         finally
         {
-            PatchView.TestPresetPath = null;
+            PatchView.TestOpenPath = null;
         }
     }
 
     /// <summary>A folder of Serum presets, with a patch and a text file
     /// that are not stepped to, and the first preset imported from it.</summary>
+    /// <summary>Open patch's dialog previews the file under the cursor
+    /// once the preview is turned up from off, each file in place of the
+    /// last, and stops as the dialog goes (Rory, 1 December 2026).</summary>
+    [Fact]
+    public void TheOpenDialogPreviewsTheFileUnderTheCursor()
+    {
+        using var sandbox = new IndexSandbox();
+        var bass = sandbox.File("Bass.calmsynth", "");
+        var lead = sandbox.File("Lead.fxp", "");
+        sandbox.File("notes.txt", "");
+        Poll.Until(() => sandbox.Index.Lookup(lead) == Lightspeed.Core.PathState.File, "the index to see the files");
+        var link = new FakeLink();
+        using var ui = new ShellTestUi(CalmSynthProgram.Create(() => link, sandbox.Index));
+        ui.Spawn(CalmSynthProgram.ProgramName);
+        var settings = ui.Shell.Settings.Get("calmsynth", CalmSynthJsonContext.Default.CalmSynthSettings);
+        settings.PatchFolder = sandbox.Root;
+        settings.Browsed = null;
+        link.Heard.Enqueue(new LinkEvent.Arrived(1,
+            new Hello(Framing.Version, "CalmSynth", "0.1.0", "a", "Bass", [new Kind("lfo", "LFO", ["modulators"], "An LFO.")])));
+        link.Heard.Enqueue(new LinkEvent.Patched(1, new PatchMessage(0, ThePatch())));
+        ui.Wait(50);
+        ui.Press("tab");
+        ui.Press("ctrl+o");
+        // Off at first: on a patch, and nothing is asked.
+        Assert.Empty(link.Sent);
+        ui.Press("ctrl+up");
+        ui.Expect("Preview -24 dB");
+        Assert.Equal(new Preview(bass, 1, 48, 0.0631f), link.Sent[^1]);
+        ui.Press("ctrl+up");
+        ui.Expect("Preview -12 dB");
+        Assert.Equal(new SetPreviewGain(0.2512f), link.Sent[^1]);
+        ui.Press("down");
+        Assert.Equal(new Preview(lead, 1, 48, 0.2512f), link.Sent[^1]);
+        ui.Press("ctrl+right");
+        ui.Expect("Octave 4");
+        Assert.Equal(new Preview(lead, 1, 60, 0.2512f), link.Sent[^1]);
+        // A file that does not open is not played, and what was sounding stops.
+        ui.Press("down");
+        Assert.Equal(new StopPreview(), link.Sent[^1]);
+        ui.Press("up");
+        var sent = link.Sent.Count;
+        ui.Press("enter");
+        ui.Wait(50);
+        Assert.Equal(new StopPreview(), link.Sent[sent]);
+        Assert.Equal(new ImportSerum(lead), link.Sent[^1]);
+        Assert.Equal(2, settings.PreviewLevel);
+        Assert.Equal(4, settings.PreviewOctave);
+    }
+
     private static (ShellTestUi, FakeLink, string) Imported(params string[] presets)
     {
         var folder = Path.Combine(Path.GetTempPath(), $"calmsynth-step-{Environment.ProcessId}-{Guid.NewGuid():N}");
         Directory.CreateDirectory(folder);
         foreach (var name in presets.Append("Other.calmsynth").Append("notes.txt"))
             File.WriteAllText(Path.Combine(folder, name), "");
-        PatchView.TestPresetPath = Path.Combine(folder, presets[0]);
+        PatchView.TestOpenPath = Path.Combine(folder, presets[0]);
         try
         {
             var (ui, link) = Start();
-            ui.Press("ctrl+shift+p");
-            ui.Type("import serum");
-            ui.Press("enter");
+            ui.Press("ctrl+o");
             ui.Wait(50);
             link.Heard.Enqueue(new LinkEvent.Replied(1, new Reply(1, 1, null, null)));
             link.Heard.Enqueue(new LinkEvent.Patched(1, new PatchMessage(1, ThePatch())));
@@ -2013,7 +2058,7 @@ public sealed partial class PatchTreeTests
         }
         finally
         {
-            PatchView.TestPresetPath = null;
+            PatchView.TestOpenPath = null;
         }
     }
 
@@ -2154,13 +2199,11 @@ public sealed partial class PatchTreeTests
         File.WriteAllBytes(Path.Combine(folder, "B.syx"), Single("SOLO"));
         File.WriteAllText(Path.Combine(folder, "Other.calmsynth"), "");
         File.WriteAllText(Path.Combine(folder, "notes.txt"), "");
-        PatchView.TestSysexPath = Path.Combine(folder, "A.syx");
+        PatchView.TestOpenPath = Path.Combine(folder, "A.syx");
         try
         {
             var (ui, link) = Start();
-            ui.Press("ctrl+shift+p");
-            ui.Type("import dx");
-            ui.Press("enter");
+            ui.Press("ctrl+o");
             ui.Expect("BRASS 1");
             ui.Wait(50);
             Assert.Equal(new ImportDx7(Path.Combine(folder, "A.syx"), 1), Assert.Single(link.Sent));
@@ -2173,7 +2216,7 @@ public sealed partial class PatchTreeTests
         }
         finally
         {
-            PatchView.TestSysexPath = null;
+            PatchView.TestOpenPath = null;
         }
     }
 
@@ -2211,21 +2254,19 @@ public sealed partial class PatchTreeTests
     {
         var path = Path.Combine(Path.GetTempPath(), $"calmsynth-junk-{Environment.ProcessId}-{Guid.NewGuid():N}.syx");
         File.WriteAllBytes(path, [1, 2, 3]);
-        PatchView.TestSysexPath = path;
+        PatchView.TestOpenPath = path;
         try
         {
             var (ui, link) = Start();
             using var _ui = ui;
-            ui.Press("ctrl+shift+p");
-            ui.Type("import dx");
-            ui.Press("enter");
+            ui.Press("ctrl+o");
             ui.Wait(50);
             ui.ExpectNoSpeech();
             Assert.Equal(new ImportDx7(path, 1), Assert.Single(link.Sent));
         }
         finally
         {
-            PatchView.TestSysexPath = null;
+            PatchView.TestOpenPath = null;
         }
     }
 

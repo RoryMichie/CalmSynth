@@ -9,7 +9,7 @@
 use serde::{Deserialize, Serialize};
 
 /// The protocol's version. A controller and a plugin that differ in it say so and go no further.
-pub const PROTOCOL: u32 = 60;
+pub const PROTOCOL: u32 = 61;
 
 /// How a resampled table is brought to full scale.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
@@ -1271,6 +1271,26 @@ pub enum Command {
         velocity: f32,
         path: String,
     },
+    /// Plays a file's patch for the player to hear before it is opened, through this instance's
+    /// output beside its own sound: a patch file, a Serum or Surge XT preset, or DX7 sysex (its
+    /// `voice`, from 1), told by the file's extension. One key is held and let go, away from the
+    /// audio thread, and what it played is mixed into what the instance sends its host, times
+    /// `gain`. A preview asked for while another is being made or heard takes its place.
+    /// Nothing in the patch changes. A file that cannot be read is heard as nothing, and nothing
+    /// is refused.
+    Preview {
+        path: String,
+        #[serde(default = "first_voice")]
+        voice: u32,
+        key: u8,
+        gain: f32,
+    },
+    /// How loud the preview being heard is, and those after it until one says otherwise.
+    SetPreviewGain {
+        gain: f32,
+    },
+    /// Ends the preview being made or heard.
+    StopPreview,
     SetRest {
         module: u32,
         port: u32,
@@ -1505,3 +1525,8 @@ impl Frames {
 
 #[cfg(test)]
 mod tests;
+
+/// A file's first voice, where a preview names none.
+fn first_voice() -> u32 {
+    1
+}

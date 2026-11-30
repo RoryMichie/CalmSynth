@@ -1,0 +1,8 @@
+{
+  "type": "request",
+  "id": 13,
+  "command": {
+    "kind": "set_preview_gain",
+    "gain": 0.25
+  }
+}

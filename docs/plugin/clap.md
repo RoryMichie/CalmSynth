@@ -39,7 +39,7 @@ clack divides the plugin into three parts, and each thread touches its own.
 
 * **Instance** (shared by every thread): the link's shared state, each macro's value as an atomic, the velocity add as an atomic, the host's thread pool and latency extensions, and the job the host's pool is running.
 * **MainThread**: activation, parameters, state, latency, the audio and note ports, and the handle of the link's thread.
-* **Processor** (the audio thread): the engine, the queues to and from the editing side, the queue of probe readings, the queue of keys a client plays, and the queue of values the host set.
+* **Processor** (the audio thread): the audio thread's end of a preview's queue (section 9.1), the engine, the queues to and from the editing side, the queue of probe readings, the queue of keys a client plays, and the queue of values the host set.
 
 The editing side (struct Editing: the document, the planner, the revision count, the instance's name, the author, and table undo) sits behind a mutex that the main thread and the link take and the audio thread never does. New plans and rests reach the audio thread through a lock-free queue (rtrb, 256 entries, `ToAudio::Plan` or `ToAudio::Rest`); old plans go back through another (64 entries) to be dropped off the audio thread. If the return queue is ever full, the old plan is leaked rather than freed on the audio thread.
 
@@ -167,6 +167,22 @@ Whether or not a controller is connected, every 100 ms the link puts values the 
 ## 9. Keys played by a client
 
 A client of the controller (the command line's `play`) sends keys with times. They reach the audio thread through a queue of 8192 (`playing::MOST_WAITING`); the audio thread schedules each by its own count of samples from the block it takes it up in, beside the host's notes. `stop_notes` forgets what waits and releases what is held. Keys played this way sound only while the host is running the plugin.
+
+### 9.1. A file previewed
+
+plugin/src/preview.rs (Rory, 1 December 2026). The controller's Open patch names the file under its cursor (`preview`; docs/controller/dialogs.md, section 7), and the instance plays one note of it beside its own sound.
+
+The file's patch never runs on the audio thread. A thread of the preview's own, started at the first preview and joined when the main thread's side is dropped, does three things:
+
+1. It reads the file: a patch file as it is, a Serum or Surge XT preset or DX7 sysex by the import, into a folder of its own in %TEMP%\calmsynth-preview that is removed once the patch is read.
+2. It plays one key held for a second and a half and let go, at the instance's rate and the host's tempo, with the macros where the file has them, until the patch is silent or for four seconds after the key, the end faded (`calmsynth_render::notes::held_streamed`).
+3. It puts each block into a queue of one second of sound as it is made, waiting where the queue is full.
+
+The audio thread takes samples from the queue and adds them to the main output, times the preview's gain, after the patch's own sound is made and before the level tone; with the limiter on, the sum is held to full scale. It allocates nothing, takes no lock, and waits for nothing, so a preview costs a block the same however heavy the file's patch is.
+
+Each preview has a number, and every sample in the queue carries its preview's. A new preview, or `stop_preview`, raises the number: the thread stops at its next block, or, in the middle of an import, which cannot be interrupted, when the import is done; and the audio thread passes over samples of any other number and lets what it was sounding die away over 3 ms. A preview begins once 2048 samples of it wait, or all of it where it is shorter, so that a patch slower to play than to hear does not stutter from its first block; where the queue runs dry after that, there is silence until more is made. A change of gain glides over 10 ms.
+
+The cost of playing it elsewhere is that the note is a fixed length and not the player's to hold. A preview is heard only while the host runs the plugin, through the instance's own track.
 
 ## 10. What the instance tells the controller
 

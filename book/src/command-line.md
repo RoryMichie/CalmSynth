@@ -36,7 +36,7 @@ All of these commands are in the Patch category of the command palette.
 
 ### 11.3.1. Serum presets
 
-Import Serum preset makes a CalmSynth patch from a Serum 1 preset and opens it. Many presets come out close to the original.
+Open patch (Ctrl+O) on a .fxp file makes a CalmSynth patch from a Serum 1 or Surge XT preset and opens it. Many presets come out close to the original.
 
 Sometimes the import has to substitute something or leave it out, for example a feature CalmSynth does not have yet. This is not read out when the patch opens. Instead, it becomes the patch's description, which you can read at the end of Instance information (Ctrl+I).
 
@@ -44,7 +44,7 @@ If the preset's designer set something up and then switched it off, it arrives m
 
 ### 11.3.2. DX7 sysex
 
-Import DX7 sysex reads a .syx file. The file can hold a single voice or a bank of 32. The first voice is loaded onto the DX7 flow (chapter 8), and its name is spoken.
+Open patch (Ctrl+O) on a .syx file reads DX7 sysex. The file can hold a single voice or a bank of 32. The first voice is loaded onto the DX7 flow (chapter 8), and its name is spoken.
 
 Every number in the voice is set on the flow's controls. This means the voice plays by the DX7's own rules, and nothing is substituted.
 

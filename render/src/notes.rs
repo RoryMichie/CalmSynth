@@ -262,3 +262,93 @@ pub fn held_to_file(
     crate::wav::write(path, rendered.rate, &rendered.left, &rendered.right)
         .map_err(|error| format!("could not write the file: {error}"))
 }
+
+/// One key held for `seconds` and let go, as [`held`], given to `each` a block at a time as it
+/// is made, for a preview heard while the rest is still being played: until the patch has been
+/// silent half a second, or for `most_tail` seconds after the key, the last twentieth of a
+/// second of that faded out. `host_macros` are each a macro's number from 1 and where the host
+/// has it, from 0 to 1, as a patch file keeps them. The samples the patch is late by are left
+/// out. `each` says whether to go on; where it says not, the playing stops there.
+pub fn held_streamed(
+    document: &Document,
+    rate: u32,
+    host_macros: &[(usize, f32)],
+    tempo: f32,
+    key: u8,
+    velocity: f32,
+    seconds: f64,
+    most_tail: f64,
+    each: &mut dyn FnMut(&[f32], &[f32]) -> bool,
+) -> Result<(), String> {
+    const BLOCK: usize = 256;
+    if key > 127 {
+        return Err("keys are numbered from 0 to 127".into());
+    }
+    if rate == 0 {
+        return Err("the patch is played nowhere yet".into());
+    }
+    let _flushed = calmsynth_dsp::denormals::Flushed::new();
+    let sample = |seconds: f64| (seconds * f64::from(rate)).round().max(0.0) as usize;
+    let bipolar = document.bipolar_macros();
+    let mut events: Vec<Event> = Vec::new();
+    for &(number, value) in host_macros.iter().filter(|(number, _)| (1..=MACROS).contains(number)) {
+        events.push(Event { at: 0, played: Played::Macro { index: number - 1, value: value.clamp(0.0, 1.0) } });
+    }
+    for index in (0..MACROS).filter(|&index| bipolar[index]) {
+        if !host_macros.iter().any(|&(number, _)| number == index + 1) {
+            events.push(Event { at: 0, played: Played::Macro { index, value: 0.5 } });
+        }
+    }
+    events.push(Event { at: 0, played: Played::Tempo { bpm: tempo } });
+    events.push(Event { at: 0, played: Played::Pressed { key, velocity: velocity.clamp(0.0, 1.0) } });
+    let end = sample(seconds).max(1);
+    events.push(Event { at: end, played: Played::Released { key } });
+
+    let mut engine = Engine::new();
+    engine.set_safety(true);
+    let mut planner = Planner::new(EngineConfig::at(f64::from(rate)));
+    engine.install(planner.plan(document));
+    // What the patch is late by is played and left out, so the limit is counted past it.
+    let mut late = engine.latency();
+    let limit = end + sample(most_tail) + late;
+    let fade = sample(0.05).max(1);
+    let quiet_enough = sample(0.5);
+    let mut quiet = 0usize;
+    let mut pending = events.into_iter().peekable();
+    let mut block_events = Vec::new();
+    let mut done = 0;
+    while done < limit {
+        let block = BLOCK.min(limit - done);
+        block_events.clear();
+        while let Some(event) = pending.next_if(|e| e.at < done + block) {
+            block_events.push(Event { at: event.at - done, played: event.played });
+        }
+        let (mut l, mut r) = ([0.0f32; BLOCK], [0.0f32; BLOCK]);
+        engine.process(&block_events, &mut l[..block], &mut r[..block]);
+        let _ = engine.take_readings();
+        crate::renew_unsound(&mut engine, &mut planner, document);
+        for (at, (l, r)) in l[..block].iter_mut().zip(r[..block].iter_mut()).enumerate() {
+            let left = limit - (done + at);
+            if left <= fade {
+                let gain = left as f32 / fade as f32;
+                *l *= gain;
+                *r *= gain;
+            }
+            if l.abs() < 1e-5 && r.abs() < 1e-5 {
+                quiet += 1;
+            } else {
+                quiet = 0;
+            }
+        }
+        done += block;
+        let skip = late.min(block);
+        late -= skip;
+        if skip < block && !each(&l[skip..block], &r[skip..block]) {
+            return Ok(());
+        }
+        if done > end && quiet >= quiet_enough {
+            break;
+        }
+    }
+    Ok(())
+}

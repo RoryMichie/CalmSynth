@@ -54,6 +54,8 @@ pub struct Shared {
     /// Whether the instance is the effect, which starts from the effect's patch
     /// (`calmsynth_editing::effect_patch`) where the instrument starts from the player's init patch.
     pub effect: bool,
+    /// A file's preview, played beside the patch (crate::preview).
+    pub preview: Arc<crate::preview::Preview>,
 }
 
 impl Shared {
@@ -292,6 +294,8 @@ pub fn run(shared: Arc<Shared>, path: std::path::PathBuf) {
         if let Ok(stream) = UnixStream::connect(&path) {
             crate::log("connected to the controller");
             converse(&shared, stream);
+            // A preview is the controller's: with it gone, nothing is left sounding.
+            shared.preview.stop();
             crate::log("the controller's connection ended");
         }
         // Not listening, or the connection ended: look again in a second, a little at a time. A
@@ -380,6 +384,22 @@ fn slowly(shared: &Shared, id: u64, module: u32, edit: &protocol::TableEdit) -> 
             shared.restart_if_later(editing);
             reply
         }
+        None => not_running(id),
+    }
+}
+
+/// The reply to a request that changes nothing in the patch and has nothing to say.
+fn unchanged(shared: &Shared, id: u64) -> protocol::Reply {
+    match shared.editing.lock().expect("never poisoned").as_ref() {
+        Some(editing) => protocol::Reply {
+            id,
+            revision: editing.revision,
+            error: None,
+            made: None,
+            table: None,
+            said: Vec::new(),
+            read: None,
+        },
         None => not_running(id),
     }
 }
@@ -549,6 +569,20 @@ fn converse(shared: &Shared, mut stream: UnixStream) {
                 protocol::Command::Render { key, seconds, velocity, path } => {
                     rendered(shared, request.id, *key, *seconds, *velocity, path)
                 }
+                // A preview is made and heard away from the patch and from this thread.
+                protocol::Command::Preview { path, voice, key, gain } => {
+                    let tempo = f32::from_bits(shared.tempo.load(Ordering::Relaxed));
+                    shared.preview.ask(path, *voice, *key, *gain, tempo);
+                    unchanged(shared, request.id)
+                }
+                protocol::Command::SetPreviewGain { gain } => {
+                    shared.preview.set_gain(*gain);
+                    unchanged(shared, request.id)
+                }
+                protocol::Command::StopPreview => {
+                    shared.preview.stop();
+                    unchanged(shared, request.id)
+                }
                 command @ (protocol::Command::Randomize { .. } | protocol::Command::RandomizePatch { .. }) => {
                     randomized(shared, request.id, command)
                 }
@@ -643,6 +677,7 @@ mod tests {
             params: Arc::new(Params::default()),
             from_host: Mutex::new(None),
             effect: false,
+            preview: Default::default(),
         });
         shared.running.setup.lock().unwrap().host = "the test".into();
         let (mut probed, to_send) = rtrb::RingBuffer::new(8);

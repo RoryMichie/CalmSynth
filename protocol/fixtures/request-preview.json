@@ -1,0 +1,11 @@
+{
+  "type": "request",
+  "id": 12,
+  "command": {
+    "kind": "preview",
+    "path": "C:\\Presets\\Wobble.fxp",
+    "voice": 1,
+    "key": 48,
+    "gain": 0.5
+  }
+}

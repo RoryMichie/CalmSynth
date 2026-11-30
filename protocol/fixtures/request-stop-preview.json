@@ -1,0 +1,7 @@
+{
+  "type": "request",
+  "id": 14,
+  "command": {
+    "kind": "stop_preview"
+  }
+}

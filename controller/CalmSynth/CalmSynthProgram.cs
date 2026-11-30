@@ -488,6 +488,16 @@ public sealed class CalmSynthSettings
     /// from among the files of its kind in its folder.</summary>
     public string? Browsed { get; set; }
 
+    /// <summary>How loud a file under the cursor in Open patch's dialog is
+    /// previewed, as the player last set it with Ctrl+Up and Ctrl+Down: 0,
+    /// off, where it starts, then -24, -12, and -6 dB, and 4, as loud as the
+    /// patch is (Rory, 1 December 2026).</summary>
+    public int PreviewLevel { get; set; }
+
+    /// <summary>The octave of the C a preview plays, as the player last set
+    /// it with Ctrl+Left and Ctrl+Right; 3 until set.</summary>
+    public int? PreviewOctave { get; set; }
+
     /// <summary>Where the browsed file is DX7 sysex, the voice of it, from
     /// 1, which the next and previous patch step on from through the
     /// file's voices before the folder's other files.</summary>

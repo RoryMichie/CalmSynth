@@ -473,6 +473,9 @@ public sealed record Meta(uint Module) : Place;
 [JsonDerivedType(typeof(InsertFrom), "insert_from")]
 [JsonDerivedType(typeof(ReplaceFrom), "replace_from")]
 [JsonDerivedType(typeof(Render), "render")]
+[JsonDerivedType(typeof(Preview), "preview")]
+[JsonDerivedType(typeof(SetPreviewGain), "set_preview_gain")]
+[JsonDerivedType(typeof(StopPreview), "stop_preview")]
 [JsonDerivedType(typeof(SetRest), "set_rest")]
 [JsonDerivedType(typeof(SetFolders), "set_folders")]
 [JsonDerivedType(typeof(SetSetting), "set_setting")]
@@ -678,6 +681,17 @@ public sealed record ReplaceFrom(string Path, IReadOnlyList<string> Modules, uin
 /// seconds and let go, until it is silent, and written to a WAV file: at
 /// the instance's rate, with its macros where they are.</summary>
 public sealed record Render(byte Key, double Seconds, float Velocity, string Path) : Command;
+
+/// <summary>A file's patch played for the player to hear before it is
+/// opened, one key held and let go, beside the instance's own sound: a
+/// patch file, a Serum or Surge XT preset, or DX7 sysex (its voice, from
+/// 1), in place of any preview being made or heard. Nothing in the patch
+/// changes, and a file that cannot be read is heard as nothing.</summary>
+public sealed record Preview(string Path, uint Voice, byte Key, float Gain) : Command;
+/// <summary>How loud the preview being heard is, from 0 to 1.</summary>
+public sealed record SetPreviewGain(float Gain) : Command;
+/// <summary>Ends the preview being made or heard.</summary>
+public sealed record StopPreview : Command;
 public sealed record SetRest(uint Module, uint Port, float Value) : Command;
 
 /// <summary>Where the controller keeps wavetables and samples, each a
@@ -878,7 +892,7 @@ public sealed partial class ProtocolJsonContext : JsonSerializerContext
 public static class Framing
 {
     /// <summary>The protocol's version.</summary>
-    public const uint Version = 60;
+    public const uint Version = 61;
 
     /// <summary>The longest frame either side sends: a sample's audio goes
     /// in one.</summary>

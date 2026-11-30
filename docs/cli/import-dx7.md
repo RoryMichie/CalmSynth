@@ -2,7 +2,7 @@
 
 `calmsynth import <file.syx> -o <out>` makes CalmSynth patches from Yamaha DX7 sysex. A file holding one voice makes the patch file `out`; a bank, or any file of several voices, makes a folder `out` with a patch for each, named by its number and the voice's name ("11 E.PIANO 1.calmsynth"). Each is the DX7 flow (flows/README.md, section 2) set to the voice, so every voice of the DX7's large library plays on the DX7's laws (engine/src/modules/kits/classic_fm.rs, `Laws::Dx7`). `--force` writes over what is there.
 
-The controller's Import DX7 sysex does the same in the plugin, a voice at a time (docs/controller/dialogs.md, section 7; `import_dx7_quietly` in cli/src/app.rs), the patch made in %TEMP%\calmsynth-import and loaded.
+The controller's Open patch, on a .syx, does the same in the plugin, a voice at a time (docs/controller/dialogs.md, section 7; `import_dx7_quietly` in cli/src/app.rs), the patch made in %TEMP%\calmsynth-import and loaded.
 
 Code: dx7/src/lib.rs reads the sysex (reference/dx7-sysex.md); dx7/src/import.rs gives the steps; cli/src/app.rs, `import_dx7`, carries them out as the Serum import's are (docs/cli/import.md), by `build`, and writes the batch beside each patch, the report its description.
 

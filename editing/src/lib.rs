@@ -438,6 +438,13 @@ pub fn read_patch(path: &str) -> Result<Document, String> {
     calmsynth_patchfile::load(&read_saved(path)?)
 }
 
+/// A patch read from a file to be played and not kept, for a preview, with each macro's number
+/// from 1 and where the file has it, from 0 to 1 as a host would.
+pub fn read_patch_to_play(path: &str) -> Result<(Document, Vec<(usize, f32)>), String> {
+    let saved = read_saved(path)?;
+    Ok((calmsynth_patchfile::load(&saved)?, saved.macros()))
+}
+
 /// Fills a polyphonic sequencer with a MIDI file's notes (clip.rs), and says what it took.
 fn import_midi_clip(document: &mut Document, id: ModuleId, path: &str) -> Result<String, String> {
     if document.module(id).map(|spec| spec.name()) != Some("polyphonic sequencer") {
@@ -892,6 +899,9 @@ fn edit_waiting(
         }
         Command::SavePatch { .. } => Err("the patch is saved elsewhere".into()),
         Command::Render { .. } => Err("the patch is rendered elsewhere".into()),
+        Command::Preview { .. } | Command::SetPreviewGain { .. } | Command::StopPreview => {
+            Err("a file is previewed on an instance, not a patch".into())
+        }
         Command::Play { .. } | Command::StopNotes => Err("keys are played on an instance, not a patch".into()),
         Command::SetCombines { connection, combines } => done(document.set_combines(
             ConnectionId::from_number(connection),
