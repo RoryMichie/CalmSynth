@@ -521,6 +521,8 @@ internal sealed partial class PatchView(
         var cursor = _tree?.SelectedNode;
         var nudged = cursor is not null && _nudged.ContainsKey(cursor.Key);
         var before = cursor?.Value;
+        // A file stepped to was named as the key was pressed.
+        var steppedTo = cursor is not null && _fileSteps.ContainsKey(cursor.Key);
         // A plugin started afresh counts its revisions afresh.
         if (revision < _revision)
             _nudged.Clear();
@@ -537,6 +539,7 @@ internal sealed partial class PatchView(
             _nodes = [];
             _followed.Clear();
             _nudged.Clear();
+            _fileSteps.Clear();
             // A patch loaded is numbered afresh: nothing chosen for fitting is kept.
             _picks.Clear();
             _fitSeeded.Clear();
@@ -583,6 +586,9 @@ internal sealed partial class PatchView(
             nudging.Suppress();
             app.Announce(said);
         }
+        if (steppedTo && cursor!.Value != before)
+            _tree?.Suppress();
+        SettleFileSteps(patch);
         // On the note, the first module, and not the velocity add above it:
         // for the first patch and for one loaded.
         if ((_fresh || first) && _roots.Count > FirstLanding)
@@ -2425,6 +2431,13 @@ internal sealed partial class PatchView(
     {
         if (Cursor is not { } node)
             return;
+        // A table or a sample: the next or previous file of its folder.
+        if (node.Part == Part.Setting && ModuleOf(node) is { } owner
+            && owner.Settings.FirstOrDefault(s => s.Name == node.Setting) is { Value: TableValue or SampleValue } file)
+        {
+            StepFile(node, owner, file, direction);
+            return;
+        }
         if (Nudging(node) is not { } number)
         {
             app.Announce("Can only nudge a number.");
@@ -2441,6 +2454,146 @@ internal sealed partial class PatchView(
         }
         if (Send(number.Change(to)))
             _nudged[node.Key] = new Nudged(to, _requests);
+    }
+
+    // ── Stepping a table or a sample through its folder ──
+
+    /// <summary>A table or sample stepped to, by its line, until the patch
+    /// shows it: the file, whose setting it is, the name the setting will
+    /// show for it, and every name the setting has shown or been sent on
+    /// the way. A step before then counts from the file, so a held key
+    /// loses nothing; a setting showing any other name was changed by
+    /// other means, and the next step counts from what it shows. A file
+    /// that could not be read stays, so that the next step goes past it.</summary>
+    private readonly Dictionary<string, FileStep> _fileSteps = [];
+    private sealed record FileStep(string Path, uint Module, string Setting, string Named, HashSet<string> Passed);
+
+    /// <summary>The sample lines with a file decoding for a step, and the
+    /// newest file stepped to on each meanwhile: it is decoded next, and
+    /// those between are never decoded or sent.</summary>
+    private readonly HashSet<string> _stepDecoding = [];
+    private readonly Dictionary<string, (uint Module, string Path)> _stepWaiting = [];
+
+    /// <summary>A table or a sample nudged: the next file of its folder
+    /// for up, the previous for down, in the order a reader expects by the
+    /// names without their extensions, "Kick" before "Kick 2" before
+    /// "Kick 10", and round from the last to the first.
+    /// A sample's folder is its file's own, or where a sample was last
+    /// opened, or the sample folder; a table's is the wavetable folder
+    /// last used, where the table is the file of its name. From a table
+    /// or sample that is not in the folder, up goes to the first file and
+    /// down to the last. The file's name is said at once and its line is
+    /// not read again when it arrives. A sample is newly chosen, as from
+    /// Enter: it plays whole, from what its file says.</summary>
+    private void StepFile(PatchNode node, Module module, Setting setting, int direction)
+    {
+        var sample = setting.Value as SampleValue;
+        var shown = sample?.Name ?? ((TableValue)setting.Value).Name;
+        if (_fileSteps.TryGetValue(node.Key, out var run) && !run.Passed.Contains(shown))
+        {
+            _fileSteps.Remove(node.Key);
+            run = null;
+        }
+        static string? Existing(string? folder) => folder is not null && Directory.Exists(folder) ? folder : null;
+        var current = run?.Path ?? (sample is null ? null : Samples.Find(sample, settings.SampleFolder));
+        var folder = Existing(Path.GetDirectoryName(current)) ?? (sample is null
+            ? Existing(settings.WavetableFolder)
+            : Existing(Path.GetDirectoryName(sample.Absolute)) ?? Existing(settings.SampleOpenFolder) ?? Existing(settings.SampleFolder));
+        var extensions = sample is null ? TableExtensions : AudioExtensions;
+        List<string> found;
+        try
+        {
+            found = folder is null ? [] : Directory.EnumerateFiles(folder)
+                .Where(path => extensions.Contains(Path.GetExtension(path)))
+                .OrderBy(Path.GetFileNameWithoutExtension, Comparer<string?>.Create((a, b) => InReadingOrder(a!, b!)))
+                .ThenBy(path => path, StringComparer.OrdinalIgnoreCase)
+                .ToList();
+        }
+        catch (Exception error) when (error is IOException or UnauthorizedAccessException)
+        {
+            found = [];
+        }
+        if (found.Count == 0)
+        {
+            app.Announce("No files to step through. Press Enter to choose one.");
+            return;
+        }
+        // A table is the file of its name; a sample its file, or the one of its name.
+        string Named(string path) => sample is null ? Path.GetFileNameWithoutExtension(path) : Path.GetFileName(path);
+        var at = current is not null
+            ? found.FindIndex(path => string.Equals(path, current, StringComparison.OrdinalIgnoreCase))
+            : found.FindIndex(path => string.Equals(Named(path), shown, StringComparison.OrdinalIgnoreCase));
+        if (at >= 0 && found.Count == 1)
+        {
+            app.Announce("Only one file in the folder.");
+            return;
+        }
+        var next = at >= 0
+            ? found[((at + direction) % found.Count + found.Count) % found.Count]
+            : found[direction > 0 ? 0 : found.Count - 1];
+        var passed = run?.Passed ?? [shown];
+        passed.Add(Named(next));
+        if (sample is null)
+        {
+            if (!Send(setting.Name == "table"
+                    ? new LoadWavetable(module.Id, next)
+                    : new LoadTableInto(module.Id, setting.Name, next)))
+                return;
+        }
+        else
+            StepSample(module.Id, node.Key, next);
+        _fileSteps[node.Key] = new FileStep(next, module.Id, setting.Name, Named(next), passed);
+        app.Announce(Path.GetFileNameWithoutExtension(next));
+    }
+
+    /// <summary>Decodes a sample stepped to and sends it, unless a newer
+    /// one was stepped to on the same line meanwhile.</summary>
+    private void StepSample(uint module, string key, string path)
+    {
+        if (!_stepDecoding.Add(key))
+        {
+            _stepWaiting[key] = (module, path);
+            return;
+        }
+        void Finish(Action newest)
+        {
+            _stepDecoding.Remove(key);
+            if (_stepWaiting.Remove(key, out var next))
+                StepSample(next.Module, key, next.Path);
+            else
+                newest();
+        }
+        var folder = settings.SampleFolder;
+        Task.Run(() =>
+        {
+            try
+            {
+                var supply = Samples.Supply(module, path, decode(path), folder, fresh: true);
+                _decoded.Enqueue(() => Finish(() => Send(supply)));
+            }
+            catch (Exception error) when (error is Srui.Audio.AudioException or IOException or UnauthorizedAccessException)
+            {
+                _decoded.Enqueue(() => Finish(() => app.Announce($"{Path.GetFileName(path)} could not be read.")));
+            }
+        });
+    }
+
+    /// <summary>Forgets each step the patch now shows, or whose module or
+    /// setting has gone.</summary>
+    private void SettleFileSteps(Patch patch)
+    {
+        foreach (var (key, step) in _fileSteps.ToList())
+        {
+            var name = patch.Modules.FirstOrDefault(m => m.Id == step.Module)?.Settings
+                .FirstOrDefault(s => s.Name == step.Setting)?.Value switch
+            {
+                TableValue table => table.Name,
+                SampleValue sample => sample.Name,
+                _ => null,
+            };
+            if (name is null || string.Equals(name, step.Named, StringComparison.OrdinalIgnoreCase))
+                _fileSteps.Remove(key);
+        }
     }
 
     /// <summary>The nudge step five times larger or smaller, from a

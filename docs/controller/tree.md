@@ -178,6 +178,17 @@ Swapping, released: a module on a module, `swap_modules`; a connection on a conn
 
 Ctrl+Up and Ctrl+Down nudge a parameter's rest by its nudge (`Input::nudge`): where it adds, as far as a new modulation reaches either way (a tenth, a semitone for pitch); where it multiplies, a tenth; or a step the input declares. A macro's value goes by a twentieth and stops at its range's ends ("1 is the most."). A whole-number setting, the velocity add, the chord window, and the release hold go by one, a glide by a hundredth of a second or one semitone a second; whole numbers stop at their ends and say "64 is the most." A nudge is heard as the value alone, "1 semitone", not the whole line. A nudge made before the patch comes back counts from the one sent, so a held key loses nothing. Anywhere else: "Can only nudge a number."
 
+#### 8.4.1. A table or a sample
+
+On a table or a sample, Ctrl+Up loads the next file of its folder and Ctrl+Down the previous (Rory, 1 December 2026; a host could already do this through the table's or sample's parameter, docs/plugin/clap.md, section 4.5, and the controller could not), `PatchView.StepFile`:
+
+* **The folder.** A sample's is its file's own: where the sample folder or its path has it, otherwise the folder of its path, the folder a sample was last opened from, or the sample folder, the first that exists. A table has no path, so its folder is the wavetable folder last used, and the table is the file there whose name without the extension is the table's name.
+* **The files** are those the setting loads, .wav and .wt for a table and .wav, .flac, .mp3, .ogg, and .opus for a sample, in a reader's order by the name without its extension, "Kick", "Kick 2", "Kick 10", and round from the last to the first. From a table or sample that is not in the folder, a sampler's "none" or a table drawn in the editor, up goes to the first file and down to the last.
+* **What is said.** The file's name without its extension, at once; its line is not read again when the patch with it arrives. "Only one file in the folder." where it is the only one; "No files to step through. Press Enter to choose one." with no folder or none of its files.
+* **A held key.** A step before the last has arrived counts from the file last stepped to (`_fileSteps`), until the patch shows that file. A setting that shows a name the steps never passed was changed by other means, and the next step counts from what it shows. A sample is decoded on its own thread as from Enter; while one decodes, only the newest stepped to waits, and those between are never decoded or sent.
+* **What is loaded.** A table by `load_wavetable`, or `load_table_into` for a table setting of another name. A sample by `supply_sample`, newly chosen as from Enter, so it plays whole with its root key and loop from its file. Neither changes a remembered folder.
+* **A file that can't be read** is said, "x could not be read." for a sample and in the plugin's words for a table, and the next step goes on past it.
+
 ### 8.5. The palette and its keys
 
 Each command is in Lightspeed's command palette, category "Patch", most with a key:

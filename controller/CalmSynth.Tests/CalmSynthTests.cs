@@ -3054,6 +3054,59 @@ public sealed partial class PatchTreeTests
         }
     }
 
+    /// <summary>Ctrl+Up and Ctrl+Down on a table step through the wavetable
+    /// folder last used, from the file of the table's name, the plugin
+    /// reading each; with no folder, or none of its files, it says so.</summary>
+    [Fact]
+    public void ControlArrowsOnATableStepThroughTheWavetableFolder()
+    {
+        var folder = Path.Combine(Path.GetTempPath(), $"calmsynth tables {Guid.NewGuid():N}");
+        Directory.CreateDirectory(folder);
+        try
+        {
+            var (ui, link) = Start(FilterTable());
+            using var _ui = ui;
+            var settings = ui.Shell.Settings.Get("calmsynth", CalmSynthJsonContext.Default.CalmSynthSettings);
+            settings.WavetableFolder = null;
+            ui.Type("Q");
+            ui.Press("right");
+            ui.Press("end");
+            ui.Press("up");
+            ui.Expect("table init");
+            ui.Press("ctrl+up");
+            ui.Expect("No files to step through. Press Enter to choose one.");
+            settings.WavetableFolder = folder;
+            File.WriteAllBytes(Path.Combine(folder, "init.wav"), []);
+            ui.Press("ctrl+up");
+            ui.Expect("Only one file in the folder.");
+            File.WriteAllBytes(Path.Combine(folder, "saw.wt"), []);
+            File.WriteAllBytes(Path.Combine(folder, "vowels.wav"), []);
+            File.WriteAllBytes(Path.Combine(folder, "notes.txt"), []);
+            Assert.Empty(link.Sent);
+            ui.Press("ctrl+up");
+            ui.Expect("saw");
+            ui.Press("ctrl+up");
+            ui.Expect("vowels");
+            Assert.Equal(
+                [new LoadWavetable(9, Path.Combine(folder, "saw.wt")), new LoadWavetable(9, Path.Combine(folder, "vowels.wav"))],
+                link.Sent);
+            // The table arrives: its line is not read again, and the next step counts from it.
+            var patch = ThePatch(FilterTable() with { Settings = [new Setting("table", new TableValue("vowels"))] });
+            link.Heard.Enqueue(new LinkEvent.Replied(1, new Reply(2, 2, null, null)));
+            link.Heard.Enqueue(new LinkEvent.Patched(1, new PatchMessage(2, patch)));
+            ui.Wait(50);
+            ui.ExpectNoSpeech();
+            ui.Press("ctrl+up");
+            ui.Expect("init");
+            ui.Press("ctrl+down");
+            ui.Expect("vowels");
+        }
+        finally
+        {
+            Directory.Delete(folder, true);
+        }
+    }
+
     /// <summary>A filter table named Quill.</summary>
     private static Module FilterTable() =>
         new(9, "Quill", "filter table", "", false, false, Voicing.Global, true, [], [Out("audio")],
@@ -4116,6 +4169,80 @@ public sealed class SampleTests
         link.Heard.Enqueue(new LinkEvent.Patched(1, WithSample(new SampleValue("kick.wav", false)) with { Revision = 1 }));
         ui.Wait(50);
         ui.Expect("Drums tree view sample kick.wav");
+    }
+
+    /// <summary>Ctrl+Up and Ctrl+Down on a sample step through its folder's
+    /// audio files, by name as a reader counts and round: the name is said
+    /// at once, the file decoded and sent as newly chosen, and its line not
+    /// read again when it arrives; a second step before the first has come
+    /// back counts from the first (Rory, 1 December 2026).</summary>
+    [Fact]
+    public void ControlArrowsOnASampleStepThroughItsFolder()
+    {
+        using var sandbox = new IndexSandbox();
+        sandbox.File("kick 2.wav", "x");
+        sandbox.File("kick 10.flac", "x");
+        sandbox.File("notes.txt", "x");
+        var (ui, link) = OnTheSample(sandbox, _ => new Srui.Audio.DecodedAudio([1, -1], 2, 44_100));
+        using var _ui = ui;
+        ulong revision = 0;
+        string shown = "none";
+        void Arrives(string name)
+        {
+            ui.Until(() => link.Sent.Any(m => m is Request { Command: SupplySample supply } && supply.Name == name), $"{name} sent");
+            var request = link.Sent.OfType<Request>().Last();
+            var sent = Assert.IsType<SupplySample>(request.Command);
+            Assert.Equal((name, true), (sent.Name, sent.Fresh));
+            link.Sent.Clear();
+            shown = name;
+            revision++;
+            link.Heard.Enqueue(new LinkEvent.Replied(1, new Reply(request.Id, revision, null, null)));
+            link.Heard.Enqueue(new LinkEvent.Patched(1,
+                WithSample(new SampleValue(name, false, Absolute: sandbox.Path(name))) with { Revision = revision }));
+            ui.Wait(50);
+            ui.ExpectNoSpeech();
+        }
+        // From no sample, up is the first file and down the last.
+        ui.Press("ctrl+up");
+        ui.Expect("kick");
+        Arrives("kick.wav");
+        // Two steps, the second before the first has come back.
+        ui.Press("ctrl+up");
+        ui.Expect("kick 2");
+        ui.Press("ctrl+up");
+        ui.Expect("kick 10");
+        Arrives("kick 10.flac");
+        // Round from the last to the first, and back.
+        ui.Press("ctrl+up");
+        ui.Expect("kick");
+        Arrives("kick.wav");
+        ui.Press("ctrl+down");
+        ui.Expect("kick 10");
+        Arrives("kick 10.flac");
+        ui.Press("ctrl+down");
+        ui.Expect("kick 2");
+        Arrives("kick 2.wav");
+    }
+
+    /// <summary>A stepped-to sample that cannot be read says so, and the
+    /// next step goes on past it.</summary>
+    [Fact]
+    public void AStepGoesPastASampleThatCannotBeRead()
+    {
+        using var sandbox = new IndexSandbox();
+        sandbox.File("snare.wav", "x");
+        var (ui, link) = OnTheSample(sandbox, path => path.EndsWith("kick.wav", StringComparison.Ordinal)
+            ? throw new IOException("unreadable")
+            : new Srui.Audio.DecodedAudio([1, -1], 2, 44_100));
+        using var _ui = ui;
+        ui.Press("ctrl+up");
+        ui.Expect("kick");
+        ui.UntilHeard(heard => heard.EndsWith("read.", StringComparison.Ordinal), "the failure said");
+        ui.Expect("kick.wav could not be read.");
+        Assert.Empty(link.Sent);
+        ui.Press("ctrl+up");
+        ui.Expect("snare");
+        ui.Until(() => link.Sent.Any(m => m is Request { Command: SupplySample { Name: "snare.wav" } }), "the sample sent");
     }
 
     [Fact]
