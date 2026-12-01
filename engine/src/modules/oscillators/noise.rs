@@ -57,21 +57,21 @@ pub struct Noise {
 const PINK_SCALE: f32 = 0.332;
 const BROWN_SCALE: f32 = 10.05;
 
-/// One channel's stream and filter.
+/// One channel's stream and filter. The erosion and the texture draw their noise from it too.
 #[derive(Clone, Copy)]
-struct Stream {
+pub(crate) struct Stream {
     random: u64,
     /// Kellet's seven terms, or the integrator's one in the first.
     terms: [f32; 7],
 }
 
 impl Stream {
-    fn new(n: usize) -> Self {
+    pub(crate) fn new(n: usize) -> Self {
         Self { random: seed(n), terms: [0.0; 7] }
     }
 
     #[inline(always)]
-    fn next(&mut self, colour: NoiseColour) -> f32 {
+    pub(crate) fn next(&mut self, colour: NoiseColour) -> f32 {
         let white = draw(&mut self.random) as f32;
         let b = &mut self.terms;
         match colour {

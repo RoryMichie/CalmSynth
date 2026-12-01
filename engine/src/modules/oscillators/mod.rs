@@ -25,6 +25,7 @@ pub use breath::{Breath, BreathKind};
 pub use granular::GranularOscillator;
 pub use mallet::Mallet;
 pub use mseg::{Mseg, MsegCurve, MsegMode, MsegPoint, MsegRange, MsegRelease};
+pub(crate) use noise::Stream as NoiseStream;
 pub use noise::{Noise, NoiseColour};
 pub use sample_and_hold::{HoldSource, SampleAndHold};
 pub use sampler::Sampler;

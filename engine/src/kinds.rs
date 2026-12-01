@@ -21,22 +21,22 @@ use crate::modules::{
     Alternator, AlternatorOrder, Arpeggiator, Autotune, BinauralPan, Bow, Breath, BufferGlitch, ChamberlinFilter,
     Chorus, CodeModule, Comb, CombReverbFilter, Comparator, Compressor, Constant, Control, Convolver, Counter, Crusher,
     DcBlocker, Delay, DigitalLadderFilter, DiodeLadder, Disperser, DistortedCombFilter, Distortion, DistortionShape,
-    DryWet, Echo, Envelope, EnvelopeMode, EqBand, EqResponse, FeedbackCombFilter, Filter, FilterTable, FilterWheel,
-    Flanger, FlipFlop, Flow, FmKit, Follower, Formant, FrameInterpolation, FrequencyShifter, Function, Gain,
-    GranularOscillator, Granulator, HallReverb, HostInputSignals, Imager, InstrumentKit, Korg35, Ladder, Logic,
+    DryWet, Echo, Envelope, EnvelopeMode, EqBand, EqResponse, Erosion, FeedbackCombFilter, Filter, FilterTable,
+    FilterWheel, Flanger, FlipFlop, Flow, FmKit, Follower, Formant, FrameInterpolation, FrequencyShifter, Function,
+    Gain, GranularOscillator, Granulator, HallReverb, HostInputSignals, Imager, InstrumentKit, Korg35, Ladder, Logic,
     LogicOperator, LoopedLowPassFilter, Lorenz, Macro, Mallet, Map, Math, MathOperator, MidSideJoin, MidSideSplit,
     MidiController, MidiNotes, Modulation, Morph, Mseg, Multiband, Nimbus, Noise, NoiseColour, NoteSignals, Oscillator,
-    Oversampler, Oversampling, Pan, PhaseInverter, Phaser, Pickup, PitchDetector, PitchShifter, PlateReverb, PolySequencer,
-    ProbabilityGate, Probe, QuadChorusEffect, Resonator, ResonatorKind, Retrigger, Reverb, Reverb1, Reverb2,
-    RingModulator, SampleAndHold, SampleInterleaver, SaturatingLadderFilter, ScreamFilter, ShaperTable,
+    Oversampler, Oversampling, Pan, PhaseInverter, Phaser, Pickup, PitchDetector, PitchShifter, PlateReverb,
+    PolySequencer, ProbabilityGate, Probe, QuadChorusEffect, Resonator, ResonatorKind, Retrigger, Reverb, Reverb1,
+    Reverb2, RingModulator, SampleAndHold, SampleInterleaver, SaturatingLadderFilter, ScreamFilter, ShaperTable,
     SpectralCompressor, SpectralMatch, Splitter, SpreadPhaserEffect, SpringReverb, Stack, StagePhaserFilter,
     StaticPhaser, StepSequencer, StringResonator, SummedVoices, Superfilter, Supertap, SurgeClassic,
     SurgeEnvelopeModule, SurgeFm2, SurgeFm3, SurgeLfo, SurgeSampleHold, SurgeSine, SurgeTwist, SurgeWavetable,
-    SweepFlangerEffect, TapeMachine, ThreeBandCompressor, TimeMultiplier, TransportSignals, Tube, UnisonEffect,
-    Vocoder, VowelFilter, WavetableOscillator, Whipcrack, Width,
+    SweepFlangerEffect, TapeMachine, Texture, ThreeBandCompressor, TimeMultiplier, TransportSignals, Tube,
+    UnisonEffect, Vocoder, VowelFilter, WavetableOscillator, Whipcrack, Width,
 };
-use crate::modules::{Compander, Stacker, Undersampler};
 use crate::modules::{CascadeSvfFilter, FastSvfFilter};
+use crate::modules::{Compander, Stacker, Undersampler};
 use crate::modules::{ObxdFilter, ObxdPoles};
 // Surge XT's EQ and tone effects.
 use crate::modules::LiveResynthesis;
@@ -1073,6 +1073,20 @@ pub fn kinds() -> &'static [Kind] {
             tags: &["effects", "pitch", "CalmSynth"],
             insertable: true,
             make: || Arc::new(FrequencyShifter { shift: 5.0, mix: 0.5 }),
+        },
+        Kind {
+            key: "erosion",
+            title: "erosion",
+            tags: &["effects", "lo-fi", "CalmSynth"],
+            insertable: true,
+            make: || Arc::new(Erosion::default()),
+        },
+        Kind {
+            key: "texture",
+            title: "texture",
+            tags: &["effects", "dynamics", "CalmSynth"],
+            insertable: true,
+            make: || Arc::new(Texture::default()),
         },
         Kind {
             key: "ring modulator",

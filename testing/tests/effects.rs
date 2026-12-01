@@ -939,3 +939,153 @@ fn a_multiband_compressors_bands_come_and_go_at_the_end_of_its_ports() {
     let two = five.with_setting("bands", &SettingChange::Whole(2)).unwrap();
     assert_eq!(two.own_inputs().len(), Multiband::band(2));
 }
+
+use calmsynth_engine::modules::{Erosion, ErosionMode, Texture, TextureMode};
+
+/// A 1 kHz sine through `erosion`, with a sine of `modulator` hertz connected to its modulator
+/// input where one is given: both channels.
+fn eroded(erosion: Erosion, modulator: Option<f64>) -> [Vec<f32>; 2] {
+    let mut patch = Document::new();
+    let sine = patch.add(Oscillator::hertz(1000.0).shaped(Shape::Sine));
+    let effect = patch.add(erosion);
+    let output = patch.output();
+    patch.connect(sine.port(0), effect.port(Erosion::AUDIO)).unwrap();
+    if let Some(hertz) = modulator {
+        let by = patch.add(Oscillator::hertz(hertz).shaped(Shape::Sine));
+        patch.connect(by.port(0), effect.port(Erosion::MODULATOR)).unwrap();
+    }
+    patch.connect(effect.port(0), output.port(0)).unwrap();
+    let played = render(&patch, CONFIG, &[24_000], &[pressed(0)]);
+    [played.left, played.right]
+}
+
+/// The Bessel function of the first kind J_n(x), by its series.
+fn bessel(n: u32, x: f64) -> f64 {
+    let factorial = |k: u32| (1..=k).map(f64::from).product::<f64>();
+    (0..20u32)
+        .map(|m| (-1.0f64).powi(m as i32) / (factorial(m) * factorial(m + n)) * (x / 2.0).powi((2 * m + n) as i32))
+        .sum()
+}
+
+#[test]
+fn erosion_by_a_sine_makes_the_sidebands_bessel_gives() {
+    // A delay moved 0.2 ms either way at 300 Hz is phase modulation of a 1 kHz sine by
+    // beta = 2 pi 1000 * 0.0002: the carrier at J0, and sidebands 300 Hz apart at J1 and J2.
+    let sine = Erosion { mode: ErosionMode::Sine, frequency: 300.0, amount: 0.2, ..Erosion::default() };
+    let [plain, _] = eroded(Erosion { mix: 0.0, ..sine }, None);
+    let [heard, _] = eroded(sine, None);
+    let beta = std::f64::consts::TAU * 1000.0 * 0.0002;
+    let whole = level_at(&plain, 1000.0, 9600);
+    for (hertz, order) in [(1000.0, 0), (1300.0, 1), (700.0, 1), (1600.0, 2), (400.0, 2)] {
+        let expected = 20.0 * bessel(order, beta).abs().log10();
+        let level = level_at(&heard, hertz, 9600) - whole;
+        assert!((level - expected).abs() < 0.1, "{hertz} Hz is {level} dB, not {expected}");
+    }
+}
+
+#[test]
+fn erosion_at_its_ends_and_in_each_mode() {
+    // Mixed to nothing it is the sound, and with no amount the sound a sample late.
+    let (heard, saw) = through(Erosion { mix: 0.0, ..Erosion::default() });
+    assert_eq!(heard, saw);
+    let (heard, saw) = through(Erosion { amount: 0.0, ..Erosion::default() });
+    assert_eq!(heard[0], 0.0);
+    assert_eq!(heard[1..], saw[..saw.len() - 1]);
+    // A sine connected in the input mode is the sine mode.
+    let sine = Erosion { mode: ErosionMode::Sine, frequency: 300.0, amount: 0.2, ..Erosion::default() };
+    let [own, _] = eroded(sine, None);
+    let [connected, _] = eroded(Erosion { mode: ErosionMode::Input, ..sine }, Some(300.0));
+    let apart = own.iter().zip(&connected).fold(0.0f32, |most, (a, b)| most.max((a - b).abs()));
+    assert!(apart < 0.01, "{apart}");
+    // And with nothing connected, the input mode is the sound, twice the amount and a sample late.
+    let [alone, _] = eroded(Erosion { mode: ErosionMode::Input, amount: 0.25, ..sine }, None);
+    let [plain, _] = eroded(Erosion { mix: 0.0, ..sine }, None);
+    assert!(alone[25..].iter().zip(&plain).all(|(a, b)| (a - b).abs() < 1e-4));
+    // Rough is not smooth.
+    let [rough, _] = eroded(Erosion { rough: true, ..sine }, None);
+    assert!(rough.iter().zip(&own).any(|(a, b)| (a - b).abs() > 1e-4));
+    assert!(rough.iter().all(|s| s.is_finite() && s.abs() < 1.1));
+    // Noise moves both channels alike, wide noise each its own way, and both change the sound.
+    let [left, right] = eroded(Erosion::default(), None);
+    assert_eq!(left, right);
+    assert!(left.iter().zip(&plain).any(|(a, b)| (a - b).abs() > 0.01));
+    let [left, right] = eroded(Erosion { mode: ErosionMode::WideNoise, ..Erosion::default() }, None);
+    assert!(left.iter().zip(&right).any(|(a, b)| (a - b).abs() > 0.01));
+    assert!(left.iter().chain(&right).all(|s| s.is_finite() && s.abs() < 1.1));
+}
+
+/// The note's gate at `level` into `texture`, whose texture is a steady 1 from its input, with
+/// no cuts and at 0 dB: the texture output, which is then the envelope itself.
+fn envelope_of(level: f32, texture: Texture) -> Vec<f32> {
+    use calmsynth_engine::modules::Constant;
+    let mut patch = Document::new();
+    let note = patch.add(NoteSignals::default());
+    let gain = patch.add(Gain { amplitude: level });
+    let one = patch.add(Constant { value: 1.0, ..Constant::default() });
+    let effect = patch.add(Texture { input: true, low_cut: 0.0, high_cut: 24_000.0, texture_level: 0.0, ..texture });
+    let output = patch.output();
+    patch.connect(note.port(NoteSignals::GATE), gain.port(Gain::AUDIO)).unwrap();
+    patch.connect(gain.port(0), effect.port(Texture::AUDIO)).unwrap();
+    patch.connect(one.port(0), effect.port(Texture::TEXTURE_INPUT)).unwrap();
+    patch.connect(effect.port(Texture::TEXTURE), output.port(0)).unwrap();
+    render(&patch, CONFIG, &[24_000], &[pressed(0)]).left
+}
+
+#[test]
+fn a_texture_follows_ducks_marks_attacks_and_gates() {
+    let texture = Texture { attack: 0.01, release: 0.1, ..Texture::default() };
+    let near = |heard: f32, expected: f32| (heard - expected).abs() < 3e-3;
+    // Follow: 63 percent of the way in its attack, then the sound's own level.
+    let follow = envelope_of(1.0, texture);
+    assert!(near(follow[479], 1.0 - (-1.0f32).exp()), "{}", follow[479]);
+    assert!(near(follow[23_999], 1.0), "{}", follow[23_999]);
+    // The sensitivity is a gain before the curve, and the curve a power.
+    let half = envelope_of(0.5, texture);
+    assert!(near(half[23_999], 0.5), "{}", half[23_999]);
+    let squared = envelope_of(0.5, Texture { curve: 2.0, ..texture });
+    assert!(near(squared[23_999], 0.25), "{}", squared[23_999]);
+    let raised = envelope_of(0.5, Texture { sensitivity: 6.0206, curve: 2.0, ..texture });
+    assert!(near(raised[23_999], 1.0), "{}", raised[23_999]);
+    // Duck: 1 less the follower, and never below nothing.
+    let duck = envelope_of(0.5, Texture { mode: TextureMode::Duck, ..texture });
+    assert!(duck[0] > 0.99, "{}", duck[0]);
+    assert!(near(duck[23_999], 0.5), "{}", duck[23_999]);
+    let ducked = envelope_of(2.0, Texture { mode: TextureMode::Duck, ..texture });
+    assert!(near(ducked[23_999], 0.0) && ducked.iter().all(|&e| e >= -1e-6));
+    // Transient: a burst on the attack that has gone in a few releases.
+    let burst = envelope_of(1.0, Texture { mode: TextureMode::Transient, attack: 0.001, release: 0.05, ..texture });
+    let most = burst.iter().fold(0.0f32, |most, &e| most.max(e));
+    assert!(most > 0.8 && most <= 1.0, "{most}");
+    assert!(burst[..960].iter().any(|&e| e == most), "the burst is not at the attack");
+    assert!(burst[23_999] < 1e-3, "{}", burst[23_999]);
+    // Gate: wide open over its threshold of -30 dB, and shut under it.
+    let gate = Texture { mode: TextureMode::Gate, ..texture };
+    let open = envelope_of(0.1, gate);
+    assert!(near(open[23_999], 1.0), "{}", open[23_999]);
+    assert!(envelope_of(0.01, gate).iter().all(|&e| e == 0.0));
+}
+
+#[test]
+fn a_texture_of_noise_is_silent_until_the_sound_comes_and_its_dry_is_the_sound() {
+    let rendered = |port: usize| {
+        let mut patch = Document::new();
+        let saw = patch.add(Oscillator::ratio(1.0).shaped(Shape::Saw));
+        let effect = patch.add(Texture::default());
+        let output = patch.output();
+        patch.connect(saw.port(0), effect.port(Texture::AUDIO)).unwrap();
+        patch.connect(effect.port(port), output.port(0)).unwrap();
+        let played = render(&patch, CONFIG, &[9600], &[pressed(4800)]);
+        [played.left, played.right]
+    };
+    let [alone, alone_right] = rendered(Texture::TEXTURE);
+    let [mixed, _] = rendered(0);
+    assert!(alone[..4800].iter().all(|&s| s == 0.0));
+    let loudest = alone[4800..].iter().fold(0.0f32, |most, s| most.max(s.abs()));
+    assert!(loudest > 0.05 && loudest < 1.0, "{loudest}");
+    // Each channel has noise of its own.
+    assert!(alone.iter().zip(&alone_right).any(|(a, b)| (a - b).abs() > 0.01));
+    // The audio output less the texture is the saw: within 1, and not the texture's noise.
+    let dry: Vec<f32> = mixed.iter().zip(&alone).map(|(m, a)| m - a).collect();
+    let (_, saw) = through(Texture { texture_level: -200.0, ..Texture::default() });
+    assert!(dry[4800..].iter().zip(&saw).all(|(a, b)| (a - b).abs() < 1e-5));
+}

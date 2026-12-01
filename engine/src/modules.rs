@@ -30,11 +30,11 @@ pub use core::{MOST_BEND, MidiNotes, Modulation, NoteSignals, Output, SummedVoic
 pub use debugging::{Probe, ProbeReads, ProbeWhen};
 pub use distortion::{Crusher, Distortion, Pickup, ShaperTable, default_shaper_table};
 pub use effects::{
-    Autotune, BufferGlitch, Chorus, Compressor, Convolver, Delay, Echo, Flanger, FrequencyShifter, Granulator,
-    HallReverb, MOST_TAPS, Multiband, MultibandBand, Nimbus, Phaser, PitchShifter, PlateReverb, QuadChorusEffect,
-    Reverb, Reverb1, Reverb2, SpectralCompressor, SpectralMatch, SpectralWay, SpreadPhaserEffect, SpringReverb,
-    Supertap, SweepFlangerEffect, Tap, Tape, TapeMachine, ThreeBandCompressor, UnisonEffect, Vocoder, compressed,
-    raised,
+    Autotune, BufferGlitch, Chorus, Compressor, Convolver, Delay, Echo, Erosion, ErosionMode, Flanger,
+    FrequencyShifter, Granulator, HallReverb, MOST_TAPS, Multiband, MultibandBand, Nimbus, Phaser, PitchShifter,
+    PlateReverb, QuadChorusEffect, Reverb, Reverb1, Reverb2, SpectralCompressor, SpectralMatch, SpectralWay,
+    SpreadPhaserEffect, SpringReverb, Supertap, SweepFlangerEffect, Tap, Tape, TapeMachine, Texture, TextureMode,
+    ThreeBandCompressor, UnisonEffect, Vocoder, compressed, raised,
 };
 pub use filters::TriPoleFilter;
 pub use filters::WarpFilter;

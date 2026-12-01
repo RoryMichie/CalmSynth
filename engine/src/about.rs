@@ -4998,6 +4998,98 @@ static ABOUT: &[About] = &[
         settings: &[],
     },
     About {
+        name: "erosion",
+        text: "It wears a sound down with digital grit, like Ableton's Erosion. The sound goes through a very short delay, and the delay time is shaken very quickly by noise, a sine, or another sound. High frequencies are affected far more than low ones, so the top of the sound turns rough or metallic while the bass stays mostly clean.\n\nWith noise, each frequency in the sound is smeared into a band of hiss, for a dusty, degraded tone. With a sine, each frequency gets new frequencies above and below it, spaced by the sine's frequency, for a metallic, ringing tone like FM. With the input mode, any sound you connect shakes the delay: try the sound itself, another oscillator, or a drum loop.\n\nShaking a delay time is phase modulation. That is why the effect grows with frequency: the same small change in time is a larger part of a short wave than of a long one. The delayed sound is late by twice the amount, a fraction of a millisecond, so mixing it with the dry sound also colours it slightly, like a comb filter.",
+        inputs: &[
+            ("audio", "The sound to be eroded."),
+            (
+                "frequency",
+                "In the noise modes, the centre of the band of noise that shakes the delay, in hertz. In sine mode, the sine's frequency. Low values give a slow wobble or flutter, and high values give a brighter, finer grit. With key tracking it is multiplied to follow the notes.",
+            ),
+            (
+                "width",
+                "How wide the band of noise is, in octaves. A narrow band sounds more like an unsteady tone, and a wide band more like plain hiss. Used in the noise modes.",
+            ),
+            (
+                "amount",
+                "How far the delay time is shaken, in milliseconds. 0 leaves the sound as it is. A tenth of a millisecond is already strong at high frequencies. The noise is levelled so the same amount is about as strong in every mode.",
+            ),
+            ("mix", MIX),
+            (
+                "modulator",
+                "The sound that shakes the delay in input mode. Each channel shakes its own side. A sound at full level shakes it by the amount, and sound louder than twice full level is limited.",
+            ),
+        ],
+        outputs: &[("audio", "The eroded sound.")],
+        settings: &[
+            (
+                "mode",
+                "What shakes the delay. Noise is filtered noise, the same for both channels. Wide noise uses different noise for each channel, so the grit is also spread across the stereo field. Sine is a sine wave. Input is the sound connected to the modulator input, which appears in this mode.",
+            ),
+            (
+                "key tracking",
+                "How far the frequency follows the notes. At 0 it is the same for every note. At 1 it moves with the notes, and the frequency you set is what you get at the A above middle C, 440 Hz. With a sine, this keeps the new frequencies in the same relationship to each note.",
+            ),
+            (
+                "interpolation",
+                "How the delay is read between samples. Smooth is clean. Rough is the cheap method early digital effects used, which adds a little dullness and extra grit of its own.",
+            ),
+        ],
+    },
+    About {
+        name: "texture",
+        text: "It adds a second sound, the texture, whose loudness is controlled by the loudness of the sound passing through. The texture is noise by default, or any sound you connect. It's like Devious Machines' Texture: use it to add sizzle that follows a snare, air that breathes with a pad, or a click on every attack.\n\nThe mode chooses how the texture reacts. Follow makes it loud when the sound is loud. Duck does the opposite, so the texture fills the gaps. Transient plays a short burst on each attack. Gate switches the texture fully on while the sound is above a threshold.\n\nThe low cut and high cut shape the texture's tone, and the two levels set how loud the dry sound and the texture are. The texture is also an output without the dry sound, so you can send it through other effects.\n\nBoth channels of the sound are measured together, by the louder of the two. You can build the same thing from an envelope follower, a noise source and a gain. This module is that patch in one place.",
+        inputs: &[
+            ("audio", "The sound that controls the texture. It also passes through, at the dry level."),
+            (
+                "attack",
+                "How quickly the texture rises when the sound gets louder, in seconds. This is a time constant: the time to get 63 percent of the way there. In transient mode, a shorter attack gives a sharper burst.",
+            ),
+            (
+                "release",
+                "How quickly the texture falls when the sound gets quieter, in seconds, measured the same way as the attack. In transient mode it is about how long each burst lasts.",
+            ),
+            (
+                "sensitivity",
+                "How strongly the texture reacts to the sound, in dB. Turn it up for quiet sounds. Not used in gate mode.",
+            ),
+            (
+                "curve",
+                "How the texture's loudness follows the sound's. At 1 it follows directly. Above 1 the texture only appears on the loud parts. Below 1 it stays up on quieter parts too. Not used in gate mode.",
+            ),
+            (
+                "threshold",
+                "The level, in dB, above which the gate opens. It closes again when the sound falls 3 dB below this. Used in gate mode.",
+            ),
+            ("low cut", "Removes the texture's frequencies below this, in hertz, at 12 dB per octave."),
+            ("high cut", "Removes the texture's frequencies above this, in hertz, at 12 dB per octave."),
+            ("dry level", "How loud the sound itself is in the audio output, in dB."),
+            ("texture level", "How loud the texture is, in dB, in both outputs."),
+            (
+                "texture input",
+                "The sound used as the texture when the source setting is input: a recording of rain or vinyl crackle, another oscillator, anything.",
+            ),
+        ],
+        outputs: &[
+            ("audio", "The sound with the texture mixed in."),
+            ("texture", "The texture alone, without the dry sound."),
+        ],
+        settings: &[
+            (
+                "mode",
+                "How the sound's loudness controls the texture. Follow: the texture is loud when the sound is loud. Duck: the texture is loud when the sound is quiet. Transient: a short burst of texture on each attack. Gate: the texture is fully on while the sound is above the threshold, and off otherwise.",
+            ),
+            (
+                "source",
+                "Where the texture comes from. Noise is the module's own noise, different in each channel. Input is the sound connected to the texture input, which appears with this choice.",
+            ),
+            (
+                "colour",
+                "The colour of the module's own noise. White is the brightest, pink is softer, and brown is dark and rumbling. All three are equally loud. Not used when the source is input.",
+            ),
+        ],
+    },
+    About {
         name: "compressor",
         text: "It's a compressor with a soft knee: above the threshold it turns the sound down by the ratio, and the makeup brings the overall level back up. It can also compress upward, raising quiet sound below a second threshold, which is half of what OTT does. Turn on the sidechain and it follows another sound's level instead of its own input's, to duck one sound under another. Its gain reduction in dB is also an output, so it can drive other things.\n\nIts attack and release are time constants: the time to move 63 percent of the way, which is the figure most compressors show. Settings from other compressors mean the same here.\n\nIt reacts to each sample's peak rather than an average, and smooths its gain, following the design of Giannoulis, Massberg, and Reiss. Both channels are turned down together, by the louder of the two. For OTT's sound across several bands, use the multiband compressor.",
         inputs: &[

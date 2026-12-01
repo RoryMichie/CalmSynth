@@ -3,7 +3,7 @@
 //! chorus, sweep flanger, and spread phaser), reverbs (CalmSynth's own, Serum's hall and plate,
 //! Surge XT's classic, lush, and spring, and Nimbus), dynamics (the compressor, the multiband and
 //! three-band compressors, the spectral compressor), the tape, and the rest (the convolver,
-//! frequency shifter, vocoder, granulator, buffer glitch).
+//! frequency shifter, vocoder, granulator, buffer glitch, erosion, texture).
 //!
 //! Shared within: lines.rs, the measures every delay line keeps; swing.rs, the chorus's and
 //! flanger's voice; surge.rs, what Surge's reverbs share. Most effects that keep a line or a tail
@@ -17,6 +17,7 @@ mod compressor;
 mod convolver;
 mod delay;
 mod echo;
+mod erosion;
 mod flanger;
 mod frequency_shifter;
 mod granulator;
@@ -39,6 +40,7 @@ mod surge;
 mod sweep_flanger;
 mod swing;
 mod tape;
+mod texture;
 mod three_band_compressor;
 mod unison_effect;
 mod vocoder;
@@ -51,6 +53,7 @@ pub use compressor::{Compressor, compressed, raised};
 pub use convolver::Convolver;
 pub use delay::Delay;
 pub use echo::Echo;
+pub use erosion::{Erosion, ErosionMode};
 pub use flanger::Flanger;
 pub use frequency_shifter::FrequencyShifter;
 pub use granulator::Granulator;
@@ -70,6 +73,7 @@ pub use spring_reverb::SpringReverb;
 pub use supertap::{MOST_TAPS, Supertap, Tap, Tape};
 pub use sweep_flanger::SweepFlangerEffect;
 pub use tape::TapeMachine;
+pub use texture::{Texture, TextureMode};
 pub use three_band_compressor::ThreeBandCompressor;
 pub use unison_effect::UnisonEffect;
 pub use vocoder::Vocoder;
