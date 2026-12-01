@@ -4999,7 +4999,7 @@ static ABOUT: &[About] = &[
     },
     About {
         name: "erosion",
-        text: "It wears a sound down with digital grit, like Ableton's Erosion. The sound goes through a very short delay, and the delay time is shaken very quickly by noise, a sine, or another sound. High frequencies are affected far more than low ones, so the top of the sound turns rough or metallic while the bass stays mostly clean.\n\nWith noise, each frequency in the sound is smeared into a band of hiss, for a dusty, degraded tone. With a sine, each frequency gets new frequencies above and below it, spaced by the sine's frequency, for a metallic, ringing tone like FM. With the input mode, any sound you connect shakes the delay: try another oscillator or a drum loop.\n\nThree more modes are harsher. Self lets the sound shake its own delay, a distortion that eats the sound from the top down. Feedback lets the eroded sound shake the delay it was just read from, which goes from a rasp to a scream to plain noise as you raise the amount. Steps makes the delay jump to a new random time again and again, and every jump is a click, for crackle and glitches. Self and feedback do the most to chords and to sounds with strong low harmonics. A plain saw wave on its own passes through them almost unchanged.\n\nShaking a delay time is phase modulation. That is why the effect grows with frequency: the same small change in time is a larger part of a short wave than of a long one. The delayed sound is late by twice the amount, a fraction of a millisecond, so mixing it with the dry sound also colours it slightly, like a comb filter.",
+        text: "It wears a sound down with digital grit, like Ableton's Erosion. The sound goes through a very short delay, and the delay time is shaken very quickly by noise, a sine, or another sound. High frequencies are affected far more than low ones, so the top of the sound turns rough or metallic while the bass stays mostly clean.\n\nWith noise, each frequency in the sound is smeared into a band of hiss, for a dusty, degraded tone. With a sine, each frequency gets new frequencies above and below it, spaced by the sine's frequency, for a metallic, ringing tone like FM. With the input mode, any sound you connect shakes the delay: try another oscillator or a drum loop.\n\nThree more modes are harsher. Self lets the sound shake its own delay, a distortion that eats the sound from the top down. Feedback lets the eroded sound shake the delay it was just read from, which goes from a rasp to a scream to plain noise as you raise the amount. Steps makes the delay jump to a new random time again and again, and every jump is a click, for crackle and glitches. Self and feedback do the most to chords and to sounds with strong low harmonics. A plain saw wave on its own passes through them almost unchanged. Both depend on how loud the sound is, so if they seem tame, turn up the drive.\n\nShaking a delay time is phase modulation. That is why the effect grows with frequency: the same small change in time is a larger part of a short wave than of a long one. The delayed sound is late by twice the amount, a fraction of a millisecond, so mixing it with the dry sound also colours it slightly, like a comb filter.",
         inputs: &[
             ("audio", "The sound to be eroded."),
             (
@@ -5012,12 +5012,16 @@ static ABOUT: &[About] = &[
             ),
             (
                 "amount",
-                "How far the delay time is shaken, in milliseconds. 0 leaves the sound as it is. A tenth of a millisecond is already strong at high frequencies. The noise is levelled so the same amount is about as strong in the noise and sine modes. In feedback mode, small changes here make large changes in the sound.",
+                "How far the delay time is shaken, in milliseconds. 0 leaves the sound as it is. A tenth of a millisecond is already strong at high frequencies. The noise is levelled so the same amount is about as strong in the noise and sine modes. In feedback mode, small changes here make large changes in the sound. It goes up to 10 milliseconds. Automation and Randomize cover the first 2.5, where the grit is. Beyond that the noise and sine modes become more of a pitch wobble.",
             ),
             ("mix", MIX),
             (
                 "modulator",
                 "The sound that shakes the delay in input mode. Each channel shakes its own side. A sound at full level shakes it by the amount, and sound louder than twice full level is limited.",
+            ),
+            (
+                "drive",
+                "How hard the sound that shakes the delay is pushed, in dB. Used in the input, self, and feedback modes, where a quiet sound shakes the delay less than a loud one. Turn it up when those modes sound too tame, for example after the voice sum, where the sound is usually quiet. Pushed far enough, the sound is limited, which makes the result harsher and more square.",
             ),
         ],
         outputs: &[("audio", "The eroded sound.")],

@@ -17,15 +17,21 @@
 //!
 //! ```text
 //! push(x)
-//! m     = the modulator, held from -2 to 2
+//! m     = the modulator, times the drive where it is sound, held from -2 to 2
 //! delay = 1 + amount (2 + m) rate / 1000        samples; the amount in milliseconds
 //! wet   = read(delay)                           the line's cubic, or a straight line when rough
 //! out   = x (1 - mix) + wet mix
 //! ```
 //!
 //! The delay rests at twice the amount, so that a modulator may reach twice its usual size before
-//! the delay stops at nothing: the wet sound is that much late, at most 10 ms, which is not
+//! the delay stops at nothing: the wet sound is that much late, at most 20 ms, which is not
 //! reported as latency.
+//!
+//! In the input, self, and feedback modes the modulator is sound, and how far it moves the delay
+//! is by how loud it is: after the voice sum, at a quarter, two sines fed back could not be brought
+//! to more than a dull buzz at any amount it then had (Rory, 2 December 2026: "even at its maximum setting it seems quite
+//! tame"). The drive, in dB, is a gain on that sound before it is held, so a quiet sound can be
+//! driven to the whole of the swing, and past it into the hold, which squares the modulator off.
 //!
 //! The modulators:
 //!
@@ -62,7 +68,8 @@
 //! noise differs between the channels where noise does not (`erosion_at_its_ends_and_in_each_mode`);
 //! the self mode is the input mode with the sound connected, to the bit, and feedback and steps
 //! change the sound, stay within it, and are the same in any blocks
-//! (`erosion_by_itself_fed_back_and_in_steps`).
+//! (`erosion_by_itself_fed_back_and_in_steps`), which also holds the drive to the modes whose
+//! modulator is sound, and has two quiet sines an octave apart, fed back, dull at 2.5 ms and bright to the top driven 12 dB or at 10 ms.
 //! And below, the band of noise at a sine's loudness within 3 percent.
 
 use std::sync::Arc;
@@ -114,6 +121,8 @@ pub struct Erosion {
     pub width: f32,
     pub amount: f32,
     pub mix: f32,
+    /// The gain on a modulator that is sound, in dB.
+    pub drive: f32,
     pub tracking: f64,
     /// Whether the line is read by a straight line between samples, in place of the cubic.
     pub rough: bool,
@@ -126,10 +135,12 @@ impl Erosion {
     pub const AMOUNT: usize = 3;
     pub const MIX: usize = 4;
     pub const MODULATOR: usize = 5;
-    /// The most the amount is, in milliseconds.
-    pub const MOST_MS: f32 = 2.5;
+    pub const DRIVE: usize = 6;
+    /// The most the amount is, in milliseconds; a host's lane and Randomize stop at a quarter
+    /// of it, where the grit is.
+    pub const MOST_MS: f32 = 10.0;
     /// What the line keeps: four times the most amount, and the sample before it.
-    const KEPT_SECONDS: f64 = 0.0105;
+    const KEPT_SECONDS: f64 = 0.0405;
     /// Where its voices' noise streams begin, apart from the noise oscillator's.
     const STREAMS: usize = 0x4552_0000;
 }
@@ -142,6 +153,7 @@ impl Default for Erosion {
             width: 1.0,
             amount: 0.1,
             mix: 1.0,
+            drive: 0.0,
             tracking: 0.0,
             rough: false,
         }
@@ -278,11 +290,14 @@ impl ModuleSpec for Erosion {
                 .used(noise),
             Input::parameter("amount", self.amount, Combines::Adds)
                 .unit("milliseconds")
-                .range(0.0, Self::MOST_MS)
+                .range(0.0, Self::MOST_MS / 4.0)
                 .depth(0.0, 0.2)
                 .nudged_by(0.02),
             Input::parameter("mix", self.mix, Combines::Adds),
             Input::audio("modulator").used(self.mode == ErosionMode::Input),
+            Input::decibels("drive", self.drive)
+                .range(-24.0, 36.0)
+                .used(matches!(self.mode, ErosionMode::Input | ErosionMode::Own | ErosionMode::Feedback)),
         ]
     }
 
@@ -329,8 +344,10 @@ impl Voice for ErosionVoice {
     fn process(&mut self, note: &Note, inputs: VoiceInputs<'_>, mut outputs: VoiceOutputs<'_>) {
         let sound = inputs.stereo(Erosion::AUDIO);
         let modulator = inputs.stereo(Erosion::MODULATOR);
-        let [frequency, width, amount, mix] =
-            [Erosion::FREQUENCY, Erosion::WIDTH, Erosion::AMOUNT, Erosion::MIX].map(|port| inputs.mono(port));
+        let [frequency, width, amount, mix, drive] =
+            [Erosion::FREQUENCY, Erosion::WIDTH, Erosion::AMOUNT, Erosion::MIX, Erosion::DRIVE]
+                .map(|port| inputs.mono(port));
+        let driven = matches!(self.mode, ErosionMode::Input | ErosionMode::Own | ErosionMode::Feedback);
         let scale = tracked(note, self.tracking);
         let [left, right] = outputs.stereo(0);
         for at in 0..sound[0].len() {
@@ -374,7 +391,8 @@ impl Voice for ErosionVoice {
             for channel in 0..2 {
                 let line = &mut self.lines[channel];
                 line.push(x[channel]);
-                let by = if moved[channel].is_finite() { moved[channel].clamp(-2.0, 2.0) } else { 0.0 };
+                let by = if driven { moved[channel] * drive[at] } else { moved[channel] };
+                let by = if by.is_finite() { by.clamp(-2.0, 2.0) } else { 0.0 };
                 let delay = 1.0 + most * (2.0 + by);
                 let wet = if self.rough { read_rough(line, delay) } else { line.read(delay) };
                 self.back[channel] = wet;

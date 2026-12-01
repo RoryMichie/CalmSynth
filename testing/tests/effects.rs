@@ -1090,6 +1090,11 @@ fn a_texture_of_noise_is_silent_until_the_sound_comes_and_its_dry_is_the_sound()
     assert!(dry[4800..].iter().zip(&saw).all(|(a, b)| (a - b).abs() < 1e-5));
 }
 
+/// The 1 kHz sine through `erosion` in its feedback mode.
+fn fed_back(erosion: Erosion) -> Vec<f32> {
+    eroded(Erosion { mode: ErosionMode::Feedback, ..erosion }, None)[0].clone()
+}
+
 #[test]
 fn erosion_by_itself_fed_back_and_in_steps() {
     let base = Erosion { frequency: 300.0, amount: 0.2, ..Erosion::default() };
@@ -1116,6 +1121,32 @@ fn erosion_by_itself_fed_back_and_in_steps() {
         let blocks = [1, 7, 64, 333, 1024, 22_571];
         assert_eq!(render(&patch, CONFIG, &blocks, &[pressed(0)]).left, left, "{mode:?}");
     }
+    // The drive is a gain on a modulator that is sound, and nothing to one that is not.
+    let driven = |mode| eroded(Erosion { mode, drive: 12.0, ..base }, None)[0].clone();
+    assert_eq!(driven(ErosionMode::Sine), eroded(Erosion { mode: ErosionMode::Sine, ..base }, None)[0]);
+    assert_eq!(driven(ErosionMode::Steps), eroded(Erosion { mode: ErosionMode::Steps, ..base }, None)[0]);
+    assert!(driven(ErosionMode::Feedback).iter().zip(&fed_back(base)).any(|(a, b)| (a - b).abs() > 0.01));
+    // Two sines an octave apart at an eighth each, as after a voice sum, fed back: dull at
+    // 2.5 ms, its fortieth harmonic 50 dB or more under its first, and driven 12 dB, or at
+    // 10 ms, bright to the top.
+    let pair = |erosion: Erosion| {
+        let mut patch = Document::new();
+        let effect = patch.add(erosion);
+        let output = patch.output();
+        for hertz in [200.0, 400.0] {
+            let sine = patch.add(Oscillator::hertz(hertz).shaped(Shape::Sine));
+            let gain = patch.add(Gain { amplitude: 0.125 });
+            patch.connect(sine.port(0), gain.port(Gain::AUDIO)).unwrap();
+            patch.connect(gain.port(0), effect.port(Erosion::AUDIO)).unwrap();
+        }
+        patch.connect(effect.port(0), output.port(0)).unwrap();
+        render(&patch, CONFIG, &[24_000], &[pressed(0)]).left
+    };
+    let top = |played: &[f32]| level_at(played, 8000.0, 9600) - level_at(played, 200.0, 9600);
+    let fed = Erosion { mode: ErosionMode::Feedback, amount: 2.5, ..base };
+    let (tame, driven) = (top(&pair(fed)), top(&pair(Erosion { drive: 12.0, ..fed })));
+    let far = top(&pair(Erosion { amount: 10.0, ..fed }));
+    assert!(tame < -50.0 && driven > -30.0 && far > -30.0, "{tame} dB, {driven} dB, {far} dB");
     // Feedback with enough amount is no longer the note: far more of it is away from 1 kHz.
     let [fed, _] = eroded(Erosion { mode: ErosionMode::Feedback, amount: 1.0, ..base }, None);
     let away = |played: &[f32]| level_at(played, 1000.0, 9600) - level_at(played, 3000.0, 9600);
