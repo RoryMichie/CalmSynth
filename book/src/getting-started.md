@@ -79,7 +79,7 @@ Press Enter on a parameter to type an exact value. On a setting with a list of c
 
 Ctrl+Up and Ctrl+Down nudge a parameter up or down. On a whole-number setting, they step it by one.
 
-On a wavetable or a sample, Ctrl+Up loads the next file in its folder and Ctrl+Down loads the previous one. The controller says the file's name straight away, so you can hold a note and step through a folder to audition it. After the last file it goes round to the first. A sample's folder is the one its file is in. A wavetable's folder is the one you last opened a wavetable from.
+On a wavetable or a sample, Ctrl+Down loads the next file in its folder and Ctrl+Up loads the previous one. The controller says the file's name straight away, so you can hold a note and step through a folder to audition it. After the last file it goes round to the first. A sample's folder is the one its file is in. A wavetable's folder is the one you last opened a wavetable from.
 
 Ctrl+Right makes the nudge step five times larger, and Ctrl+Left makes it five times smaller. The controller says the new step for the number under the cursor. The step can go from a twenty-fifth of the number's normal step up to 25 times it. Some limits apply:
 

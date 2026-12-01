@@ -3054,7 +3054,7 @@ public sealed partial class PatchTreeTests
         }
     }
 
-    /// <summary>Ctrl+Up and Ctrl+Down on a table step through the wavetable
+    /// <summary>Ctrl+Down and Ctrl+Up on a table step on and back through the wavetable
     /// folder last used, from the file of the table's name, the plugin
     /// reading each; with no folder, or none of its files, it says so.</summary>
     [Fact]
@@ -3073,19 +3073,19 @@ public sealed partial class PatchTreeTests
             ui.Press("end");
             ui.Press("up");
             ui.Expect("table init");
-            ui.Press("ctrl+up");
+            ui.Press("ctrl+down");
             ui.Expect("No files to step through. Press Enter to choose one.");
             settings.WavetableFolder = folder;
             File.WriteAllBytes(Path.Combine(folder, "init.wav"), []);
-            ui.Press("ctrl+up");
+            ui.Press("ctrl+down");
             ui.Expect("Only one file in the folder.");
             File.WriteAllBytes(Path.Combine(folder, "saw.wt"), []);
             File.WriteAllBytes(Path.Combine(folder, "vowels.wav"), []);
             File.WriteAllBytes(Path.Combine(folder, "notes.txt"), []);
             Assert.Empty(link.Sent);
-            ui.Press("ctrl+up");
+            ui.Press("ctrl+down");
             ui.Expect("saw");
-            ui.Press("ctrl+up");
+            ui.Press("ctrl+down");
             ui.Expect("vowels");
             Assert.Equal(
                 [new LoadWavetable(9, Path.Combine(folder, "saw.wt")), new LoadWavetable(9, Path.Combine(folder, "vowels.wav"))],
@@ -3096,9 +3096,9 @@ public sealed partial class PatchTreeTests
             link.Heard.Enqueue(new LinkEvent.Patched(1, new PatchMessage(2, patch)));
             ui.Wait(50);
             ui.ExpectNoSpeech();
-            ui.Press("ctrl+up");
-            ui.Expect("init");
             ui.Press("ctrl+down");
+            ui.Expect("init");
+            ui.Press("ctrl+up");
             ui.Expect("vowels");
         }
         finally
@@ -4171,8 +4171,8 @@ public sealed class SampleTests
         ui.Expect("Drums tree view sample kick.wav");
     }
 
-    /// <summary>Ctrl+Up and Ctrl+Down on a sample step through its folder's
-    /// audio files, by name as a reader counts and round: the name is said
+    /// <summary>Ctrl+Down and Ctrl+Up on a sample step on and back through its
+    /// folder's audio files, by name as a reader counts and round: the name is said
     /// at once, the file decoded and sent as newly chosen, and its line not
     /// read again when it arrives; a second step before the first has come
     /// back counts from the first (Rory, 1 December 2026).</summary>
@@ -4202,24 +4202,24 @@ public sealed class SampleTests
             ui.Wait(50);
             ui.ExpectNoSpeech();
         }
-        // From no sample, up is the first file and down the last.
-        ui.Press("ctrl+up");
+        // From no sample, down is the first file and up the last.
+        ui.Press("ctrl+down");
         ui.Expect("kick");
         Arrives("kick.wav");
         // Two steps, the second before the first has come back.
-        ui.Press("ctrl+up");
+        ui.Press("ctrl+down");
         ui.Expect("kick 2");
-        ui.Press("ctrl+up");
+        ui.Press("ctrl+down");
         ui.Expect("kick 10");
         Arrives("kick 10.flac");
         // Round from the last to the first, and back.
-        ui.Press("ctrl+up");
+        ui.Press("ctrl+down");
         ui.Expect("kick");
         Arrives("kick.wav");
-        ui.Press("ctrl+down");
+        ui.Press("ctrl+up");
         ui.Expect("kick 10");
         Arrives("kick 10.flac");
-        ui.Press("ctrl+down");
+        ui.Press("ctrl+up");
         ui.Expect("kick 2");
         Arrives("kick 2.wav");
     }
@@ -4235,12 +4235,12 @@ public sealed class SampleTests
             ? throw new IOException("unreadable")
             : new Srui.Audio.DecodedAudio([1, -1], 2, 44_100));
         using var _ui = ui;
-        ui.Press("ctrl+up");
+        ui.Press("ctrl+down");
         ui.Expect("kick");
         ui.UntilHeard(heard => heard.EndsWith("read.", StringComparison.Ordinal), "the failure said");
         ui.Expect("kick.wav could not be read.");
         Assert.Empty(link.Sent);
-        ui.Press("ctrl+up");
+        ui.Press("ctrl+down");
         ui.Expect("snare");
         ui.Until(() => link.Sent.Any(m => m is Request { Command: SupplySample { Name: "snare.wav" } }), "the sample sent");
     }

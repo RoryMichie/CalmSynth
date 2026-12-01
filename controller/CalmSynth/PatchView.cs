@@ -2431,11 +2431,12 @@ internal sealed partial class PatchView(
     {
         if (Cursor is not { } node)
             return;
-        // A table or a sample: the next or previous file of its folder.
+        // A table or a sample: the next file of its folder for down, as in a list, and the
+        // previous for up.
         if (node.Part == Part.Setting && ModuleOf(node) is { } owner
             && owner.Settings.FirstOrDefault(s => s.Name == node.Setting) is { Value: TableValue or SampleValue } file)
         {
-            StepFile(node, owner, file, direction);
+            StepFile(node, owner, file, -direction);
             return;
         }
         if (Nudging(node) is not { } number)
@@ -2475,14 +2476,14 @@ internal sealed partial class PatchView(
     private readonly Dictionary<string, (uint Module, string Path)> _stepWaiting = [];
 
     /// <summary>A table or a sample nudged: the next file of its folder
-    /// for up, the previous for down, in the order a reader expects by the
+    /// for down, as in a list, and the previous for up, in the order a reader expects by the
     /// names without their extensions, "Kick" before "Kick 2" before
     /// "Kick 10", and round from the last to the first.
     /// A sample's folder is its file's own, or where a sample was last
     /// opened, or the sample folder; a table's is the wavetable folder
     /// last used, where the table is the file of its name. From a table
-    /// or sample that is not in the folder, up goes to the first file and
-    /// down to the last. The file's name is said at once and its line is
+    /// or sample that is not in the folder, down goes to the first file
+    /// and up to the last. The file's name is said at once and its line is
     /// not read again when it arrives. A sample is newly chosen, as from
     /// Enter: it plays whole, from what its file says.</summary>
     private void StepFile(PatchNode node, Module module, Setting setting, int direction)
