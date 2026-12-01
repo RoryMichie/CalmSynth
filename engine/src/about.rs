@@ -4999,12 +4999,12 @@ static ABOUT: &[About] = &[
     },
     About {
         name: "erosion",
-        text: "It wears a sound down with digital grit, like Ableton's Erosion. The sound goes through a very short delay, and the delay time is shaken very quickly by noise, a sine, or another sound. High frequencies are affected far more than low ones, so the top of the sound turns rough or metallic while the bass stays mostly clean.\n\nWith noise, each frequency in the sound is smeared into a band of hiss, for a dusty, degraded tone. With a sine, each frequency gets new frequencies above and below it, spaced by the sine's frequency, for a metallic, ringing tone like FM. With the input mode, any sound you connect shakes the delay: try the sound itself, another oscillator, or a drum loop.\n\nShaking a delay time is phase modulation. That is why the effect grows with frequency: the same small change in time is a larger part of a short wave than of a long one. The delayed sound is late by twice the amount, a fraction of a millisecond, so mixing it with the dry sound also colours it slightly, like a comb filter.",
+        text: "It wears a sound down with digital grit, like Ableton's Erosion. The sound goes through a very short delay, and the delay time is shaken very quickly by noise, a sine, or another sound. High frequencies are affected far more than low ones, so the top of the sound turns rough or metallic while the bass stays mostly clean.\n\nWith noise, each frequency in the sound is smeared into a band of hiss, for a dusty, degraded tone. With a sine, each frequency gets new frequencies above and below it, spaced by the sine's frequency, for a metallic, ringing tone like FM. With the input mode, any sound you connect shakes the delay: try another oscillator or a drum loop.\n\nThree more modes are harsher. Self lets the sound shake its own delay, a distortion that eats the sound from the top down. Feedback lets the eroded sound shake the delay it was just read from, which goes from a rasp to a scream to plain noise as you raise the amount. Steps makes the delay jump to a new random time again and again, and every jump is a click, for crackle and glitches. Self and feedback do the most to chords and to sounds with strong low harmonics. A plain saw wave on its own passes through them almost unchanged.\n\nShaking a delay time is phase modulation. That is why the effect grows with frequency: the same small change in time is a larger part of a short wave than of a long one. The delayed sound is late by twice the amount, a fraction of a millisecond, so mixing it with the dry sound also colours it slightly, like a comb filter.",
         inputs: &[
             ("audio", "The sound to be eroded."),
             (
                 "frequency",
-                "In the noise modes, the centre of the band of noise that shakes the delay, in hertz. In sine mode, the sine's frequency. Low values give a slow wobble or flutter, and high values give a brighter, finer grit. With key tracking it is multiplied to follow the notes.",
+                "In the noise modes, the centre of the band of noise that shakes the delay, in hertz. In sine mode, the sine's frequency. In steps mode, how many times a second the delay jumps. Low values give a slow wobble or flutter, and high values give a brighter, finer grit. With key tracking it is multiplied to follow the notes. Not used in the input, self, and feedback modes.",
             ),
             (
                 "width",
@@ -5012,7 +5012,7 @@ static ABOUT: &[About] = &[
             ),
             (
                 "amount",
-                "How far the delay time is shaken, in milliseconds. 0 leaves the sound as it is. A tenth of a millisecond is already strong at high frequencies. The noise is levelled so the same amount is about as strong in every mode.",
+                "How far the delay time is shaken, in milliseconds. 0 leaves the sound as it is. A tenth of a millisecond is already strong at high frequencies. The noise is levelled so the same amount is about as strong in the noise and sine modes. In feedback mode, small changes here make large changes in the sound.",
             ),
             ("mix", MIX),
             (
@@ -5024,7 +5024,7 @@ static ABOUT: &[About] = &[
         settings: &[
             (
                 "mode",
-                "What shakes the delay. Noise is filtered noise, the same for both channels. Wide noise uses different noise for each channel, so the grit is also spread across the stereo field. Sine is a sine wave. Input is the sound connected to the modulator input, which appears in this mode.",
+                "What shakes the delay. Noise is filtered noise, the same for both channels. Wide noise uses different noise for each channel, so the grit is also spread across the stereo field. Sine is a sine wave. Input is the sound connected to the modulator input, which appears in this mode. Self is the sound being eroded, each channel shaking its own side. Feedback is the eroded sound itself, one sample earlier. Steps is a random value that changes at the frequency and holds still in between, the same for both channels.",
             ),
             (
                 "key tracking",
@@ -5038,7 +5038,7 @@ static ABOUT: &[About] = &[
     },
     About {
         name: "texture",
-        text: "It adds a second sound, the texture, whose loudness is controlled by the loudness of the sound passing through. The texture is noise by default, or any sound you connect. It's like Devious Machines' Texture: use it to add sizzle that follows a snare, air that breathes with a pad, or a click on every attack.\n\nThe mode chooses how the texture reacts. Follow makes it loud when the sound is loud. Duck does the opposite, so the texture fills the gaps. Transient plays a short burst on each attack. Gate switches the texture fully on while the sound is above a threshold.\n\nThe low cut and high cut shape the texture's tone, and the two levels set how loud the dry sound and the texture are. The texture is also an output without the dry sound, so you can send it through other effects.\n\nBoth channels of the sound are measured together, by the louder of the two. You can build the same thing from an envelope follower, a noise source and a gain. This module is that patch in one place.",
+        text: "It adds a second sound, the texture, whose loudness is controlled by the loudness of the sound passing through. The texture is noise by default, or any sound you connect. It's like Devious Machines' Texture: use it to add sizzle that follows a snare, air that breathes with a pad, or a click on every attack.\n\nThe mode chooses how the texture reacts. Follow makes it loud when the sound is loud. Duck does the opposite, so the texture fills the gaps. Transient plays a short burst on each attack. Gate switches the texture fully on while the sound is above a threshold.\n\nWith the bands setting above 1, the module works like a small vocoder. The sound and the texture are both split into that many frequency bands, and each band of the texture reacts to the same band of the sound. A bright hit then gets bright noise, and a dull one gets dull noise, which sounds much more like part of the original sound.\n\nThe low cut and high cut shape the texture's tone, and the two levels set how loud the dry sound and the texture are. The texture is also an output without the dry sound, so you can send it through other effects.\n\nBoth channels of the sound are measured together, by the louder of the two. With one band, you can build the same thing from an envelope follower, a noise source and a gain. This module is that patch in one place.",
         inputs: &[
             ("audio", "The sound that controls the texture. It also passes through, at the dry level."),
             (
@@ -5051,7 +5051,7 @@ static ABOUT: &[About] = &[
             ),
             (
                 "sensitivity",
-                "How strongly the texture reacts to the sound, in dB. Turn it up for quiet sounds. Not used in gate mode.",
+                "How strongly the texture reacts to the sound, in dB. Turn it up for quiet sounds, and when using several bands, because each band holds only part of the sound. Not used in gate mode.",
             ),
             (
                 "curve",
@@ -5086,6 +5086,10 @@ static ABOUT: &[About] = &[
             (
                 "colour",
                 "The colour of the module's own noise. White is the brightest, pink is softer, and brown is dark and rumbling. All three are equally loud. Not used when the source is input.",
+            ),
+            (
+                "bands",
+                "How many frequency bands the sound is followed in, from 1 to 16. At 1 the whole sound controls the whole texture. With more, the bands are spread evenly from 100 Hz to 10 kHz, and each band of the texture follows the same band of the sound, in whichever mode is chosen. More bands follow the sound's tone more closely and use more CPU. In gate mode each band has its own gate, and the threshold applies to each band.",
             ),
         ],
     },

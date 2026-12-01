@@ -1051,7 +1051,7 @@ fn a_texture_follows_ducks_marks_attacks_and_gates() {
     assert!(duck[0] > 0.99, "{}", duck[0]);
     assert!(near(duck[23_999], 0.5), "{}", duck[23_999]);
     let ducked = envelope_of(2.0, Texture { mode: TextureMode::Duck, ..texture });
-    assert!(near(ducked[23_999], 0.0) && ducked.iter().all(|&e| e >= -1e-6));
+    assert!(near(ducked[23_999], 0.0) && ducked.iter().all(|&e| e >= -0.05));
     // Transient: a burst on the attack that has gone in a few releases.
     let burst = envelope_of(1.0, Texture { mode: TextureMode::Transient, attack: 0.001, release: 0.05, ..texture });
     let most = burst.iter().fold(0.0f32, |most, &e| most.max(e));
@@ -1088,4 +1088,67 @@ fn a_texture_of_noise_is_silent_until_the_sound_comes_and_its_dry_is_the_sound()
     let dry: Vec<f32> = mixed.iter().zip(&alone).map(|(m, a)| m - a).collect();
     let (_, saw) = through(Texture { texture_level: -200.0, ..Texture::default() });
     assert!(dry[4800..].iter().zip(&saw).all(|(a, b)| (a - b).abs() < 1e-5));
+}
+
+#[test]
+fn erosion_by_itself_fed_back_and_in_steps() {
+    let base = Erosion { frequency: 300.0, amount: 0.2, ..Erosion::default() };
+    let [plain, _] = eroded(Erosion { mix: 0.0, ..base }, None);
+    // The self mode is the input mode with the sound connected to the modulator too.
+    let [own, own_right] = eroded(Erosion { mode: ErosionMode::Own, ..base }, None);
+    let [connected, _] = eroded(Erosion { mode: ErosionMode::Input, ..base }, Some(1000.0));
+    assert_eq!(own, connected);
+    assert_eq!(own, own_right);
+    for mode in [ErosionMode::Own, ErosionMode::Feedback, ErosionMode::Steps] {
+        let erosion = Erosion { mode, ..base };
+        let [left, right] = eroded(erosion, None);
+        // It changes the sound, stays within it, and moves both channels of a mono sound alike.
+        assert!(left.iter().zip(&plain).any(|(a, b)| (a - b).abs() > 0.01), "{mode:?} does nothing");
+        assert!(left.iter().all(|s| s.is_finite() && s.abs() < 1.1), "{mode:?}");
+        assert_eq!(left, right, "{mode:?}");
+        // And is the same in any blocks.
+        let mut patch = Document::new();
+        let sine = patch.add(Oscillator::hertz(1000.0).shaped(Shape::Sine));
+        let effect = patch.add(erosion);
+        let output = patch.output();
+        patch.connect(sine.port(0), effect.port(Erosion::AUDIO)).unwrap();
+        patch.connect(effect.port(0), output.port(0)).unwrap();
+        let blocks = [1, 7, 64, 333, 1024, 22_571];
+        assert_eq!(render(&patch, CONFIG, &blocks, &[pressed(0)]).left, left, "{mode:?}");
+    }
+    // Feedback with enough amount is no longer the note: far more of it is away from 1 kHz.
+    let [fed, _] = eroded(Erosion { mode: ErosionMode::Feedback, amount: 1.0, ..base }, None);
+    let away = |played: &[f32]| level_at(played, 1000.0, 9600) - level_at(played, 3000.0, 9600);
+    assert!(away(&plain) > 60.0 && away(&fed) < 50.0, "{} dB, {} dB", away(&plain), away(&fed));
+}
+
+#[test]
+fn a_texture_in_bands_is_where_the_sound_is() {
+    // Noise under a 1 kHz sine: in eight bands it is about 1 kHz, and whole it is everywhere.
+    let texture_of = |bands: usize| {
+        let mut patch = Document::new();
+        let sine = patch.add(Oscillator::hertz(1000.0).shaped(Shape::Sine));
+        let effect =
+            patch.add(Texture { bands, low_cut: 20.0, attack: 0.001, texture_level: 0.0, ..Texture::default() });
+        let output = patch.output();
+        patch.connect(sine.port(0), effect.port(Texture::AUDIO)).unwrap();
+        patch.connect(effect.port(Texture::TEXTURE), output.port(0)).unwrap();
+        render(&patch, CONFIG, &[24_000], &[pressed(0)]).left
+    };
+    // The mean power of forty bins, 10 Hz apart, from `hertz`, in dB.
+    let about = |played: &[f32], hertz: f64| {
+        let power: f64 =
+            (0..40).map(|bin| 10f64.powf(level_at(played, hertz + 10.0 * f64::from(bin), 9600) / 10.0)).sum();
+        10.0 * (power / 40.0).log10()
+    };
+    let split = texture_of(8);
+    let tilt = about(&split, 1200.0) - about(&split, 8000.0);
+    assert!(tilt > 20.0, "{tilt} dB");
+    assert!(split.iter().all(|s| s.is_finite() && s.abs() < 2.0));
+    let whole = texture_of(1);
+    let tilt = about(&whole, 1200.0) - about(&whole, 8000.0);
+    assert!(tilt.abs() < 6.0, "{tilt} dB");
+    // About the sine it is nearly as loud as the whole texture is there, within 6 dB.
+    let apart = about(&split, 1200.0) - about(&whole, 1200.0);
+    assert!(apart.abs() < 6.0, "{apart} dB");
 }

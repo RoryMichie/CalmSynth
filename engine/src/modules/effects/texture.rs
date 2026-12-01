@@ -8,8 +8,8 @@
 //! ```text
 //! size  = max(|left|, |right|)                       of the sound; not finite taken as 0
 //! e     = the mode's envelope of size                below
-//! layer = high cut(low cut(noise or texture input))  two 12 dB filters, each channel its own
-//! texture = texture level * e * layer
+//! layer = e * (noise or texture input)               each channel its own
+//! texture = texture level * high cut(low cut(layer)) two 12 dB filters
 //! audio   = dry level * sound + texture
 //! ```
 //!
@@ -25,6 +25,27 @@
 //!   that reaches the threshold and closes when it is 3 dB under it, and e goes to 1 in the attack
 //!   and to 0 in the release. Sensitivity and curve are not used.
 //!
+//! With more than one band, the sound and the layer are each split by the same row of band
+//! passes, and each band of the layer has the envelope of the same band of the sound: a small
+//! vocoder, so a bright hit has bright noise and a dull one dull.
+//!
+//! ```text
+//! f_b = 100 * 100^(b / (bands - 1)) Hz           b from 0; 100 Hz to 10 kHz, evenly in octaves
+//! k   = 1.554 (r - 1) / sqrt(r),  r = f_1 / f_0  1 / Q of each of a band's two band passes
+//! size_b = max(|band_b(left)|, |band_b(right)|)
+//! layer  = high cut(low cut(sum over b of e_b * band_b(noise or texture input)))
+//! ```
+//!
+//! A band is two of the state-variable band passes one after the other, 12 dB an octave either
+//! side: one alone lets a tone two octaves off through only 15 dB down, and the texture would be
+//! nearly everywhere whatever the sound. Two in a row are narrower than one, by
+//! sqrt(2^(1/2) - 1) = 1 / 1.554, so each is made that much wider and neighbours still cross 3 dB
+//! down, where two bands of noise add to what one is at its centre.
+//!
+//! Each band's envelope is the mode's, with followers and a gate of its own. A band pass is 0 dB
+//! at its centre, so a sine there has the envelope it would have whole; a sound spread over many
+//! bands has less in each than it has whole, which the sensitivity makes up.
+//!
 //! The curve is held from 0.1 to 8, and a curve of 1 costs no power function. The filters are the
 //! state-variable filter at Butterworth's Q (calmsynth_dsp::svf), the low cut its high pass and
 //! the high cut its low pass. Voice v draws its noise from random streams 2v + STREAMS and the one
@@ -36,7 +57,9 @@
 //! steady 1 connected as the texture, the texture output is the envelope itself: follow 63
 //! percent of the way in its attack and at the level after, duck 1 less that, transient risen and
 //! gone again, the gate open over its threshold and shut under it, the curve squaring; and
-//! `a_texture_of_noise_is_silent_until_the_sound_comes_and_its_dry_is_the_sound`.
+//! `a_texture_of_noise_is_silent_until_the_sound_comes_and_its_dry_is_the_sound`; and
+//! `a_texture_in_bands_is_where_the_sound_is`, noise under a 1 kHz sine 20 dB or more louder about
+//! 1.2 kHz than about 8 kHz in eight bands, and within 6 dB in one.
 
 use std::sync::Arc;
 
@@ -83,6 +106,8 @@ pub struct Texture {
     pub high_cut: f32,
     pub dry_level: f32,
     pub texture_level: f32,
+    /// How many bands the sound is followed in, from 1, the whole sound, to [`Texture::MOST_BANDS`].
+    pub bands: usize,
 }
 
 impl Texture {
@@ -99,6 +124,13 @@ impl Texture {
     pub const TEXTURE_INPUT: usize = 10;
     /// The texture output.
     pub const TEXTURE: usize = 1;
+    pub const MOST_BANDS: usize = 16;
+    /// The first and last bands' centres, in hertz.
+    const LOWEST: f32 = 100.0;
+    const HIGHEST: f32 = 10_000.0;
+    /// How much wider each of two band passes in a row is, for the two to be as wide as one:
+    /// 1 / sqrt(2^(1/2) - 1).
+    const WIDER: f32 = 1.553_774;
     /// How far under its threshold an open gate closes, as a gain: 3 dB.
     const CLOSES: f32 = 0.707_945_8;
     /// Where its voices' noise streams begin, apart from the noise oscillator's.
@@ -121,7 +153,85 @@ impl Default for Texture {
             dry_level: 0.0,
             // White noise under a wide-open gate or duck peaks near 1.5: 12 dB down it leaves room.
             texture_level: -12.0,
+            bands: 1,
         }
+    }
+}
+
+/// What turns a size into an envelope: the followers, the second the transient's slower or the
+/// gate's holder, and whether the gate is open.
+struct Detector {
+    fast: FollowerVoice,
+    slow: FollowerVoice,
+    open: bool,
+}
+
+/// A sample of the inputs an envelope is made by.
+#[derive(Clone, Copy)]
+struct Shaping {
+    attack: f32,
+    release: f32,
+    sensitivity: f32,
+    curve: f32,
+    threshold: f32,
+}
+
+impl Detector {
+    fn new(rate: f32) -> Self {
+        Self { fast: FollowerVoice::new(rate), slow: FollowerVoice::new(rate), open: false }
+    }
+
+    fn forget(&mut self) {
+        self.fast.level = 0.0;
+        self.slow.level = 0.0;
+        self.open = false;
+    }
+
+    #[inline(always)]
+    fn envelope(&mut self, mode: TextureMode, size: f32, by: Shaping) -> f32 {
+        let size = if size.is_finite() { size } else { 0.0 };
+        let envelope = match mode {
+            TextureMode::Follow => curved(self.fast.follow(size * by.sensitivity, by.attack, by.release), by.curve),
+            TextureMode::Duck => {
+                let followed = self.fast.follow(size * by.sensitivity, by.attack, by.release);
+                1.0 - curved(followed, by.curve).min(1.0)
+            }
+            TextureMode::Transient => {
+                let heard = size * by.sensitivity;
+                let fast = self.fast.follow(heard, by.attack, by.release);
+                let slow = self.slow.follow(heard, by.release, by.release);
+                curved((fast - slow).max(0.0), by.curve)
+            }
+            TextureMode::Gate => {
+                let held = self.slow.follow(size, 0.0, by.release);
+                if held >= by.threshold {
+                    self.open = true;
+                } else if held < by.threshold * Texture::CLOSES {
+                    self.open = false;
+                }
+                self.fast.follow(if self.open { 1.0 } else { 0.0 }, by.attack, by.release)
+            }
+        };
+        if envelope.is_finite() { envelope } else { 0.0 }
+    }
+}
+
+/// One band of the split: its two band passes in a row for each channel of the sound and of the
+/// layer, and its detector.
+struct Band {
+    g: f32,
+    hears: [[Svf; 2]; 2],
+    layer: [[Svf; 2]; 2],
+    detector: Detector,
+}
+
+impl Band {
+    /// A sample through two band passes in a row, each 0 dB at the centre.
+    #[inline(always)]
+    fn pass(stages: &mut [Svf; 2], x: f32, g: f32, k: f32) -> f32 {
+        let (first, _) = stages[0].tick(x, g, k);
+        let (second, _) = stages[1].tick(k * first, g, k);
+        k * second
     }
 }
 
@@ -129,10 +239,11 @@ struct TextureVoice {
     mode: TextureMode,
     input: bool,
     colour: NoiseColour,
-    /// The follower, and the one that is the transient's slower or the gate's holder.
-    fast: FollowerVoice,
-    slow: FollowerVoice,
-    open: bool,
+    whole: Detector,
+    /// How many of the bands are used, none where the sound is followed whole, and their damping.
+    split: usize,
+    k: f32,
+    bands: [Band; Texture::MOST_BANDS],
     streams: [NoiseStream; 2],
     /// Each channel's low cut and high cut.
     cuts: [[Svf; 2]; 2],
@@ -170,6 +281,11 @@ impl ModuleSpec for Texture {
                     options: options::COLOURS,
                 },
             },
+            Setting {
+                category: "",
+                name: "bands",
+                value: SettingValue::Whole { value: self.bands as i64, least: 1, most: Self::MOST_BANDS as i64 },
+            },
         ]
     }
 
@@ -179,6 +295,7 @@ impl ModuleSpec for Texture {
             "mode" => changed.mode = MODES[change.choice(MODE_NAMES)?],
             "source" => changed.input = change.choice(SOURCES)? == 1,
             "colour" => changed.colour = COLOURS[change.choice(options::COLOURS)?],
+            "bands" => changed.bands = change.whole(1, Self::MOST_BANDS as i64)? as usize,
             _ => return Err(EditError::NoSuchSetting),
         }
         Ok(Arc::new(changed))
@@ -232,6 +349,10 @@ impl ModuleSpec for Texture {
 
     fn build(&self, config: &EngineConfig, numbering: Numbering) -> Box<dyn Module> {
         let rate = config.sample_rate as f32;
+        let period = 1.0 / rate;
+        let split = if self.bands > 1 { self.bands.min(Self::MOST_BANDS) } else { 0 };
+        // Evenly in octaves from the lowest to the highest, neighbours crossing 3 dB down.
+        let ratio = libm::powf(Self::HIGHEST / Self::LOWEST, 1.0 / (split.max(2) - 1) as f32);
         let mut voice = 0;
         Each::build(numbering.count, || {
             let stream = Self::STREAMS + 2 * (numbering.number(voice) + 1);
@@ -240,12 +361,18 @@ impl ModuleSpec for Texture {
                 mode: self.mode,
                 input: self.input,
                 colour: self.colour,
-                fast: FollowerVoice::new(rate),
-                slow: FollowerVoice::new(rate),
-                open: false,
+                whole: Detector::new(rate),
+                split,
+                k: Self::WIDER * (ratio - 1.0) / libm::sqrtf(ratio),
+                bands: std::array::from_fn(|band| Band {
+                    g: warped((Self::LOWEST * libm::powf(ratio, band as f32)).min(0.45 * rate), period),
+                    hears: [[Svf::new(); 2]; 2],
+                    layer: [[Svf::new(); 2]; 2],
+                    detector: Detector::new(rate),
+                }),
                 streams: [NoiseStream::new(stream), NoiseStream::new(stream + 1)],
                 cuts: [[Svf::new(); 2]; 2],
-                period: 1.0 / rate,
+                period,
             }
         })
     }
@@ -282,49 +409,46 @@ impl Voice for TextureVoice {
         let [[left, right], [texture_left, texture_right]] = outputs.stereo_pair(0, Texture::TEXTURE);
         for at in 0..sound[0].len() {
             let x = [sound[0][at], sound[1][at]];
-            let size = x[0].abs().max(x[1].abs());
-            let size = if size.is_finite() { size } else { 0.0 };
-            let envelope = match self.mode {
-                TextureMode::Follow => {
-                    curved(self.fast.follow(size * sensitivity[at], attack[at], release[at]), curve[at])
-                }
-                TextureMode::Duck => {
-                    let followed = self.fast.follow(size * sensitivity[at], attack[at], release[at]);
-                    1.0 - curved(followed, curve[at]).min(1.0)
-                }
-                TextureMode::Transient => {
-                    let heard = size * sensitivity[at];
-                    let fast = self.fast.follow(heard, attack[at], release[at]);
-                    let slow = self.slow.follow(heard, release[at], release[at]);
-                    curved((fast - slow).max(0.0), curve[at])
-                }
-                TextureMode::Gate => {
-                    let held = self.slow.follow(size, 0.0, release[at]);
-                    if held >= threshold[at] {
-                        self.open = true;
-                    } else if held < threshold[at] * Texture::CLOSES {
-                        self.open = false;
-                    }
-                    self.fast.follow(if self.open { 1.0 } else { 0.0 }, attack[at], release[at])
-                }
+            let by = Shaping {
+                attack: attack[at],
+                release: release[at],
+                sensitivity: sensitivity[at],
+                curve: curve[at],
+                threshold: threshold[at],
             };
-            let envelope = if envelope.is_finite() { envelope } else { 0.0 };
+            // The noise is drawn whichever the source, so that a source changed back is the same
+            // noise.
+            let noise = [self.streams[0].next(self.colour), self.streams[1].next(self.colour)];
+            let layer = if self.input { [connected[0][at], connected[1][at]] } else { noise };
+            let layer = layer.map(|sample| if sample.is_finite() { sample } else { 0.0 });
+            let shaped = if self.split == 0 {
+                let envelope = self.whole.envelope(self.mode, x[0].abs().max(x[1].abs()), by);
+                [envelope * layer[0], envelope * layer[1]]
+            } else {
+                let k = self.k;
+                let heard = x.map(|sample| if sample.is_finite() { sample } else { 0.0 });
+                let mut sum = [0.0; 2];
+                for band in &mut self.bands[..self.split] {
+                    let left = Band::pass(&mut band.hears[0], heard[0], band.g, k);
+                    let right = Band::pass(&mut band.hears[1], heard[1], band.g, k);
+                    let envelope = band.detector.envelope(self.mode, left.abs().max(right.abs()), by);
+                    for channel in 0..2 {
+                        sum[channel] += envelope * Band::pass(&mut band.layer[channel], layer[channel], band.g, k);
+                    }
+                }
+                sum
+            };
             let (low, high) = (cut_at(low_cut[at], self.period), cut_at(high_cut[at], self.period));
             let mut heard = [0.0; 2];
             let mut alone = [0.0; 2];
             for channel in 0..2 {
-                // The noise is drawn whichever the source, so that a source changed back is the
-                // same noise.
-                let noise = self.streams[channel].next(self.colour);
-                let layer = if self.input { connected[channel][at] } else { noise };
-                let layer = if layer.is_finite() { layer } else { 0.0 };
                 let [low_cut, high_cut] = &mut self.cuts[channel];
-                let (band, under) = low_cut.tick(layer, low, DAMPING);
-                let over = layer - DAMPING * band - under;
+                let (band, under) = low_cut.tick(shaped[channel], low, DAMPING);
+                let over = shaped[channel] - DAMPING * band - under;
                 let (_, kept) = high_cut.tick(over, high, DAMPING);
                 // Nothing of either sign is nothing: noise under an envelope of 0 is -0 half the
                 // time, which a module built afresh, its noise elsewhere, would not match to the bit.
-                alone[channel] = level[at] * envelope * kept + 0.0;
+                alone[channel] = level[at] * kept + 0.0;
                 heard[channel] = dry[at] * x[channel] + alone[channel];
             }
             left[at] = heard[0];
@@ -337,9 +461,12 @@ impl Voice for TextureVoice {
     /// A voice let go, or heard again after standing still, forgets what its followers and
     /// filters hold, and its gate is shut; its noise carries on.
     fn ended(&mut self) {
-        self.fast.level = 0.0;
-        self.slow.level = 0.0;
-        self.open = false;
+        self.whole.forget();
+        for band in &mut self.bands {
+            band.detector.forget();
+            band.hears = [[Svf::new(); 2]; 2];
+            band.layer = [[Svf::new(); 2]; 2];
+        }
         self.cuts = [[Svf::new(); 2]; 2];
     }
 }

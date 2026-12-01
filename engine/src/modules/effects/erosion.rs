@@ -1,5 +1,5 @@
 //! The erosion: the sound read from a very short delay line whose delay is moved at audio rate, by
-//! filtered noise, a sine, or another sound. It is Ableton's Erosion, with an input mode, key
+//! filtered noise, a sine, or another sound. It is Ableton's Erosion, with four more modes, key
 //! tracking, and a mix added. Moving the delay is phase modulation of whatever passes through: a
 //! partial at f hertz, its delay moved by a sine of F hertz reaching `amount` seconds either way,
 //! becomes
@@ -40,6 +40,16 @@
 //!   that sample.
 //! * **sine**: a sine at the frequency, the same for both channels.
 //! * **input**: the modulator input, each channel moving its own side.
+//! * **self**: the sound itself, each channel moving its own side, as the input mode with the
+//!   sound connected to both: a distortion that takes hold from the top of the sound down. A
+//!   ramp is only scaled by it, x = s t giving s (1 - amount s) t less a constant, and likewise
+//!   by feedback, so a saw alone comes through all but unchanged between its edges.
+//! * **feedback**: what the erosion gave out a sample before, m = wet[n - 1]: the delay read moves
+//!   where it is read from next, as an FM operator fed back does, from a rasp through to noise as
+//!   the amount rises. It cannot run away, as the delay is held and the line only ever holds the
+//!   sound.
+//! * **steps**: a new random number from -1 to 1, the same for both channels, `frequency` times a
+//!   second, held between: the delay jumps, and every jump is a click in whatever is passing.
 //!
 //! The frequency is multiplied by (note / 440 Hz)^(key tracking). Voice v draws its noise from
 //! random streams 2v + STREAMS and the one after (modules/random.rs), apart from the noise
@@ -49,7 +59,10 @@
 //! the Bessel functions give, within 0.1 dB (`erosion_by_a_sine_makes_the_sidebands_bessel_gives`);
 //! mixed to nothing it is the sound to the bit, with no amount it is the sound a sample late, the
 //! input mode with a sine connected is the sine mode's sound, rough differs from smooth, and wide
-//! noise differs between the channels where noise does not (`erosion_at_its_ends_and_in_each_mode`).
+//! noise differs between the channels where noise does not (`erosion_at_its_ends_and_in_each_mode`);
+//! the self mode is the input mode with the sound connected, to the bit, and feedback and steps
+//! change the sound, stay within it, and are the same in any blocks
+//! (`erosion_by_itself_fed_back_and_in_steps`).
 //! And below, the band of noise at a sine's loudness within 3 percent.
 
 use std::sync::Arc;
@@ -75,10 +88,22 @@ pub enum ErosionMode {
     WideNoise,
     Sine,
     Input,
+    /// The sound itself.
+    Own,
+    Feedback,
+    Steps,
 }
 
-const MODES: [ErosionMode; 4] = [ErosionMode::Noise, ErosionMode::WideNoise, ErosionMode::Sine, ErosionMode::Input];
-const MODE_NAMES: &[&str] = &["noise", "wide noise", "sine", "input"];
+const MODES: [ErosionMode; 7] = [
+    ErosionMode::Noise,
+    ErosionMode::WideNoise,
+    ErosionMode::Sine,
+    ErosionMode::Input,
+    ErosionMode::Own,
+    ErosionMode::Feedback,
+    ErosionMode::Steps,
+];
+const MODE_NAMES: &[&str] = &["noise", "wide noise", "sine", "input", "self", "feedback", "steps"];
 const INTERPOLATIONS: &[&str] = &["smooth", "rough"];
 
 /// The erosion: the amount in milliseconds, the frequency in hertz, and the width in octaves.
@@ -181,6 +206,9 @@ struct ErosionVoice {
     bands: [Band; 2],
     shape: BandShape,
     phase: f64,
+    /// The step held, and what each channel gave out a sample before.
+    held: f32,
+    back: [f32; 2],
     period: f64,
     rate: f32,
 }
@@ -241,7 +269,7 @@ impl ModuleSpec for Erosion {
                 .depth(0.0, 1000.0)
                 .nudged_by(50.0)
                 .pitched()
-                .used(self.mode != ErosionMode::Input),
+                .used(noise || matches!(self.mode, ErosionMode::Sine | ErosionMode::Steps)),
             Input::parameter("width", self.width, Combines::Adds)
                 .unit("octaves")
                 .range(0.1, 4.0)
@@ -288,6 +316,8 @@ impl ModuleSpec for Erosion {
                 bands: [Band::new(stream), Band::new(stream + 1)],
                 shape: BandShape::new(),
                 phase: 0.0,
+                held: 0.0,
+                back: [0.0; 2],
                 period: 1.0 / config.sample_rate,
                 rate: config.sample_rate as f32,
             }
@@ -323,6 +353,19 @@ impl Voice for ErosionVoice {
                     if self.mode == ErosionMode::WideNoise { [m, other] } else { [m, m] }
                 }
                 ErosionMode::Input => [modulator[0][at], modulator[1][at]],
+                ErosionMode::Own => [sound[0][at], sound[1][at]],
+                ErosionMode::Feedback => self.back,
+                ErosionMode::Steps => {
+                    let step = f64::from(frequency[at] * scale).abs() * self.period;
+                    if step.is_finite() {
+                        self.phase += step;
+                        if self.phase >= 1.0 {
+                            self.phase -= self.phase.floor();
+                            self.held = self.bands[0].stream.next(NoiseColour::White);
+                        }
+                    }
+                    [self.held, self.held]
+                }
             };
             let most = amount[at].clamp(0.0, Erosion::MOST_MS) * 0.001 * self.rate;
             let m = mix[at].clamp(0.0, 1.0);
@@ -334,6 +377,7 @@ impl Voice for ErosionVoice {
                 let by = if moved[channel].is_finite() { moved[channel].clamp(-2.0, 2.0) } else { 0.0 };
                 let delay = 1.0 + most * (2.0 + by);
                 let wet = if self.rough { read_rough(line, delay) } else { line.read(delay) };
+                self.back[channel] = wet;
                 heard[channel] = x[channel] * (1.0 - m) + wet * m;
             }
             left[at] = heard[0];
@@ -342,13 +386,15 @@ impl Voice for ErosionVoice {
     }
 
     /// A voice let go, or heard again after standing still, forgets what its lines and band
-    /// passes hold, and its sine begins again; its noise carries on.
+    /// passes hold and what it gave out, and its sine and steps begin again; its noise carries on.
     fn ended(&mut self) {
         self.lines.iter_mut().for_each(Line::clear);
         for band in &mut self.bands {
             band.filter = Svf::new();
         }
         self.phase = 0.0;
+        self.held = 0.0;
+        self.back = [0.0; 2];
     }
 }
 
