@@ -2326,6 +2326,16 @@ pub trait ModuleSpec: Debug + Send + Sync {
         None
     }
 
+    /// Whether its outputs of sound are one sound in parts, which add up to it: the band
+    /// splitter's bands. Inserted into a path of sound, between or before, such a module gives
+    /// the sound on from every one of them and not its first alone (Rory, 2 December 2026), so
+    /// that what is heard is the sound as it was until a band is taken elsewhere. Not for a
+    /// module whose other outputs are the same sound again, a supertap's taps beside its mix:
+    /// they would be heard twice over.
+    fn gives_parts(&self) -> bool {
+        false
+    }
+
     /// The wavetables it plays, each with the name of the setting that chooses it, for a saved
     /// patch to carry.
     fn tables(&self) -> Vec<(&'static str, std::sync::Arc<calmsynth_dsp::wavetable::Wavetable>)> {

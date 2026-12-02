@@ -37,6 +37,8 @@ Ctrl+F asks for words, and searches the kinds of the tag the cursor is in, or ev
 
 Four commands insert a module of the kind chosen. Each says why where it cannot act, and lands the cursor on the new module when the patch comes back, the reading held until then. The new module is named by its kind's short name and the first free number, "VA1", "WT2", "korg1" (`Document::first_free_name`); a short name never ends in a digit, so "korg" and not "K35".
 
+Into a path of sound, by Insert between or Insert before an input for sound or an output, the new module gives the sound on from its first output. A kind whose outputs are one sound in parts gives it on from every one of them (Rory, 2 December 2026; `ModuleSpec::gives_parts`): a band splitter's bands all go where the sound went, each with the side and combining the first would have had, so the sound is whole until a band is taken elsewhere. Only the band splitter is such a kind. A supertap is not, its taps being the sound of its first output again; nor the mid side split, whose mid and side do not add up to the sound. Bands added later by the bands setting are connected to nothing. Before a parameter, beside, and free are as they were.
+
 ### 2.1. Insert between, Ctrl+T
 
 On a connection: a to b becomes a to new to b. The new module takes the connection's sound at its first input for sound, or its first input, and gives it on from its first output, with the connection's side and how it combined. A kind with no input for sound is refused by the plugin: "The LFO has no sound input; insert it before an input, beside, or free instead." Refused in the tree: "Can only insert into a connection.", and on a modulation's line "Can't insert into a modulation."

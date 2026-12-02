@@ -5,8 +5,8 @@ use std::sync::Arc;
 
 use calmsynth_engine::gestures::{self, Insert};
 use calmsynth_engine::modules::{
-    Envelope, EnvelopeCurves, EnvelopeMode, Gain, Modulation, Mseg, Oscillator, Pan, Retrigger, SummedVoices,
-    WavetableOscillator,
+    Envelope, EnvelopeCurves, EnvelopeMode, Gain, Modulation, Mseg, Oscillator, Pan, Retrigger, Splitter,
+    SummedVoices, WavetableOscillator,
 };
 use calmsynth_engine::{Combines, Document, EditError, End, ModuleId, Voicing};
 use calmsynth_testing::test_table;
@@ -241,6 +241,54 @@ fn insert_between_threads_the_new_module_into_the_connection() {
     let gain = gestures::insert(&mut patch, Insert::Between(connection), Arc::new(Gain { amplitude: 0.5 })).unwrap();
     assert_eq!(patch.name(gain), Some("gain1"));
     assert_eq!(wiring(&patch), [(osc, 0, gain, Gain::AUDIO), (gain, 0, output, 0)]);
+}
+
+#[test]
+fn a_module_whose_outputs_are_one_sound_in_parts_gives_every_part_on() {
+    // A band splitter between, before an input, and before an output: every band goes on, so the
+    // sound is whole until a band is taken elsewhere.
+    let (mut patch, osc, gain) = chain();
+    let output = patch.output();
+    let connection = patch.connections().next().unwrap().0;
+    let split = gestures::insert(&mut patch, Insert::Between(connection), Arc::new(Splitter::new(3))).unwrap();
+    assert_eq!(
+        sorted(wiring(&patch)),
+        sorted(vec![
+            (osc, 0, split, Splitter::AUDIO),
+            (split, 0, gain, Gain::AUDIO),
+            (split, 1, gain, Gain::AUDIO),
+            (split, 2, gain, Gain::AUDIO),
+            (gain, 0, output, 0),
+        ])
+    );
+
+    let (mut patch, _, gain) = chain();
+    let output = patch.output();
+    let split = gestures::insert(&mut patch, Insert::Before(output.port(0)), Arc::new(Splitter::new(2))).unwrap();
+    for band in 0..2 {
+        assert!(wiring(&patch).contains(&(split, band, output, 0)));
+    }
+    assert!(wiring(&patch).contains(&(gain, 0, split, Splitter::AUDIO)));
+    assert!(!wiring(&patch).contains(&(gain, 0, output, 0)));
+
+    let (mut patch, osc, gain) = chain();
+    let split = gestures::insert(&mut patch, Insert::Leaving(osc.port(0)), Arc::new(Splitter::new(2))).unwrap();
+    assert_eq!(
+        sorted(wiring(&patch)),
+        sorted(vec![
+            (osc, 0, split, Splitter::AUDIO),
+            (split, 0, gain, Gain::AUDIO),
+            (split, 1, gain, Gain::AUDIO),
+            (gain, 0, patch.output(), 0),
+        ])
+    );
+
+    // Before a parameter it modulates by its first output alone, and a module of one sound and
+    // more outputs beside it gives on its first.
+    let (mut patch, _, gain) = chain();
+    let before = patch.connections().count();
+    gestures::insert(&mut patch, Insert::Before(gain.port(Gain::AMPLITUDE)), Arc::new(Splitter::new(4))).unwrap();
+    assert_eq!(patch.connections().count(), before + 2);
 }
 
 #[test]

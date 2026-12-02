@@ -336,7 +336,9 @@ pub fn flow_for(document: &Document, how: Insert) -> Option<ModuleId> {
 }
 
 /// Adds a module and joins it where `how` says, named by its kind and the first free number, or
-/// for [`Insert::Free`] with "free" before its kind.
+/// for [`Insert::Free`] with "free" before its kind. Between, before sound, and before an output,
+/// it gives the sound on from its first output, or, where its outputs are one sound in parts
+/// ([`ModuleSpec::gives_parts`], a band splitter), from every one of them.
 pub fn insert(document: &mut Document, how: Insert, new: Arc<dyn ModuleSpec>) -> Result<ModuleId, EditError> {
     if new.is_core() {
         return Err(EditError::Core);
@@ -410,6 +412,13 @@ pub fn insert(document: &mut Document, how: Insert, new: Arc<dyn ModuleSpec>) ->
     };
     let name = document.first_free_name(&stem);
     let outputs = new.outputs().len();
+    // Into a path of sound, a module whose outputs are one sound in parts gives it on from every
+    // part, and any other from its first output.
+    let onward: Vec<usize> = if new.gives_parts() {
+        new.outputs().iter().enumerate().filter(|(_, output)| output.audio).map(|(port, _)| port).collect()
+    } else {
+        vec![0]
+    };
     let flow = flow_for(document, how);
     let added = document.add_named(new, name);
     document.set_flow(added, flow)?;
@@ -421,8 +430,10 @@ pub fn insert(document: &mut Document, how: Insert, new: Arc<dyn ModuleSpec>) ->
             let was = document.connection(connection).expect("checked");
             document.disconnect(connection)?;
             document.connect(was.from, added.port(input.expect("checked")))?;
-            let made = document.connect_side(added.port(0), was.to, was.side)?;
-            document.set_combines(made.id, was.combines)?;
+            for &port in &onward {
+                let made = document.connect_side(added.port(port), was.to, was.side)?;
+                document.set_combines(made.id, was.combines)?;
+            }
         }
         Insert::Before(end) if parameter => connect(document, added.port(0), end)?,
         Insert::Before(end) => {
@@ -434,7 +445,9 @@ pub fn insert(document: &mut Document, how: Insert, new: Arc<dyn ModuleSpec>) ->
                     document.connect(came.from, added.port(input))?;
                 }
             }
-            document.connect_side(added.port(0), end, Side::Both)?;
+            for &port in &onward {
+                document.connect_side(added.port(port), end, Side::Both)?;
+            }
         }
         Insert::Leaving(end) => {
             let leaving: Vec<(ConnectionId, crate::Connection)> =
@@ -443,8 +456,10 @@ pub fn insert(document: &mut Document, how: Insert, new: Arc<dyn ModuleSpec>) ->
                 if sound_input.is_some() {
                     document.disconnect(id)?;
                 }
-                let made = document.connect_side(added.port(0), went.to, went.side)?;
-                document.set_combines(made.id, went.combines)?;
+                for &port in &onward {
+                    let made = document.connect_side(added.port(port), went.to, went.side)?;
+                    document.set_combines(made.id, went.combines)?;
+                }
             }
             if let Some(input) = sound_input {
                 document.connect(end, added.port(input))?;

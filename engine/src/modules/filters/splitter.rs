@@ -261,6 +261,10 @@ impl ModuleSpec for Splitter {
         (0..self.bands).map(|k| Output::audio(lasting(&format!("band {}", k + 1)))).collect()
     }
 
+    fn gives_parts(&self) -> bool {
+        true
+    }
+
     fn voicing(&self) -> Voicing {
         Voicing::Follow
     }
