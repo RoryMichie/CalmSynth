@@ -3092,6 +3092,16 @@ internal sealed partial class PatchView(
                                         && before.Port < module.Inputs.Count && !module.Inputs[(int)before.Port].Audio
                             ? new End(before.Module, before.Port)
                             : null;
+                        // An input that takes one kind alone, a wavetable oscillator's copy
+                        // FM, has no kind to choose: it is made at once, its copies into the
+                        // input and its sound into nothing (Rory, 2 December 2026).
+                        if (where is Before only
+                            && _patch?.Modules.FirstOrDefault(m => m.Id == only.Module) is { } takes
+                            && only.Port < takes.Inputs.Count && takes.Inputs[(int)only.Port].Takes is { } one)
+                        {
+                            SendAndGo(new Insert(where, one, null));
+                            return;
+                        }
                         AskKind(kind =>
                         {
                             if (SendAndGo(new Insert(where, kind.Key, where is Free ? InFlow : null)) && parameter is { } to)

@@ -244,6 +244,50 @@ fn insert_between_threads_the_new_module_into_the_connection() {
 }
 
 #[test]
+fn insert_before_a_copy_fm_connects_the_new_oscillators_copies_and_nothing_else() {
+    // A wavetable oscillator, for all voices, into the output; another before its copy FM.
+    let mut patch = Document::new();
+    let carrier = patch.add(WavetableOscillator::ratio(test_table(), 1.0));
+    let output = patch.output();
+    patch.connect(carrier.port(0), output.port(0)).unwrap();
+    patch.set_voicing(carrier, Voicing::Global).unwrap();
+    let to = carrier.port(WavetableOscillator::COPY_FM);
+    let kind = calmsynth_engine::kinds::entry("wavetable").unwrap();
+    let first = gestures::insert(&mut patch, Insert::Before(to), kind.make()).unwrap();
+    // Its copies into the copy FM, straight, and its sound into nothing.
+    assert_eq!(modulations(&patch), 0);
+    assert_eq!(
+        sorted(wiring(&patch)),
+        sorted(vec![
+            (carrier, 0, output, 0),
+            (first, WavetableOscillator::COPIES_OUT, carrier, WavetableOscillator::COPY_FM)
+        ])
+    );
+    // It plays as the oscillator it moves does.
+    assert_eq!(patch.voicing(first), Some(Voicing::Global));
+    // Another goes in beside the first, which stays.
+    let second = gestures::insert(&mut patch, Insert::Before(to), kind.make()).unwrap();
+    assert_eq!(
+        sorted(wiring(&patch)),
+        sorted(vec![
+            (carrier, 0, output, 0),
+            (first, WavetableOscillator::COPIES_OUT, carrier, WavetableOscillator::COPY_FM),
+            (second, WavetableOscillator::COPIES_OUT, carrier, WavetableOscillator::COPY_FM),
+        ])
+    );
+    // A module with no copies to give is refused, and the patch is as it was.
+    let before = patch.modules().count();
+    let refused = gestures::insert(&mut patch, Insert::Before(to), Arc::new(Gain { amplitude: 0.5 }));
+    assert_eq!(refused, Err(EditError::Copies));
+    assert_eq!(patch.modules().count(), before);
+    // The kind that input takes is what the catalogue's key makes.
+    let input = patch.module(carrier).unwrap().inputs()[WavetableOscillator::COPY_FM];
+    assert_eq!(calmsynth_engine::kinds::giving(input.signal), Some("wavetable"));
+    assert!(kind.make().outputs().iter().any(|output| output.signal == input.signal));
+    assert_eq!(calmsynth_engine::kinds::giving(calmsynth_engine::Signal::Stereo), None);
+}
+
+#[test]
 fn a_module_whose_outputs_are_one_sound_in_parts_gives_every_part_on() {
     // A band splitter between, before an input, and before an output: every band goes on, so the
     // sound is whole until a band is taken elsewhere.

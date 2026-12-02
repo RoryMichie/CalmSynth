@@ -9,7 +9,7 @@
 use serde::{Deserialize, Serialize};
 
 /// The protocol's version. A controller and a plugin that differ in it say so and go no further.
-pub const PROTOCOL: u32 = 61;
+pub const PROTOCOL: u32 = 62;
 
 /// How a resampled table is brought to full scale.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
@@ -453,6 +453,13 @@ pub struct Input {
     /// two or more into one input are merged. Since version 55.
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     pub partials: bool,
+    /// The one kind, by its key in the catalogue, whose module it takes, where there is only
+    /// one: "wavetable" for a wavetable oscillator's copy FM, which hears another's copies and
+    /// nothing else. An `insert` before it of that kind connects the new module's copies to it
+    /// and nothing else of the new module, so a controller inserts it without asking for a
+    /// kind. Left out for every other input. Since version 62.
+    #[serde(default, skip_serializing_if = "String::is_empty")]
+    pub takes: String,
 }
 
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]

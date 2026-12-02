@@ -45,6 +45,7 @@ fn sample_patch() -> Patch {
         options: Vec::new(),
         label: String::new(),
         partials: false,
+        takes: String::new(),
     };
     Patch {
         name: Some("Bass".into()),

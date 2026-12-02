@@ -2211,6 +2211,14 @@ pub fn entry(key: &str) -> Option<Entry> {
         .or_else(|| by_key(key).filter(|kind| kind.insertable).map(Entry::Kind))
 }
 
+/// The kind, by its key, that alone gives what an input of such a signal takes, where there is
+/// one: a wavetable oscillator, for an input that hears an oscillator's copies, its copy FM. An
+/// insert before such an input has no kind to choose, so a controller asks for none (Rory, 2
+/// December 2026). None for every other signal.
+pub fn giving(signal: crate::module::Signal) -> Option<&'static str> {
+    (signal == crate::modules::WavetableOscillator::COPIES).then_some("wavetable")
+}
+
 /// The table a new wavetable oscillator plays: one frame, a sine, made once and shared (Rory,
 /// 1 October 2026: a table to be written on, by the wavetable editor, and not one to be cleared
 /// first).

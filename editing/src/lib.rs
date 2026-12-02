@@ -282,6 +282,7 @@ fn message(
                         options: input.options.iter().map(|option| (*option).to_string()).collect(),
                         label: input.label.to_string(),
                         partials: input.signal == Signal::Partials,
+                        takes: calmsynth_engine::kinds::giving(input.signal).unwrap_or_default().to_string(),
                     })
                     .collect(),
                 outputs: spec

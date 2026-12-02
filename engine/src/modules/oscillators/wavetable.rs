@@ -473,6 +473,8 @@ impl WavetableOscillator {
     /// always [`MOST_COPIES`] channels. It joins only a copy FM input (docs/engine/planning.md,
     /// section 5.1), and is worked out only where something hears it.
     pub const COPIES_OUT: usize = 2;
+    /// What the copies are as a signal, the copies output's and the copy FM input's.
+    pub const COPIES: Signal = Signal::Many(MOST_COPIES);
 
     /// Where the copy FM depth rests, in cycles.
     pub const COPY_FM_DEPTH_REST: f32 = 0.25;

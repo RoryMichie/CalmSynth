@@ -162,7 +162,7 @@ impl Voice for BandRejectVoice {
         let width = inputs.mono(BandReject::WIDTH);
         let scale = tracked(note, self.tracking);
         let [left, right] = outputs.stereo(0);
-        let mut made = [left, right];
+        let made = [left, right];
         for (at, &width) in width.iter().enumerate() {
             // The sections are worked out only where the width has moved: at every sample it
             // moves, so that the sound is the same however it is cut into blocks.

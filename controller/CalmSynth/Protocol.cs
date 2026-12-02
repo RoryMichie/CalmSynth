@@ -230,14 +230,17 @@ public enum Voicing
 // other way round, a superfilter's snapshot where its category is its filter,
 // or null for none (docs/controller/tree.md, section 4.1). Options, where it
 // is a choice rather than a number, is what each value is called from 0, a
-// minimixer's auto gain off, measured, or static; null for a number.
+// minimixer's auto gain off, measured, or static; null for a number. Takes is
+// the one kind whose module it takes, "wavetable" for a wavetable oscillator's
+// copy FM, which Insert before makes without asking; null for any other.
 public sealed record Input(string Name, bool Stereo, bool Audio, float Rest, string Unit, float Nudge, bool Used, Combines Usually, string Description = "", string Category = "",
     [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)] bool Randomized = false,
     [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)] bool Pinned = false,
     [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] string? Across = null,
     [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] IReadOnlyList<string>? Options = null,
     [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] string? Label = null,
-    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)] bool Partials = false)
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)] bool Partials = false,
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] string? Takes = null)
 {
     /// <summary>What it is called to the player: the label a setting gave it, Twist's
     /// harmonics being "detune" with one engine and "bank" with another, or else its name,
@@ -892,7 +895,7 @@ public sealed partial class ProtocolJsonContext : JsonSerializerContext
 public static class Framing
 {
     /// <summary>The protocol's version.</summary>
-    public const uint Version = 61;
+    public const uint Version = 62;
 
     /// <summary>The longest frame either side sends: a sample's audio goes
     /// in one.</summary>

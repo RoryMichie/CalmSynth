@@ -9,7 +9,7 @@ use std::collections::BTreeSet;
 use std::sync::Arc;
 
 use crate::document::{ConnectionId, Document, EditError, End, ModuleId, Side};
-use crate::module::{Half, ModuleSpec, Voicing};
+use crate::module::{Half, ModuleSpec, Signal, Voicing};
 
 /// Where a new module goes.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -22,7 +22,11 @@ pub enum Insert {
     /// September 2026). Before a parameter, it is made as [`Insert::Free`] makes it, an
     /// oscillator free running and for all voices, and connected to the parameter as a player
     /// connects it, by a modulation or straight into a gate; what was connected there stays
-    /// (Rory, 29 September 2026).
+    /// (Rory, 29 September 2026). Before an input that hears an oscillator's copies, a wavetable
+    /// oscillator's copy FM, the new module's copies are connected to it and nothing else of the
+    /// new module to anything, its sound least of all: it is there to move the other's phase,
+    /// and is heard only if the player then connects it (Rory, 2 December 2026). It plays per
+    /// voice or for all voices as the oscillator it moves does; what was connected there stays.
     Before(End),
     /// Before the connections leaving an output (Rory, 25 October 2026): the output is connected
     /// to it, and everything the output was connected to, modulations too, is connected from it
@@ -348,8 +352,22 @@ pub fn insert(document: &mut Document, how: Insert, new: Arc<dyn ModuleSpec>) ->
         Insert::Before(end) => !spec(document, end.module)?.inputs().get(end.port).ok_or(EditError::NoSuchPort)?.audio,
         _ => false,
     };
+    // Before an input for an oscillator's copies, the new module's copies are all that joins it.
+    let copies = match how {
+        Insert::Before(end) => {
+            let signal = spec(document, end.module)?.inputs()[end.port].signal;
+            match signal {
+                Signal::Many(_) => Some(
+                    new.outputs().iter().position(|output| output.signal == signal).ok_or(EditError::Copies)?,
+                ),
+                _ => None,
+            }
+        }
+        _ => None,
+    };
     // Into a path of sound, a module is made to take the sound up.
     let (new, threaded) = match how {
+        Insert::Before(_) if copies.is_some() => (new, false),
         Insert::Before(_) if parameter => (new.freed().unwrap_or(new), false),
         Insert::Between(_) | Insert::Before(_) | Insert::Leaving(_) => match new.threaded() {
             Some(threaded) => (threaded, true),
@@ -400,6 +418,7 @@ pub fn insert(document: &mut Document, how: Insert, new: Arc<dyn ModuleSpec>) ->
         _ if !new.is_oscillator() || parameter => None,
         Insert::Beside(module) => Some(module),
         Insert::Between(connection) => document.connection(connection).map(|c| c.from.module),
+        Insert::Before(end) if copies.is_some() => Some(end.module),
         Insert::Before(end) => document.connections().find(|(_, c)| c.to == end).map(|(_, c)| c.from.module),
         Insert::Leaving(end) => Some(end.module),
         Insert::Free => None,
@@ -436,6 +455,9 @@ pub fn insert(document: &mut Document, how: Insert, new: Arc<dyn ModuleSpec>) ->
             }
         }
         Insert::Before(end) if parameter => connect(document, added.port(0), end)?,
+        Insert::Before(end) if copies.is_some() => {
+            document.connect(added.port(copies.expect("checked")), end)?;
+        }
         Insert::Before(end) => {
             if let Some(input) = sound_input {
                 let arriving: Vec<(ConnectionId, crate::Connection)> =

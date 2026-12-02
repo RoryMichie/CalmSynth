@@ -1738,6 +1738,23 @@ public sealed partial class PatchTreeTests
         ui.Expect("Bass tree view lfo 2 (5)");
     }
 
+    [Fact]
+    public void InsertBeforeAnInputThatTakesOneKindMakesItWithoutAsking()
+    {
+        // A wavetable oscillator's copy FM takes another's copies alone.
+        var waves = new Module(9, "waves 1", "wavetable oscillator", "", false, false, Voicing.PerVoice, false,
+            [Sound("copy FM") with { Takes = "wavetable" }], [Out("audio")], []);
+        var (ui, link) = Start(waves);
+        using var _ui = ui;
+        ui.Press("end");
+        ui.Press("right");
+        ui.Press("down");
+        ui.Expect("copy FM in");
+        // No list of kinds: the insert is sent at once.
+        ui.Press("ctrl+b");
+        Assert.Equal(new Insert(new Before(9, 0), "wavetable"), Assert.Single(link.Sent));
+    }
+
     private const string OtherPatch = @"C:\Patches\Other.calmsynth";
 
     /// <summary>A patch read from a file to choose from: the usual patch,
