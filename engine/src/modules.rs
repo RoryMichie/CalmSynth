@@ -36,6 +36,7 @@ pub use effects::{
     SpreadPhaserEffect, SpringReverb, Supertap, SweepFlangerEffect, Tap, Tape, TapeMachine, Texture, TextureMode,
     ThreeBandCompressor, UnisonEffect, Vocoder, compressed, raised,
 };
+pub use filters::BandReject;
 pub use filters::TriPoleFilter;
 pub use filters::WarpFilter;
 pub use filters::{CascadeSvfFilter, FastSvfFilter};
@@ -62,7 +63,7 @@ pub use logic::{
     FunctionRange, Logic, LogicOperator, Lookup, MOST_ENTRIES, MOST_VARIABLES, Map, Math, MathOperator,
     ProbabilityGate, Variable, VariableKind, VariableType, library_from, library_text,
 };
-pub use meta::{Compander, Oversampler, StackFunction, Stacker, TimeMultiplier, Undersampler};
+pub use meta::{Compander, MidSideProcessor, Oversampler, StackFunction, Stacker, TimeMultiplier, Undersampler};
 pub use specials::{FilterWheel, InterleaverSmoothing, SampleInterleaver, WheelKind, Whipcrack};
 pub use surge::SurgeAlias;
 pub use surge::SurgeChorus;

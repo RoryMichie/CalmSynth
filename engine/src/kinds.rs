@@ -35,8 +35,8 @@ use crate::modules::{
     SweepFlangerEffect, TapeMachine, Texture, ThreeBandCompressor, TimeMultiplier, TransportSignals, Tube,
     UnisonEffect, Vocoder, VowelFilter, WavetableOscillator, Whipcrack, Width,
 };
+use crate::modules::{BandReject, Compander, MidSideProcessor, Stacker, Undersampler};
 use crate::modules::{CascadeSvfFilter, FastSvfFilter};
-use crate::modules::{Compander, Stacker, Undersampler};
 use crate::modules::{ObxdFilter, ObxdPoles};
 // Surge XT's EQ and tone effects.
 use crate::modules::LiveResynthesis;
@@ -670,6 +670,13 @@ pub fn kinds() -> &'static [Kind] {
             tags: &["filters", "EQ", "CalmSynth"],
             insertable: true,
             make: || Arc::new(EqBand { band: EqResponse::Bell, frequency: 1000.0, gain: 0.0, q: 1.0 }),
+        },
+        Kind {
+            key: "band reject",
+            title: "band reject",
+            tags: &["filters", "CalmSynth"],
+            insertable: true,
+            make: || Arc::new(BandReject::default()),
         },
         Kind {
             key: "band splitter",
@@ -1680,6 +1687,13 @@ pub fn kinds() -> &'static [Kind] {
             tags: &["metamodules", "dynamics", "CalmSynth"],
             insertable: true,
             make: || Arc::new(Compander::default()),
+        },
+        Kind {
+            key: "mid side processor",
+            title: "mid side processor",
+            tags: &["metamodules", "stereo", "CalmSynth"],
+            insertable: true,
+            make: || Arc::new(MidSideProcessor::default()),
         },
         Kind {
             key: "oversampler",

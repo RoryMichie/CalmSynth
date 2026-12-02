@@ -3377,10 +3377,9 @@ pub fn spec_to_build<'a>(document: &Document, id: ModuleId, spec: &'a (dyn crate
     let rested = spec.at_rests(&document.rests_of(id));
     // Stacked (engine/src/stacked.rs), so many of it in a row are built in its place.
     let count = document.stacked(id);
-    let stacked = (count > 1)
-        .then(|| rested.clone().or_else(|| document.spec(id)))
-        .flatten()
-        .map(|inner| std::sync::Arc::new(crate::stacked::Stacked::new(inner, count)) as std::sync::Arc<dyn crate::ModuleSpec>);
+    let stacked = (count > 1).then(|| rested.clone().or_else(|| document.spec(id))).flatten().map(|inner| {
+        std::sync::Arc::new(crate::stacked::Stacked::new(inner, count)) as std::sync::Arc<dyn crate::ModuleSpec>
+    });
     // Undersampled (engine/src/slowed.rs), it, or the row of it, is built at the lower rate.
     let mut wrapped = stacked;
     if let Some(shape) = crate::slowed::shape(document, id)
@@ -3393,6 +3392,12 @@ pub fn spec_to_build<'a>(document: &Document, id: ModuleId, spec: &'a (dyn crate
         && let Some(inner) = wrapped.clone().or_else(|| rested.clone()).or_else(|| document.spec(id))
     {
         wrapped = Some(std::sync::Arc::new(crate::companded::Companded::new(inner, shape)));
+    }
+    // Its mid or its side alone worked on (engine/src/mid_sided.rs), around all of that.
+    if let Some(shape) = crate::mid_sided::shape(document, id)
+        && let Some(inner) = wrapped.clone().or_else(|| rested.clone()).or_else(|| document.spec(id))
+    {
+        wrapped = Some(std::sync::Arc::new(crate::mid_sided::MidSided::new(inner, shape)));
     }
     if let Some(wrapped) = wrapped {
         return SpecToBuild::AtRests(wrapped);
@@ -3977,7 +3982,8 @@ impl Planner {
                 .generation(ids[module])
                 .expect("the document's own module")
                 .wrapping_add(crate::slowed::shape(document, ids[module]).map_or(0, |shape| shape.stamp()))
-                .wrapping_add(crate::companded::shape(document, ids[module]).map_or(0, |shape| shape.stamp()));
+                .wrapping_add(crate::companded::shape(document, ids[module]).map_or(0, |shape| shape.stamp()))
+                .wrapping_add(crate::mid_sided::shape(document, ids[module]).map_or(0, |shape| shape.stamp()));
             // Within an oversampled flow, built at its rate: a module whose rate has changed is a
             // new module.
             let factor = factors[module];

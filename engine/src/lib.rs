@@ -18,6 +18,7 @@ pub mod flows;
 pub mod gestures;
 pub mod grouped;
 pub mod kinds;
+pub mod mid_sided;
 pub mod minimixer;
 mod module;
 pub mod modules;
@@ -42,8 +43,8 @@ pub use engine::{
     random_place,
 };
 pub use module::{
-    Antialiasing, Buffer, CHUNK, Combines, Each, EngineConfig, Governs, HOST_INPUT_CHANNELS, Half, HalfPorts, HostInput, Input,
-    Inputs, Lane, Layout, MACROS, MIDI_CONTROLS, MOST_GROUPS, MOST_NOTE_SOURCES, MOST_RUNNING_VOICES,
+    Antialiasing, Buffer, CHUNK, Combines, Each, EngineConfig, Governs, HOST_INPUT_CHANNELS, Half, HalfPorts,
+    HostInput, Input, Inputs, Lane, Layout, MACROS, MIDI_CONTROLS, MOST_GROUPS, MOST_NOTE_SOURCES, MOST_RUNNING_VOICES,
     MOST_VOICE_GROUPS, MOST_VOICES, Map, Module, ModuleSpec, Note, NoteSeed, Numbering, Output, Outputs, Pace,
     REST_GLIDE_SECONDS, RandomRange, Report, Rest, SPARE_VOICES, SYNC_TEMPO, Signal, Transport, Voice, VoiceInputs,
     VoiceOutputs, Voices, Voicing, body_ports, half_ports, lasting, lasting_options, midi_place, rest_glide_samples,

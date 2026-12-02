@@ -8,6 +8,7 @@
 use crate::module::{Combines, Input, Note};
 use crate::settings::{Setting, SettingValue};
 
+mod band_reject;
 mod chamberlin;
 mod comb;
 mod comb_reverb;
@@ -45,6 +46,7 @@ mod vintage_ladder;
 mod vowel_filter;
 mod warp_filter;
 
+pub use band_reject::BandReject;
 pub use chamberlin::ChamberlinFilter;
 pub use comb::Comb;
 pub use comb_reverb::CombReverbFilter;

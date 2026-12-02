@@ -1439,43 +1439,44 @@ impl Document {
                 members.into_iter().map(|member| vec![member]).collect()
             };
             for members in grouped {
-            let run: Vec<ModuleId> = members.iter().map(|member| member.id).collect();
-            let start = run[0];
-            let mode = if stacking.mode == Mode::Alternating && run.len() == 1 { Mode::Serial } else { stacking.mode };
-            let group = Group { members, count: stacking.count, mode, voicing };
-            let hidden = ModuleId(CHAINED | start.0);
-            let mut generation = group.stamp();
-            for (at, &id) in run.iter().enumerate() {
-                group_of.insert(id, (hidden, at));
-                let placed = &self.modules[&id];
-                generation = (generation ^ placed.generation).wrapping_mul(0x0100_0193);
-                for port in 0..placed.spec.inputs().len() {
-                    let to = hidden.port(group.input_of(at, port));
-                    made.aliases.insert((id, port), to);
-                    if let Some(&rest) = self.rests.get(&(id, port)) {
-                        made.rests.insert((to.module, to.port), rest);
+                let run: Vec<ModuleId> = members.iter().map(|member| member.id).collect();
+                let start = run[0];
+                let mode =
+                    if stacking.mode == Mode::Alternating && run.len() == 1 { Mode::Serial } else { stacking.mode };
+                let group = Group { members, count: stacking.count, mode, voicing };
+                let hidden = ModuleId(CHAINED | start.0);
+                let mut generation = group.stamp();
+                for (at, &id) in run.iter().enumerate() {
+                    group_of.insert(id, (hidden, at));
+                    let placed = &self.modules[&id];
+                    generation = (generation ^ placed.generation).wrapping_mul(0x0100_0193);
+                    for port in 0..placed.spec.inputs().len() {
+                        let to = hidden.port(group.input_of(at, port));
+                        made.aliases.insert((id, port), to);
+                        if let Some(&rest) = self.rests.get(&(id, port)) {
+                            made.rests.insert((to.module, to.port), rest);
+                        }
                     }
                 }
-            }
-            let first = &self.modules[&start];
-            made.modules.insert(
-                hidden,
-                Placed {
-                    spec: Arc::new(group.clone()),
-                    voicing,
-                    name: format!("{} {}", crate::grouped::GROUP, start.0),
-                    generation,
-                    muted: false,
-                    soloed: run.iter().any(|id| self.modules[id].soloed),
-                    bypassed: false,
-                    synced: run.iter().any(|id| self.modules[id].synced),
-                    stack: 1,
-                    flow: first.flow,
-                    pins: BTreeMap::new(),
-                    mixing: false,
-                },
-            );
-            groups.insert(hidden, group);
+                let first = &self.modules[&start];
+                made.modules.insert(
+                    hidden,
+                    Placed {
+                        spec: Arc::new(group.clone()),
+                        voicing,
+                        name: format!("{} {}", crate::grouped::GROUP, start.0),
+                        generation,
+                        muted: false,
+                        soloed: run.iter().any(|id| self.modules[id].soloed),
+                        bypassed: false,
+                        synced: run.iter().any(|id| self.modules[id].synced),
+                        stack: 1,
+                        flow: first.flow,
+                        pins: BTreeMap::new(),
+                        mixing: false,
+                    },
+                );
+                groups.insert(hidden, group);
             }
         }
         // A run broken off, as one longer than a group holds, leaves members in no group.
@@ -2418,6 +2419,7 @@ impl Document {
             Governs::Faster(_) => Self::may_change_rate(spec),
             Governs::Slower { .. } => crate::slowed::may_slow(spec),
             Governs::Compand { .. } => crate::companded::may_compand(spec),
+            Governs::Part { .. } => crate::mid_sided::may_process(spec),
             Governs::Stack => crate::grouped::may_stack(spec),
         }
     }
@@ -2458,9 +2460,14 @@ impl Document {
                 .filter_map(|(port, input)| Some((port, time_output(input)?)))
                 .collect(),
             // A builder is played by no connection.
-            Some(Governs::Faster(_) | Governs::Slower { .. } | Governs::Compand { .. } | Governs::Stack) | None => {
-                Vec::new()
-            }
+            Some(
+                Governs::Faster(_)
+                | Governs::Slower { .. }
+                | Governs::Compand { .. }
+                | Governs::Part { .. }
+                | Governs::Stack,
+            )
+            | None => Vec::new(),
         }
     }
 

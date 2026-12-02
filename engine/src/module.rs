@@ -238,6 +238,9 @@ pub enum Governs {
     /// Their sound, compressed where it enters them and expanded where it leaves
     /// (engine/src/companded.rs): by `ratio`, its followers' `attack` and `release` in seconds.
     Compand { ratio: f32, attack: f32, release: f32 },
+    /// A part of their sound alone worked on, the mid, or the side where `side`, the other going
+    /// by untouched (engine/src/mid_sided.rs).
+    Part { side: bool },
     /// How many of them are played, and how joined (engine/src/grouped.rs), as the autostack
     /// metamodule itself says ([`ModuleSpec::as_stacker`]).
     Stack,

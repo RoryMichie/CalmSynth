@@ -8,14 +8,15 @@
 
 use calmsynth_editing::flows::make_flow;
 use calmsynth_engine::modules::{
-    Compander, Gain, NoteSignals, Oscillator, Oversampler, Shape, Stacker, SummedVoices, TimeMultiplier, Undersampler,
+    Compander, Gain, MidSideProcessor, NoteSignals, Oscillator, Oversampler, Pan, Shape, Split, Splitter, Stacker,
+    SummedVoices, TimeMultiplier, Undersampler,
 };
 use calmsynth_engine::settings::{SettingChange, SettingValue};
 use calmsynth_engine::{
     Antialiasing, Document, EditError, Engine, EngineConfig, Event, Governs, ModuleId, ModuleSpec, Planner, Played,
     Serial, Tapped, pace_of,
 };
-use calmsynth_engine::{companded, slowed};
+use calmsynth_engine::{companded, mid_sided, slowed};
 use calmsynth_render::{render, render_split};
 use calmsynth_testing::reference::render_one_sample_at_a_time;
 use calmsynth_testing::{Threads, assert_same_bits};
@@ -675,6 +676,123 @@ fn a_companded_patch_however_played_and_saved() {
     patch.govern(under, clip).unwrap();
     patch.govern(under, gain).unwrap();
     assert_ne!(the_same_however_played(&patch, &NOTES, 5000), whole);
+}
+
+/// A sine at 1 kHz in the left channel alone, so that its mid and its side are each half of it,
+/// through `chain` in a row to the output, every one of the chain under a mid side processor
+/// working on the side where `side`: the patch, the chain's modules, and the processor.
+fn mid_sided_chain(chain: Vec<std::sync::Arc<dyn ModuleSpec>>, side: bool) -> (Document, Vec<ModuleId>, ModuleId) {
+    let mut patch = Document::new();
+    let sine = patch.add(Oscillator::hertz(1000.0));
+    let pan = patch.add(Pan { pan: -1.0 });
+    patch.connect(sine.port(0), pan.port(Pan::AUDIO)).unwrap();
+    let processor = patch.add(MidSideProcessor { side });
+    let (mut last, mut modules) = (pan, Vec::new());
+    for spec in chain {
+        let name = patch.first_free_name(spec.short_name());
+        let module = patch.add_named(spec, name);
+        patch.connect(last.port(0), module.port(0)).unwrap();
+        patch.govern(processor, module).unwrap();
+        modules.push(module);
+        last = module;
+    }
+    let output = patch.output();
+    patch.connect(last.port(0), output.port(0)).unwrap();
+    (patch, modules, processor)
+}
+
+fn gain(amplitude: f32) -> std::sync::Arc<dyn ModuleSpec> {
+    std::sync::Arc::new(Gain { amplitude })
+}
+
+#[test]
+fn a_mid_side_processor_has_its_modules_work_on_one_part_alone() {
+    let near = |got: &[f32], want: &[f32], scale: f32| {
+        for (k, (&got, &want)) in got.iter().zip(want).enumerate().skip(100) {
+            assert!((got - want * scale).abs() < 1e-5, "sample {k}: {got} for {}", want * scale);
+        }
+    };
+    let (plain, ..) = mid_sided_chain(Vec::new(), false);
+    let dry = render(&plain, CONFIG, &[4800], &[]);
+    assert!(dry.left.iter().any(|&x| x.abs() > 0.5) && dry.right.iter().all(|&x| x == 0.0));
+    // The mid silenced leaves the side: half the sound on the left, and that turned over on the
+    // right. The side silenced leaves the mid: half on both.
+    let (patch, ..) = mid_sided_chain(vec![gain(0.0)], false);
+    let out = render(&patch, CONFIG, &[4800], &[]);
+    near(&out.left, &dry.left, 0.5);
+    near(&out.right, &dry.left, -0.5);
+    let (patch, ..) = mid_sided_chain(vec![gain(0.0)], true);
+    let out = render(&patch, CONFIG, &[4800], &[]);
+    near(&out.left, &dry.left, 0.5);
+    near(&out.right, &dry.left, 0.5);
+    // A gain of 1 changes nothing, and two modules in a row, each wrapped, are the row wrapped:
+    // the mid at a quarter and the side whole.
+    let (patch, ..) = mid_sided_chain(vec![gain(1.0)], false);
+    let out = render(&patch, CONFIG, &[4800], &[]);
+    near(&out.left, &dry.left, 1.0);
+    near(&out.right, &dry.left, 0.0);
+    let (patch, ..) = mid_sided_chain(vec![gain(0.5), gain(0.5)], false);
+    let out = render(&patch, CONFIG, &[4800], &[]);
+    near(&out.left, &dry.left, 0.125 + 0.5);
+    near(&out.right, &dry.left, 0.125 - 0.5);
+}
+
+#[test]
+fn the_part_gone_by_is_as_late_as_the_module_and_put_back_once() {
+    // A linear-phase splitter, a latency late, both bands to the output: under the processor
+    // the bands of the mid add up to the mid, late, and the side is as late and added once, so
+    // the sound is as it is with no processor.
+    let splitter = || std::sync::Arc::new(Splitter::new(2).summed(Split::LinearPhase)) as std::sync::Arc<dyn ModuleSpec>;
+    let both_bands = |patch: &mut Document, splitter: ModuleId| {
+        let output = patch.output();
+        patch.connect(splitter.port(1), output.port(0)).unwrap();
+    };
+    let (mut plain, modules, processor) = mid_sided_chain(vec![splitter()], false);
+    both_bands(&mut plain, modules[0]);
+    let mut governed = plain.clone();
+    let governing = plain.governings().next().unwrap().0;
+    plain.ungovern(governing).unwrap();
+    let _ = processor;
+    let (want, got) = (render(&plain, CONFIG, &[9600], &[]), render(&governed, CONFIG, &[9600], &[]));
+    assert!(want.left.iter().any(|&x| x.abs() > 0.5));
+    for (k, (got, want)) in got.both().iter().zip(want.both()).enumerate() {
+        assert!((got - want).abs() < 1e-4, "sample {k}: {got} for {want}");
+    }
+    // The side instead is another module built, and the same sound here.
+    let before = mid_sided::shape(&governed, modules[0]).unwrap();
+    choose(&mut governed, processor, "process", "side");
+    let after = mid_sided::shape(&governed, modules[0]).unwrap();
+    assert!(!before.side && after.side && before.stamp() != after.stamp());
+    let got = render(&governed, CONFIG, &[9600], &[]);
+    for (k, (got, want)) in got.both().iter().zip(want.both()).enumerate() {
+        assert!((got - want).abs() < 1e-4, "sample {k}: {got} for {want}");
+    }
+}
+
+#[test]
+fn a_mid_sided_patch_however_played_and_saved() {
+    let (mut patch, [_, clip, _, gain]) = clipped();
+    let processor = patch.add(MidSideProcessor { side: true });
+    patch.govern(processor, clip).unwrap();
+    patch.govern(processor, gain).unwrap();
+    assert_eq!(patch.spec(processor).unwrap().governs(), Some(Governs::Part { side: true }));
+    let whole = the_same_however_played(&patch, &NOTES, 5000);
+    let (plain, _) = clipped();
+    assert_ne!(render(&plain, CONFIG, &[5000], &NOTES).both(), whole);
+    let loaded = calmsynth_patchfile::load(&calmsynth_patchfile::save(&patch, None)).unwrap();
+    assert_same_bits(&render(&loaded, CONFIG, &[5000], &NOTES).both(), &whole);
+    // With a compander and an undersampler on the same modules besides, it is around them: the
+    // patch's sound is all mid, so they are heard once it is the mid that is worked on.
+    choose(&mut patch, processor, "process", "mid");
+    let compander = patch.add(Compander::default());
+    let under = undersampler(&mut patch, 3, false);
+    for meta in [compander, under] {
+        patch.govern(meta, clip).unwrap();
+        patch.govern(meta, gain).unwrap();
+    }
+    assert_ne!(the_same_however_played(&patch, &NOTES, 5000), whole);
+    // A metamodule is not so processed.
+    assert_eq!(patch.govern(processor, compander), Err(EditError::NothingToGovern));
 }
 
 /// An autostack of `count` copies in `mode`.

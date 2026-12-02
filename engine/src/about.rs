@@ -1781,6 +1781,13 @@ static ABOUT: &[About] = &[
         ],
     },
     About {
+        name: "mid side processor",
+        text: "Makes the modules it applies to work on only the mid of the sound, or only the side, and passes the other part through untouched.\n\nThe mid is what the left and right channels share: the centre of the stereo image. The side is the difference between them: the width. Apply this to a compressor to compress only the centre, to a high pass to clear the low end out of the sides, or to a distortion to dirty the width while the centre stays clean.\n\nYou don't need a split before the modules or a join after them, and the untouched part stays in time with the processed part even when a module adds latency. Each module hears the chosen part on both channels and its output is taken as that part again, so an effect that widens the sound, like a chorus, is narrowed to one channel. An oscillator it applies to plays entirely in the mid or entirely in the side.",
+        inputs: &[],
+        outputs: &[],
+        settings: &[("process", "Which part the modules work on: mid or side.")],
+    },
+    About {
         name: "compander",
         text: "Compresses sound on its way into the modules it applies to and expands it again on the way out, like tape noise reduction.\n\nAnything the modules add, such as tape hiss, bit crusher steps or the grit of a short delay, is pushed down along with the quiet parts when the sound is expanded. Level-dependent effects like distortion and waveshaping act more evenly on loud and quiet notes, while the notes keep their original dynamics.\n\nThe expander follows the level it receives, not the compressor's gain, so level changes made in between are exaggerated: reverb tails fade faster and filter cuts get deeper. Modules it applies to that are connected to each other are compressed once on the way in and expanded once on the way out.",
         inputs: &[],
@@ -5209,6 +5216,26 @@ static ABOUT: &[About] = &[
             (
                 "response",
                 "Which frequencies pass. Low pass keeps what is below the cutoff, and high pass keeps what is above. Band pass keeps a band around the cutoff. Notch removes that band. Peak keeps everything and boosts the cutoff. Low pass 6 dB and high pass 6 dB are gentle slopes with no resonance. The 6 dB low pass also works for smoothing a modulation.",
+            ),
+            ("key tracking", FILTER_TRACKING),
+        ],
+    },
+    About {
+        name: "band reject",
+        text: "It removes a band of frequencies and leaves everything outside it alone. It is also called a band stop. The band is silent at its centre and 3 dB down at its two edges.\n\nA notch does the same job with a Q. This filter takes a width in octaves instead, and its slope setting makes the edges steeper, so a wide band is removed evenly rather than as a narrow hole with long sloping sides. Use it to take out a whole region, such as the mids of a pad or the range a vocal sits in. At the 6 dB slope it is exactly a notch.\n\nThe centre and the width can both be swept at audio rate, though a fast-moving width costs more CPU.\n\nIt's a Butterworth band stop built from the state variable filter's sections.",
+        inputs: &[
+            ("audio", FILTERED),
+            ("cutoff", "The centre of the rejected band, in Hz."),
+            (
+                "width",
+                "How wide the rejected band is from edge to edge, in octaves, from 0.01 to 10. Half lies on each side of the centre: at 1000 Hz and 2 octaves, the edges are at 500 Hz and 2000 Hz.",
+            ),
+        ],
+        outputs: &[("audio", FILTERED_OUT)],
+        settings: &[
+            (
+                "slope",
+                "How steeply the edges fall into the band: 6, 12, or 24 dB. Steeper slopes leave more of the sound outside the band untouched and remove more of the sound inside it.",
             ),
             ("key tracking", FILTER_TRACKING),
         ],

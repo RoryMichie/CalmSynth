@@ -42,7 +42,7 @@ And over random patches, built of the kinds whose interplay the engine most need
 * dx7.rs: the DX7's laws held to Dexed's own code by checksums over grids, its algorithms' routing, the Mark I's sine and Dexed's 16-bit output, and the classic FM kit under them playing a voice within 0.1 dB of Dexed, with grit and without (engine/src/modules/kits/classic_fm.rs and dx7.rs).
 * effects.rs: the delays, echo, chorus, flanger, comb, phaser, compressors, string's damper, DC blocker, mid side split and join, the erosion's sidebands and modes, the texture's envelope in each mode, and the rest of the effects.
 * envelope.rs: an envelope's times and sustain as inputs, turned mid-note.
-* filter.rs: the core filter's cutoff moved by connections and the keyboard.
+* filter.rs: the core filter's cutoff moved by connections and the keyboard; the band reject's centre gone, its edges 3 dB down, and the rest at the formula's level, for each slope.
 * fm.rs: the classic FM kit.
 * forgetting.rs: every kind that takes sound in, told to forget, holds nothing of the sound before (docs/engine/planning.md, section 9).
 * gestures.rs: the controller's gestures on the document.
