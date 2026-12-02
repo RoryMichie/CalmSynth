@@ -5,8 +5,8 @@ use std::sync::Arc;
 
 use calmsynth_engine::gestures::{self, Insert};
 use calmsynth_engine::modules::{
-    Envelope, EnvelopeCurves, EnvelopeMode, Gain, Modulation, Mseg, Oscillator, Pan, Retrigger, Splitter,
-    SummedVoices, WavetableOscillator,
+    Envelope, EnvelopeCurves, EnvelopeMode, Gain, Modulation, Mseg, Oscillator, Pan, Retrigger, Splitter, SummedVoices,
+    WavetableOscillator,
 };
 use calmsynth_engine::{Combines, Document, EditError, End, ModuleId, Voicing};
 use calmsynth_testing::test_table;

@@ -323,6 +323,10 @@ pub(crate) enum Action {
         #[arg(long)]
         off: bool,
     },
+    /// Tidies a patch file, the sound the same: each gain and pan that only trims the module
+    /// before or after it is folded into that module's minimixer, what moved it moving the
+    /// minimixer in its place, and each at rest is taken out. Says what was done, a line to each
+    Tidy,
     /// Unmutes every module.
     UnmuteAll,
     /// Unsolos every module.
@@ -1619,6 +1623,14 @@ fn build(session: &mut FileSession, steps: &[calmsynth_steps::Step]) -> Result<(
                     .filter_map(|(id, _)| session.current().name(id).map(|name| (name.to_lowercase(), id.number())))
                     .collect();
             }
+            Step::Tidy => {
+                session.tidy().map_err(failed)?;
+                names = session
+                    .current()
+                    .modules()
+                    .filter_map(|(id, _)| session.current().name(id).map(|name| (name.to_lowercase(), id.number())))
+                    .collect();
+            }
             // Rare, where a table could not be written: as the batch line does it.
             Step::Harmonics { .. } => {
                 for (number, line, action) in batch_lines(&step.line())? {
@@ -2298,6 +2310,16 @@ pub(crate) fn split_words(line: &str) -> Result<Vec<String>, String> {
 pub(crate) fn edit(session: &mut dyn Session, action: Action) -> Result<bool, String> {
     let action = match action {
         Action::Table { what } => return table::edit(session, what).map(|()| true),
+        Action::Tidy => {
+            let said = session.tidy()?;
+            if said.is_empty() {
+                println!("Nothing to tidy.");
+            }
+            for line in said {
+                println!("{line}");
+            }
+            return Ok(true);
+        }
         other => other,
     };
     let patch = session.lookup();

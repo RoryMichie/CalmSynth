@@ -391,6 +391,8 @@ impl Builder<'_> {
         let after = self.sends_and_globals(&outs, &mix);
         self.master(&after);
         modulation::routings(self);
+        // Each level was made as a gain where Surge has it: tidied, it is its neighbour's minimixer.
+        self.step(Step::Tidy);
     }
 
     /// One scene: its flows, note, oscillators, mixer, filter block, envelopes, and what follows

@@ -88,10 +88,7 @@ fn a_rest_set_while_playing_reaches_every_instance() {
     stacked.set_stacked(filter, 2).unwrap();
     let (mut by_hand, original) = filtered();
     let copy = gestures::duplicate(&mut by_hand, original).unwrap();
-    let rest = |module: ModuleId| Event {
-        at: 400,
-        played: Played::Rest { input: module.port(Filter::Q), value: 6.0 },
-    };
+    let rest = |module: ModuleId| Event { at: 400, played: Played::Rest { input: module.port(Filter::Q), value: 6.0 } };
     let mut played = notes();
     played.insert(1, rest(filter));
     let mut played_by_hand = notes();

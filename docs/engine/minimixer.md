@@ -86,6 +86,7 @@ A rest set while playing builds no plan, and the engine has no body for a minimi
 
 ## 5. Elsewhere
 
+* **Tidying** (tidy.md) folds a patch's gains, pans, and dry wets into the minimixers of the modules they trim; the imports end with it.
 * **Saving:** a minimixer's input is saved only where it is moved (patchfile/src/lib.rs), as every module has up to eleven; the sprawl stress patch's file doubled to 714 KB before this.
 * **Randomize** leaves them alone (`Input::rolls`): they are the player's mix, not the sound's design.
 * **The book's module reference** says which of them a module has and describes them once (book/generate.py).

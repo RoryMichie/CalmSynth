@@ -11,6 +11,8 @@ pub use graft::{Graft, Grafted, graft, graft_into};
 pub mod clip;
 pub mod flows;
 pub mod randomize;
+pub mod tidy;
+pub use tidy::tidy;
 
 pub use tables::{Surroundings, is_slow, made_table, read_table, save_table, set_table, table_of};
 

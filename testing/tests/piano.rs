@@ -193,10 +193,7 @@ fn the_bass_is_first_heard_on_the_left_and_the_treble_on_the_right() {
         let (treble_left, treble_right) = (early(&treble.left), early(&treble.right));
         assert!(bass_left > 0.0 && treble_right > 0.0);
         assert!(bass_left > 1.5 * bass_right, "microphones {microphones}: bass {bass_left} and {bass_right}");
-        assert!(
-            treble_right > 1.5 * treble_left,
-            "microphones {microphones}: treble {treble_left} and {treble_right}"
-        );
+        assert!(treble_right > 1.5 * treble_left, "microphones {microphones}: treble {treble_left} and {treble_right}");
     }
 }
 
@@ -212,13 +209,9 @@ fn each_level_does_what_it_says() {
         render(patch, CONFIG, &vec![64; samples / 64], &played)
     };
     let with = note(&patch, 40, 0.9, 9600);
-    for port in [
-        PianoKit::DIRECT,
-        PianoKit::KNOCK,
-        PianoKit::KEY_NOISE,
-        PianoKit::LONGITUDINAL,
-        PianoKit::SYMPATHETIC_LEVEL,
-    ] {
+    for port in
+        [PianoKit::DIRECT, PianoKit::KNOCK, PianoKit::KEY_NOISE, PianoKit::LONGITUDINAL, PianoKit::SYMPATHETIC_LEVEL]
+    {
         let mut without = patch.clone();
         without.set_rest(kit.port(port), -60.0).unwrap();
         let out = note(&without, 40, 0.9, 9600);

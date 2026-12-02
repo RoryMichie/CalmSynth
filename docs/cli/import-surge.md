@@ -46,7 +46,7 @@ What the check cannot see: the upgrades only patches before revision 4 need, as 
 
 ## 2. What is made
 
-The import gives the steps that make the patch (calmsynth_steps::Step, shared with the Serum and DX7 imports), each one of the command line's own edits; the command line carries them out on the saw patch (`build`), writes them as a batch beside the patch, and the report is printed and is the patch's description. Modules are named for Surge's parts: "A Osc 1", "A Filter block", "A Amp EG", "B LFO 2", "A S-LFO 1", "A Insert 1 Delay", "Return 1", "Master volume".
+The import gives the steps that make the patch (calmsynth_steps::Step, shared with the Serum and DX7 imports), each one of the command line's own edits; the command line carries them out on the saw patch (`build`), writes them as a batch beside the patch, and the report is printed and is the patch's description. The last step tidies the patch (docs/engine/tidy.md): a level made below as a gain becomes the minimixer of the module it trims, and a gain at rest, as "Mix", "FX sum", a send's sum, a return and the master volume at rest are, is taken out, so that what is left of them is what trims more than one thing: the level of an oscillator that is also an FM modulator or in a ring, a send two scenes feed. Modules are named for Surge's parts: "A Osc 1", "A Filter block", "A Amp EG", "B LFO 2", "A S-LFO 1", "A Insert 1 Delay", "Return 1", "Master volume".
 
 ### 2.1. The scenes
 

@@ -104,6 +104,10 @@ pub enum Step {
     InsertFlow {
         file: String,
     },
+    /// The patch tidied (docs/engine/tidy.md): the gains and pans that only trim a neighbour
+    /// folded into its minimixer, and those at rest taken out. Each import ends with it, so that
+    /// it makes a level as a gain and leaves where the level ends up to this.
+    Tidy,
 }
 
 impl Step {
@@ -151,6 +155,7 @@ impl Step {
             Step::Mute(module) => format!("mute {}", q(module)),
             Step::Bypass(module) => format!("bypass {}", q(module)),
             Step::InsertFlow { file } => format!("insert-flow {}", q(file)),
+            Step::Tidy => "tidy".into(),
         }
     }
 }

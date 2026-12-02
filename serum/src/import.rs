@@ -358,6 +358,9 @@ pub fn import(patch: &Patch, embedded: &Embedded, places: &Places) -> Import {
         curved: BTreeMap::new(),
     };
     b.build(patch, embedded, places);
+    // Each volume, pan, and level was made as a module where Serum has it: tidied, it is its
+    // neighbour's minimixer.
+    b.steps.push(Step::Tidy);
     let macros: Vec<(usize, f32, String)> =
         (0..4).map(|m| (m + 1, patch.param(&format!("Macro {}", m + 1)), macro_name(patch, m))).collect();
     let batch = b.steps.iter().map(Step::line).collect();

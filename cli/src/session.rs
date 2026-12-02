@@ -67,6 +67,11 @@ pub trait Session {
     fn macros(&self) -> Vec<(usize, f32)> {
         Vec::new()
     }
+    /// Tidies the patch (calmsynth_editing::tidy; docs/engine/tidy.md), saying what was done. A
+    /// patch file's; an instance's is saved, tidied as a file, and loaded.
+    fn tidy(&mut self) -> Result<Vec<String>, String> {
+        Err("tidy works on a patch file: save the instance's patch, tidy the file, and load it".into())
+    }
     /// Keeps what was done.
     fn finish(&mut self) -> Result<(), String>;
     /// Marks the patch as it is, so that [`Session::abandon`] can put it back: a batch begins
@@ -242,6 +247,12 @@ impl Session for FileSession {
 
     fn document(&mut self) -> Result<Document, String> {
         Ok(self.document.clone())
+    }
+
+    fn tidy(&mut self) -> Result<Vec<String>, String> {
+        let said = calmsynth_editing::tidy(&mut self.document);
+        self.changed |= !said.is_empty();
+        Ok(said)
     }
 
     /// Every macro the patch reads, as its module gives it out where the file has it.
