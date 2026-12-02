@@ -98,7 +98,7 @@ Built once the ports are: a Surge .fxp is a wrapper round plain XML, each parame
 * The scene's low cut (one to four high passes at Q 0.4), as the low cut (4 November 2026).
 * The scene and master hard clips (at +18 or 0 dBFS), as the hard clip (4 November 2026).
 * The filter block, as the filter block: filter 1, the waveshaper, and filter 2 in all eight configurations with the balance, the feedback, the amp's gain, and the scene's volume, pan, and width, every filter type held by one per-voice unit (dsp/src/surge/filter_types.rs) that the filter modules now share, and the K35 and diode ladder ported again as Surge's scene runs them (4 November 2026).
-* The import, `calmsynth import` of a Surge XT preset: each scene a flow of its own voices with its oscillators through filter block in a flow at twice the rate, every effect, every routing through its parameter's conversion (docs/cli/import-surge.md, sections 2 and 3) (4 November 2026).
+* The import, `calmsynth import` of a Surge XT preset: one scene made straight in the patch and two as flows of their own voices, the oscillators through filter block governed by an oversampler at twice the rate, every effect, every routing through its parameter's conversion (docs/cli/import-surge.md, sections 2 and 3) (4 November 2026).
 
 ## 5. Notes for the import
 

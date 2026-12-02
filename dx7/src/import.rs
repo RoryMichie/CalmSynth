@@ -14,11 +14,7 @@ pub const KIT: &str = "dx7 kit";
 pub const LFO: &str = "dx7 lfo";
 
 /// What an import makes: its steps, the batch lines that do the same, and the report.
-pub struct Made {
-    pub steps: Vec<Step>,
-    pub batch: Vec<String>,
-    pub report: Vec<String>,
-}
+pub use calmsynth_serum::import::Import as Made;
 
 const CURVES: [&str; 4] = ["-LIN", "-EXP", "+EXP", "+LIN"];
 const WAVES: [&str; 6] = ["triangle", "saw down", "saw up", "square", "sine", "sample and hold"];
@@ -109,8 +105,7 @@ pub fn import(voice: &Voice, flow_file: &str) -> Made {
         report.push(format!("Keyboard level scaling: {}.", curves.join("; ")));
     }
     report.push("Left as the flow has them: the modulation wheel and aftertouch, which are the DX7's function settings and not in a voice.".into());
-    let batch = steps.iter().map(Step::line).collect();
-    Made { steps, batch, report }
+    Made::of(steps, report, Vec::new())
 }
 
 /// Whether operator `n` is a carrier in algorithm `algorithm`, from 0, as the kit routes it.

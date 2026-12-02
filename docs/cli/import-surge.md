@@ -155,7 +155,7 @@ The oversampling at 2x against off (then a flow's, now the oversampler's): alike
 
 ### 3.2. Against the import before
 
-The import with the oversampler, the scene alone, and the tidying (docs/engine/tidy.md), against the import before them, on every 6th of the 3,561 presets, 594: each imported both ways, a phrase of two notes and a chord rendered, and the two subtracted (3 December 2026). No import failed; 46.4 modules a preset where there were 54.8; the same to the bit for 208, below -90 dB for 340, and nowhere above -51 dB, with the numbers of the formulas as they were. Three things were found:
+The import with the oversampler, the scene alone, and the tidying (docs/engine/tidy.md), against the import before them, on every 6th of the 3,561 presets, 594: each imported both ways, a phrase of two notes and a chord rendered, and the two subtracted (3 December 2026). No import failed, nor did any of the 3,561 in a run of them all; 46.4 modules a preset where there were 54.8 (gains 4,785 to 481, flows 1,400 to 304, notes 1,294 to 898, and 700 oversamplers); the same to the bit for 208, below -90 dB for 340, and nowhere above -51 dB, with the numbers of the formulas as they were. Three things were found:
 
 * Where one key's release and the next's press fall on the same sample, a flow's note and the patch's order the two differently, and a scene made alone follows the patch's: 10 of 297 presets were 40 to 60 dB apart for the moment of the change with notes end to end, and none with 50 ms between them. Which order is right is not settled (docs/bugs/release-and-press-on-one-sample.md).
 * A few presets differ from the second note on, below -51 dB: what a voice draws for itself, drift and random phase, where the second note has another voice's number.

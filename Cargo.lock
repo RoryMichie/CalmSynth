@@ -233,6 +233,7 @@ name = "calmsynth-serum"
 version = "0.1.0"
 dependencies = [
  "calmsynth-steps",
+ "calmsynth-wavetables",
  "flate2",
  "hound",
  "libloading",

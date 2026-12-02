@@ -23,16 +23,7 @@ impl Places {
     }
 }
 
-pub struct Import {
-    /// The batch, a command to a line: the steps as the command line writes them.
-    pub batch: Vec<String>,
-    /// The steps that make the patch, in order, for building it without reading the batch.
-    pub steps: Vec<Step>,
-    /// What was made of each part, and what was left out or stood in for.
-    pub report: Vec<String>,
-    /// The macros' values in the preset, by number, which a patch file does not keep.
-    pub macros: Vec<(usize, f32, String)>,
-}
+pub use calmsynth_steps::Import;
 
 /// A name or a value as a batch line has it once quoted: a double quote within it a single.
 fn plain(s: &str) -> String {
@@ -80,7 +71,7 @@ const VOICE: f64 = 10.3818;
 
 /// What a Serum knob is in natural units, as Serum shows it (reference/serum-preset.md and the
 /// host's display, sampled by serum-host params).
-#[derive(Clone, Copy)]
+#[derive(Clone, Copy, PartialEq)]
 enum Curve {
     /// dB = 40 log10 k: the oscillators', the noise's, and Env 1's sustain.
     Volume,
@@ -120,6 +111,8 @@ enum Curve {
     Times(&'static Curve, f64),
     /// Another curve at a + b k.
     Within(&'static Curve, f64, f64),
+    /// a + b times another curve.
+    Scaled(&'static Curve, f64, f64),
     /// a + b (1 - (1 - k)^3).
     Cubed(f64, f64),
     /// Serum's EQ filter types' amount from Var: m = 2 k - 1, doubled above 0, cubed: -1 to 8.
@@ -198,6 +191,7 @@ impl Curve {
             Curve::Quadratic(a, b) => a + b * k * k,
             Curve::Times(curve, factor) => curve.at(k) * factor,
             Curve::Within(curve, a, b) => curve.at(a + b * k),
+            Curve::Scaled(curve, a, b) => a + b * curve.at(k),
             Curve::Cubed(a, b) => a + b * (1.0 - (1.0 - k).powi(3)),
             Curve::SerumEq => {
                 let m = 2.0 * k - 1.0;
@@ -279,6 +273,78 @@ impl Curve {
     fn stepped(self) -> bool {
         matches!(self, Curve::Steps(..))
     }
+
+    /// The curve as a formula of `x`, the knob from 0 to 1, in the language of
+    /// docs/files/wavetables.md, where it is one: every curve but those through measured points,
+    /// what Serum shows, and the staircases, which are tables and stay maps. `x` is what stands
+    /// for the knob, in brackets where it is more than a name. A function of it over 0 to 1 is
+    /// `at` at every place of its table (tested below).
+    fn formula(self, x: &str) -> Option<String> {
+        // A level in dB that falls to nothing: held where `at` gives up, a millionth of the
+        // knob, and falling all the way there, where `at` has -150 at the very bottom.
+        let decibels = |scale: f64, of: &str| format!("{scale} * log10(max({of}, 0.000001))");
+        // What an inner curve is of: a line of the knob held from 0 to 1, as `at` holds it.
+        let held = |inner: String, lo: f64, hi: f64| {
+            if lo >= 0.0 && hi <= 1.0 { format!("({inner})") } else { format!("min(max({inner}, 0), 1)") }
+        };
+        Some(match self {
+            Curve::Volume => decibels(40.0, x),
+            Curve::Master => decibels(60.0, x),
+            Curve::SubLevel => format!("20 * log10(max({x}, 0.000001)) - 3.64"),
+            Curve::EnvTime => format!("32 * {x} ^ 5"),
+            Curve::Cutoff => format!("min(8.1758 * 2 ^ (11.4 * {x}), 22050)"),
+            Curve::FxCutoff => format!("8.1758 * 2 ^ (10.666 * {x})"),
+            Curve::PhaserFrequency => format!("min(20 * 800 ^ {x}, 10000)"),
+            Curve::PhaserDepth => format!("log2(1 + {} * {x} ^ 3)", 8.0 * 3.141_952_8),
+            Curve::Quadratic(a, b) => format!("{} + {} * {x} ^ 2", fnum(a), fnum(b)),
+            Curve::Times(curve, factor) => format!("({}) * {}", curve.formula(x)?, fnum(factor)),
+            Curve::Within(curve, a, b) => {
+                curve.formula(&held(format!("{} + {} * {x}", fnum(a), fnum(b)), a.min(a + b), a.max(a + b)))?
+            }
+            Curve::Scaled(curve, a, b) => format!("{} + {} * ({})", fnum(a), fnum(b), curve.formula(x)?),
+            Curve::Cubed(a, b) => format!("{} + {} * (1 - (1 - {x}) ^ 3)", fnum(a), fnum(b)),
+            // m = 2 k - 1, doubled above 0: m + max(m, 0).
+            Curve::SerumEq => format!("(2 * {x} - 1 + max(2 * {x} - 1, 0)) ^ 3"),
+            Curve::PlatePeriod(a, b) => format!("1 / (440 * 2 ^ (({} + {} * {x}) / 12))", fnum(a), fnum(b)),
+            Curve::HallSize => format!("1 - (1 - {x}) ^ 6"),
+            Curve::HallCut(low) => {
+                let c = if low { format!("(0.05 + 0.95 * {x})") } else { format!("(1 - {x})") };
+                format!("44100 * (0.25 - atan(min(max(1 + 1.6 * {c} ^ 4 - 3.6 * {c} ^ 2, -1), 1)) / pi)")
+            }
+            Curve::MixWet => format!("sin(pi / 2 * {x}) ^ 2"),
+            Curve::MixDry => format!("1 - sin(pi / 2 * {x}) ^ 4"),
+            Curve::SerumRatio => format!("1 / min(max(1.000001 - {x}, 0.00001), 1)"),
+            Curve::Quartic(a) => format!("{} * {x} ^ 4", fnum(a)),
+            Curve::SquaredHeld(curve, a, b) => {
+                curve.formula(&held(format!("min({x} ^ 2, {}) + {}", fnum(a), fnum(b)), b, a.min(1.0) + b))?
+            }
+            Curve::Power(a, b) => {
+                format!("20 * log10(max({} + {} * {x} ^ 2, 0.00000001))", fnum(a), fnum(b))
+            }
+            Curve::Line(a, b) if a == b => fnum(a),
+            Curve::Line(a, b) if a == 0.0 && b == 1.0 => x.to_string(),
+            Curve::Line(a, b) if a == 0.0 => format!("{} * {x}", fnum(b)),
+            Curve::Line(a, b) => format!("{} + {} * {x}", fnum(a), fnum(b - a)),
+            Curve::Square => format!("{x} ^ 2"),
+            Curve::Detune(range) => format!("{} * {x} ^ 2.5", fnum(48.0 * range)),
+            Curve::Fm(scale) => format!("{} * {x} ^ 4", fnum(scale / std::f64::consts::TAU)),
+            Curve::Resonance => format!("-20 * log10(1 + {x})"),
+            Curve::FilterStereo(right) => {
+                format!("2 ^ ({} * (2 * {x} - 1) ^ 3)", fnum(if right { 1.0 } else { -1.0 } * 11.4 * 0.235))
+            }
+            Curve::Reject(high) => {
+                format!("2 ^ ({} * (0.01 + 0.99 * {x}))", fnum(if high { 5.3333 } else { -5.3333 }))
+            }
+            Curve::Steps(..) | Curve::Shown(..) | Curve::Points(_) | Curve::Stair(_) | Curve::DelayEdge(..) => {
+                return None;
+            }
+        })
+    }
+}
+
+/// A number as a formula has it, a negative one in brackets.
+fn fnum(v: f64) -> String {
+    if v < 0.0 { format!("({v})") } else { format!("{v}") }
 }
 
 /// The cents a preset's AnaMark tuning puts every key from equal temperament, 0 where it has
@@ -356,6 +422,8 @@ pub fn import(patch: &Patch, embedded: &Embedded, places: &Places) -> Import {
         macros: BTreeMap::new(),
         rack: BTreeSet::new(),
         curved: BTreeMap::new(),
+        functions: BTreeSet::new(),
+        knob_ends: BTreeMap::new(),
     };
     b.build(patch, embedded, places);
     // Each volume, pan, and level was made as a module where Serum has it: tidied, it is its
@@ -363,8 +431,7 @@ pub fn import(patch: &Patch, embedded: &Embedded, places: &Places) -> Import {
     b.steps.push(Step::Tidy);
     let macros: Vec<(usize, f32, String)> =
         (0..4).map(|m| (m + 1, patch.param(&format!("Macro {}", m + 1)), macro_name(patch, m))).collect();
-    let batch = b.steps.iter().map(Step::line).collect();
-    Import { batch, steps: b.steps, report: b.report, macros }
+    Import::of(b.steps, b.report, macros)
 }
 
 /// The number of frames, where Serum plays a table of its own frame by frame, frame floor(k n)
@@ -433,6 +500,10 @@ struct Builder {
     macros: BTreeMap<usize, String>,
     /// The modules of the effects rack, all global, as Serum's rack is one chain after the voices.
     rack: BTreeSet<String>,
+    /// The knobs made as functions, whose input is "x" where a map's is "in".
+    functions: BTreeSet<String>,
+    /// Each knob's lowest and highest, which every modulation out of it spans.
+    knob_ends: BTreeMap<String, (f64, f64)>,
 }
 
 impl Builder {
@@ -851,11 +922,17 @@ impl Builder {
             put(&mut targets, index(&format!("{letter} CoarsePit")), t("pitch", Curve::Line(-64.0, 64.0)));
             // Serum steps to frame floor(k n) of n; the instant step plays the nearest to its
             // frame input's (n - 1) f, so f is k n / (n - 1) less half a frame, a line, so that
-            // a slot moving it moves it as Serum's.
+            // a slot moving it moves it as Serum's. Where k n is whole, an LFO's step exactly at
+            // a frame's edge, the nearest is a tie, which a rounding in the eighth figure settled
+            // either way. The line is a ten-thousandth of a frame down, so the tie goes to the
+            // frame below: SQ 2notes [GS], whose LFOs step from edge to edge of a table of 24, is
+            // 5.96 dB from Serum's so, 5.92 as the rounding had happened to fall before, and 7.95
+            // with the tie taken up, as floor(k n) would have it of a knob exactly there
+            // (3 December 2026; one preset, so not settled: docs/cli/import.md, section 5).
             let frame = match stepped {
                 Some(n) if n > 1 => {
                     let n = n as f64;
-                    Curve::Line(-0.5 / (n - 1.0), (n - 0.5) / (n - 1.0))
+                    Curve::Line((-0.5 - 1e-4) / (n - 1.0), (n - 0.5 - 1e-4) / (n - 1.0))
                 }
                 _ => Curve::Line(0.0, 1.0),
             };
@@ -1467,6 +1544,52 @@ impl Builder {
             }
         }
         let mut knobs: BTreeMap<(usize, usize), String> = BTreeMap::new();
+        // The targets of a parameter that share an earlier target's knob: the same curve onto
+        // another input, as the master tune onto each oscillator's pitch. One knob then gives
+        // them all, the slots into it once.
+        let mut sharing: BTreeSet<(usize, usize)> = BTreeSet::new();
+        // What a slot adds to its knob, from its source's lowest to its highest.
+        let span = |b: &Builder, m: &crate::patch::ModSlot, from: &str, out: &str| {
+            let depth = f64::from(m.amount * m.output);
+            // Bipolar, Serum centres the slot on the knob, keeping its width (measured: an LFO
+            // into a fine tune moves it 36 cents either way).
+            // The bend is -1 to 1 and Serum's slot its value times the amount, nothing at rest
+            // (measured: a delay's wet that only the bend moves is not heard with the bend at
+            // its middle).
+            let (lo, hi) = if m.bipolar {
+                (-depth / 2.0, depth / 2.0)
+            } else if out == "pitch bend" {
+                (-depth, depth)
+            } else {
+                (0.0, depth)
+            };
+            // A faded or smoothed LFO comes through a gain or a filter, whose output is a sound
+            // from -1 to 1: its 0 to 1 is the top half of that, so the slot's bottom is put as
+            // far below again.
+            let lo = if from.ends_with(" faded") || from.ends_with(" smoothed") { 2.0 * lo - hi } else { lo };
+            // A curved source gives out its curve's lowest to highest, where the slot spans 0
+            // to 1 of it.
+            match b.curved.get(from) {
+                Some(&(a, c)) => (lo + (hi - lo) * a, lo + (hi - lo) * c),
+                None => (lo, hi),
+            }
+        };
+        // How far below and above its rest the slots together can take each knob. A knob that
+        // stays within 0 to 1 is never held at an end, so where its curve is a straight line it
+        // needs no module: each slot is a modulation straight onto the input, the line's slope
+        // times what it added to the knob.
+        let mut reach: BTreeMap<usize, (f64, f64)> = BTreeMap::new();
+        for m in &patch.mods {
+            if m.aux_mode == AuxMode::Bypass {
+                continue;
+            }
+            if let Some((from, out)) = sources.get(&m.source) {
+                let (lo, hi) = span(self, m, from, out);
+                let r = reach.entry(m.destination as usize).or_default();
+                r.0 += lo.min(hi).min(0.0);
+                r.1 += lo.max(hi).max(0.0);
+            }
+        }
         for m in &patch.mods {
             let d = m.destination as usize;
             let Some(all) = targets.get(&d).cloned() else {
@@ -1493,47 +1616,71 @@ impl Builder {
                 continue;
             }
             for (ti, target) in all.iter().enumerate() {
-                let knob = match knobs.get(&(d, ti)) {
-                    Some(k) => k.clone(),
-                    None => {
-                        let k = self.knob(d, ti, target, patch.params[d].into());
-                        knobs.insert((d, ti), k.clone());
-                        k
-                    }
-                };
-                let depth = f64::from(m.amount * m.output);
-                // Bipolar, Serum centres the slot on the knob, keeping its width (measured: an LFO
-                // into a fine tune moves it 36 cents either way).
-                // The bend is -1 to 1 and Serum's slot its value times the amount, nothing at rest
-                // (measured: a delay's wet that only the bend moves is not heard with the bend at
-                // its middle).
-                let (lo, hi) = if m.bipolar {
-                    (-depth / 2.0, depth / 2.0)
-                } else if out == "pitch bend" {
-                    (-depth, depth)
-                } else {
-                    (0.0, depth)
-                };
-                // A faded or smoothed LFO comes through a gain or a filter, whose output is a sound
-                // from -1 to 1: its 0 to 1 is the top half of that, so the slot's bottom is put as
-                // far below again.
-                let lo = if from.ends_with(" faded") || from.ends_with(" smoothed") { 2.0 * lo - hi } else { lo };
-                // A curved source gives out its curve's lowest to highest, where the slot spans 0
-                // to 1 of it.
-                let (lo, hi) = match self.curved.get(&from) {
-                    Some(&(a, b)) => (lo + (hi - lo) * a, lo + (hi - lo) * b),
-                    None => (lo, hi),
-                };
-                // Serum smooths an LFO into an oscillator's volume four times as quickly as into
-                // anything else (lfo::quicker).
-                let quick = from.ends_with(" smoothed") && matches!(PARAMS[d].0, "A Vol" | "B Vol" | "Sub Osc Level");
-                let source = if quick { lfo::quicker(self, &from, &mut targets) } else { from.clone() };
+                let (lo, hi) = span(self, m, &from, &out);
                 let name = if ti == 0 {
                     format!("slot {}", m.slot + 1)
                 } else {
                     format!("slot {} to {} {}", m.slot + 1, target.module, target.input)
                 };
-                self.modulate(&source, &out, &knob, "in", lo, hi, &name);
+                // Serum smooths an LFO into an oscillator's volume four times as quickly as into
+                // anything else (lfo::quicker).
+                let quick = from.ends_with(" smoothed") && matches!(PARAMS[d].0, "A Vol" | "B Vol" | "Sub Osc Level");
+                let rest: f64 = patch.params[d].into();
+                let (below, above) = reach.get(&d).copied().unwrap_or_default();
+                let straight = match target.curve {
+                    Curve::Line(a, c)
+                        if !target.multiplies() && rest + below >= -1e-9 && rest + above <= 1.0 + 1e-9 =>
+                    {
+                        Some(c - a)
+                    }
+                    _ => None,
+                };
+                let (to, input, lo, hi) = match straight {
+                    // Straight onto the input, which rests where the line has the knob (below).
+                    Some(slope) if !knobs.contains_key(&(d, ti)) => {
+                        (target.module.clone(), target.input.clone(), lo * slope, hi * slope)
+                    }
+                    _ => {
+                        let knob = match knobs.get(&(d, ti)) {
+                            Some(k) => k.clone(),
+                            None => {
+                                let alike = |other: &Target| {
+                                    other.curve == target.curve
+                                        && other.offset == target.offset
+                                        && other.multiplies() == target.multiplies()
+                                        && self.rack.contains(&other.module) == self.rack.contains(&target.module)
+                                };
+                                let shared =
+                                    (0..ti).find(|&tj| alike(&all[tj])).and_then(|tj| knobs.get(&(d, tj)).cloned());
+                                let k = match shared {
+                                    Some(k) => {
+                                        self.knob_out(
+                                            &k,
+                                            target,
+                                            &format!("{k} out to {} {}", target.module, target.input),
+                                        );
+                                        sharing.insert((d, ti));
+                                        k
+                                    }
+                                    None => self.knob(d, ti, target, patch.params[d].into()),
+                                };
+                                knobs.insert((d, ti), k.clone());
+                                k
+                            }
+                        };
+                        // A shared knob has this slot already, from the target that made it.
+                        if sharing.contains(&(d, ti)) {
+                            continue;
+                        }
+                        let knob_in = if self.functions.contains(&knob) { "x" } else { "in" };
+                        (knob, knob_in.to_string(), lo, hi)
+                    }
+                };
+                let source = if quick { lfo::quicker(self, &from, &mut targets) } else { from.clone() };
+                self.modulate(&source, &out, &to, &input, lo, hi, &name);
+                if straight.is_some() && !knobs.contains_key(&(d, ti)) {
+                    self.step(Step::Combines { modulation: name.clone(), multiplies: false });
+                }
                 if m.aux != 0 {
                     if let Some((afrom, aout)) = sources.get(&m.aux).cloned() {
                         let (alo, ahi) = if m.aux_mode == AuxMode::Inverted { (1.0, 0.0) } else { (0.0, 1.0) };
@@ -1577,7 +1724,55 @@ impl Builder {
         };
         // A knob of the rack is global with it, so that it keeps its rest when no voice sounds and
         // a per-voice slot moves it by the newest voice, as Serum's does.
-        self.add("map", &name, self.rack.contains(&t.module).then_some(false));
+        let voicing = self.rack.contains(&t.module).then_some(false);
+        // A curve that is a formula is a function of the knob over 0 to 1, its ends held as the
+        // knob's are: played from a table of 1,025 places, where a map had 33 and more.
+        // The table is worked out here as the module works it out, for the lowest and highest the
+        // function declares, which the modulation out of it must be given exactly: it spans them.
+        let function = t.curve.formula("x").and_then(|formula| {
+            let formula = if t.offset == 0.0 { formula } else { format!("{formula} + {}", fnum(t.offset)) };
+            let table = calmsynth_wavetables::function(&formula).ok()?;
+            Some((formula, table))
+        });
+        let entries: Vec<(f64, f64)> = if let Some((formula, table)) = function {
+            self.add("function", &name, voicing);
+            self.setting(&name, "range", "0 to 1");
+            self.setting(&name, "formula", &formula);
+            self.set(&name, "x", rest);
+            self.functions.insert(name.clone());
+            let places = (table.len() - 1) / 2;
+            let number = |value: f32| if value.is_finite() { f64::from(value) } else { 0.0 };
+            (0..=places).map(|place| (place as f64 / places as f64, number(table[places + place]))).collect()
+        } else {
+            self.add("map", &name, voicing);
+            self.map_entries(&name, t, rest)
+        };
+        let lo = entries.iter().map(|e| e.1).fold(f64::INFINITY, f64::min);
+        let hi = entries.iter().map(|e| e.1).fold(f64::NEG_INFINITY, f64::max);
+        self.knob_ends.insert(name.clone(), (lo, hi));
+        self.knob_out(&name, t, &format!("{} out", name));
+        name
+    }
+
+    /// A knob's output onto a target, by a modulation of this name that spans the knob's ends.
+    fn knob_out(&mut self, knob: &str, t: &Target, modulation: &str) {
+        // The target rests at 0 plus what other parameters give it, as the knob gives the rest; or
+        // at 1 where its connections multiply.
+        if t.multiplies() {
+            self.set(&t.module, &t.input, 1.0);
+        } else {
+            self.rests.entry((t.module.clone(), t.input.clone())).or_default();
+        }
+        let (lo, hi) = self.knob_ends[knob];
+        self.modulate(knob, "out", &t.module, &t.input, lo, hi, modulation);
+        if matches!(t.curve, Curve::Reject(_)) {
+            self.step(Step::Combines { modulation: modulation.into(), multiplies: true });
+        }
+    }
+
+    /// A knob's map, for a curve that is no formula: its entries, set, with the lookup that suits
+    /// them and its input at the knob's rest. Gives the entries.
+    fn map_entries(&mut self, name: &str, t: &Target, rest: f64) -> Vec<(f64, f64)> {
         let entries: Vec<(f64, f64)> = if let Curve::Stair(pts) = t.curve {
             pts.iter().map(|&(x, y)| (x, y + t.offset)).collect()
         } else if t.curve.stepped() {
@@ -1603,32 +1798,19 @@ impl Builder {
             xs.dedup_by(|a, b| (*a - *b).abs() < 1e-9);
             xs.into_iter().map(|x| (x, t.curve.at(x) + t.offset)).collect()
         };
-        self.setting(&name, "entries", &entries.len().to_string());
+        self.setting(name, "entries", &entries.len().to_string());
         let lookup = match t.curve {
             Curve::Stair(_) => "step",
             Curve::Steps(..) => "nearest",
             _ => "linear",
         };
-        self.setting(&name, "lookup", lookup);
+        self.setting(name, "lookup", lookup);
         for (e, (x, y)) in entries.iter().enumerate() {
-            self.set(&name, &format!("entry {} in", e + 1), *x);
-            self.set(&name, &format!("entry {} out", e + 1), *y);
+            self.set(name, &format!("entry {} in", e + 1), *x);
+            self.set(name, &format!("entry {} out", e + 1), *y);
         }
-        self.set(&name, "in", rest);
-        // The target rests at 0 plus what other parameters give it, as the map gives the rest; or
-        // at 1 where its connections multiply.
-        if t.multiplies() {
-            self.set(&t.module, &t.input, 1.0);
-        } else {
-            self.rests.entry((t.module.clone(), t.input.clone())).or_default();
-        }
-        let lo = entries.iter().map(|e| e.1).fold(f64::INFINITY, f64::min);
-        let hi = entries.iter().map(|e| e.1).fold(f64::NEG_INFINITY, f64::max);
-        self.modulate(&name, "out", &t.module, &t.input, lo, hi, &format!("{} out", name));
-        if matches!(t.curve, Curve::Reject(_)) {
-            self.step(Step::Combines { modulation: format!("{} out", name), multiplies: true });
-        }
-        name
+        self.set(name, "in", rest);
+        entries
     }
 
     /// Velo or Note#, the note's output, or where the preset draws a curve for it, a map of the
@@ -1970,6 +2152,76 @@ fn envelope_halfway(stage: &str, c: f64) -> f64 {
 
 #[cfg(test)]
 mod tests {
+    /// Every curve that is a formula, as a function's table has it, is the curve: at each of the
+    /// table's places from 0 to 1, within a thousandth of a unit or a hundred-thousandth of it.
+    #[test]
+    fn a_curve_s_formula_is_the_curve() {
+        const INNER: Curve = Curve::Cutoff;
+        const FX: Curve = Curve::FxCutoff;
+        let curves = [
+            Curve::Volume,
+            Curve::Master,
+            Curve::SubLevel,
+            Curve::EnvTime,
+            Curve::Cutoff,
+            Curve::FxCutoff,
+            Curve::PhaserFrequency,
+            Curve::PhaserDepth,
+            Curve::Quadratic(0.0001, 0.9999),
+            Curve::Quadratic(2.0, -1.5),
+            Curve::Times(&INNER, 0.5),
+            Curve::Within(&INNER, 0.2, 0.6),
+            Curve::Within(&FX, -0.3, 1.6),
+            Curve::Within(&Curve::MixDry, 0.0, 0.5),
+            Curve::Scaled(&Curve::MixWet, 1.0, -5.0 / 9.0),
+            Curve::Cubed(0.1, 3.0),
+            Curve::SerumEq,
+            Curve::PlatePeriod(-20.0, 55.0),
+            Curve::HallSize,
+            Curve::HallCut(false),
+            Curve::HallCut(true),
+            Curve::MixWet,
+            Curve::MixDry,
+            Curve::SerumRatio,
+            Curve::Quartic(0.7),
+            Curve::SquaredHeld(&INNER, 0.6, 0.1),
+            Curve::SquaredHeld(&FX, 0.9, 0.3),
+            Curve::Power(1.0, 31.0),
+            Curve::Power(0.0, 4.0),
+            Curve::Line(0.0, 1.0),
+            Curve::Line(1.0, 0.0),
+            Curve::Line(-24.0, 24.0),
+            Curve::Line(0.0, 0.01),
+            Curve::Line(3.0, 3.0),
+            Curve::Square,
+            Curve::Detune(1.0 / 24.0),
+            Curve::Fm(-40.0),
+            Curve::Resonance,
+            Curve::FilterStereo(true),
+            Curve::FilterStereo(false),
+            Curve::Reject(true),
+            Curve::Reject(false),
+        ];
+        for curve in curves {
+            let formula = curve.formula("x").expect("a formula");
+            let table = calmsynth_wavetables::function(&formula).unwrap_or_else(|error| panic!("{formula}: {error:?}"));
+            let places = (table.len() - 1) / 2;
+            for place in 0..=places {
+                let k = place as f64 / places as f64;
+                let (made, wanted) = (f64::from(table[places + place]), curve.at(k));
+                // Below -120 dB both are nothing: the formula falls on where the curve stops.
+                assert!(
+                    (made - wanted).abs() <= 1e-3f64.max(1e-5 * wanted.abs()) || (made < -120.0 && wanted < -120.0),
+                    "{formula} at {k}: {made}, and the curve {wanted}"
+                );
+            }
+        }
+        // Measured points, what Serum shows, and staircases have none.
+        assert!(Curve::Points(DELAY_Q).formula("x").is_none());
+        assert!(Curve::Steps(-4.0, 1.0, 8.0).formula("x").is_none());
+        assert!(Curve::Times(&Curve::Points(DELAY_Q), 2.0).formula("x").is_none());
+    }
+
     use super::*;
     use crate::patch::ModSlot;
 
@@ -1985,6 +2237,73 @@ mod tests {
         patch.params[index("Fil Var")] = 0.25;
         patch.mods = mods;
         patch
+    }
+
+    /// A parameter that sets several inputs by one curve has one knob: the master tune, moved by a
+    /// slot, is one function with the slot into it once and a modulation out to each pitch; and
+    /// the import ends by tidying.
+    #[test]
+    fn inputs_set_by_one_curve_share_a_knob_and_a_line_within_its_ends_needs_none() {
+        let slot = |slot: usize, destination: &str, amount: f32| ModSlot {
+            slot,
+            source: 5,
+            aux: 0,
+            destination: index(destination) as u16,
+            amount,
+            output: 1.0,
+            bipolar: false,
+            aux_mode: AuxMode::Multiply,
+        };
+        // The master tune is a line: by a slot that can take it past the top of the knob it is
+        // held there, so it is a function, one for every oscillator's pitch, the slot into it once.
+        let mut patch = bandreject(vec![slot(0, "Mast.Tun", 1.0)]);
+        patch.params[index("Osc B On")] = 1.0;
+        patch.params[index("Mast.Tun")] = 0.5;
+        let steps = imported(&patch);
+        let functions = |steps: &[Step]| {
+            steps
+                .iter()
+                .filter_map(|step| match step {
+                    Step::Insert { kind, name } if kind == "function" && name.starts_with("Mast.Tun knob") => {
+                        Some(name.clone())
+                    }
+                    _ => None,
+                })
+                .collect::<Vec<_>>()
+        };
+        assert_eq!(functions(&steps), ["Mast.Tun knob"], "one function for the master tune");
+        let outs = steps
+            .iter()
+            .filter(|step| matches!(step, Step::Modulate { from, output, input, .. } if from == "Mast.Tun knob" && output == "out" && input == "pitch"))
+            .count();
+        assert!(outs >= 2, "out to each oscillator's pitch: {outs}");
+        let slots = steps
+            .iter()
+            .filter(|step| matches!(step, Step::Modulate { to, input, .. } if to == "Mast.Tun knob" && input == "x"))
+            .count();
+        assert_eq!(slots, 1, "the slot goes into the knob once");
+        assert_eq!(steps.last(), Some(&Step::Tidy));
+
+        // By a slot that keeps it within the knob, it is never held: no function, the slot straight
+        // onto each pitch, the line's slope times what it adds to the knob.
+        let mut patch = bandreject(vec![slot(0, "Mast.Tun", 0.25)]);
+        patch.params[index("Osc B On")] = 1.0;
+        patch.params[index("Mast.Tun")] = 0.5;
+        let steps = imported(&patch);
+        assert!(functions(&steps).is_empty(), "no knob for a line within its ends");
+        let spans: Vec<(f64, f64)> = steps
+            .iter()
+            .filter_map(|step| match step {
+                Step::Modulate { name, input, minimum, maximum, .. }
+                    if name.starts_with("slot 1") && input == "pitch" =>
+                {
+                    Some((*minimum, *maximum))
+                }
+                _ => None,
+            })
+            .collect();
+        assert!(spans.len() >= 2, "the slot onto each oscillator's pitch: {spans:?}");
+        assert!(spans.iter().all(|&span| span == spans[0] && span.0 == 0.0 && span.1 > 0.0), "{spans:?}");
     }
 
     fn imported(patch: &Patch) -> Vec<Step> {
@@ -2066,34 +2385,27 @@ mod tests {
         };
         let steps = imported(&bandreject(vec![lfo]));
         let w = |v: f64| 5.3333 * (0.01 + 0.99 * v);
-        // The first target's map is named for the knob alone, the second's for where it goes too.
+        // The first target's function is named for the knob alone, the second's for where it goes too.
         for (map, sign) in [("Fil Var knob", -1.0), ("Fil Var knob to Filter 2 cutoff", 1.0)] {
             let map = map.to_string();
-            let entry = |e: usize| {
-                steps.iter().find_map(|step| match step {
-                    Step::Set { module, input, value } if *module == map && *input == format!("entry {e} out") => {
-                        Some(*value)
+            let formula = steps
+                .iter()
+                .find_map(|step| match step {
+                    Step::Setting { module, setting, value } if *module == map && setting == "formula" => {
+                        Some(value.clone())
                     }
                     _ => None,
                 })
-            };
-            let ins: Vec<f64> = (1..=64)
-                .filter_map(|e| {
-                    steps.iter().find_map(|step| match step {
-                        Step::Set { module, input, value } if *module == map && *input == format!("entry {e} in") => {
-                            Some(*value)
-                        }
-                        _ => None,
-                    })
-                })
-                .collect();
-            assert!(!ins.is_empty(), "{map} is made");
-            for (e, &k) in ins.iter().enumerate() {
-                let out = entry(e + 1).unwrap();
-                assert!((out - 2f64.powf(sign * w(k))).abs() < 1e-9 * out.max(1.0), "{map} at {k}: {out}");
+                .unwrap_or_else(|| panic!("{map} is made a function"));
+            let table = calmsynth_wavetables::function(&formula).unwrap();
+            let places = (table.len() - 1) / 2;
+            for place in 0..=places {
+                let k = place as f64 / places as f64;
+                let out = f64::from(table[places + place]);
+                assert!((out - 2f64.powf(sign * w(k))).abs() < 1e-5 * out.max(1.0), "{map} at {k}: {out}");
             }
             let rest = steps.iter().find_map(|step| match step {
-                Step::Set { module, input, value } if *module == map && input == "in" => Some(*value),
+                Step::Set { module, input, value } if *module == map && input == "x" => Some(*value),
                 _ => None,
             });
             assert!((rest.unwrap() - 0.25).abs() < 1e-6);

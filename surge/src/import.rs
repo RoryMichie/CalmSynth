@@ -26,7 +26,7 @@ mod modulation;
 mod oscillators;
 
 use crate::patch::{Param, Patch};
-use calmsynth_steps::Step;
+use calmsynth_steps::{Maker, Step};
 use std::collections::{BTreeMap, BTreeSet};
 use std::path::{Path, PathBuf};
 
@@ -94,14 +94,7 @@ impl Places {
     }
 }
 
-pub struct Import {
-    /// The batch, a command to a line: the steps as the command line writes them.
-    pub batch: Vec<String>,
-    pub steps: Vec<Step>,
-    pub report: Vec<String>,
-    /// The macros' values in the patch, by number from 1, which a patch file does not keep.
-    pub macros: Vec<(usize, f32, String)>,
-}
+pub use calmsynth_steps::Import;
 
 /// How a Surge parameter's value becomes an input's: `natural(v)`.
 #[derive(Clone, Copy, Debug, PartialEq)]
@@ -198,9 +191,9 @@ pub fn option(kind: &str, before: &[(&str, usize)], setting: &str, chosen: usize
 pub(crate) struct Builder<'a> {
     pub patch: &'a Patch,
     pub places: &'a Places,
-    pub steps: Vec<Step>,
-    pub report: Vec<String>,
-    names: BTreeSet<String>,
+    /// The steps and the report as they grow, and the names taken (calmsynth_steps::Maker):
+    /// `add`, `set`, `setting`, `connect`, `modulate`, `fresh`, `say` and the rest are its.
+    pub maker: Maker,
     /// Every input a parameter sets, by the parameter's place.
     pub targets: BTreeMap<usize, Vec<Target>>,
     /// Each scene made: its flow where it has one, its oversampler, and its note.
@@ -238,72 +231,60 @@ impl SceneMade {
     }
 }
 
+impl std::ops::Deref for Builder<'_> {
+    type Target = Maker;
+    fn deref(&self) -> &Maker {
+        &self.maker
+    }
+}
+
+impl std::ops::DerefMut for Builder<'_> {
+    fn deref_mut(&mut self) -> &mut Maker {
+        &mut self.maker
+    }
+}
+
+// The maker's, said again here so that what is handed them may be read from the builder in the
+// same breath: `b.setting(name, "shape", &option(.., b.p(..)))`.
 impl<'a> Builder<'a> {
     pub fn step(&mut self, step: Step) {
-        self.steps.push(step);
+        self.maker.step(step);
     }
 
     pub fn say(&mut self, s: impl Into<String>) {
-        self.report.push(s.into());
+        self.maker.say(s);
     }
 
-    pub fn taken(&self, name: &str) -> bool {
-        self.names.contains(&name.to_lowercase())
-    }
-
-    /// Inserts a module, into a flow where one is named.
     pub fn add(&mut self, kind: &str, name: &str, flow: Option<&str>) {
-        let step = match flow {
-            Some(flow) => Step::InsertInto { kind: kind.into(), name: name.into(), flow: flow.into() },
-            None => Step::Insert { kind: kind.into(), name: name.into() },
-        };
-        self.step(step);
-        self.names.insert(name.to_lowercase());
+        self.maker.add(kind, name, flow);
+    }
+
+    pub fn voicing(&mut self, module: &str, per_voice: bool) {
+        self.maker.voicing(module, per_voice);
+    }
+
+    pub fn set(&mut self, module: &str, input: &str, v: f64) {
+        self.maker.set(module, input, v);
+    }
+
+    pub fn setting(&mut self, module: &str, setting: &str, v: &str) {
+        self.maker.setting(module, setting, v);
+    }
+
+    pub fn connect(&mut self, from: &str, out: &str, to: &str, input: &str) {
+        self.maker.connect(from, out, to, input);
+    }
+
+    #[allow(clippy::too_many_arguments)]
+    pub fn modulate(&mut self, from: &str, out: &str, to: &str, input: &str, lo: f64, hi: f64, name: &str) {
+        self.maker.modulate(from, out, to, input, lo, hi, name);
     }
 
     /// Inserts a module of a scene's voice that Surge runs at twice the host's rate, an oscillator,
     /// a ring, the noise, a mixer's gain, or the filter block: governed by the scene's oversampler.
     pub fn add_fast(&mut self, kind: &str, name: &str, made: &SceneMade) {
         self.add(kind, name, made.within());
-        self.connect(&made.over, "meta", name, "meta");
-    }
-
-    pub fn voicing(&mut self, module: &str, per_voice: bool) {
-        self.step(Step::Voicing { module: module.into(), per_voice });
-    }
-
-    pub fn set(&mut self, module: &str, input: &str, v: f64) {
-        self.step(Step::Set { module: module.into(), input: input.into(), value: v });
-    }
-
-    pub fn setting(&mut self, module: &str, setting: &str, v: &str) {
-        self.step(Step::Setting { module: module.into(), setting: setting.into(), value: v.into() });
-    }
-
-    pub fn connect(&mut self, from: &str, out: &str, to: &str, input: &str) {
-        self.step(Step::Connect { from: from.into(), output: out.into(), to: to.into(), input: input.into() });
-    }
-
-    #[allow(clippy::too_many_arguments)]
-    pub fn modulate(&mut self, from: &str, out: &str, to: &str, input: &str, lo: f64, hi: f64, name: &str) {
-        self.step(Step::Modulate {
-            from: from.into(),
-            output: out.into(),
-            to: to.into(),
-            input: input.into(),
-            minimum: lo,
-            maximum: hi,
-            name: name.into(),
-        });
-        self.names.insert(name.to_lowercase());
-    }
-
-    /// A name not yet taken, from a stem: the stem, or "stem 2", "stem 3".
-    pub fn fresh(&self, stem: &str) -> String {
-        if !self.taken(stem) {
-            return stem.to_string();
-        }
-        (2..).map(|k| format!("{stem} {k}")).find(|n| !self.taken(n)).expect("a free name")
+        self.govern(&made.over, name);
     }
 
     /// The parameter by streaming name.
@@ -347,9 +328,7 @@ pub fn import(patch: &Patch, places: &Places) -> Import {
     let mut b = Builder {
         patch,
         places,
-        steps: Vec::new(),
-        report: Vec::new(),
-        names: ["note", "voice sum", "master", "midi notes"].iter().map(|s| s.to_string()).collect(),
+        maker: Maker::default(),
         targets: BTreeMap::new(),
         scenes: [None, None],
         sources: BTreeMap::new(),
@@ -370,8 +349,7 @@ pub fn import(patch: &Patch, places: &Places) -> Import {
         // A bipolar macro left unset sits in the middle, 0.5, so even one at 0 is set.
         .filter(|(m, v, _)| *v != 0.0 || patch.macros[m - 1].bipolar)
         .collect();
-    let batch = b.steps.iter().map(Step::line).collect();
-    Import { batch, steps: b.steps, report: b.report, macros }
+    b.maker.finish(macros)
 }
 
 /// The module made for a voice (0 to 5) or scene (6 to 11) LFO of a scene, made the first time
@@ -422,7 +400,7 @@ impl Builder<'_> {
         self.say(format!("\"{name}\", a Surge XT patch of revision {}.", patch.revision));
         // The saw patch's oscillator goes. Two scenes each sum their own voices where their flows
         // end, and the voice sum stays, unheard, as every patch has one; one scene's are summed by it.
-        self.step(Step::Remove("waves1".into()));
+        self.remove("waves1");
         self.step(Step::Disconnect { from: "voice sum".into(), to: "master".into() });
         if self.alone {
             self.set("voice sum", "amplitude", 1.0);
@@ -460,7 +438,7 @@ impl Builder<'_> {
         self.master(&after);
         modulation::routings(self);
         // Each level was made as a gain where Surge has it: tidied, it is its neighbour's minimixer.
-        self.step(Step::Tidy);
+        self.tidy();
     }
 
     /// One scene: its flows, note, oscillators, mixer, filter block, envelopes, and what follows
@@ -486,7 +464,7 @@ impl Builder<'_> {
             // The note a flow given voices of its own makes is the first free "noteN": "note1", as
             // the last scene's was renamed.
             self.step(Step::Rename { module: "note1".into(), name: note.clone() });
-            self.names.insert(note.to_lowercase());
+            self.claim(&note);
             (Some(flow), note)
         };
         // Surge runs a voice from its oscillators to its filter block's output at twice the
@@ -738,10 +716,13 @@ impl Builder<'_> {
         self.modulate(&env, "level", block, "gain", 0.0, 1.0, &name);
         self.step(Step::Combines { modulation: name, multiplies: true });
         let velsense = sv.param("vca_velsense").value.f() as f64;
+        // The velocity's part is a function into the block's gain, not dB onto the voice sum after
+        // it, though the two are one number: the gain is within the block's feedback, and after it
+        // 15 of 116 presets were another sound (3 December 2026).
         if velsense != 0.0 {
             // Gain times 10^(velsense (1 - velocity) / 20).
             let f = format!("{} velocity to gain", made.letter);
-            let formula = format!("10 ^ ({} * (1 - x) / 20)", number(velsense));
+            let formula = format!("10 ^ ({} * (1 - x) / 20)", figures(velsense));
             self.function(&f, &formula, made.within());
             let at = |x: f64| 10f64.powf(velsense * (1.0 - x) / 20.0);
             let name = self.fresh(&format!("{f} in"));
@@ -751,13 +732,6 @@ impl Builder<'_> {
             self.modulate(&f, "out", block, "gain", lo, hi, &name);
             self.step(Step::Combines { modulation: name, multiplies: true });
         }
-    }
-
-    /// A function of `x` from 0 to 1, made where asked.
-    pub fn function(&mut self, name: &str, formula: &str, flow: Option<&str>) {
-        self.add("function", name, flow);
-        self.setting(name, "range", "0 to 1");
-        self.setting(name, "formula", formula);
     }
 
     /// The amp (0) or filter (1) envelope as an envelope XT, once.

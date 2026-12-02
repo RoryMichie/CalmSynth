@@ -1312,15 +1312,7 @@ pub fn dx7_flow_file() -> Result<PathBuf, String> {
 /// there, with the batch beside it and the report its description; gives the report's lines.
 pub fn import_dx7_voice(voice: &calmsynth_dx7::Voice, flow: &Path, out: &Path) -> Result<Vec<String>, String> {
     let made = calmsynth_dx7::import::import(voice, &flow.to_string_lossy());
-    let mut beside = out.as_os_str().to_owned();
-    beside.push(".batch.txt");
-    let batch = PathBuf::from(beside);
-    std::fs::write(&batch, made.batch.join("\n") + "\n")
-        .map_err(|error| format!("could not write {}: {error}", batch.display()))?;
-    let mut session = FileSession::new(out, calmsynth_editing::saw_patch());
-    build(&mut session, &made.steps).map_err(|error| format!("{error}\nThe batch is in {}.", batch.display()))?;
-    describe_with(&mut session, &made.report)?;
-    session.finish()?;
+    make(out, &made)?;
     Ok(made.report)
 }
 
@@ -1359,18 +1351,7 @@ pub fn import_serum_quietly(preset: &Path, out: &Path) -> Result<(PathBuf, Vec<S
     let scratch = std::env::temp_dir().join("calmsynth-import").join(&stem);
     let places = calmsynth_serum::import::Places::usual(scratch);
     let made = calmsynth_serum::import::import(&patch, &carried, &places);
-    let mut beside = out.as_os_str().to_owned();
-    beside.push(".batch.txt");
-    let batch = PathBuf::from(beside);
-    std::fs::write(&batch, made.batch.join("\n") + "\n")
-        .map_err(|error| format!("could not write {}: {error}", batch.display()))?;
-    // The file keeps the macros where the preset has them, as a host loading it puts them.
-    // The steps begin by removing the saw patch's waves1.
-    let mut session = FileSession::new(out, calmsynth_editing::saw_patch());
-    session.set_macros(&made.macros.iter().map(|&(number, value, _)| (number, value)).collect::<Vec<_>>());
-    build(&mut session, &made.steps).map_err(|error| format!("{error}\nThe batch is in {}.", batch.display()))?;
-    describe_with(&mut session, &made.report)?;
-    session.finish()?;
+    let batch = make(out, &made)?;
     // The tables and noise written for it are in the patch now; left, they gathered gigabytes.
     let _ = std::fs::remove_dir_all(&places.scratch);
     Ok((batch, made.report))
@@ -1404,6 +1385,17 @@ pub fn import_surge_quietly(preset: &Path, out: &Path) -> Result<(PathBuf, Vec<S
     let scratch = std::env::temp_dir().join("calmsynth-import").join(format!("surge {stem}"));
     let places = calmsynth_surge::import::Places::usual(scratch);
     let made = calmsynth_surge::import::import(&patch, &places);
+    let batch = make(out, &made)?;
+    let _ = std::fs::remove_dir_all(&places.scratch);
+    Ok((batch, made.report))
+}
+
+/// Makes the patch file `out` from what an import made, whichever the synth
+/// (calmsynth_steps::Import; docs/cli/importing.md), writing over what is there: the batch
+/// written beside it, the steps carried out on the saw patch, the macros put where the preset
+/// has them, as a host loading it puts them, and the report made the description. Gives the
+/// batch's path.
+pub fn make(out: &Path, made: &calmsynth_steps::Import) -> Result<PathBuf, String> {
     let mut beside = out.as_os_str().to_owned();
     beside.push(".batch.txt");
     let batch = PathBuf::from(beside);
@@ -1414,8 +1406,7 @@ pub fn import_surge_quietly(preset: &Path, out: &Path) -> Result<(PathBuf, Vec<S
     build(&mut session, &made.steps).map_err(|error| format!("{error}\nThe batch is in {}.", batch.display()))?;
     describe_with(&mut session, &made.report)?;
     session.finish()?;
-    let _ = std::fs::remove_dir_all(&places.scratch);
-    Ok((batch, made.report))
+    Ok(batch)
 }
 
 /// Makes an import's report the patch's description, a line to a line.

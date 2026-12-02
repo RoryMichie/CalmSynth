@@ -6,52 +6,8 @@ use crate::patch::Patch;
 
 /// The flanger's and the phaser's mix: Serum's of half the wet knob (copied: dry 0.75 and wet 0.5
 /// at full, 0.9986 and 0.038 at a quarter), so at full it is the two alike, never the sweep alone.
-const HALF_DRY: &[(f64, f64)] = &[
-    (0.0, 1.0000),
-    (0.05, 1.0000),
-    (0.1, 1.0000),
-    (0.15, 0.9998),
-    (0.2, 0.9994),
-    (0.25, 0.9986),
-    (0.3, 0.9970),
-    (0.35, 0.9946),
-    (0.4, 0.9909),
-    (0.45, 0.9856),
-    (0.5, 0.9786),
-    (0.55, 0.9693),
-    (0.6, 0.9575),
-    (0.65, 0.9430),
-    (0.7, 0.9255),
-    (0.75, 0.9047),
-    (0.8, 0.8806),
-    (0.85, 0.8531),
-    (0.9, 0.8221),
-    (0.95, 0.7877),
-    (1.0, 0.7500),
-];
-const HALF_WET: &[(f64, f64)] = &[
-    (0.0, 0.0000),
-    (0.05, 0.0015),
-    (0.1, 0.0062),
-    (0.15, 0.0138),
-    (0.2, 0.0245),
-    (0.25, 0.0381),
-    (0.3, 0.0545),
-    (0.35, 0.0737),
-    (0.4, 0.0955),
-    (0.45, 0.1198),
-    (0.5, 0.1464),
-    (0.55, 0.1753),
-    (0.6, 0.2061),
-    (0.65, 0.2388),
-    (0.7, 0.2730),
-    (0.75, 0.3087),
-    (0.8, 0.3455),
-    (0.85, 0.3833),
-    (0.9, 0.4218),
-    (0.95, 0.4608),
-    (1.0, 0.5000),
-];
+const HALF_DRY: Curve = Curve::Within(&Curve::MixDry, 0.0, 0.5);
+const HALF_WET: Curve = Curve::Within(&Curve::MixWet, 0.0, 0.5);
 
 /// The effects by their numbers in the order words (reference/serum-preset.md, section 2.7).
 const NAMES: [&str; 10] =
@@ -163,55 +119,10 @@ pub(super) fn chain(b: &mut Builder, patch: &Patch, targets: &mut Targets) {
 /// Serum's mix of an effect, measured on its delay and reverb from a click: the wet comes in as
 /// s = sin^2(pi w / 2) and the dry goes as 1 - s^2, no crossfade (at half, the dry 0.75 and the
 /// wet 0.5). At exactly 1 Serum's delay passed the dry whole again beside the wet, which its
-/// chorus and distortion do not, and which is not made.
-const SERUM_WET: &[(f64, f64)] = &[
-    (0.0, 0.0000),
-    (0.05, 0.0062),
-    (0.1, 0.0245),
-    (0.15, 0.0545),
-    (0.2, 0.0955),
-    (0.25, 0.1464),
-    (0.3, 0.2061),
-    (0.35, 0.2730),
-    (0.4, 0.3455),
-    (0.45, 0.4218),
-    (0.5, 0.5000),
-    (0.55, 0.5782),
-    (0.6, 0.6545),
-    (0.65, 0.7270),
-    (0.7, 0.7939),
-    (0.75, 0.8536),
-    (0.8, 0.9045),
-    (0.85, 0.9455),
-    (0.9, 0.9755),
-    (0.95, 0.9938),
-    (0.99, 0.9998),
-    (1.0, 1.0000),
-];
-const SERUM_DRY: &[(f64, f64)] = &[
-    (0.0, 1.0000),
-    (0.05, 1.0000),
-    (0.1, 0.9994),
-    (0.15, 0.9970),
-    (0.2, 0.9909),
-    (0.25, 0.9786),
-    (0.3, 0.9575),
-    (0.35, 0.9255),
-    (0.4, 0.8806),
-    (0.45, 0.8221),
-    (0.5, 0.7500),
-    (0.55, 0.6657),
-    (0.6, 0.5716),
-    (0.65, 0.4715),
-    (0.7, 0.3697),
-    (0.75, 0.2714),
-    (0.8, 0.1819),
-    (0.85, 0.1060),
-    (0.9, 0.0483),
-    (0.95, 0.0123),
-    (0.99, 0.0005),
-    (1.0, 0.0000),
-];
+/// chorus and distortion do not, and which is not made. The two were tables of the law at every
+/// twentieth of the knob; they are the law, a formula where a slot moves the knob.
+const SERUM_WET: Curve = Curve::MixWet;
+const SERUM_DRY: Curve = Curve::MixDry;
 
 /// The dry and the effect's sound mixed after it as Serum mixes them, by the mix knob.
 fn wet(b: &mut Builder, name: &str, dry: &str, out: &str, mix: &str, patch: &Patch, targets: &mut Targets) -> String {
@@ -223,8 +134,8 @@ fn wet(b: &mut Builder, name: &str, dry: &str, out: &str, mix: &str, patch: &Pat
     b.add("dry wet", &x, None);
     b.connect(dry, "audio", &x, "dry");
     b.connect(out, "audio", &x, "wet");
-    put(targets, index(mix), t(&x, "dry level", Curve::Points(SERUM_DRY)));
-    put(targets, index(mix), t(&x, "wet level", Curve::Points(SERUM_WET)));
+    put(targets, index(mix), t(&x, "dry level", SERUM_DRY));
+    put(targets, index(mix), t(&x, "wet level", SERUM_WET));
     x
 }
 
@@ -414,8 +325,8 @@ fn effect(b: &mut Builder, e: usize, patch: &Patch, targets: &mut Targets, last:
             put(targets, index("Flg_Dep"), t(name, "depth", Curve::Line(0.0, 7.0)));
             put(targets, index("Flg_Feed"), t(name, "feedback", Curve::Line(0.0, 1.0)));
             put(targets, index("Flg_Stereo"), t(name, "stereo", Curve::Line(0.0, 1.0)));
-            put(targets, index("Flg_Wet"), t(name, "dry", Curve::Points(HALF_DRY)));
-            put(targets, index("Flg_Wet"), t(name, "wet", Curve::Points(HALF_WET)));
+            put(targets, index("Flg_Wet"), t(name, "dry", HALF_DRY));
+            put(targets, index("Flg_Wet"), t(name, "wet", HALF_WET));
             Some(name.into())
         }
         2 => {
@@ -427,8 +338,8 @@ fn effect(b: &mut Builder, e: usize, patch: &Patch, targets: &mut Targets, last:
             put(targets, index("Phs_Dpth"), t(name, "depth", Curve::PhaserDepth));
             put(targets, index("Phs_Feed"), t(name, "feedback", Curve::Line(0.0, 0.99)));
             put(targets, index("Phs_Stereo"), t(name, "stereo", Curve::Line(0.0, 1.0)));
-            put(targets, index("Phs_Wet"), t(name, "dry", Curve::Points(HALF_DRY)));
-            put(targets, index("Phs_Wet"), t(name, "wet", Curve::Points(HALF_WET)));
+            put(targets, index("Phs_Wet"), t(name, "dry", HALF_DRY));
+            put(targets, index("Phs_Wet"), t(name, "wet", HALF_WET));
             Some(name.into())
         }
         3 => {
@@ -511,8 +422,8 @@ fn effect(b: &mut Builder, e: usize, patch: &Patch, targets: &mut Targets, last:
             put(targets, index("Cho_Dep"), t(name, "depth", Curve::Points(DEPTH)));
             put(targets, index("Cho_Feed"), t(name, "feedback", Curve::Line(0.0, 0.95)));
             put(targets, index("Cho_Filt"), t(name, "filter", Curve::Points(FILTER)));
-            put(targets, index("Cho_Wet"), t(name, "dry", Curve::Points(SERUM_DRY)));
-            put(targets, index("Cho_Wet"), t(name, "wet", Curve::Points(SERUM_WET)));
+            put(targets, index("Cho_Wet"), t(name, "dry", SERUM_DRY));
+            put(targets, index("Cho_Wet"), t(name, "wet", SERUM_WET));
             Some(name.into())
         }
         4 => {
@@ -836,30 +747,7 @@ fn effect(b: &mut Builder, e: usize, patch: &Patch, targets: &mut Targets, last:
 
 /// Serum's Hyper's dry gain at each wet: 1 - (5/9) times its wet (reference/serum-hyper.md), so
 /// that at full wet the sound stays at 4/9.
-const HYPER_DRY: &[(f64, f64)] = &[
-    (0.0, 1.0000),
-    (0.05, 0.9966),
-    (0.1, 0.9864),
-    (0.15, 0.9697),
-    (0.2, 0.9469),
-    (0.25, 0.9187),
-    (0.3, 0.8855),
-    (0.35, 0.8483),
-    (0.4, 0.8081),
-    (0.45, 0.7657),
-    (0.5, 0.7222),
-    (0.55, 0.6788),
-    (0.6, 0.6364),
-    (0.65, 0.5961),
-    (0.7, 0.5589),
-    (0.75, 0.5258),
-    (0.8, 0.4975),
-    (0.85, 0.4747),
-    (0.9, 0.4581),
-    (0.95, 0.4479),
-    (0.99, 0.4446),
-    (1.0, 0.4444),
-];
+const HYPER_DRY: Curve = Curve::Scaled(&Curve::MixWet, 1.0, -5.0 / 9.0);
 
 /// Serum's Hyper and Dimension, as its code builds them: the unison effect (reference/serum-hyper.md).
 fn hyper(b: &mut Builder, name: &str, patch: &Patch, targets: &mut Targets, last: &str) -> Option<String> {
@@ -873,8 +761,8 @@ fn hyper(b: &mut Builder, name: &str, patch: &Patch, targets: &mut Targets, last
         b.say(format!("{name}: a slot moves Serum's Hyper's unison; its copies are a setting here, held at {copies}."));
     }
     b.setting(name, "retrigger", if p(patch, "Hyp_Retrig") >= 0.5 { "on" } else { "off" });
-    put(targets, index("Hyp_Wet"), t(name, "wet", Curve::Points(SERUM_WET)));
-    put(targets, index("Hyp_Wet"), t(name, "dry", Curve::Points(HYPER_DRY)));
+    put(targets, index("Hyp_Wet"), t(name, "wet", SERUM_WET));
+    put(targets, index("Hyp_Wet"), t(name, "dry", HYPER_DRY));
     put(targets, index("Hyp_Detune"), t(name, "depth", Curve::Line(0.4, 40.4)));
     put(targets, index("Hyp_Rate"), t(name, "rate", Curve::Square));
     put(targets, index("HypDim_Size"), t(name, "dimension", Curve::Line(15.0, 115.0)));
