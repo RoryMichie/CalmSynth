@@ -153,10 +153,10 @@ impl Default for Resynthesis {
 
 impl Resynthesis {
     pub const PITCH: usize = 0;
-    pub const LEVEL: usize = 1;
-    pub const SPEED: usize = 2;
-    pub const POSITION: usize = 3;
-    pub const NOISE: usize = 4;
+    pub const LEVEL: usize = 3;
+    pub const SPEED: usize = 4;
+    pub const POSITION: usize = 5;
+    pub const NOISE: usize = 6;
 
     /// Resynthesis of `audio`, found at `reference`.
     pub fn with(audio: Arc<SampleAudio>, reference: SampleReference) -> Self {
@@ -324,6 +324,8 @@ impl ModuleSpec for Resynthesis {
     fn own_inputs(&self) -> Vec<Input> {
         vec![
             Input { signal: Signal::Mono, ..Input::pitch("pitch", 0.0, self.tracking) },
+            crate::tuned::ratio(crate::Signal::Mono),
+            crate::tuned::linear(crate::Signal::Mono, true),
             Input::parameter("level", 1.0, Combines::Multiplies).range(0.0, 2.0),
             Input::parameter("speed", 1.0, Combines::Adds).range(-4.0, 4.0).depth(-0.1, 0.1),
             Input::parameter("position", 0.0, Combines::Adds).range(0.0, 1.0),

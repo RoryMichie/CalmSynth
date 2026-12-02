@@ -69,14 +69,17 @@ const SOURCES: [HoldSource; 2] = [HoldSource::Random, HoldSource::Input];
 impl SampleAndHold {
     /// The pitch.
     pub const PITCH: usize = 0;
-    /// The phase.
-    pub const PHASE: usize = 1;
     /// The frequency, used instead of the pitch with a key tracking of 0.
-    pub const FREQUENCY: usize = 2;
+    pub const FREQUENCY: usize = 1;
+    /// The ratio and the linear pitch (engine/src/tuned.rs).
+    pub const RATIO: usize = 2;
+    pub const LINEAR: usize = 3;
+    /// The phase.
+    pub const PHASE: usize = 4;
     /// The sound held, with the source the input.
-    pub const AUDIO: usize = 3;
+    pub const AUDIO: usize = 5;
     /// The trigger, used where the retrigger is every trigger.
-    pub const TRIGGER: usize = 4;
+    pub const TRIGGER: usize = 6;
 
     /// Random values at a fixed frequency, which notes do not disturb: a modulator.
     pub fn hertz(frequency: f32) -> Self {
@@ -195,9 +198,11 @@ impl ModuleSpec for SampleAndHold {
     fn own_inputs(&self) -> Vec<Input> {
         vec![
             Input::pitch("pitch", self.pitch, self.tracking).used(self.tracking != 0.0),
-            Input::stereo_parameter("phase", 0.0, Combines::Adds).unit("cycles"),
             // A negative frequency counts backwards, and takes values as often.
             Input::frequency("frequency", self.frequency).used(self.tracking == 0.0).range(0.0, 100.0),
+            crate::tuned::ratio(crate::Signal::Stereo),
+            crate::tuned::linear(crate::Signal::Stereo, self.tracking != 0.0),
+            Input::stereo_parameter("phase", 0.0, Combines::Adds).unit("cycles"),
             Input::audio("audio").used(self.source == HoldSource::Input),
             self.retrigger.input(),
         ]

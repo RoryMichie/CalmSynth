@@ -3374,7 +3374,14 @@ pub fn shared_to_build(document: &Document, id: ModuleId) -> Option<std::sync::A
 
 /// [`SpecToBuild`] for module `id` of `document`, whose spec is `spec`.
 pub fn spec_to_build<'a>(document: &Document, id: ModuleId, spec: &'a (dyn crate::ModuleSpec + 'a)) -> SpecToBuild<'a> {
-    let rested = spec.at_rests(&document.rests_of(id));
+    let mut rested = spec.at_rests(&document.rests_of(id));
+    // With a ratio and a linear pitch (engine/src/tuned.rs), built with them within everything
+    // else it is built as.
+    if crate::tuned::tunes(spec)
+        && let Some(tuned) = rested.clone().or_else(|| document.spec(id)).and_then(crate::tuned::Tuned::new)
+    {
+        rested = Some(std::sync::Arc::new(tuned));
+    }
     // Stacked (engine/src/stacked.rs), so many of it in a row are built in its place.
     let count = document.stacked(id);
     let stacked = (count > 1).then(|| rested.clone().or_else(|| document.spec(id))).flatten().map(|inner| {

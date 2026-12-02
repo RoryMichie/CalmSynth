@@ -53,14 +53,14 @@ pub struct SurgeFm2 {
 
 impl SurgeFm2 {
     pub const PITCH: usize = 0;
-    pub const M1_AMOUNT: usize = 1;
-    pub const M2_AMOUNT: usize = 2;
-    pub const OFFSET: usize = 3;
-    pub const PHASE: usize = 4;
-    pub const FEEDBACK: usize = 5;
-    pub const DRIFT: usize = 6;
-    pub const FM: usize = 7;
-    pub const FM_DEPTH: usize = 8;
+    pub const M1_AMOUNT: usize = 3;
+    pub const M2_AMOUNT: usize = 4;
+    pub const OFFSET: usize = 5;
+    pub const PHASE: usize = 6;
+    pub const FEEDBACK: usize = 7;
+    pub const DRIFT: usize = 8;
+    pub const FM: usize = 9;
+    pub const FM_DEPTH: usize = 10;
 }
 
 impl Default for SurgeFm2 {
@@ -148,6 +148,8 @@ impl ModuleSpec for SurgeFm2 {
     fn own_inputs(&self) -> Vec<Input> {
         vec![
             Input::pitch("pitch", self.pitch, self.tracking),
+            crate::tuned::ratio(crate::Signal::Stereo),
+            crate::tuned::linear(crate::Signal::Stereo, true),
             Input::parameter("M1 amount", self.m1_amount, Combines::Adds),
             Input::parameter("M2 amount", self.m2_amount, Combines::Adds),
             Input::parameter("M1/2 offset", self.offset, Combines::Adds)

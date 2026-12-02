@@ -415,30 +415,33 @@ const GROUP: usize = 8;
 impl WavetableOscillator {
     /// The pitch.
     pub const PITCH: usize = 0;
-    /// The phase.
-    pub const PHASE: usize = 1;
-    /// Where in the table it plays.
-    pub const FRAME: usize = 2;
-    /// How far the outermost copies are detuned, in semitones.
-    pub const DETUNE: usize = 3;
-    /// How much of the middle pair against the rest.
-    pub const BLEND: usize = 4;
-    /// How far the copies are spread between the channels.
-    pub const SPREAD: usize = 5;
-    /// How far the phase is warped.
-    pub const WARP: usize = 6;
-    /// Where the warp sits in the cycle, in cycles.
-    pub const WARP_PHASE: usize = 7;
-    /// How far the spectrum is warped.
-    pub const SPECTRAL: usize = 8;
     /// The frequency, used instead of the pitch with a key tracking of 0.
-    pub const FREQUENCY: usize = 9;
+    pub const FREQUENCY: usize = 1;
+    /// The ratio and the linear pitch (engine/src/tuned.rs).
+    pub const RATIO: usize = 2;
+    pub const LINEAR: usize = 3;
+    /// The phase.
+    pub const PHASE: usize = 4;
+    /// Where in the table it plays.
+    pub const FRAME: usize = 5;
+    /// How far the outermost copies are detuned, in semitones.
+    pub const DETUNE: usize = 6;
+    /// How much of the middle pair against the rest.
+    pub const BLEND: usize = 7;
+    /// How far the copies are spread between the channels.
+    pub const SPREAD: usize = 8;
+    /// How far the phase is warped.
+    pub const WARP: usize = 9;
+    /// Where the warp sits in the cycle, in cycles.
+    pub const WARP_PHASE: usize = 10;
+    /// How far the spectrum is warped.
+    pub const SPECTRAL: usize = 11;
     /// How far apart the harmonics go over between frames, for the sweep.
-    pub const SWEEP: usize = 10;
+    pub const SWEEP: usize = 12;
     /// What sends the wave back, rising through 0.
-    pub const SYNC: usize = 11;
+    pub const SYNC: usize = 13;
     /// How near its cycle's end the wave must be to be sent back, in the window mode.
-    pub const SYNC_WINDOW: usize = 12;
+    pub const SYNC_WINDOW: usize = 14;
     /// Another's copies, each moving the phase of this one's copy of the same rank, depth times
     /// what arrives in cycles, beside the phase input's offset: so copy i of this one hears copy
     /// i mod n of a source of n copies. One source copy moves every copy alike, which with a
@@ -449,18 +452,18 @@ impl WavetableOscillator {
     /// every copy heard by the summed copies would carry every pair's. Heard as it comes, never
     /// through a modulation; an oscillator's copies into its own copy FM close a cycle, a sample
     /// late, and it runs a sample at a time.
-    pub const COPY_FM: usize = 13;
+    pub const COPY_FM: usize = 15;
     /// How far, in cycles, a copy's phase moves for a copy at 1.
-    pub const COPY_FM_DEPTH: usize = 14;
+    pub const COPY_FM_DEPTH: usize = 16;
     /// How far the copies' warp amounts are spread from the warp, -1 to 1.
-    pub const WARP_SPREAD: usize = 15;
+    pub const WARP_SPREAD: usize = 17;
     /// How far the copies' frames are spread from the frame, -1 to 1.
-    pub const FRAME_SPREAD: usize = 16;
+    pub const FRAME_SPREAD: usize = 18;
     /// The trigger, used where the retrigger is every trigger.
-    pub const TRIGGER: usize = 17;
+    pub const TRIGGER: usize = 19;
     /// The remap curve's first point's start; each point has three inputs, its start, length,
     /// and halfway.
-    pub const REMAP_FIRST: usize = 18;
+    pub const REMAP_FIRST: usize = 20;
 
     /// The sound.
     pub const AUDIO_OUT: usize = 0;
@@ -612,7 +615,7 @@ impl WavetableOscillator {
                 Port { channels: MOST_COPIES, worked: self.unison.clamp(1, MOST_COPIES), how: Raised::Halfbands }
             }
             Self::SYNC => Port::all(1, Raised::Line),
-            Self::PITCH | Self::FREQUENCY => Port::all(2, Raised::Held),
+            Self::PITCH | Self::FREQUENCY | Self::RATIO | Self::LINEAR => Port::all(2, Raised::Held),
             _ => Port::all(1, Raised::Held),
         }
     }
@@ -1115,6 +1118,9 @@ impl ModuleSpec for WavetableOscillator {
     fn own_inputs(&self) -> Vec<Input> {
         vec![
             Input::pitch("pitch", self.pitch, self.tracking).used(self.tracking != 0.0),
+            Input::frequency("frequency", self.frequency).used(self.tracking == 0.0),
+            crate::tuned::ratio(crate::Signal::Stereo),
+            crate::tuned::linear(crate::Signal::Stereo, self.tracking != 0.0),
             Input::stereo_parameter("phase", 0.0, Combines::Adds).unit("cycles"),
             Input::parameter("frame", self.frame, Combines::Adds),
             Input::parameter("detune", self.detune, Combines::Adds)
@@ -1131,7 +1137,6 @@ impl ModuleSpec for WavetableOscillator {
             Input::parameter("spectral warp", self.spectral_amount, Combines::Adds)
                 .in_category("spectral warp")
                 .used(!self.audio_rate() && self.spectral != SpectralWarp::None),
-            Input::frequency("frequency", self.frequency).used(self.tracking == 0.0),
             Input::parameter("sweep", self.sweep, Combines::Adds)
                 .range(-1.0, 1.0)
                 .used(self.interpolation == FrameInterpolation::Sweep),

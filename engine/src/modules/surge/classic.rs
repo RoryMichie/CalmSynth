@@ -59,15 +59,15 @@ pub struct SurgeClassic {
 
 impl SurgeClassic {
     pub const PITCH: usize = 0;
-    pub const SHAPE: usize = 1;
-    pub const WIDTH1: usize = 2;
-    pub const WIDTH2: usize = 3;
-    pub const SUB: usize = 4;
-    pub const SYNC: usize = 5;
-    pub const DETUNE: usize = 6;
-    pub const DRIFT: usize = 7;
-    pub const FM: usize = 8;
-    pub const FM_DEPTH: usize = 9;
+    pub const SHAPE: usize = 3;
+    pub const WIDTH1: usize = 4;
+    pub const WIDTH2: usize = 5;
+    pub const SUB: usize = 6;
+    pub const SYNC: usize = 7;
+    pub const DETUNE: usize = 8;
+    pub const DRIFT: usize = 9;
+    pub const FM: usize = 10;
+    pub const FM_DEPTH: usize = 11;
 }
 
 impl Default for SurgeClassic {
@@ -196,6 +196,8 @@ impl ModuleSpec for SurgeClassic {
         };
         vec![
             Input::pitch("pitch", self.pitch, self.tracking),
+            crate::tuned::ratio(crate::Signal::Stereo),
+            crate::tuned::linear(crate::Signal::Stereo, true),
             Input::parameter("shape", self.shape, Combines::Adds).range(-1.0, 1.0),
             Input::parameter("width 1", self.width1, Combines::Adds),
             Input::parameter("width 2", self.width2, Combines::Adds),

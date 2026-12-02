@@ -94,8 +94,8 @@ impl Harmonics {
 
 impl Harmonics {
     pub const PITCH: usize = 0;
-    pub const LEVEL: usize = 1;
-    pub const WIDTH: usize = 2;
+    pub const LEVEL: usize = 3;
+    pub const WIDTH: usize = 4;
 }
 
 struct HarmonicsUnit {
@@ -216,6 +216,8 @@ impl ModuleSpec for Harmonics {
     fn own_inputs(&self) -> Vec<Input> {
         vec![
             Input { signal: Signal::Mono, ..Input::pitch("pitch", 0.0, 1.0) },
+            crate::tuned::ratio(crate::Signal::Mono),
+            crate::tuned::linear(crate::Signal::Mono, true),
             Input::parameter("level", 1.0, Combines::Multiplies).range(0.0, 2.0),
             Input::parameter("width", 0.5, Combines::Adds).range(0.0, 1.0).used(self.shape == HarmonicShape::Pulse),
         ]

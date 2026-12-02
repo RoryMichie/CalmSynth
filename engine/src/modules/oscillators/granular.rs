@@ -105,22 +105,22 @@ pub struct GranularOscillator {
 
 impl GranularOscillator {
     pub const PITCH: usize = 0;
-    pub const POSITION: usize = 1;
-    pub const START: usize = 2;
-    pub const END: usize = 3;
-    pub const SCAN: usize = 4;
-    pub const FORMANT: usize = 5;
-    pub const PERIODS: usize = 6;
-    pub const DENSITY: usize = 7;
-    pub const LENGTH: usize = 8;
-    pub const REGULARITY: usize = 9;
-    pub const TAPER: usize = 10;
-    pub const POSITION_SPREAD: usize = 11;
-    pub const PITCH_SPREAD: usize = 12;
-    pub const PAN_SPREAD: usize = 13;
-    pub const REVERSE: usize = 14;
+    pub const POSITION: usize = 3;
+    pub const START: usize = 4;
+    pub const END: usize = 5;
+    pub const SCAN: usize = 6;
+    pub const FORMANT: usize = 7;
+    pub const PERIODS: usize = 8;
+    pub const DENSITY: usize = 9;
+    pub const LENGTH: usize = 10;
+    pub const REGULARITY: usize = 11;
+    pub const TAPER: usize = 12;
+    pub const POSITION_SPREAD: usize = 13;
+    pub const PITCH_SPREAD: usize = 14;
+    pub const PAN_SPREAD: usize = 15;
+    pub const REVERSE: usize = 16;
     /// The trigger, used where the retrigger is every trigger.
-    pub const TRIGGER: usize = 15;
+    pub const TRIGGER: usize = 17;
 
     /// One with no sample, which is silent.
     pub fn empty() -> Self {
@@ -301,6 +301,8 @@ impl ModuleSpec for GranularOscillator {
         let cloud = !self.synchronous;
         let mut inputs = vec![
             Input::pitch("pitch", self.pitch, self.tracking),
+            crate::tuned::ratio(crate::Signal::Stereo),
+            crate::tuned::linear(crate::Signal::Stereo, true),
             Input::parameter("position", self.position, Combines::Adds)
                 .unit("seconds")
                 .range(0.0, 60.0)

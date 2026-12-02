@@ -81,10 +81,10 @@ impl Default for Operators {
 
 impl Operators {
     pub const PITCH: usize = 0;
-    pub const LEVEL: usize = 1;
+    pub const LEVEL: usize = 3;
     /// Operator k's level is input `OPERATOR + k`, k from 0.
-    pub const OPERATOR: usize = 2;
-    pub const FEEDBACK: usize = 6;
+    pub const OPERATOR: usize = 4;
+    pub const FEEDBACK: usize = 8;
 }
 
 const RATIO_NAMES: [&str; 4] = ["operator 1 ratio", "operator 2 ratio", "operator 3 ratio", "operator 4 ratio"];
@@ -158,6 +158,8 @@ impl ModuleSpec for Operators {
         let level = |name, rest| Input::parameter(name, rest, Combines::Adds).range(0.0, 10.0).depth(0.0, 1.0);
         vec![
             Input { signal: Signal::Mono, ..Input::pitch("pitch", 0.0, 1.0) },
+            crate::tuned::ratio(crate::Signal::Mono),
+            crate::tuned::linear(crate::Signal::Mono, true),
             Input::parameter("level", 1.0, Combines::Multiplies).range(0.0, 2.0),
             level("operator 1 level", 1.0),
             level("operator 2 level", 1.0),

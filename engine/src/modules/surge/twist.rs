@@ -91,15 +91,15 @@ pub struct SurgeTwist {
 
 impl SurgeTwist {
     pub const PITCH: usize = 0;
-    pub const HARMONICS: usize = 1;
-    pub const TIMBRE: usize = 2;
-    pub const MORPH: usize = 3;
-    pub const AUX_MIX: usize = 4;
-    pub const LPG_RESPONSE: usize = 5;
-    pub const LPG_DECAY: usize = 6;
-    pub const DRIFT: usize = 7;
-    pub const FM: usize = 8;
-    pub const FM_DEPTH: usize = 9;
+    pub const HARMONICS: usize = 3;
+    pub const TIMBRE: usize = 4;
+    pub const MORPH: usize = 5;
+    pub const AUX_MIX: usize = 6;
+    pub const LPG_RESPONSE: usize = 7;
+    pub const LPG_DECAY: usize = 8;
+    pub const DRIFT: usize = 9;
+    pub const FM: usize = 10;
+    pub const FM_DEPTH: usize = 11;
 }
 
 impl Default for SurgeTwist {
@@ -209,6 +209,8 @@ impl ModuleSpec for SurgeTwist {
         let (labels, about) = (&LABELS[engine], &crate::about::TWIST[engine]);
         vec![
             Input::pitch("pitch", self.pitch, self.tracking),
+            crate::tuned::ratio(crate::Signal::Stereo),
+            crate::tuned::linear(crate::Signal::Stereo, true),
             Input::parameter("harmonics", self.harmonics, Combines::Adds).shown_as(labels[0], about[0]),
             Input::parameter("timbre", self.timbre, Combines::Adds).shown_as(labels[1], about[1]),
             Input::parameter("morph", self.morph, Combines::Adds).shown_as(labels[2], about[2]),

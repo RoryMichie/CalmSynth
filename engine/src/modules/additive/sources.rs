@@ -61,8 +61,8 @@ impl PartialEq for WavetablePartials {
 
 impl WavetablePartials {
     pub const PITCH: usize = 0;
-    pub const LEVEL: usize = 1;
-    pub const FRAME: usize = 2;
+    pub const LEVEL: usize = 3;
+    pub const FRAME: usize = 4;
 
     pub fn new(table: Arc<Wavetable>, name: &str) -> Self {
         Self { table, table_name: name.to_string(), partials: 256 }
@@ -169,6 +169,8 @@ impl ModuleSpec for WavetablePartials {
     fn own_inputs(&self) -> Vec<Input> {
         vec![
             Input { signal: Signal::Mono, ..Input::pitch("pitch", 0.0, 1.0) },
+            crate::tuned::ratio(crate::Signal::Mono),
+            crate::tuned::linear(crate::Signal::Mono, true),
             Input::parameter("level", 1.0, Combines::Multiplies).range(0.0, 2.0),
             Input::parameter("frame", 0.0, Combines::Adds).range(0.0, 1.0),
         ]
@@ -208,7 +210,8 @@ impl ModuleSpec for WavetablePartials {
 
 impl Unit for WavetableUnit {
     fn frame(&mut self, context: &Context<'_>, out: &mut List) {
-        let [hertz, level, frame] = [0, 1, 2].map(|at| context.values[at]);
+        let [hertz, level, frame] =
+            [WavetablePartials::PITCH, WavetablePartials::LEVEL, WavetablePartials::FRAME].map(|at| context.values[at]);
         let count = self.partials.min(out.capacity());
         for at in 0..count {
             let (amplitude, phase) = self.frames.at(frame, at);
@@ -255,9 +258,9 @@ impl Default for ModePartials {
 
 impl ModePartials {
     pub const PITCH: usize = 0;
-    pub const LEVEL: usize = 1;
-    pub const STRIKE: usize = 2;
-    pub const PICKUP: usize = 3;
+    pub const LEVEL: usize = 3;
+    pub const STRIKE: usize = 4;
+    pub const PICKUP: usize = 5;
 
     pub fn new(body: ModeBody, modes: usize, aspect: f32) -> Self {
         let made = match body {
@@ -340,6 +343,8 @@ impl ModuleSpec for ModePartials {
     fn own_inputs(&self) -> Vec<Input> {
         vec![
             Input { signal: Signal::Mono, ..Input::pitch("pitch", 0.0, 1.0) },
+            crate::tuned::ratio(crate::Signal::Mono),
+            crate::tuned::linear(crate::Signal::Mono, true),
             Input::parameter("level", 1.0, Combines::Multiplies).range(0.0, 2.0),
             Input::parameter("strike", 0.2, Combines::Adds).range(0.0, 1.0),
             Input::parameter("pickup", 0.7, Combines::Adds).range(0.0, 1.0),
@@ -378,7 +383,9 @@ impl ModuleSpec for ModePartials {
 
 impl Unit for ModesUnit {
     fn frame(&mut self, context: &Context<'_>, out: &mut List) {
-        let [hertz, level, strike, pickup] = [0, 1, 2, 3].map(|at| context.values[at]);
+        let [hertz, level, strike, pickup] =
+            [ModePartials::PITCH, ModePartials::LEVEL, ModePartials::STRIKE, ModePartials::PICKUP]
+                .map(|at| context.values[at]);
         let count = self.modes.min(out.capacity());
         for at in 0..count {
             let moved = self.shapes.weight(at) * self.shapes.shape(at, strike) * self.shapes.shape(at, pickup);

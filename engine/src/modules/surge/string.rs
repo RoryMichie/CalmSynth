@@ -96,16 +96,16 @@ pub struct SurgeString {
 
 impl SurgeString {
     pub const PITCH: usize = 0;
-    pub const EXCITER_LEVEL: usize = 1;
-    pub const DECAY1: usize = 2;
-    pub const DECAY2: usize = 3;
-    pub const DETUNE: usize = 4;
-    pub const BALANCE: usize = 5;
-    pub const STIFFNESS: usize = 6;
-    pub const DRIFT: usize = 7;
-    pub const FM: usize = 8;
-    pub const FM_DEPTH: usize = 9;
-    pub const AUDIO_IN: usize = 10;
+    pub const EXCITER_LEVEL: usize = 3;
+    pub const DECAY1: usize = 4;
+    pub const DECAY2: usize = 5;
+    pub const DETUNE: usize = 6;
+    pub const BALANCE: usize = 7;
+    pub const STIFFNESS: usize = 8;
+    pub const DRIFT: usize = 9;
+    pub const FM: usize = 10;
+    pub const FM_DEPTH: usize = 11;
+    pub const AUDIO_IN: usize = 12;
 }
 
 impl Default for SurgeString {
@@ -263,6 +263,8 @@ impl ModuleSpec for SurgeString {
         };
         vec![
             Input::pitch("pitch", self.pitch, self.tracking),
+            crate::tuned::ratio(crate::Signal::Stereo),
+            crate::tuned::linear(crate::Signal::Stereo, true),
             Input::parameter("exciter level", self.exciter_level, Combines::Adds),
             Input::parameter("string 1 decay", self.decay1, Combines::Adds).range(-1.0, 1.0),
             Input::parameter("string 2 decay", self.decay2, Combines::Adds).range(-1.0, 1.0),

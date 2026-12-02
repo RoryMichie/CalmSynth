@@ -67,6 +67,14 @@ pub fn part(name: &str, which: Part, part: &str) -> Option<&'static str> {
     {
         return Some(about);
     }
+    // An oscillator's ratio and linear pitch (engine/src/tuned.rs) are the same in every kind
+    // that has them; a kind with a ratio of its own calls this one the pitch ratio.
+    if which == Part::Input
+        && let Some(about) = tuned(part)
+        && of(name).is_none_or(|own| !own.inputs.iter().any(|(own, _)| *own == part))
+    {
+        return Some(about);
+    }
     // The code module's ports are its variables, named by the player.
     if name == "DSP code" && which == Part::Input && part == crate::modules::CodeModule::INSPECTOR_RESET {
         return Some(
@@ -108,6 +116,20 @@ const SEMITONE: &str = "In a custom scale, whether grains can be moved to this s
 
 const CODE_INPUT: &str = "One of the code's variables, declared as an input. The code reads whatever is connected here by the variable's name, unchanged.";
 const CODE_OUTPUT: &str = "One of the code's variables, declared as an output. It outputs the value the code assigns to the variable at each sample. For sound that is from -1 to 1, but the value isn't clamped.";
+
+/// An oscillator's ratio and linear pitch (engine/src/tuned.rs), described once for every kind
+/// that has them.
+fn tuned(part: &str) -> Option<&'static str> {
+    match part {
+        crate::tuned::RATIO | crate::tuned::PITCH_RATIO => Some(
+            "Multiplies the oscillator's frequency. 1 leaves it unchanged, 2 is an octave up, 3 is an octave and a fifth up, and 0.5 is an octave down. Whole numbers give the harmonics of the note, which is what FM ratios are. It applies after the pitch, and to the frequency when key tracking is 0.",
+        ),
+        crate::tuned::LINEAR => Some(
+            "Adds this many hertz to the oscillator's frequency, after the pitch and the ratio. Unlike the pitch, which moves by more hertz the higher the note, this moves every note by the same number of hertz, so two oscillators detuned with it beat at the same speed all over the keyboard. 0 leaves the frequency unchanged.",
+        ),
+        _ => None,
+    }
+}
 
 /// The minimixer's inputs (engine/src/minimixer.rs), which every module that makes or works on
 /// sound has, described once for all of them.

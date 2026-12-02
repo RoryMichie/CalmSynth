@@ -1483,18 +1483,71 @@ impl<'a> Layout<'a> {
     }
 }
 
+/// One input's buffers given in another's place ([`Inputs::replacing`]): for each of its
+/// channels in turn, one for each voice.
+#[derive(Clone, Copy)]
+struct Replaced<'a> {
+    port: usize,
+    buffers: &'a [Buffer],
+    voices: usize,
+}
+
+/// The buffer of one channel of one voice of an input: the layout's, or the one given in its
+/// place.
+#[inline(always)]
+fn input_buffer<'a>(
+    buffers: &'a [Buffer],
+    layout: &Layout<'a>,
+    replaced: &Option<Replaced<'a>>,
+    (port, channel, voice): (usize, usize, usize),
+) -> &'a Buffer {
+    match replaced {
+        Some(replaced) if replaced.port == port => &replaced.buffers[channel * replaced.voices + voice],
+        _ => &buffers[layout.buffer(port, channel, voice)],
+    }
+}
+
 /// The input ports of a module for one span. Every buffer is as long as the span.
 pub struct Inputs<'a> {
     buffers: &'a [Buffer],
     layout: Layout<'a>,
     from: usize,
     to: usize,
+    replaced: Option<Replaced<'a>>,
 }
 
 impl<'a> Inputs<'a> {
     /// The span `from..to` of `buffers`.
     pub fn new(buffers: &'a [Buffer], layout: Layout<'a>, from: usize, to: usize) -> Self {
-        Self { buffers, layout, from, to }
+        Self { buffers, layout, from, to, replaced: None }
+    }
+
+    /// The same inputs, but that input `port` hears `buffers` in place of its own: for each of
+    /// its channels in turn, one for each of `voices` voices, read over the same span. For a
+    /// module built around another to change what one input of it hears and copy nothing else
+    /// (engine/src/tuned.rs). The span is read where it is in every buffer, from
+    /// [`Inputs::begins`], which is not their first sample where the span is one within a chunk.
+    /// One input at a time: another replaces the first.
+    pub fn replacing<'b>(self, port: usize, buffers: &'b [Buffer], voices: usize) -> Inputs<'b>
+    where
+        'a: 'b,
+    {
+        Inputs {
+            buffers: self.buffers,
+            layout: self.layout,
+            from: self.from,
+            to: self.to,
+            replaced: Some(Replaced { port, buffers, voices }),
+        }
+    }
+
+    /// Where in its buffers the span begins.
+    pub fn begins(&self) -> usize {
+        self.from
+    }
+
+    fn at(&self, port: usize, channel: usize, voice: usize) -> &'a [f32] {
+        &input_buffer(self.buffers, &self.layout, &self.replaced, (port, channel, voice))[self.from..self.to]
     }
 
     /// The number of samples in the span.
@@ -1509,27 +1562,40 @@ impl<'a> Inputs<'a> {
 
     /// What a mono input hears.
     pub fn mono(&self, port: usize, voice: usize) -> &'a [f32] {
-        &self.buffers[self.layout.buffer(port, 0, voice)][self.from..self.to]
+        self.at(port, 0, voice)
     }
 
     /// What a stereo input hears, left and right.
     pub fn stereo(&self, port: usize, voice: usize) -> [&'a [f32]; 2] {
-        [0, 1].map(|channel| &self.buffers[self.layout.buffer(port, channel, voice)][self.from..self.to])
+        [0, 1].map(|channel| self.at(port, channel, voice))
     }
 
     /// What one channel of an input hears, of however many it has.
     pub fn channel(&self, port: usize, channel: usize, voice: usize) -> &'a [f32] {
-        &self.buffers[self.layout.buffer(port, channel, voice)][self.from..self.to]
+        self.at(port, channel, voice)
     }
 
     /// The ports of one voice.
     pub fn voice(&self, voice: usize) -> VoiceInputs<'a> {
-        VoiceInputs { buffers: self.buffers, layout: self.layout, voice, from: self.from, to: self.to }
+        VoiceInputs {
+            buffers: self.buffers,
+            layout: self.layout,
+            voice,
+            from: self.from,
+            to: self.to,
+            replaced: self.replaced,
+        }
     }
 
     /// The samples `from..to` of the span, as a span of their own.
     pub fn within(&self, from: usize, to: usize) -> Inputs<'a> {
-        Inputs { buffers: self.buffers, layout: self.layout, from: self.from + from, to: self.from + to }
+        Inputs {
+            buffers: self.buffers,
+            layout: self.layout,
+            from: self.from + from,
+            to: self.from + to,
+            replaced: self.replaced,
+        }
     }
 }
 
@@ -1540,6 +1606,7 @@ pub struct VoiceInputs<'a> {
     voice: usize,
     from: usize,
     to: usize,
+    replaced: Option<Replaced<'a>>,
 }
 
 impl<'a> VoiceInputs<'a> {
@@ -1555,17 +1622,17 @@ impl<'a> VoiceInputs<'a> {
 
     /// What a mono input hears.
     pub fn mono(&self, port: usize) -> &'a [f32] {
-        &self.buffers[self.layout.buffer(port, 0, self.voice)][self.from..self.to]
+        self.channel(port, 0)
     }
 
     /// What a stereo input hears, left and right.
     pub fn stereo(&self, port: usize) -> [&'a [f32]; 2] {
-        [0, 1].map(|channel| &self.buffers[self.layout.buffer(port, channel, self.voice)][self.from..self.to])
+        [0, 1].map(|channel| self.channel(port, channel))
     }
 
     /// What one channel of a stereo input hears.
     pub fn channel(&self, port: usize, channel: usize) -> &'a [f32] {
-        &self.buffers[self.layout.buffer(port, channel, self.voice)][self.from..self.to]
+        &input_buffer(self.buffers, &self.layout, &self.replaced, (port, channel, self.voice))[self.from..self.to]
     }
 
     /// What a mono input hears where it hears the same for the whole span, which a parameter

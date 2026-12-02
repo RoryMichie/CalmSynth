@@ -1016,7 +1016,9 @@ mod tests {
         let (mut editing, _plans) = editing();
         let patch = editing.patch();
         let saw = module_called(&patch, "waves1").id;
-        let phase = |editing: &Editing| editing.document.rest(ModuleId::from_number(saw).port(1));
+        let phase = |editing: &Editing| {
+            editing.document.rest(ModuleId::from_number(saw).port(calmsynth_engine::modules::Oscillator::PHASE))
+        };
         let was = phase(&editing);
         let reply = ask(
             &mut editing,

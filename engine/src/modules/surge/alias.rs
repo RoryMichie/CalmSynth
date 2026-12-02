@@ -104,15 +104,15 @@ pub struct SurgeAlias {
 
 impl SurgeAlias {
     pub const PITCH: usize = 0;
-    pub const WRAP: usize = 1;
-    pub const MASK: usize = 2;
-    pub const THRESHOLD: usize = 3;
-    pub const BITCRUSH: usize = 4;
-    pub const DETUNE: usize = 5;
-    pub const DRIFT: usize = 6;
-    pub const FM: usize = 7;
-    pub const FM_DEPTH: usize = 8;
-    pub const AUDIO_IN: usize = 9;
+    pub const WRAP: usize = 3;
+    pub const MASK: usize = 4;
+    pub const THRESHOLD: usize = 5;
+    pub const BITCRUSH: usize = 6;
+    pub const DETUNE: usize = 7;
+    pub const DRIFT: usize = 8;
+    pub const FM: usize = 9;
+    pub const FM_DEPTH: usize = 10;
+    pub const AUDIO_IN: usize = 11;
 }
 
 impl Default for SurgeAlias {
@@ -256,6 +256,8 @@ impl ModuleSpec for SurgeAlias {
         };
         vec![
             Input::pitch("pitch", self.pitch, self.tracking),
+            crate::tuned::ratio(crate::Signal::Stereo),
+            crate::tuned::linear(crate::Signal::Stereo, true),
             Input::parameter("wrap", self.wrap, Combines::Adds),
             Input::parameter("mask", self.mask, Combines::Adds).used(self.wave != Wave::Noise),
             Input::parameter("threshold", self.threshold, Combines::Adds),

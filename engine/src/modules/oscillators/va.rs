@@ -69,12 +69,15 @@ const SHAPES_IN_ORDER: [Shape; 4] = [Shape::Sine, Shape::Triangle, Shape::Saw, S
 impl Oscillator {
     /// The pitch.
     pub const PITCH: usize = 0;
-    /// The phase.
-    pub const PHASE: usize = 1;
     /// The frequency, used instead of the pitch with a key tracking of 0.
-    pub const FREQUENCY: usize = 2;
+    pub const FREQUENCY: usize = 1;
+    /// The ratio and the linear pitch (engine/src/tuned.rs).
+    pub const RATIO: usize = 2;
+    pub const LINEAR: usize = 3;
+    /// The phase.
+    pub const PHASE: usize = 4;
     /// The trigger, used where the retrigger is every trigger.
-    pub const TRIGGER: usize = 3;
+    pub const TRIGGER: usize = 5;
 
     /// A sine at a fixed frequency, which notes do not disturb: a modulator, its edges plain.
     pub fn hertz(frequency: f64) -> Self {
@@ -198,8 +201,10 @@ impl ModuleSpec for Oscillator {
     fn own_inputs(&self) -> Vec<Input> {
         vec![
             Input::pitch("pitch", self.pitch, self.tracking).used(self.tracking != 0.0),
-            Input::stereo_parameter("phase", 0.0, Combines::Adds).unit("cycles"),
             Input::frequency("frequency", self.frequency).used(self.tracking == 0.0),
+            crate::tuned::ratio(crate::Signal::Stereo),
+            crate::tuned::linear(crate::Signal::Stereo, self.tracking != 0.0),
+            Input::stereo_parameter("phase", 0.0, Combines::Adds).unit("cycles"),
             self.retrigger.input(),
         ]
     }

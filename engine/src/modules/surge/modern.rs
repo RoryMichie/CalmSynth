@@ -69,15 +69,15 @@ pub struct SurgeModern {
 
 impl SurgeModern {
     pub const PITCH: usize = 0;
-    pub const SAW: usize = 1;
-    pub const PULSE: usize = 2;
-    pub const THIRD: usize = 3;
-    pub const WIDTH: usize = 4;
-    pub const SYNC: usize = 5;
-    pub const DETUNE: usize = 6;
-    pub const DRIFT: usize = 7;
-    pub const FM: usize = 8;
-    pub const FM_DEPTH: usize = 9;
+    pub const SAW: usize = 3;
+    pub const PULSE: usize = 4;
+    pub const THIRD: usize = 5;
+    pub const WIDTH: usize = 6;
+    pub const SYNC: usize = 7;
+    pub const DETUNE: usize = 8;
+    pub const DRIFT: usize = 9;
+    pub const FM: usize = 10;
+    pub const FM_DEPTH: usize = 11;
 
     /// Whether the sub is all that sounds: the saw and pulse off, the third wave on as a sub.
     fn sub_only(&self) -> bool {
@@ -244,6 +244,8 @@ impl ModuleSpec for SurgeModern {
         };
         vec![
             Input::pitch("pitch", self.pitch, self.tracking),
+            crate::tuned::ratio(crate::Signal::Stereo),
+            crate::tuned::linear(crate::Signal::Stereo, true),
             Input::parameter("sawtooth", self.saw, Combines::Adds).range(-1.0, 1.0).used(self.saw_on),
             Input::parameter("pulse", self.pulse, Combines::Adds).range(-1.0, 1.0).used(self.pulse_on),
             Input::parameter("third", self.third, Combines::Adds).range(-1.0, 1.0).used(self.third_on),

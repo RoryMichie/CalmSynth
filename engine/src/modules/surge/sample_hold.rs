@@ -57,15 +57,15 @@ pub struct SurgeSampleHold {
 
 impl SurgeSampleHold {
     pub const PITCH: usize = 0;
-    pub const CORRELATION: usize = 1;
-    pub const WIDTH: usize = 2;
-    pub const LOW_CUT: usize = 3;
-    pub const HIGH_CUT: usize = 4;
-    pub const SYNC: usize = 5;
-    pub const DETUNE: usize = 6;
-    pub const DRIFT: usize = 7;
-    pub const FM: usize = 8;
-    pub const FM_DEPTH: usize = 9;
+    pub const CORRELATION: usize = 3;
+    pub const WIDTH: usize = 4;
+    pub const LOW_CUT: usize = 5;
+    pub const HIGH_CUT: usize = 6;
+    pub const SYNC: usize = 7;
+    pub const DETUNE: usize = 8;
+    pub const DRIFT: usize = 9;
+    pub const FM: usize = 10;
+    pub const FM_DEPTH: usize = 11;
 }
 
 impl Default for SurgeSampleHold {
@@ -169,6 +169,8 @@ impl ModuleSpec for SurgeSampleHold {
     fn own_inputs(&self) -> Vec<Input> {
         vec![
             Input::pitch("pitch", self.pitch, self.tracking),
+            crate::tuned::ratio(crate::Signal::Stereo),
+            crate::tuned::linear(crate::Signal::Stereo, true),
             Input::parameter("correlation", self.correlation, Combines::Adds).range(-1.0, 1.0),
             Input::parameter("width", self.width, Combines::Adds),
             cut_input("low cut", self.low_cut).used(self.low_cut_on),

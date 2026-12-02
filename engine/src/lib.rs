@@ -32,6 +32,7 @@ pub mod settings;
 pub mod silence;
 pub mod slowed;
 pub mod stacked;
+pub mod tuned;
 pub mod zones;
 
 pub use document::{

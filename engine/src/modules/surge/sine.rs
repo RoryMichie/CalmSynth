@@ -104,13 +104,13 @@ pub struct SurgeSine {
 
 impl SurgeSine {
     pub const PITCH: usize = 0;
-    pub const FEEDBACK: usize = 1;
-    pub const LOW_CUT: usize = 2;
-    pub const HIGH_CUT: usize = 3;
-    pub const DETUNE: usize = 4;
-    pub const DRIFT: usize = 5;
-    pub const FM: usize = 6;
-    pub const FM_DEPTH: usize = 7;
+    pub const FEEDBACK: usize = 3;
+    pub const LOW_CUT: usize = 4;
+    pub const HIGH_CUT: usize = 5;
+    pub const DETUNE: usize = 6;
+    pub const DRIFT: usize = 7;
+    pub const FM: usize = 8;
+    pub const FM_DEPTH: usize = 9;
 }
 
 impl Default for SurgeSine {
@@ -261,6 +261,8 @@ impl ModuleSpec for SurgeSine {
     fn own_inputs(&self) -> Vec<Input> {
         vec![
             Input::pitch("pitch", self.pitch, self.tracking),
+            crate::tuned::ratio(crate::Signal::Stereo),
+            crate::tuned::linear(crate::Signal::Stereo, true),
             Input::parameter("feedback", self.feedback, Combines::Adds).range(-1.0, 1.0).used(!self.legacy),
             cut_input("low cut", self.low_cut).used(self.low_cut_on),
             cut_input("high cut", self.high_cut).used(self.high_cut_on),

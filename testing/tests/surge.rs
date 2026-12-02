@@ -954,7 +954,10 @@ fn twists_controls_are_labelled_by_their_engine() {
             .unwrap()
             .with_setting("aux mode", &SettingChange::Choice(pan))
             .unwrap();
-        twist.inputs()[1..5].iter().map(|input| (input.name, input.label, input.about)).collect::<Vec<_>>()
+        twist.inputs()[SurgeTwist::HARMONICS..=SurgeTwist::AUX_MIX]
+            .iter()
+            .map(|input| (input.name, input.label, input.about))
+            .collect::<Vec<_>>()
     };
     let waveforms = labelled(0, 0);
     let names: Vec<_> = waveforms.iter().map(|(name, ..)| *name).collect();

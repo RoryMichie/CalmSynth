@@ -120,23 +120,23 @@ impl Sampler {
     /// The pitch.
     pub const PITCH: usize = 0;
     /// Where a note starts.
-    pub const START: usize = 1;
+    pub const START: usize = 3;
     /// Where a one-shot ends.
-    pub const END: usize = 2;
+    pub const END: usize = 4;
     /// Where the loop goes back to.
-    pub const LOOP_START: usize = 3;
+    pub const LOOP_START: usize = 5;
     /// Where the loop goes back from.
-    pub const LOOP_END: usize = 4;
+    pub const LOOP_END: usize = 6;
     /// Seconds over which the loop's end fades into what comes before its start.
-    pub const CROSSFADE: usize = 5;
+    pub const CROSSFADE: usize = 7;
     /// How far the outermost copies are detuned, in semitones.
-    pub const DETUNE: usize = 6;
+    pub const DETUNE: usize = 8;
     /// How much of the middle pair against the rest.
-    pub const BLEND: usize = 7;
+    pub const BLEND: usize = 9;
     /// How far the copies are spread between the channels.
-    pub const SPREAD: usize = 8;
+    pub const SPREAD: usize = 10;
     /// The trigger, used where the retrigger is every trigger.
-    pub const TRIGGER: usize = 9;
+    pub const TRIGGER: usize = 11;
     /// The points' inputs, whose rests a newly chosen sample sets.
     pub const POINTS: [usize; 5] = [Self::START, Self::END, Self::LOOP_START, Self::LOOP_END, Self::CROSSFADE];
     /// The sound.
@@ -354,6 +354,8 @@ impl ModuleSpec for Sampler {
     fn own_inputs(&self) -> Vec<Input> {
         vec![
             Input::pitch("pitch", self.pitch, self.tracking),
+            crate::tuned::ratio(crate::Signal::Stereo),
+            crate::tuned::linear(crate::Signal::Stereo, true),
             Input::parameter("start point", self.start, Combines::Adds)
                 .unit("seconds")
                 .range(0.0, 60.0)

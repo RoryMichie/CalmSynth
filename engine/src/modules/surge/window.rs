@@ -75,14 +75,14 @@ pub struct SurgeWindow {
 
 impl SurgeWindow {
     pub const PITCH: usize = 0;
-    pub const MORPH: usize = 1;
-    pub const FORMANT: usize = 2;
-    pub const LOW_CUT: usize = 3;
-    pub const HIGH_CUT: usize = 4;
-    pub const DETUNE: usize = 5;
-    pub const DRIFT: usize = 6;
-    pub const FM: usize = 7;
-    pub const FM_DEPTH: usize = 8;
+    pub const MORPH: usize = 3;
+    pub const FORMANT: usize = 4;
+    pub const LOW_CUT: usize = 5;
+    pub const HIGH_CUT: usize = 6;
+    pub const DETUNE: usize = 7;
+    pub const DRIFT: usize = 8;
+    pub const FM: usize = 9;
+    pub const FM_DEPTH: usize = 10;
 
     /// Surge's defaults, reading `table`: the triangle window, the cuts off at their ends, the
     /// grain begun at a random place.
@@ -252,6 +252,8 @@ impl ModuleSpec for SurgeWindow {
         };
         vec![
             Input::pitch("pitch", self.pitch, self.tracking),
+            crate::tuned::ratio(crate::Signal::Stereo),
+            crate::tuned::linear(crate::Signal::Stereo, true),
             Input::parameter("morph", self.morph, Combines::Adds).used(self.surge_table.frames > 1),
             Input::parameter("formant", self.formant, Combines::Adds)
                 .unit("semitones")

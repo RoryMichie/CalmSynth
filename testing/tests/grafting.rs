@@ -168,7 +168,7 @@ fn free_it_keeps_its_own_connections_to_the_note_and_the_voice_sum() {
     graft(&mut here, &from, &chosen, Graft::Insert(Insert::Free)).unwrap();
     let wiring = wiring(&here);
     assert!(wiring.contains(&"waves2:0 voice sum:0".to_string()), "{wiring:?}");
-    assert!(wiring.contains(&"note:1 waves2:1".to_string()), "{wiring:?}");
+    assert!(wiring.contains(&format!("note:1 waves2:{}", Oscillator::PHASE)), "{wiring:?}");
 }
 
 #[test]

@@ -412,6 +412,9 @@ struct Shape {
     /// The members that hear an input as sound: each its place, that input among the chain's,
     /// and whether it has two sides.
     listeners: Vec<(usize, usize, bool)>,
+    /// The members with a ratio and a linear pitch (engine/src/tuned.rs): where each's hertz,
+    /// ratio, and linear pitch are among the chain's inputs.
+    tuned: Vec<crate::tuned::Ports>,
 }
 
 #[derive(Debug)]
@@ -429,6 +432,7 @@ impl Shape {
     fn of(members: &[Member]) -> Self {
         let (mut first_in, mut first_out, mut most_out, mut merges) = (0, 0, 0, 0);
         let mut listeners = Vec::new();
+        let mut tuned = Vec::new();
         let members = members
             .iter()
             .enumerate()
@@ -439,6 +443,7 @@ impl Shape {
                         listeners.push((place, first_in + at, stereo));
                     }
                 }
+                tuned.extend(crate::tuned::chain_ports(&member.spec.inputs(), &member.own_inputs, first_in));
                 merges = merges.max(member.fed_by.iter().take(MOST_INPUTS).filter(|fed| fed.len() > 1).count());
                 let outputs = member.spec.outputs();
                 let out_channels: Vec<usize> =
@@ -458,7 +463,7 @@ impl Shape {
                 placing
             })
             .collect();
-        Self { members, inputs: first_in, most_out, merges, listeners }
+        Self { members, inputs: first_in, most_out, merges, listeners, tuned }
     }
 }
 
@@ -489,6 +494,11 @@ impl Voice for ChainVoice {
         for k in 0..span {
             for (port, value) in self.values.iter_mut().enumerate() {
                 *value = inputs.channel(port, 0)[k];
+            }
+            // hertz played = hertz * ratio + linear pitch, for each member that has them.
+            for ports in &shape.tuned {
+                let linear = ports.linear.map_or(0.0, |linear| self.values[linear]);
+                self.values[ports.hertz] = self.values[ports.hertz] * self.values[ports.ratio] + linear;
             }
             for &(member, port, stereo) in &shape.listeners {
                 let left = inputs.channel(port, 0)[k];

@@ -61,18 +61,18 @@ pub struct SurgeFm3 {
 
 impl SurgeFm3 {
     pub const PITCH: usize = 0;
-    pub const M1_AMOUNT: usize = 1;
-    pub const M1_RATIO: usize = 2;
-    pub const M1_FREQUENCY: usize = 3;
-    pub const M2_AMOUNT: usize = 4;
-    pub const M2_RATIO: usize = 5;
-    pub const M2_FREQUENCY: usize = 6;
-    pub const M3_AMOUNT: usize = 7;
-    pub const M3_FREQUENCY: usize = 8;
-    pub const FEEDBACK: usize = 9;
-    pub const DRIFT: usize = 10;
-    pub const FM: usize = 11;
-    pub const FM_DEPTH: usize = 12;
+    pub const M1_AMOUNT: usize = 3;
+    pub const M1_RATIO: usize = 4;
+    pub const M1_FREQUENCY: usize = 5;
+    pub const M2_AMOUNT: usize = 6;
+    pub const M2_RATIO: usize = 7;
+    pub const M2_FREQUENCY: usize = 8;
+    pub const M3_AMOUNT: usize = 9;
+    pub const M3_FREQUENCY: usize = 10;
+    pub const FEEDBACK: usize = 11;
+    pub const DRIFT: usize = 12;
+    pub const FM: usize = 13;
+    pub const FM_DEPTH: usize = 14;
 }
 
 /// Middle C, where Surge's M3 Frequency rests.
@@ -173,6 +173,8 @@ impl ModuleSpec for SurgeFm3 {
             |name, rest| Input::parameter(name, rest, Combines::Adds).range(0.0, 32.0).depth(0.0, 1.0).nudged_by(0.5);
         vec![
             Input::pitch("pitch", self.pitch, self.tracking),
+            crate::tuned::ratio(crate::Signal::Stereo),
+            crate::tuned::linear(crate::Signal::Stereo, true),
             Input::parameter("M1 amount", self.m1_amount, Combines::Adds),
             ratio("M1 ratio", self.m1_ratio).used(!self.m1_absolute),
             frequency_input("M1 frequency", self.m1_frequency, 8.18, 23_679.6).used(self.m1_absolute),

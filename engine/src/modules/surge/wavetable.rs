@@ -64,15 +64,15 @@ pub struct SurgeWavetable {
 
 impl SurgeWavetable {
     pub const PITCH: usize = 0;
-    pub const MORPH: usize = 1;
-    pub const SKEW_VERTICAL: usize = 2;
-    pub const SATURATE: usize = 3;
-    pub const FORMANT: usize = 4;
-    pub const SKEW_HORIZONTAL: usize = 5;
-    pub const DETUNE: usize = 6;
-    pub const DRIFT: usize = 7;
-    pub const FM: usize = 8;
-    pub const FM_DEPTH: usize = 9;
+    pub const MORPH: usize = 3;
+    pub const SKEW_VERTICAL: usize = 4;
+    pub const SATURATE: usize = 5;
+    pub const FORMANT: usize = 6;
+    pub const SKEW_HORIZONTAL: usize = 7;
+    pub const DETUNE: usize = 8;
+    pub const DRIFT: usize = 9;
+    pub const FM: usize = 10;
+    pub const FM_DEPTH: usize = 11;
 
     /// Surge's defaults, reading `table`.
     pub fn new(table: Arc<Wavetable>, name: impl Into<String>) -> Self {
@@ -226,6 +226,8 @@ impl ModuleSpec for SurgeWavetable {
         };
         vec![
             Input::pitch("pitch", self.pitch, self.tracking),
+            crate::tuned::ratio(crate::Signal::Stereo),
+            crate::tuned::linear(crate::Signal::Stereo, true),
             Input::parameter("morph", self.morph, Combines::Adds).used(self.surge_table.frames > 1),
             Input::parameter("skew vertical", self.skew_vertical, Combines::Adds).range(-1.0, 1.0),
             Input::parameter("saturate", self.saturate, Combines::Adds),
