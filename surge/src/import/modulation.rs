@@ -15,7 +15,7 @@
 //! (`cubed`). Every source's declared ends are its
 //! CalmSynth module's, and Surge's value at them is worked out per source (`Source`).
 
-use super::{Builder, Conv, SceneMade, index, number};
+use super::{Builder, Conv, SceneMade, figures, index, line};
 use crate::patch::{MOD_SOURCES, Routing, RoutingList, specs};
 use calmsynth_steps::Step;
 
@@ -146,28 +146,37 @@ pub(super) fn routings(b: &mut Builder) {
                     let (formula, multiplies) = match conv.ratio_formula(rest) {
                         Some(f) => (f, true),
                         // A cube resting at 0: what the routing adds, cubed, added.
-                        None => ("max(u, 0) ^ 3".to_string(), false),
+                        None => ("max((u), 0) ^ 3".to_string(), false),
                     };
                     let (a, c) = (d * source.surge_lo, d * (source.surge_hi - source.surge_lo));
-                    // Where Surge holds the value as modulated, what the routing adds is held so
-                    // that the value stays there (one routing exactly; several each alone).
                     let v0 = patch.params[r.target].value.f() as f64;
+                    // What the routing adds to Surge's value, a line of x: held, where Surge holds
+                    // the value as modulated, so that the value stays there (one routing exactly;
+                    // several each alone).
                     let added = match t.hold {
-                        Some((lo, hi)) => format!(
-                            "(min(max({} + ({} + {} * x), {}), {}) - {})",
-                            number(v0),
-                            number(a),
-                            number(c),
-                            number(lo),
-                            number(hi),
-                            number(v0)
-                        ),
-                        None => format!("({} + {} * x)", number(a), number(c)),
+                        Some((lo, hi)) => {
+                            format!("min(max({}, {}), {}) - {}", line(v0 + a, c), figures(lo), figures(hi), figures(v0))
+                        }
+                        None => line(a, c),
                     };
-                    let formula = formula.replace('u', &added);
-                    // Held within a factor of 10^9 either way, as a depth far past its range (a
-                    // delay time routed 130 octaves) would otherwise give no number.
-                    let formula = format!("min(max({formula}, {}), {})", number(LEAST), number(MOST));
+                    // "(u)" where the formula has u within more; a line alone needs no brackets.
+                    let bare = !added.contains(' ') && !added.starts_with('-');
+                    let formula = formula.replace("(u)", &if bare { added.clone() } else { format!("({added})") });
+                    // Held within a factor of 10^9 either way where it would pass it, as a depth far
+                    // past its range (a delay time routed 130 octaves) would otherwise give no number.
+                    let raw = |x: f64| {
+                        let u = match t.hold {
+                            Some((lo, hi)) => (v0 + a + c * x).clamp(lo, hi) - v0,
+                            None => a + c * x,
+                        };
+                        if multiplies { conv.ratio(rest, u) } else { u.max(0.0).powi(3) }
+                    };
+                    let within = |v: f64| v.is_finite() && (LEAST..=MOST).contains(&v);
+                    let formula = if within(raw(0.0)) && within(raw(1.0)) {
+                        formula
+                    } else {
+                        format!("min(max({formula}, {}), {})", figures(LEAST), figures(MOST))
+                    };
                     let f = b.fresh(&format!("{} curve", name));
                     let flow = flow_of(b, &t.module, &source.module);
                     b.function(&f, &formula, flow.as_deref());
@@ -323,7 +332,14 @@ fn cubed(b: &mut Builder, c: Cubed) {
     let name = b.fresh(&format!("{} to {module} {input}", labels.join(" and ")));
     let f = b.fresh(&format!("{name} curve"));
     let rest3 = Conv::Cube.natural(c.rest);
-    let formula = format!("max({} + {} * x, 0) ^ 3 - {}", number(lo), number(span), number(rest3));
+    // Never below nothing, it needs no holding there; resting at nothing, nothing taken off.
+    let inner = line(lo, span);
+    let cube = match (lo >= 0.0 && hi >= 0.0, inner.contains(' ')) {
+        (true, false) => format!("{inner} ^ 3"),
+        (true, true) => format!("({inner}) ^ 3"),
+        (false, _) => format!("max({inner}, 0) ^ 3"),
+    };
+    let formula = if rest3 == 0.0 { cube } else { format!("{cube} - {}", figures(rest3)) };
     let flow = flow_of(b, &module, &c.ins[0].0.module);
     b.function(&f, &formula, flow.as_deref());
     b.set(&f, "x", (c.rest - lo) / span);
@@ -348,7 +364,7 @@ fn flow_of(b: &Builder, target: &str, source: &str) -> Option<String> {
     for made in b.scenes.iter().flatten() {
         let prefix = format!("{} ", made.letter);
         if target.starts_with(&prefix) || source.starts_with(&prefix) || source == made.note {
-            return Some(made.flow.clone());
+            return made.flow.clone();
         }
     }
     None
@@ -393,6 +409,8 @@ fn source(b: &mut Builder, r: &Routing) -> Option<Source> {
         3 => made.map(|m| Source::plain(&m.note, "pressure", 0.0, 1.0, &format!("{} poly aftertouch", m.letter))),
         4 => core("aftertouch", 0.0, 1.0, "Aftertouch"),
         5 => core("pitch bend", -1.0, 1.0, "Pitch bend"),
+        // One scene alone has the patch's note per voice, so what is for all voices is a controller.
+        6 if b.alone => Some(controller(b, 1, "Mod wheel")),
         6 => core("mod wheel", 0.0, 1.0, "Mod wheel"),
         7..=14 => {
             let m = (r.source - 7) as usize;
@@ -455,7 +473,7 @@ fn source(b: &mut Builder, r: &Routing) -> Option<Source> {
                 Some((name, _)) => name.clone(),
                 None => {
                     let name = m.name("Alternate");
-                    b.add("alternator", &name, Some(&m.flow));
+                    b.add("alternator", &name, m.within());
                     b.sources.insert(key, (name.clone(), "step".into()));
                     name
                 }
@@ -473,6 +491,7 @@ fn source(b: &mut Builder, r: &Routing) -> Option<Source> {
         }
         35 => Some(controller(b, 2, "Breath")),
         36 => Some(controller(b, 11, "Expression")),
+        37 if b.alone => Some(controller(b, 64, "Sustain")),
         37 => core("pedal", 0.0, 1.0, "Sustain"),
         _ => None,
     }

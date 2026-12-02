@@ -49,7 +49,7 @@ pub(super) fn make(b: &mut Builder, s: usize, made: &SceneMade, lfo: usize) -> O
     let name = made.name(&if scene_lfo { format!("S-LFO {}", lfo - 5) } else { format!("LFO {}", lfo + 1) });
     let l = made.letter.to_ascii_lowercase();
     let n = |p: &str| format!("{l}_lfo{lfo}_{p}");
-    b.add("lfo", &name, Some(&made.flow));
+    b.add("lfo", &name, made.within());
     b.sources.insert(key, (name.clone(), "LFO".into()));
     if scene_lfo {
         b.setting(&name, "scene LFO", "on");

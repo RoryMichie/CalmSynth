@@ -51,11 +51,13 @@ The import gives the steps that make the patch (calmsynth_steps::Step, shared wi
 ### 2.1. The scenes
 
 * **Which:** Single plays the active scene; Key Split, Dual, and Channel Split play both. A scene whose Volume is deactivated (Surge's scene mute) is left out.
-* **Each scene** is a flow, "Scene A", with voices of its own (docs/engine/voices.md, section 2.1), so each scene has its own polyphony and glide as Surge's do; its note, renamed "Scene A note", holds them. Within it a flow, "Scene A voice", runs at twice the host's rate (docs/engine/flows.md, section 9): the oscillators, the ring modulators, the noise, the mixer's gains, and the filter block, as Surge runs them, each Surge module skipping its own oversampling there and the scene's sound lowered once where it leaves. The envelopes and LFOs are in the scene's flow outside the voice flow, their modulations into it held.
+* **One scene alone** is made straight in the patch, with no flow (Rory, 3 December 2026; `import::alone`): its note is the patch's own, with Surge's polyphony, glide, and bend range, and its voices are summed by the patch's voice sum, at an amplitude of 1, before the low cut. So it is where one scene is made (Single, or the other muted), the mode is not Key Split, and nothing is routed from the channel's aftertouch or the pitch bend: those two are the patch's note's, and the effects hear them only from a note for all voices, which the patch's is not when it is the scene's. The mod wheel and the sustain pedal, the other sources for all voices, are then MIDI controllers 1 and 64.
+* **Two scenes** are each a flow, "Scene A", with voices of its own (docs/engine/voices.md, section 2.1), so each has its own polyphony and glide as Surge's do; its note, renamed "Scene A note", holds them. A scene's voices are summed where its sound leaves its flow, and the patch's voice sum stays, unheard.
+* **Twice the rate:** an oversampler, "A Oversampler" at 2x (docs/engine/metamodules.md, section 5.1), governs what Surge runs at twice the host's rate: the oscillators, the ring modulators, the noise, the mixer's gains, and the filter block, each Surge module skipping its own oversampling there and the scene's sound lowered once where it leaves them. It was a flow within the scene's, "Scene A voice", before there was the metamodule; the two play the same bits. The envelopes and LFOs are not governed, their modulations held on the way in.
 * **Play mode:** Poly at the patch's Polyphony Limit (Surge's for both scenes together, here each scene's); Mono as mono retriggering, Mono ST as mono with glide (a legato note keeps the voice and its envelopes), Mono FP and Mono ST+FP as mono with glide (said for FP), Latch as poly (said). Portamento above its least (2^v seconds) is the note's glide by time, gliding always as Surge glides after a gap; in poly mode it is smart glide from the last note. Constant rate and a curved portamento are said and made straight in time.
 * **Key Split:** each scene's note plays MIDI notes' keys by its cables, a comparator on each key's pitch letting its gate through below the split key (scene A) or from it up (scene B). Channel Split plays every channel in both.
 * **Pitch bend range:** the up range, as the note's bend range; where the down range differs it is said.
-* **The patch's own note** is made global: the wheel, the pitch bend, channel aftertouch, and the pedal come from it, for the scenes' voices and the effects alike.
+* **The patch's own note,** with two scenes, is made global: the wheel, the pitch bend, channel aftertouch, and the pedal come from it, for the scenes' voices and the effects alike.
 
 ### 2.2. A voice
 
@@ -80,7 +82,7 @@ Surge adds `depth x source` to a parameter's value in the parameter's own units 
 
 * Every parameter an input stands for is a target: the module, the input, and the conversion from Surge's value to the input's (a line, as an extension or a cents scale; 2^v; hertz from semitones; a cube; decibels to a gain).
 * A routing onto a target whose conversion is a line is a modulation from the source, its minimum and maximum the line's slope times the depth times Surge's value of the source at the source's two declared ends: an LFO -1 to 1 (0 to 1 unipolar), an envelope 0 to 1, velocity 0 to 1, keytrack the note's pitch -69 to 58 as Surge's (pitch + scene pitch - root) / 12 octaves.
-* A routing onto a target whose conversion bends multiplies the input by a function of the source, `natural(v + u) / natural(v)`, u the depth times the source: exact for 2^v, hertz, and decibels however many routings there are, and for a cube with one. A cube at rest at 0 takes the routing's u cubed, added.
+* A routing onto a target whose conversion bends multiplies the input by a function of the source, `natural(v + u) / natural(v)`, u the depth times the source: exact for 2^v, hertz, and decibels however many routings there are, and for a cube with one. A cube at rest at 0 takes the routing's u cubed, added. The formula is written plainly (`import::line`, `figures`): its numbers to seven figures, all a Surge float holds, nothing that does nothing ("2 ^ (3.285402 * x)", "x ^ 3", "(0.701767 + 0.189132 * x) ^ 3 - 0.7071075"), held to nothing below only where it goes below, and within a factor of 10^9 only where it would pass it.
 * Sources: the scene's note for velocity, keytrack, poly aftertouch, and random (bipolar and unipolar from its "random"); the patch's note for channel aftertouch, pitch bend, the mod wheel, and the sustain pedal; the envelope XTs; each LFO used as the LFO (import/lfo.rs), a voice LFO per voice and a scene LFO global within its scene, its outputs the LFO, raw wave, and envelope; a macro module for each of Surge's macros used, labelled as Surge's, bipolar where Surge's is, its value in the patch file; MIDI controllers for breath (2), expression (11), and timbre (74); an alternator for Alternate. Release velocity and lowest, highest, and latest key are left out and said.
 * A muted routing is left out and said; a routing onto a part not made (an effect or a filter off, an oscillator unheard) is left out, the parameters listed in one line.
 * LFOs: the shape, deform type, trigger mode, unipolar, rate (2^v Hz; rate off where deactivated), phase (shuffle for the step sequencer, 2v - 1 extended), amplitude, deform, the envelope (off where Delay is deactivated; times 2^v seconds, -8 none; a release at its greatest, Forever, as envelope releases off), tempo sync where Surge's rate or times are synced (for the whole LFO, said where Surge syncs some), the step sequence's steps, loop, and triggers, the MSEG's segments and modes. A voice LFO's step or segment triggers go into the scene's amp and filter envelopes' retrigger inputs, from where each envelope is for a voice per key or a mono voice restarting from its latest, from nothing otherwise; a step sequencer with triggers is made though nothing is routed from it, as Surge runs one. A Formula LFO plays silent, said.
@@ -91,7 +93,7 @@ The tuning (scale and mapping), MPE's per-note bend and timbre, Audio Input osci
 
 ## 3. How it is checked
 
-* **Structure:** surge/tests/import.rs, on the seven presets in surge/tests/data: each scene a flow of its own voices with its voice flow at 2x; the mixer's and the filter block's rests in Surge's units; velocity onto a cutoff a modulation of its depth; an envelope time's routing a function of 2^(depth x source). The arithmetic of the conversions, FM3's ratios, String's and Twist's units, a .wt written and read back, and the effects' units are unit tests in the import's files. The command line's `a_surge_import_built_from_its_steps_is_the_patch_its_batch_makes` builds each of the seven from its steps and from its batch and holds the two patch files equal.
+* **Structure:** surge/tests/import.rs, on the seven presets in surge/tests/data: one scene alone made in the patch and two as flows of their own voices, each with its oversampler at 2x governing the filter block and not the envelopes, the steps ending with the tidying; the mixer's and the filter block's rests in Surge's units; velocity onto a cutoff a modulation of its depth; an envelope time's routing a function of 2^(depth x source). The arithmetic of the conversions, FM3's ratios, String's and Twist's units, a .wt written and read back, and the effects' units are unit tests in the import's files. The command line's `a_surge_import_built_from_its_steps_is_the_patch_its_batch_makes` builds each of the seven from its steps and from its batch and holds the two patch files equal.
 * **Every preset:** all 3,561 presets Surge carries import without a refused step (4 November 2026).
 * **Against Surge:** `surge-host render <preset.fxp> <out.wav>` (the 1.4.0 nightly, by `--plugin`) renders key 60 at velocity 100 for 2 seconds and a 2-second tail; `calmsynth --patch <import> compare --against <out.wav> -n C4:2 --png <file>` renders the import the same way and draws the two spectrograms side by side, Surge left. The verdicts are by the pictures: alike (every partial, its movement, and the envelope as Surge's), close (the same structure, a part a little apart, said), or apart.
 
@@ -111,7 +113,7 @@ Factory presets unless said; checked 4 November 2026.
 | Leads/Triple | LFO vibrato | alike |
 | Leads/Classic Lead 1 | Mono ST+FP, portamento, legacy ladder | close: clicks where the legacy ladder is driven 13 dB hot by the pre-filter gain, gone with the gain at 0; the port's to look at |
 | Plucks/Simple PW | Stereo, PWM by LFO | alike |
-| Sequences/Ripping Sequence | step sequencer, tri-pole | close: a step near the start falls apart; alike with the voice flow at 2x and with it off |
+| Sequences/Ripping Sequence | step sequencer, tri-pole | close: a step near the start falls apart; alike at 2x and with the oversampling off |
 | Brass/Brassy (Buggy Brass) | dual scenes, delay, send reverb | alike |
 | Keys/Artificial 1 | rotary speaker, mod wheel onto it | alike |
 | Keys/DX EP | FM, delay | alike |
@@ -149,9 +151,17 @@ Factory presets unless said; checked 4 November 2026.
 | Mollusk | Reverb 1 | apart: its tail louder in the low end than Surge's, the low cut weaker; the classic reverb's to look at |
 | Leady | ensemble | apart: Surge's short falling tail after release missing |
 
-The voice flow at 2x against off: alike in the pictures for Ripping Sequence (the tri-pole); the filter block's top, said to be a little weaker without the zone, is not told apart at this scale.
+The oversampling at 2x against off (then a flow's, now the oversampler's): alike in the pictures for Ripping Sequence (the tri-pole); the filter block's top, said to be a little weaker without the zone, is not told apart at this scale.
 
-### 3.2. What is left
+### 3.2. Against the import before
+
+The import with the oversampler, the scene alone, and the tidying (docs/engine/tidy.md), against the import before them, on every 6th of the 3,561 presets, 594: each imported both ways, a phrase of two notes and a chord rendered, and the two subtracted (3 December 2026). No import failed; 46.4 modules a preset where there were 54.8; the same to the bit for 208, below -90 dB for 340, and nowhere above -51 dB, with the numbers of the formulas as they were. Three things were found:
+
+* Where one key's release and the next's press fall on the same sample, a flow's note and the patch's order the two differently, and a scene made alone follows the patch's: 10 of 297 presets were 40 to 60 dB apart for the moment of the change with notes end to end, and none with 50 ms between them. Which order is right is not settled (docs/bugs/release-and-press-on-one-sample.md).
+* A few presets differ from the second note on, below -51 dB: what a voice draws for itself, drift and random phase, where the second note has another voice's number.
+* The formulas' seven figures move a level by a part in ten million, which a patch with feedback through a distortion makes much of: Cybersoda's Perc 9 is 31 dB under itself apart, and the same to the bit with the figures as they were. Five of 594 are 20 to 28 dB apart so, at the same level.
+
+### 3.3. What is left
 
 * The legacy ladder driven hot clicks (Classic Lead 1); the classic reverb's low end (Mollusk); the ensemble's release tail (Leady): the ports', not the import's.
 * The Convolution's impulse response, kept packed in the patch's arbitrary block, is not read.

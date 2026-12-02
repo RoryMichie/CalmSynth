@@ -1,8 +1,8 @@
 //! A scene's sources: its three oscillators as the SXT oscillator of each slot's type, FM between
 //! them at the scene's FM depth, the ring modulators as the combinator, the noise as the SXT
 //! noise, and the mixer, each source's level, mute, solo, and route as a gain into the filter
-//! block's two inputs with the pre-filter gain. All within the scene's voice flow, at twice the
-//! host's rate, per voice.
+//! block's two inputs with the pre-filter gain. All governed by the scene's oversampler, at twice
+//! the host's rate, per voice.
 
 use super::{Builder, Conv, SceneMade, number, option};
 use crate::patch::{OSC_TYPES, Param, WTF_INT16, WTF_IS_SAMPLE, Wavetable};
@@ -83,7 +83,7 @@ pub(super) fn scene(b: &mut Builder, s: usize, made: &SceneMade, block: &str) {
     let pfg = format!("{l}_level_pfg");
     let routes = |b: &mut Builder, src: &str, from: &str, gain_param: Option<String>| {
         let g = made.name(&format!("{} level", label(src)));
-        b.add("gain", &g, Some(&made.voice));
+        b.add_fast("gain", &g, made);
         if let Some(param) = gain_param {
             b.target(&param, &g, "amplitude", Conv::Cube);
         }
@@ -117,7 +117,7 @@ pub(super) fn scene(b: &mut Builder, s: usize, made: &SceneMade, block: &str) {
         let (a, c) = if k == 3 { (0, 1) } else { (1, 2) };
         let (Some(one), Some(two)) = (oscs[a].clone(), oscs[c].clone()) else { continue };
         let name = made.name(if k == 3 { "Ring 1x2" } else { "Ring 2x3" });
-        b.add("combinator", &name, Some(&made.voice));
+        b.add_fast("combinator", &name, made);
         let mode = sv.param(&format!("level_{src}")).deform_type.clamp(0, 12) as usize;
         b.setting(&name, "mode", &option("combinator", &[], "mode", mode));
         b.connect(&one, "audio", &name, "audio 1");
@@ -127,7 +127,7 @@ pub(super) fn scene(b: &mut Builder, s: usize, made: &SceneMade, block: &str) {
     }
     if heard("noise") {
         let name = made.name("Noise");
-        b.add("noise xt", &name, Some(&made.voice));
+        b.add_fast("noise xt", &name, made);
         let deform = sv.param("noisecol").deform_type;
         b.setting(&name, "generator", &option("noise xt", &[], "generator", usize::from(deform & 2 != 0)));
         b.setting(&name, "stereo", if wide && deform & 1 == 0 { "on" } else { "off" });
@@ -217,7 +217,7 @@ fn osc(b: &mut Builder, s: usize, made: &SceneMade, o: usize, wide: bool, fm_rou
         b.say(format!("{name}: Surge's {type_name} oscillator {why}; left out."));
         return None;
     };
-    b.add(key, &name, Some(&made.voice));
+    b.add_fast(key, &name, made);
     let (base, keytrack) = pitch_base(b, s, o);
     b.setting(&name, "key tracking", if keytrack { "1" } else { "0" });
     // The oscillator's own pitch, 7 semitones either way, 84 extended; the scene's pitch and

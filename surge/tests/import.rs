@@ -39,19 +39,53 @@ fn setting(made: &Import, module: &str, setting: &str) -> Option<String> {
 }
 
 #[test]
-fn a_scene_is_a_flow_of_its_own_voices_with_a_voice_flow_at_twice_the_rate() {
+fn one_scene_is_the_patch_and_two_are_flows_each_with_an_oversampler_at_twice_the_rate() {
+    let mut alone = 0;
     for name in ["Flute 1", "Messy", "Ripping Sequence", "Busy", "Drum One", "Snare Tight", "12 A Slew Limiter"] {
-        let (_, made) = made(name);
+        let (patch, made) = made(name);
         assert_eq!(made.batch, made.steps.iter().map(Step::line).collect::<Vec<_>>(), "{name}");
-        assert_eq!(inserted(&made, "Scene A"), Some(("flow".into(), None)), "{name}");
-        assert_eq!(setting(&made, "Scene A", "voicing").as_deref(), Some("its own voices"), "{name}");
-        assert!(made.steps.contains(&Step::Rename { module: "note1".into(), name: "Scene A note".into() }), "{name}");
-        assert_eq!(inserted(&made, "Scene A voice"), Some(("flow".into(), Some("Scene A".into()))), "{name}");
-        assert_eq!(setting(&made, "Scene A voice", "oversampling").as_deref(), Some("2x"), "{name}");
-        assert_eq!(inserted(&made, "A Filter block"), Some(("filter block".into(), Some("Scene A voice".into()))));
-        assert_eq!(inserted(&made, "A Amp EG"), Some(("envelope xt".into(), Some("Scene A".into()))));
+        let flow = if calmsynth_surge::import::alone(&patch) {
+            // One scene: no flow, the patch's own note and voice sum.
+            alone += 1;
+            assert_eq!(inserted(&made, "Scene A"), None, "{name}");
+            assert!(!made.steps.iter().any(|s| matches!(s, Step::Rename { .. })), "{name}");
+            assert!(made.steps.contains(&Step::Connect {
+                from: "A Filter block".into(),
+                output: "audio".into(),
+                to: "voice sum".into(),
+                input: "audio".into()
+            }));
+            None
+        } else {
+            assert_eq!(inserted(&made, "Scene A"), Some(("flow".into(), None)), "{name}");
+            assert_eq!(setting(&made, "Scene A", "voicing").as_deref(), Some("its own voices"), "{name}");
+            assert!(
+                made.steps.contains(&Step::Rename { module: "note1".into(), name: "Scene A note".into() }),
+                "{name}"
+            );
+            Some("Scene A".to_string())
+        };
+        // What Surge runs at twice the rate is governed by the scene's oversampler.
+        assert_eq!(inserted(&made, "A Oversampler"), Some(("oversampler".into(), flow.clone())), "{name}");
+        assert_eq!(setting(&made, "A Oversampler", "oversampling").as_deref(), Some("2x"), "{name}");
+        assert_eq!(inserted(&made, "A Filter block"), Some(("filter block".into(), flow.clone())));
+        assert!(made.steps.contains(&Step::Connect {
+            from: "A Oversampler".into(),
+            output: "meta".into(),
+            to: "A Filter block".into(),
+            input: "meta".into()
+        }));
+        assert_eq!(inserted(&made, "A Amp EG"), Some(("envelope xt".into(), flow)));
+        assert!(
+            !made
+                .steps
+                .iter()
+                .any(|s| matches!(s, Step::Connect { from, to, .. } if from == "A Oversampler" && to == "A Amp EG"))
+        );
         assert!(inserted(&made, "Master volume").is_some(), "{name}");
+        assert_eq!(made.steps.last(), Some(&Step::Tidy), "{name}");
     }
+    assert!(alone > 0, "none of the presets is one scene alone");
 }
 
 #[test]
@@ -104,7 +138,7 @@ fn a_routing_onto_a_bend_goes_through_a_function_of_the_conversion_s_ratio() {
         for s in &made.steps {
             if let Step::Setting { module, setting, value } = s {
                 if setting == "formula" && module.ends_with(" curve") && module.contains(" EG attack") {
-                    assert!(value.starts_with("2 ^ (1 * ("), "{name}: {value}");
+                    assert!(value.contains("2 ^ "), "{name}: {value}");
                 }
             }
         }

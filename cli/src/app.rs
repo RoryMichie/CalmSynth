@@ -1527,6 +1527,13 @@ fn build(session: &mut FileSession, steps: &[calmsynth_steps::Step]) -> Result<(
                         .collect();
                 }
             }
+            // A metamodule's meta output to a module's meta input: it governs the module.
+            Step::Connect { from, output, to, input }
+                if output.eq_ignore_ascii_case("meta") && input.eq_ignore_ascii_case("meta") =>
+            {
+                let (from, to) = (find(&names, from).map_err(failed)?, find(&names, to).map_err(failed)?);
+                made(session, Command::Govern { from, to })?;
+            }
             Step::Connect { from, output, to, input } => {
                 let (from, to) = (find(&names, from).map_err(failed)?, find(&names, to).map_err(failed)?);
                 let from = End { module: from, port: port(session, from, output, false).map_err(failed)? };

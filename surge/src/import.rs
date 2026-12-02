@@ -3,12 +3,17 @@
 //! a report of what was made of each part and what was stood in for or left out.
 //! docs/cli/import-surge.md says what is made; docs/surge.md, sections 5 and 6, the plan.
 //!
-//! Each scene in use is a flow with voices of its own ("Scene A"), its note's polyphony, glide,
-//! and bend range Surge's; within it a flow at twice the host's rate ("Scene A voice") holds the
-//! oscillators, the mixer's gains, and the filter block, as Surge runs them, and the scene's
-//! envelopes and LFOs sit beside it. The voices are summed where the scene's sound leaves its flow,
-//! into the scene's low cut and hard clip, its inserts, and the mix, with the sends, the global
-//! effects, the master volume, and the master hard clip after.
+//! One scene alone is made straight in the patch, its note the patch's and its voices summed by
+//! the patch's voice sum (`alone`); two are each a flow with voices of its own ("Scene A"), summed
+//! where the scene's sound leaves its flow. Either way the note has Surge's polyphony, glide, and
+//! bend range, and an oversampler at 2x ("A Oversampler") governs the oscillators, the mixer's
+//! gains, and the filter block, as Surge runs them at twice the host's rate, the scene's envelopes
+//! and LFOs beside them. After the voices come the scene's low cut and hard clip, its inserts, and
+//! the mix, with the sends, the global effects, the master volume, and the master hard clip.
+//!
+//! Every level is made as a gain where Surge has one, and the last step tidies the patch
+//! (calmsynth_editing::tidy, docs/engine/tidy.md), which folds each into the minimixer of the
+//! module it trims and takes out those at rest.
 //!
 //! Every parameter that an input stands for is a `Target`: the module, the input, and how Surge's
 //! value becomes the input's (`Conv`). Rests are set through it, and so is every routing
@@ -26,6 +31,33 @@ use std::collections::{BTreeMap, BTreeSet};
 use std::path::{Path, PathBuf};
 
 pub use calmsynth_steps::number;
+
+/// A number as a formula has it: to seven figures, all a Surge parameter's float holds, so that
+/// 0.08571399748325348 is 0.085714.
+pub fn figures(v: f64) -> String {
+    if v == 0.0 || !v.is_finite() {
+        return number(v);
+    }
+    let scale = 10f64.powi(6 - v.abs().log10().floor() as i32);
+    number((v * scale).round() / scale)
+}
+
+/// `a + c x` as a formula has it, with nothing that does nothing: "x", "0.5 * x", "0.2 - 3 * x".
+pub fn line(a: f64, c: f64) -> String {
+    let (a, c) = (figures(a).parse::<f64>().unwrap_or(a), figures(c).parse::<f64>().unwrap_or(c));
+    let slope = match c.abs() {
+        0.0 => String::new(),
+        1.0 => "x".to_string(),
+        steep => format!("{} * x", figures(steep)),
+    };
+    match (a == 0.0, slope.is_empty(), c < 0.0) {
+        (_, true, _) => figures(a),
+        (true, false, false) => slope,
+        (true, false, true) => format!("-{slope}"),
+        (false, false, false) => format!("{} + {slope}", figures(a)),
+        (false, false, true) => format!("{} - {slope}", figures(a)),
+    }
+}
 
 /// Where Surge keeps its wavetables, and a folder for the files an import writes.
 pub struct Places {
@@ -102,10 +134,11 @@ impl Conv {
     fn ratio_formula(self, rest: f64) -> Option<String> {
         match self {
             Conv::Line(..) => None,
-            Conv::Exp2(scale) => Some(format!("2 ^ ({} * u)", number(scale))),
-            Conv::Hertz => Some("2 ^ (u / 12)".into()),
-            Conv::Gain => Some("10 ^ (u / 20)".into()),
-            Conv::Cube if rest > 1e-6 => Some(format!("(max({} + u, 0) / {}) ^ 3", number(rest), number(rest))),
+            Conv::Exp2(scale) if scale == 1.0 => Some("2 ^ (u)".into()),
+            Conv::Exp2(scale) => Some(format!("2 ^ ({} * (u))", figures(scale))),
+            Conv::Hertz => Some("2 ^ ((u) / 12)".into()),
+            Conv::Gain => Some("10 ^ ((u) / 20)".into()),
+            Conv::Cube if rest > 1e-6 => Some(format!("(max({} + (u), 0) / {}) ^ 3", figures(rest), figures(rest))),
             Conv::Cube => None,
         }
     }
@@ -170,7 +203,7 @@ pub(crate) struct Builder<'a> {
     names: BTreeSet<String>,
     /// Every input a parameter sets, by the parameter's place.
     pub targets: BTreeMap<usize, Vec<Target>>,
-    /// Each scene made: its flow, its voice flow, and its note.
+    /// Each scene made: its flow where it has one, its oversampler, and its note.
     pub scenes: [Option<SceneMade>; 2],
     /// The modulators made for routings, by a key of their source: (module, output).
     pub sources: BTreeMap<String, (String, String)>,
@@ -178,13 +211,18 @@ pub(crate) struct Builder<'a> {
     pub written: usize,
     /// The oscillators made that take FM.
     pub fm_capable: BTreeSet<String>,
+    /// Whether one scene alone plays, made straight in the patch with the patch's own note and
+    /// voice sum, with no flow (`alone`).
+    pub alone: bool,
 }
 
 #[derive(Clone, Debug)]
 pub(crate) struct SceneMade {
     pub letter: char,
-    pub flow: String,
-    pub voice: String,
+    /// The scene's flow, of its own voices, where two scenes play; one scene alone is the patch.
+    pub flow: Option<String>,
+    /// The oversampler that governs what Surge runs at twice the rate.
+    pub over: String,
     pub note: String,
 }
 
@@ -192,6 +230,11 @@ impl SceneMade {
     /// A module of this scene's called so: "A Osc 1".
     pub fn name(&self, part: &str) -> String {
         format!("{} {part}", self.letter)
+    }
+
+    /// The flow a module of the scene's is made in, where it has one.
+    pub fn within(&self) -> Option<&str> {
+        self.flow.as_deref()
     }
 }
 
@@ -216,6 +259,13 @@ impl<'a> Builder<'a> {
         };
         self.step(step);
         self.names.insert(name.to_lowercase());
+    }
+
+    /// Inserts a module of a scene's voice that Surge runs at twice the host's rate, an oscillator,
+    /// a ring, the noise, a mixer's gain, or the filter block: governed by the scene's oversampler.
+    pub fn add_fast(&mut self, kind: &str, name: &str, made: &SceneMade) {
+        self.add(kind, name, made.within());
+        self.connect(&made.over, "meta", name, "meta");
     }
 
     pub fn voicing(&mut self, module: &str, per_voice: bool) {
@@ -305,6 +355,7 @@ pub fn import(patch: &Patch, places: &Places) -> Import {
         sources: BTreeMap::new(),
         written: 0,
         fm_capable: BTreeSet::new(),
+        alone: alone(patch),
     };
     b.build();
     // Surge keeps a bipolar macro's value as what it gives out, -1 to 1 (it saves the target and
@@ -345,6 +396,18 @@ pub fn scenes_played(patch: &Patch) -> Vec<usize> {
     }
 }
 
+/// Whether the patch is one scene and nothing more, and so made with no flow: one scene made
+/// (the other not played, or muted), not a key split, and nothing routed from the channel's
+/// aftertouch or the pitch bend, which are the patch's own note's and are heard by the effects
+/// only from a note for all voices. With a flow the scene has a note of its own for its voices and
+/// the patch's is for all voices; alone, the patch's note is the scene's, per voice, and the mod
+/// wheel and the pedal, the other sources for all voices, are MIDI controllers.
+pub fn alone(patch: &Patch) -> bool {
+    let made = scenes_played(patch).into_iter().filter(|&s| !patch.scene(s).param("volume").deactivated).count();
+    let split = patch.param("scenemode").is_some_and(|p| p.value.i() == 1);
+    made == 1 && !split && !patch.routings.iter().any(|r| r.source == 4 || r.source == 5)
+}
+
 impl Builder<'_> {
     fn build(&mut self) {
         let patch = self.patch;
@@ -357,12 +420,17 @@ impl Builder<'_> {
         };
         self.step(Step::Author(author));
         self.say(format!("\"{name}\", a Surge XT patch of revision {}.", patch.revision));
-        // The saw patch's oscillator goes; the voice sum stays, unheard, as every patch has one.
+        // The saw patch's oscillator goes. Two scenes each sum their own voices where their flows
+        // end, and the voice sum stays, unheard, as every patch has one; one scene's are summed by it.
         self.step(Step::Remove("waves1".into()));
         self.step(Step::Disconnect { from: "voice sum".into(), to: "master".into() });
-        // The patch's own note is for all voices: the wheels, the pressures, and the pedal, as
-        // Surge's scene-level sources are, heard by the scenes' voices and the effects alike.
-        self.voicing("note", false);
+        if self.alone {
+            self.set("voice sum", "amplitude", 1.0);
+        } else {
+            // The patch's own note is for all voices: the wheels, the pressures, and the pedal, as
+            // Surge's scene-level sources are, heard by the scenes' voices and the effects alike.
+            self.voicing("note", false);
+        }
 
         if patch.tuning.as_ref().is_some_and(|t| !t.scale.trim().is_empty() || !t.mapping.trim().is_empty()) {
             self.say("Tuning: the patch's scale and keyboard mapping are left out; it plays in equal temperament.");
@@ -406,20 +474,27 @@ impl Builder<'_> {
             self.say(format!("Scene {letter}: muted in Surge, left out."));
             return None;
         }
-        let flow = format!("Scene {letter}");
-        self.add("flow", &flow, None);
-        self.setting(&flow, "voicing", "its own voices");
-        let note = format!("Scene {letter} note");
-        // The note a flow given voices of its own makes is the first free "noteN": "note1", as
-        // the last scene's was renamed.
-        self.step(Step::Rename { module: "note1".into(), name: note.clone() });
-        self.names.insert(note.to_lowercase());
-        let voice = format!("Scene {letter} voice");
-        self.add("flow", &voice, Some(&flow));
+        // Two scenes are each a flow with voices of its own; one alone is the patch, its note the
+        // patch's.
+        let (flow, note) = if self.alone {
+            (None, "note".to_string())
+        } else {
+            let flow = format!("Scene {letter}");
+            self.add("flow", &flow, None);
+            self.setting(&flow, "voicing", "its own voices");
+            let note = format!("Scene {letter} note");
+            // The note a flow given voices of its own makes is the first free "noteN": "note1", as
+            // the last scene's was renamed.
+            self.step(Step::Rename { module: "note1".into(), name: note.clone() });
+            self.names.insert(note.to_lowercase());
+            (Some(flow), note)
+        };
         // Surge runs a voice from its oscillators to its filter block's output at twice the
-        // host's rate: so does the voice flow.
-        self.setting(&voice, "oversampling", "2x");
-        let made = SceneMade { letter, flow: flow.clone(), voice: voice.clone(), note: note.clone() };
+        // host's rate: an oversampler governs them (docs/engine/metamodules.md, section 5.1).
+        let over = format!("{letter} Oversampler");
+        self.add("oversampler", &over, flow.as_deref());
+        self.setting(&over, "oversampling", "2x");
+        let made = SceneMade { letter, flow, over, note };
         self.scenes[s] = Some(made.clone());
         self.voices(s, &made);
         if self.p("scenemode").value.i() == 1 {
@@ -427,11 +502,16 @@ impl Builder<'_> {
         }
 
         let block = made.name("Filter block");
-        self.add("filter block", &block, Some(&voice));
+        self.add_fast("filter block", &block, &made);
         oscillators::scene(self, s, &made, &block);
         self.filter_block(s, &made, &block);
-        // After the voices: the low cut, the hard clip, the inserts.
+        // After the voices: the low cut, the hard clip, the inserts. One scene alone is summed by
+        // the patch's voice sum, at an amplitude of 1.
         let mut last = (block.clone(), "audio".to_string());
+        if self.alone {
+            self.connect(&block, "audio", "voice sum", "audio");
+            last = ("voice sum".into(), "audio".into());
+        }
         if !sv.param("lowcut").deactivated {
             let cut = made.name("Low cut");
             self.add("low cut", &cut, None);
@@ -527,7 +607,7 @@ impl Builder<'_> {
         let key = self.p("splitkey").value.i() as f64;
         let edge = key - 69.0 - 0.5;
         let compare = made.name("Key split");
-        self.add("comparator", &compare, Some(&made.flow));
+        self.add("comparator", &compare, made.within());
         self.setting(&compare, "hysteresis", "0");
         if s == 0 {
             self.set(&compare, "a", edge);
@@ -537,7 +617,7 @@ impl Builder<'_> {
             self.set(&compare, "b", edge);
         }
         let gate = made.name("Split gate");
-        self.add("gain", &gate, Some(&made.flow));
+        self.add("gain", &gate, made.within());
         self.connect("MIDI notes", "gate", &gate, "audio");
         let name = self.fresh(&format!("{compare} to gate"));
         self.modulate(&compare, "out", &gate, "amplitude", 0.0, 1.0, &name);
@@ -662,7 +742,7 @@ impl Builder<'_> {
             // Gain times 10^(velsense (1 - velocity) / 20).
             let f = format!("{} velocity to gain", made.letter);
             let formula = format!("10 ^ ({} * (1 - x) / 20)", number(velsense));
-            self.function(&f, &formula, Some(&made.flow));
+            self.function(&f, &formula, made.within());
             let at = |x: f64| 10f64.powf(velsense * (1.0 - x) / 20.0);
             let name = self.fresh(&format!("{f} in"));
             self.modulate(&made.note, "velocity", &f, "x", 0.0, 1.0, &name);
@@ -688,7 +768,7 @@ impl Builder<'_> {
         let ev = self.patch.scene(s).env(which);
         let l = made.letter.to_ascii_lowercase();
         let n = |p: &str| format!("{l}_env{}_{p}", which + 1);
-        self.add("envelope xt", name, Some(&made.flow));
+        self.add("envelope xt", name, made.within());
         let analog = ev.param("mode").value.i() == 1;
         self.setting(name, "mode", if analog { "analog" } else { "digital" });
         if !analog {
