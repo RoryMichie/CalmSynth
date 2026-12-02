@@ -256,6 +256,8 @@ The dialog can play each file as you move onto it, so you can hear a patch befor
 
 The preview plays through the instance's track, so you hear nothing if that track is muted in your host. Your settings are remembered.
 
+The preview also works in the dialog's search. Press Ctrl+F, type part of a name, and move through the results: each one plays, and the same keys change the level and the octave.
+
 The file dialog of From a patch (section 2.3.1) previews patches in the same way, with the same keys.
 
 When you open a patch, the instance keeps its own name and its velocity add. If the patch was saved by an older version of CalmSynth, it is updated as it opens.

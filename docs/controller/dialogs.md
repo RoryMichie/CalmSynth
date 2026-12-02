@@ -139,6 +139,8 @@ A new modulation starts at the depth its input declares (audible but modest, in 
 
 The preview comes through the instance's track, so a track muted in the host previews nothing.
 
+The dialog's Find, Ctrl+F, previews the file under its own cursor while it is open, with the same keys, and the pane's again once it has closed (Rory, 3 December 2026; Lightspeed's `DirectoryPane.FindCursorMoved`, `Finding`, and `FindCommands`). A result picked is then under the pane's cursor, and is not begun again.
+
 The file dialog of From a patch, in every insert's dialog and Replace's, previews the same way, with the same keys and settings (Rory, 3 December 2026: "autopreview doesn't work in control+f, which I think it should"; `PickPatch`). A flow file is not previewed: the plugin's `preview` plays patches, presets, and sysex.
 
 **Initialize, Ctrl+N**: the init patch replaces the instance's as Open patch's file does (`initialize`), keeping the instance's name and velocity add; with no init patch set, the default wavetable sine. Where the patch is unsaved (the patch message's `unsaved`), it asks first, "Initialize? Unsaved changes are lost.", Yes and No, as nothing undoes it. Where the init patch cannot be read, the sine is loaded and "Error while loading init patch; using default wavetable sine instead." is said.

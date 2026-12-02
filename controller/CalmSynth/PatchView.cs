@@ -4043,6 +4043,10 @@ internal sealed partial class PatchView(
     {
         private DirectoryPane? _pane;
         private string? _heard;
+        /// <summary>The file under the cursor in the dialog's Find, Ctrl+F,
+        /// while that is open: previewed in place of the pane's, with the
+        /// same keys (Rory, 3 December 2026).</summary>
+        private string? _found;
 
         private int Level
         {
@@ -4063,13 +4067,22 @@ internal sealed partial class PatchView(
             _pane = pane;
             pane.Changed += () => Hear();
             pane.DirectoryChanged += _ => Hear();
-            void Add(string name, Key key, Action execute) => pane.Commands.Add(new Lightspeed.Core.Command
+            pane.FindCursorMoved += found =>
             {
-                Name = name,
-                Category = "Preview",
-                Binding = KeyCombo.WithCtrl(key),
-                Execute = execute,
-            });
+                _found = found;
+                Hear();
+            };
+            void Add(string name, Key key, Action execute)
+            {
+                foreach (var commands in new[] { pane.Commands, pane.FindCommands })
+                    commands.Add(new Lightspeed.Core.Command
+                    {
+                        Name = name,
+                        Category = "Preview",
+                        Binding = KeyCombo.WithCtrl(key),
+                        Execute = execute,
+                    });
+            }
             Add("Preview louder", Key.Up, () => Louder(1));
             Add("Preview quieter", Key.Down, () => Louder(-1));
             Add("Preview octave up", Key.Right, () => Higher(1));
@@ -4079,11 +4092,18 @@ internal sealed partial class PatchView(
 
         /// <summary>The file under the cursor, where it is one that opens
         /// and the preview is not off.</summary>
-        private string? Under() =>
-            Level > 0 && _pane?.SelectedItem is { IsDirectory: false } entry
-            && Path.GetExtension(entry.Name).ToLowerInvariant() is Extension or ".fxp" or ".syx"
-                ? _pane.FullPathOf(entry)
+        private string? Under()
+        {
+            var path = _pane switch
+            {
+                { Finding: true } => _found,
+                { SelectedItem: { IsDirectory: false } entry } => _pane.FullPathOf(entry),
+                _ => null,
+            };
+            return Level > 0 && path is not null && Path.GetExtension(path).ToLowerInvariant() is Extension or ".fxp" or ".syx"
+                ? path
                 : null;
+        }
 
         private void Hear(bool again = false)
         {

@@ -2054,6 +2054,49 @@ public sealed partial class PatchTreeTests
         Assert.Equal(4, settings.PreviewOctave);
     }
 
+    /// <summary>The dialog's Find, Ctrl+F, previews the file under its
+    /// cursor with the same keys, and the pane's again once it has closed
+    /// (Rory, 3 December 2026).</summary>
+    [Fact]
+    public void TheOpenDialogsFindPreviewsTheFileUnderItsCursor()
+    {
+        using var sandbox = new IndexSandbox();
+        var bass = sandbox.File("Bass.calmsynth", "");
+        var lead = sandbox.File("Lead.fxp", "");
+        Poll.Until(() => sandbox.Index.Lookup(lead) == Lightspeed.Core.PathState.File, "the index to see the files");
+        var link = new FakeLink();
+        using var ui = new ShellTestUi(CalmSynthProgram.Create(() => link, sandbox.Index));
+        ui.Spawn(CalmSynthProgram.ProgramName);
+        var settings = ui.Shell.Settings.Get("calmsynth", CalmSynthJsonContext.Default.CalmSynthSettings);
+        settings.PatchFolder = sandbox.Root;
+        settings.Browsed = null;
+        settings.PreviewLevel = 1;
+        link.Heard.Enqueue(new LinkEvent.Arrived(1,
+            new Hello(Framing.Version, "CalmSynth", "0.1.0", "a", "Bass", [new Kind("lfo", "LFO", ["modulators"], "An LFO.")])));
+        link.Heard.Enqueue(new LinkEvent.Patched(1, new PatchMessage(0, ThePatch())));
+        ui.Wait(50);
+        ui.Press("tab");
+        ui.Press("ctrl+o");
+        Assert.Equal(new Preview(bass, 1, 48, 0.0631f), link.Sent[^1]);
+        // Find open and nothing under its cursor: what was sounding stops.
+        ui.Press("ctrl+f");
+        Assert.Equal(new StopPreview(), link.Sent[^1]);
+        ui.Type("Lead");
+        ui.UntilHeard(heard => heard.Contains("complete"), "the find result");
+        Assert.Equal(new Preview(lead, 1, 48, 0.0631f), link.Sent[^1]);
+        ui.Press("ctrl+up");
+        ui.Expect("Preview -12 dB");
+        Assert.Equal(new SetPreviewGain(0.2512f), link.Sent[^1]);
+        ui.Press("ctrl+right");
+        ui.Expect("Octave 4");
+        Assert.Equal(new Preview(lead, 1, 60, 0.2512f), link.Sent[^1]);
+        // Picked, the pane's cursor is on it, and it is not begun again.
+        var sent = link.Sent.Count;
+        ui.Press("enter");
+        ui.Wait(50);
+        Assert.Equal(sent, link.Sent.Count);
+    }
+
     private static (ShellTestUi, FakeLink, string) Imported(params string[] presets)
     {
         var folder = Path.Combine(Path.GetTempPath(), $"calmsynth-step-{Environment.ProcessId}-{Guid.NewGuid():N}");
