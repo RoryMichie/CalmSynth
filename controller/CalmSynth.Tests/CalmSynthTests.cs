@@ -2514,12 +2514,12 @@ public sealed partial class PatchTreeTests
         ui.Wait(50);
         ui.Press("tab");
         // The note first; then each module after what feeds it, its sound before its
-        // modulators; the probe and the delay, which lead nowhere but back, below what feeds
+        // modulators, the oscillator made first, VA2, before the other; the probe and the delay, which lead nowhere but back, below what feeds
         // them; and the LFO nothing is connected to at the bottom.
         ui.Expect("Bass tree view note (1)");
         foreach (var root in new[]
                  {
-                     "VA1 (4)", "VA2 (4)", "env2 (4)", "filter1 (4)", "probe1 (3)", "env1 (4)", "gain1 (4)",
+                     "VA2 (4)", "VA1 (4)", "env2 (4)", "filter1 (4)", "probe1 (3)", "env1 (4)", "gain1 (4)",
                      "delay1 (4)", "voice sum (3)", "output (2)", "free lfo1 (4)",
                  })
         {
@@ -2551,7 +2551,7 @@ public sealed partial class PatchTreeTests
         using var _ui = ui;
         // The oscillators, the filter, and the delay, an effect; not the gain, the envelopes,
         // or the probe; and the LFO nothing is connected to in lonely.
-        foreach (var root in new[] { "VA1 (4)", "VA2 (4)", "filter1 (4)", "delay1 (4)", "voice sum (3)", "output (2)", "lonely (1)" })
+        foreach (var root in new[] { "VA2 (4)", "VA1 (4)", "filter1 (4)", "delay1 (4)", "voice sum (3)", "output (2)", "lonely (1)" })
         {
             ui.Press("down");
             ui.Expect(root);
@@ -2564,7 +2564,7 @@ public sealed partial class PatchTreeTests
         ui.Press("f8");
         ui.Expect("Everything.", "note (1)");
         ui.Press("down");
-        ui.Expect("VA1 (4)");
+        ui.Expect("VA2 (4)");
         ui.Press("down");
         ui.Press("down");
         ui.Expect("env2 (4)");
@@ -2669,9 +2669,9 @@ public sealed partial class PatchTreeTests
         ui.Wait(50);
         ui.ExpectNoSpeech();
         ui.Press("down");
-        ui.Expect("VA1 (4)");
-        ui.Press("down");
         ui.Expect("VA2 (4)");
+        ui.Press("down");
+        ui.Expect("VA1 (4)");
         ui.Press("up");
         ui.Press("up");
         ui.Press("up");
@@ -2691,6 +2691,22 @@ public sealed partial class PatchTreeTests
         var links = connections.Select((c, i) =>
             new PatchLink((uint)i, new End(c.From, 0), new End(c.To, c.Port), Combines.Adds, false, null, 0, 0)).ToList();
         return string.Join(", ", PatchView.Ordered(modules, links, new Dictionary<uint, PatchLink>()).Select(m => m.Name));
+    }
+
+    [Fact]
+    public void TheFirstMadeOscillatorsChainIsFirstWhicheverWasConnectedFirst()
+    {
+        Module[] modules =
+        [
+            Shaped(1, "osc a", "oscillator"), Shaped(2, "osc b", "oscillator"), Shaped(3, "gain a"), Shaped(4, "gain b"),
+            Shaped(5, "filter", "filter"), Shaped(6, "output", "output"),
+        ];
+        // Osc b's gain into the filter before osc a's, and osc b past the filter to the output
+        // before the filter is.
+        Assert.Equal("osc a, osc b, gain a, gain b, filter, output",
+            Rows(modules, (4, 5, 0), (3, 5, 0), (5, 6, 0), (2, 4, 0), (1, 3, 0)));
+        Assert.Equal("osc a, osc b, gain a, filter, output",
+            Rows([.. modules.Where(m => m.Id != 4)], (2, 6, 0), (5, 6, 0), (3, 5, 0), (1, 3, 0)));
     }
 
     [Fact]

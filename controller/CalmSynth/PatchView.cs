@@ -1560,8 +1560,33 @@ internal sealed partial class PatchView(
             var parameter = to.Port < target.Inputs.Count && !target.Inputs[(int)to.Port].Audio;
             mine.Add((parameter, to.Port, link.Connection, link.From.Module));
         }
+        // Sounds into one input are in the order of where they begin (Rory, 3
+        // December 2026: "sometimes, osc b can come before osc a"): each by
+        // the first made of the modules nothing sounds into that it carries
+        // the sound of, so that osc A's chain is walked before osc B's
+        // whichever was connected first, here or further down.
+        var onward = new Dictionary<uint, List<uint>>();
+        var begins = shown.ToDictionary(module => module.Id, module => module.Id);
+        foreach (var (to, mine) in feeders)
+            foreach (var feeder in mine.Where(feeder => !feeder.Parameter))
+            {
+                begins[to] = uint.MaxValue;
+                if (!onward.TryGetValue(feeder.From, out var its))
+                    onward[feeder.From] = its = [];
+                its.Add(to);
+            }
+        var carrying = new Queue<uint>(shown.Select(module => module.Id).Where(id => begins[id] != uint.MaxValue));
+        while (carrying.TryDequeue(out var from))
+            foreach (var to in onward.GetValueOrDefault(from) ?? [])
+                if (begins[from] < begins[to])
+                {
+                    begins[to] = begins[from];
+                    carrying.Enqueue(to);
+                }
         foreach (var mine in feeders.Values)
-            mine.Sort();
+            mine.Sort((a, b) =>
+                (a.Parameter, a.Port, a.Parameter ? 0 : begins[a.From], a.Connection, a.From).CompareTo(
+                    (b.Parameter, b.Port, b.Parameter ? 0 : begins[b.From], b.Connection, b.From)));
 
         // After everything that feeds it, from `start` back; without
         // recursion, as a patch may be a chain of thousands.
@@ -3090,15 +3115,18 @@ internal sealed partial class PatchView(
             app.Announce("Files cannot be browsed here.");
             return;
         }
+        // Previewed as Open patch's are (Rory, 3 December 2026).
+        var preview = new FilePreview(this);
         files.PushOpenFile(PatchFolder, picked =>
         {
+            preview.Stop();
             if (picked is null)
                 return;
             Remember(picked);
             // Within the file dialog's delivery, before it closes: what this opens stands
             // above it, and it closes with that.
             then(picked);
-        });
+        }, configure: preview.Follow);
     }
 
     private void ReadForChoosing(string path, Action<IReadOnlyList<string>> done, IReadOnlyList<string>? ticked = null)

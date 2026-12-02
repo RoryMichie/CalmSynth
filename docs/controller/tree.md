@@ -34,8 +34,13 @@ A patch loaded from a file is numbered afresh, so after one the tree starts agai
            sends its voices to the voice sum and takes the sum back for its
            effects (CS-80 CL, Juno-106 CL, Kruudster CL) is a cycle, flow to
            voice sum to flow
+    begins(m): for a module nothing sounds into, its own number (the order
+               made); for another, the least begins of what sounds into it
     feeders of m: sorted sound inputs first, then parameters, then by input
-                  number, then by connection number (the order made)
+                  number, then the sounds into one input by begins, so that
+                  osc A's chain is walked before osc B's whichever was
+                  connected first (Rory, 3 December 2026), then by connection
+                  number (the order made)
     walk(m): depth first, without recursion, place every feeder before m,
              but one the walk came to m from, which closes a cycle: that
              feeder is left out of m's floor, so the voice sum goes above

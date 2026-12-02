@@ -139,6 +139,8 @@ A new modulation starts at the depth its input declares (audible but modest, in 
 
 The preview comes through the instance's track, so a track muted in the host previews nothing.
 
+The file dialog of From a patch, in every insert's dialog and Replace's, previews the same way, with the same keys and settings (Rory, 3 December 2026: "autopreview doesn't work in control+f, which I think it should"; `PickPatch`). A flow file is not previewed: the plugin's `preview` plays patches, presets, and sysex.
+
 **Initialize, Ctrl+N**: the init patch replaces the instance's as Open patch's file does (`initialize`), keeping the instance's name and velocity add; with no init patch set, the default wavetable sine. Where the patch is unsaved (the patch message's `unsaved`), it asks first, "Initialize? Unsaved changes are lost.", Yes and No, as nothing undoes it. Where the init patch cannot be read, the sine is loaded and "Error while loading init patch; using default wavetable sine instead." is said.
 
 **Set as init patch** and **Reset init patch**, in the palette's Patch category, unbound as they are seldom wanted and one pressed by mistake loses the init patch: the patch as it stands becomes the one new instances start with and Initialize loads, "Set as init patch." said; or the init patch is forgotten, "Init patch reset to the default wavetable sine." said (docs/plugin/clap.md, section 1.1).

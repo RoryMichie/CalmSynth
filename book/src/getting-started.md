@@ -256,6 +256,8 @@ The dialog can play each file as you move onto it, so you can hear a patch befor
 
 The preview plays through the instance's track, so you hear nothing if that track is muted in your host. Your settings are remembered.
 
+The file dialog of From a patch (section 2.3.1) previews patches in the same way, with the same keys.
+
 When you open a patch, the instance keeps its own name and its velocity add. If the patch was saved by an older version of CalmSynth, it is updated as it opens.
 
 Once a patch is open, Ctrl+Right bracket opens the next patch in the same folder, and Ctrl+Left bracket opens the previous one. At the end of the folder, they wrap around to the start. Only the patch's name is spoken, so you can hold the key down to skim through a folder quickly. After an import, these keys step through Serum presets or DX7 voices instead (section 11.3).
