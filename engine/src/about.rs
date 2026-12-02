@@ -1772,7 +1772,7 @@ static ABOUT: &[About] = &[
             ("functions", "How many functions it has, from 0 to 8. Each has a formula and an output."),
             (
                 "function # formula",
-                "The function's value for each copy: a formula using k, the copy number from 1 to the count, and m, the module's position in the chain from 1. A formula of 1 changes nothing.",
+                "The function's value for each copy: a formula using k, the copy number from 1 to the count, m, the module's position in the chain from 1, and n, the count. (k - 1) / (n - 1) runs evenly from 0 at the first copy to 1 at the last, whatever the count. A formula of 1 changes nothing.",
             ),
             (
                 "mode",

@@ -595,8 +595,8 @@ pub enum FormulaAbout {
     ModeLevel,
     /// A function module's function of its input, `x`.
     Function,
-    /// An autostack's function of the copy, `k`, and the member, `m`, each from 1. Since
-    /// version 60.
+    /// An autostack's function of the copy, `k`, and the member, `m`, each from 1, and of how
+    /// many copies there are, `n`. Since version 60.
     Copies,
 }
 

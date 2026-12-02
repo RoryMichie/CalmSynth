@@ -91,10 +91,12 @@ pub fn modes(text: &str, count: usize) -> Result<Vec<f32>, FormulaError> {
 pub const COPIES: usize = 64;
 pub const MEMBERS: usize = 16;
 
-/// At which copy and member a formula about copies is being worked out, and its draws.
+/// At which copy and member, of how many copies, a formula about copies is being worked out, and
+/// its draws.
 struct Copy {
     k: f64,
     m: f64,
+    n: f64,
     random: Cell<u64>,
 }
 
@@ -103,6 +105,7 @@ impl Scope for Copy {
         match variable {
             Variable::K => self.k,
             Variable::M => self.m,
+            Variable::N => self.n,
             _ => 0.0,
         }
     }
@@ -129,22 +132,34 @@ impl Scope for Copy {
     }
 }
 
-/// An autostack's function as a table: the formula of `k`, the copy, and `m`, the member, each
-/// from 1, for every member up to [`MEMBERS`] and within each every copy up to [`COPIES`], the
-/// member's copies together. Where it cannot be read, or is not a number for some copy, why, in
-/// words to be spoken.
+/// An autostack's function as a table: the formula of `k`, the copy, `m`, the member, each from
+/// 1, and `n`, how many copies there are, for every count up to [`COPIES`], within each every
+/// member up to [`MEMBERS`], and within each every copy up to [`COPIES`], the member's copies
+/// together: the count is the autostack's to change, and the engine, which knows no formulas,
+/// reads the table at whatever it is. Where it cannot be read, or is not a number for some copy
+/// there is at some count, why, in words to be spoken.
+///
+/// A copy past the count is never played, and neither is a count of 1, which stacks nothing: 1
+/// is kept where the formula is not a number at either, so that `(k - 1) / (n - 1)`, a spread
+/// from 0 to 1 whatever the count, is a formula. The draws of `rand` begin again at each count
+/// and are made for every copy, so that a copy's draw is the same at every count.
 pub fn copies(text: &str) -> Result<Vec<f32>, FormulaError> {
     let formula = Formula::parse(text, About::Copies)?;
-    let mut scope = Copy { k: 1.0, m: 1.0, random: Cell::new(0x434F_5059_9E37_79B9) };
-    let mut table = Vec::with_capacity(COPIES * MEMBERS);
-    for m in 1..=MEMBERS {
-        for k in 1..=COPIES {
-            (scope.k, scope.m) = (k as f64, m as f64);
-            let value = formula.value(&scope) as f32;
-            if !value.is_finite() {
-                return Err(FormulaError(format!("the formula is not a number at k = {k}, m = {m}")));
+    let mut table = Vec::with_capacity(COPIES * MEMBERS * COPIES);
+    for n in 1..=COPIES {
+        let mut scope = Copy { k: 1.0, m: 1.0, n: n as f64, random: Cell::new(0x434F_5059_9E37_79B9) };
+        for m in 1..=MEMBERS {
+            for k in 1..=COPIES {
+                (scope.k, scope.m) = (k as f64, m as f64);
+                let value = formula.value(&scope) as f32;
+                if value.is_finite() {
+                    table.push(value);
+                } else if n == 1 || k > n {
+                    table.push(1.0);
+                } else {
+                    return Err(FormulaError(format!("the formula is not a number at k = {k}, m = {m}, n = {n}")));
+                }
             }
-            table.push(value);
         }
     }
     Ok(table)

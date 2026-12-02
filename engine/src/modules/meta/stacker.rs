@@ -10,9 +10,12 @@
 //! the function, where k is the copy from 1 to however-many, and m is which module this is if
 //! there are more than one, in the order of signal flow") tell the copies apart: each is a
 //! formula and an output, and an input of a module it applies to that the output is connected
-//! to is multiplied, for each copy, by the formula's value at that copy and module. The engine
-//! knows no formulas: it is handed the values ([`FormulaAbout::Copies`]). While the patch
-//! plays, the output itself gives 1, so that connected to anything else it changes nothing.
+//! to is multiplied, for each copy, by the formula's value at that copy and module. A formula
+//! has the count too, `n` (Rory, 3 December 2026: "let's add n, and keep m and k the same"), so
+//! that a spread may be even whatever the count, `(k - 1) / (n - 1)`. The engine knows no
+//! formulas: it is handed the values at every count ([`FormulaAbout::Copies`]), and the count
+//! changed reads another part of them. While the patch plays, the output itself gives 1, so
+//! that connected to anything else it changes nothing.
 //!
 //! The setting every module that works on sound has, autostack, is its shorthand for one module
 //! in a row, and is kept.
@@ -46,8 +49,8 @@ impl Module for Ones {
 /// The most functions an autostack has.
 pub const MOST_FUNCTIONS: usize = 8;
 
-/// One of an autostack's functions: its formula as typed, and its value for each member's each
-/// copy, the member's copies together.
+/// One of an autostack's functions: its formula as typed, and its value at each count for each
+/// member's each copy, the member's copies together.
 #[derive(Clone, Debug, PartialEq)]
 pub struct StackFunction {
     pub text: Arc<str>,
@@ -56,14 +59,19 @@ pub struct StackFunction {
 
 impl Default for StackFunction {
     fn default() -> Self {
-        Self { text: Arc::from("1"), table: Arc::from(vec![1.0; MOST_COPIES * MOST_MEMBERS]) }
+        Self { text: Arc::from("1"), table: Arc::from(vec![1.0; FormulaAbout::Copies.places()]) }
     }
 }
 
 impl StackFunction {
-    /// Its value at copy `k` of member `m`, each from 0; 1 past what it was worked out for.
-    pub fn at(&self, k: usize, m: usize) -> f32 {
-        if k < MOST_COPIES && m < MOST_MEMBERS { self.table[m * MOST_COPIES + k] } else { 1.0 }
+    /// Its value at copy `k` of member `m`, each from 0, of `n` copies; 1 past what it was
+    /// worked out for.
+    pub fn at(&self, k: usize, m: usize, n: usize) -> f32 {
+        if k < MOST_COPIES && m < MOST_MEMBERS && (1..=MOST_COPIES).contains(&n) {
+            self.table[((n - 1) * MOST_MEMBERS + m) * MOST_COPIES + k]
+        } else {
+            1.0
+        }
     }
 }
 

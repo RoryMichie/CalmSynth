@@ -306,7 +306,7 @@ public enum FormulaAbout
     [JsonStringEnumMemberName("mode_ratio")] ModeRatio,
     [JsonStringEnumMemberName("mode_level")] ModeLevel,
     [JsonStringEnumMemberName("function")] Function,
-    /// <summary>An autostack's function of the copy, k, and the member, m.</summary>
+    /// <summary>An autostack's function of the copy, k, the member, m, and how many copies there are, n.</summary>
     [JsonStringEnumMemberName("copies")] Copies,
 }
 

@@ -1425,7 +1425,7 @@ impl Document {
                             let function = stacking.functions.get(c.from.port)?;
                             Some(crate::grouped::Scale {
                                 port: c.to.port,
-                                factors: (0..stacking.count).map(|k| function.at(k, m)).collect(),
+                                factors: (0..stacking.count).map(|k| function.at(k, m, stacking.count)).collect(),
                             })
                         })
                         .collect(),

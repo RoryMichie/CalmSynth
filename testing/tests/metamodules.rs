@@ -742,7 +742,8 @@ fn the_part_gone_by_is_as_late_as_the_module_and_put_back_once() {
     // A linear-phase splitter, a latency late, both bands to the output: under the processor
     // the bands of the mid add up to the mid, late, and the side is as late and added once, so
     // the sound is as it is with no processor.
-    let splitter = || std::sync::Arc::new(Splitter::new(2).summed(Split::LinearPhase)) as std::sync::Arc<dyn ModuleSpec>;
+    let splitter =
+        || std::sync::Arc::new(Splitter::new(2).summed(Split::LinearPhase)) as std::sync::Arc<dyn ModuleSpec>;
     let both_bands = |patch: &mut Document, splitter: ModuleId| {
         let output = patch.output();
         patch.connect(splitter.port(1), output.port(0)).unwrap();
@@ -992,6 +993,32 @@ fn an_autostacks_function_multiplies_an_input_for_each_copy() {
 }
 
 #[test]
+fn an_autostacks_function_has_the_count() {
+    // Gains at 1 side by side, each copy's amplitude k / n: (1 + ... + n) / n, half of n + 1,
+    // whatever the count, and worked out anew as the count changes with nothing typed again.
+    let (plain, _) = through(&[Some(1.0)]);
+    let (mut patch, modules) = through(&[Some(1.0)]);
+    let stack = autostack(&mut patch, 4, "parallel");
+    patch.govern(stack, modules[0]).unwrap();
+    let share = function(&mut patch, stack, "k / n");
+    calmsynth_engine::gestures::connect(&mut patch, stack.port(share), modules[0].port(Gain::AMPLITUDE)).unwrap();
+    assert!(close(&rendered(&plain), &rendered(&patch), 2.5));
+    set(&mut patch, stack, "count", SettingChange::Whole(7));
+    assert!(close(&rendered(&plain), &rendered(&patch), 4.0));
+    // An even spread from 0 to 1: three copies at 0, a half, and 1.
+    let spread = function(&mut patch, stack, "(k - 1) / (n - 1)");
+    set(&mut patch, stack, "count", SettingChange::Whole(3));
+    let spec = patch.spec(stack).unwrap();
+    let made = &spec.as_stacker().unwrap().functions[spread];
+    assert_eq!([made.at(0, 0, 3), made.at(1, 0, 3), made.at(2, 0, 3)], [0.0, 0.5, 1.0]);
+    assert_eq!([made.at(0, 0, 5), made.at(1, 0, 5), made.at(4, 0, 5)], [0.0, 0.25, 1.0]);
+    // Saved and loaded, and however played.
+    let loaded = calmsynth_patchfile::load(&calmsynth_patchfile::save(&patch, None)).unwrap();
+    assert_same_bits(&rendered(&loaded), &rendered(&patch));
+    the_same_however_played(&patch, &[], 3000);
+}
+
+#[test]
 fn an_autostacks_function_elsewhere_changes_nothing() {
     // Connected to a module the autostack does not apply to, or with nothing stacked, it is 1.
     let (plain, _) = through(&[Some(0.5)]);
@@ -1000,11 +1027,15 @@ fn an_autostacks_function_elsewhere_changes_nothing() {
     let k = function(&mut patch, stack, "k + 7");
     calmsynth_engine::gestures::connect(&mut patch, stack.port(k), modules[0].port(Gain::AMPLITUDE)).unwrap();
     assert_same_bits(&rendered(&patch), &rendered(&plain));
-    // A formula names k and m, and nothing else.
+    // A formula names k, m, and n, and nothing else.
     let about = calmsynth_engine::settings::FormulaAbout::Copies;
     assert!(calmsynth_patchfile::formula_table("x + 1", about).is_err());
     assert!(calmsynth_patchfile::formula_table("1 / (k - 3)", about).unwrap_err().to_string().contains("k = 3"));
-    assert_eq!(calmsynth_patchfile::formula_table("2 ^ (k / 12)", about).unwrap().len(), 64 * 16);
+    assert_eq!(calmsynth_patchfile::formula_table("2 ^ (k / 12)", about).unwrap().len(), 64 * 16 * 64);
+    // Not a number at a copy there is, refused; at a count of 1, which stacks nothing, it is not.
+    let refused = calmsynth_patchfile::formula_table("1 / (n - k)", about).unwrap_err().to_string();
+    assert!(refused.contains("k = 2, m = 1, n = 2"), "{refused}");
+    assert!(calmsynth_patchfile::formula_table("(k - 1) / (n - 1)", about).is_ok());
     // Fewer functions: the last goes, and what it was connected to with it.
     let lost = patch.spec(stack).unwrap().with_setting("functions", &SettingChange::Whole(0)).unwrap();
     assert_eq!(patch.replace(stack, lost), Err(EditError::DifferentPorts));

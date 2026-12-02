@@ -55,7 +55,7 @@ pub enum About {
     Modes,
     /// A function module's formula of its input, x.
     Function,
-    /// An autostack's function of the copy, k, and the member, m.
+    /// An autostack's function of the copy, k, the member, m, and how many copies there are, n.
     Copies,
     /// An expression of the code module's (code.rs): its names are the code's own, and are
     /// left for the code to make sense of.
@@ -118,7 +118,7 @@ impl About {
             Self::Curve => &[("t", Variable::T)],
             Self::Modes => &[("n", Variable::N)],
             Self::Function => &[("x", Variable::X), ("m", Variable::M)],
-            Self::Copies => &[("k", Variable::K), ("m", Variable::M)],
+            Self::Copies => &[("k", Variable::K), ("m", Variable::M), ("n", Variable::N)],
             Self::Code => &[],
         }
     }
@@ -888,7 +888,9 @@ impl Reader {
                 }
                 About::Function => format!("there is no {name} in a function formula; it has x, the input"),
                 About::Copies => {
-                    format!("there is no {name} in a formula about copies; it has k, the copy, and m, the module, each from 1")
+                    format!(
+                        "there is no {name} in a formula about copies; it has k, the copy, and m, the module, each from 1, and n, how many copies there are"
+                    )
                 }
                 About::Code => format!("there is no {name} in code yet: it reads no table"),
                 _ => format!("there is no {name} in a curve formula; it has t, from 0 to 1 along the segment"),
