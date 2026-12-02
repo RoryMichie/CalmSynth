@@ -66,6 +66,28 @@ A modulator shared by several modules lands above the first row of them. The wal
 
 Why a rule and not an optimum: putting a graph's nodes in a line with connected ones nearest is the minimum linear arrangement problem, which is NP-hard, and the heuristics that do well at it (spectral ordering, Cuthill-McKee) reshuffle the whole list after a small edit. A predictable rule was put before the shortest distances. The cost: a module's place by count no longer holds across an edit; typed letters and the staircase do not need it.
 
+### 3.2. Sound only
+
+Rory, 3 December 2026: "The broad idea is to give you a more hyperfocused view, that you see only what generates and processes audio, and not the knobs, gains, envelopes and such that modulate them"; "I really only want the oscillators, filters, voice sum, effects, note, and lonely". The Sound only command, F8, turns it on and off for every tree, said "Sound only." and "Everything."; it is `CalmSynthSettings.SoundOnly`, saved. A tree built for the other view is built again on the next tick (`PatchView.KeepView`), the cursor on the line it was on, or, from lonely, where a patch opened lands.
+
+    sounding = the output, and every module a connection into an input for
+               sound leads from to one sounding, the delayed too; in a flow
+               opened, from the flow's outs
+    plumbing = gain, pan, dry wet, mid side split, mid side join, DC blocker,
+               and the logic: comparator, logic gate, arithmetic, formula,
+               DSP code, lookup table, clock divider, flip-flop,
+               probability gate
+    root     = a core module but MIDI notes (the note, the voice sum, the
+               output), or sounding and not plumbing
+
+The phase inverter, width, imager, and binaural pan are not plumbing: they do to a sound what the minimixer cannot. The roots keep the order they have with everything shown (section 3.1, worked out over every module), so the view changing moves none of them past another.
+
+Every other module is inside a connection that leads to it (`PatchNode.Leads`), its own line the one thing inside that connection's line, keyed as ever, "m5", so that every gesture, landing, and kept cursor finds it as before. Which connection: the one it was last come to by (`_homes`, forgotten when a patch is loaded), or else the first the tree comes to, nearest the roots, taken from a queue as the lines are made and not by a call within a call, a patch being perhaps a chain of thousands. Right on a connection that leads to such a module puts the module inside it and lands on the module's line, not on the port; Left on that line goes out to the connection, and Left there to its port, so Left goes back the way Right came. A module last come to from within itself (an LFO from the envelope that moves its rate, inside it) cannot be inside that connection, and goes in the first passed by. Typed letters still pass over connections and find the module's line, in whichever connection it is. Delete on a module inside a connection stands on that connection's port.
+
+What no connection leads to from the roots is inside "lonely", the last root (`Part.Lonely`), passed over by typed letters: first, in the order of the roots, each module that is not plumbing, not a metamodule, and moves no other lonely module's parameter, with what is connected to it inside its connections, and then what is left. A sound made and never heard, an oscillator into a gain into nothing, is the oscillator with the gain inside its output.
+
+Tested by the four `SoundOnly` tests of CalmSynthTests.cs.
+
 ## 4. Inside a module
 
 A module's line is its name, then " (x8)" where its autostack setting is above 1, by its count (docs/engine/graph.md, section 6.1), then ", bypassed" where it is, then ", muted", ", soloed", ", muted, soloed", or ", silenced" (section 8.6). Inside it, in this order:
@@ -204,6 +226,7 @@ Each command is in Lightspeed's command palette, category "Patch", most with a k
 * Repair objects Ctrl+Shift+M, enabled only in an object-based kit: every dent, crack, and broken piece forgotten, by its repair input's rest set to 1 and back to 0 (docs/object-based-kit.md, section 8).
 * Split point Ctrl+L, on an MSEG point or a wavetable oscillator's remap point, a step, or a superfilter's filter or snapshot, or anything in one: splits it and goes to the new point; "Can only split a point of an MSEG or a remap curve, a step, or a superfilter's filter or snapshot." elsewhere. A superfilter's filter is copied after itself at 0 dB, its snapshot (shown by snapshot) a new one halfway along the morph to the next. Remove point, palette only. (L for split, S and P being taken.)
 * Copy octave to all, palette only: in an octave of a granular module's custom pitch quantize, or on it, copies its ticked semitones to every other octave, the hidden ones too, in one step, and says "Copied octave 2 to every octave."; "Only in an octave of a custom scale." elsewhere (Rory, 6 November 2026).
+* Sound only F8: only what a sound goes through at the roots, or everything again (section 3.2).
 * Change view, palette only: a module whose ports have an across, a superfilter, shown the other way round (section 4.1); "Sift has one view." on another.
 * Choose for fitting Ctrl+Space, Fit Ctrl+A (dialogs, section 10). Ctrl+Space, not Space alone, which typeahead uses.
 * Mute F5, Solo F6, Bypass F7, Unmute all Shift+F5, Unsolo all Shift+F6, Unbypass all Shift+F7 (section 8.6).

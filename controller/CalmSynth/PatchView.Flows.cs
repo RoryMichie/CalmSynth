@@ -49,26 +49,27 @@ internal sealed partial class PatchView
 
     /// <summary>The links as the roots of this view are ordered by: a
     /// module within a flow shown here stands for that flow.</summary>
-    private List<PatchLink> ShownLinks(List<PatchLink> links, Dictionary<uint, Module> modules)
-    {
-        uint Shown(uint id)
+    private List<PatchLink> ShownLinks(List<PatchLink> links, Dictionary<uint, Module> modules) =>
+        [.. links.Select(link => link with
         {
-            var at = id;
-            for (var steps = 0; steps < modules.Count && modules.TryGetValue(at, out var module); steps++)
-            {
-                if (module.Flow == InFlow)
-                    return at;
-                if (module.Flow is not { } around)
-                    return id;
-                at = around;
-            }
-            return id;
-        }
-        return [.. links.Select(link => link with
-        {
-            From = link.From with { Module = Shown(link.From.Module) },
-            To = link.To with { Module = Shown(link.To.Module) },
+            From = link.From with { Module = ShownAs(link.From.Module, modules) },
+            To = link.To with { Module = ShownAs(link.To.Module, modules) },
         })];
+
+    /// <summary>The root of this view a module is shown in: itself, or the
+    /// flow shown here that holds it.</summary>
+    private uint ShownAs(uint id, Dictionary<uint, Module> modules)
+    {
+        var at = id;
+        for (var steps = 0; steps < modules.Count && modules.TryGetValue(at, out var module); steps++)
+        {
+            if (module.Flow == InFlow)
+                return at;
+            if (module.Flow is not { } around)
+                return id;
+            at = around;
+        }
+        return id;
     }
 
     /// <summary>A flow's lines: each of its controls, by its label and

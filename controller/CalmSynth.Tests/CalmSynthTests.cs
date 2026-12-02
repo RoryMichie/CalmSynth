@@ -2528,6 +2528,128 @@ public sealed partial class PatchTreeTests
         }
     }
 
+    /// <summary>The out-of-order patch in a tree, the cursor on the note,
+    /// showing only the sound.</summary>
+    private static (ShellTestUi, FakeLink) StartSoundOnly(params Connection[] more)
+    {
+        var link = new FakeLink();
+        var ui = new ShellTestUi(CalmSynthProgram.Create(() => link));
+        ui.Spawn(CalmSynthProgram.ProgramName);
+        link.Heard.Enqueue(new LinkEvent.Arrived(1, new Hello(Framing.Version, "CalmSynth", "0.1.0", "a", "Bass", [])));
+        link.Heard.Enqueue(new LinkEvent.Patched(1, new PatchMessage(0, OutOfOrder(more))));
+        ui.Wait(50);
+        ui.Press("tab");
+        ui.Press("f8");
+        ui.Expect("Sound only.");
+        return (ui, link);
+    }
+
+    [Fact]
+    public void SoundOnlyShowsWhatASoundGoesThroughAndLonelyLast()
+    {
+        var (ui, _) = StartSoundOnly();
+        using var _ui = ui;
+        // The oscillators, the filter, and the delay, an effect; not the gain, the envelopes,
+        // or the probe; and the LFO nothing is connected to in lonely.
+        foreach (var root in new[] { "VA1 (4)", "VA2 (4)", "filter1 (4)", "delay1 (4)", "voice sum (3)", "output (2)", "lonely (1)" })
+        {
+            ui.Press("down");
+            ui.Expect(root);
+        }
+        ui.Press("right");
+        ui.Expect("free lfo1 (4)");
+        ui.Press("left");
+        ui.Expect("lonely (1)");
+        // Everything again, and the cursor where it was but for lonely, which has gone.
+        ui.Press("f8");
+        ui.Expect("Everything.", "note (1)");
+        ui.Press("down");
+        ui.Expect("VA1 (4)");
+        ui.Press("down");
+        ui.Press("down");
+        ui.Expect("env2 (4)");
+    }
+
+    [Fact]
+    public void SoundOnlyHasAModuleInsideTheConnectionThatLeadsToIt()
+    {
+        var (ui, _) = StartSoundOnly();
+        using var _ui = ui;
+        ui.Type("fi");
+        ui.Expect("filter1 (4)");
+        ui.Press("right");
+        ui.Expect("audio out (2)");
+        ui.Press("right");
+        ui.Expect("gain1 audio (1)");
+        // Right goes to the module's own line, inside the connection, and Left back out.
+        ui.Press("right");
+        ui.Expect("gain1 (4)");
+        ui.Press("left");
+        ui.Expect("gain1 audio (1)");
+        ui.Press("left");
+        ui.Expect("audio out (2)");
+        // Typed letters find the module itself, never the connection to it, however deep:
+        // the envelope is inside the gain, inside the filter.
+        ui.Type("env1");
+        ui.Expect("env1 (4)");
+        ui.Press("left");
+        ui.Expect("env1, adds 0 to 1 (1)");
+        ui.Press("left");
+        ui.Expect("amount 0 (1)");
+        ui.Press("left");
+        ui.Expect("gain1 (4)");
+    }
+
+    [Fact]
+    public void SoundOnlyPutsAModuleInsideTheConnectionItWasLastComeToBy()
+    {
+        // The envelope moves the filter and, with this, an oscillator: it is inside the first
+        // connection the tree comes to, the oscillator's.
+        var (ui, _) = StartSoundOnly(new Connection(12, new End(9, 0), new End(10, 1), false, Combines.Adds));
+        using var _ui = ui;
+        ui.Type("env2");
+        ui.Expect("env2 (4)");
+        ui.Press("left");
+        ui.Press("left");
+        ui.Press("left");
+        ui.Expect("VA2 (4)");
+        ui.Type("fi");
+        ui.Press("right");
+        ui.Press("down");
+        ui.Press("down");
+        ui.Expect("amount 0 (1)");
+        ui.Press("right");
+        ui.Expect("env2");
+        // Come to from the filter, it is inside the filter's connection from then on.
+        ui.Press("right");
+        ui.Expect("env2 (4)");
+        ui.Press("left");
+        ui.Expect("env2 (1)");
+        ui.Press("left");
+        ui.Expect("amount 0 (1)");
+        ui.Press("left");
+        ui.Expect("filter1 (4)");
+    }
+
+    [Fact]
+    public void SoundOnlyDeletingAModuleInsideAConnectionStandsOnThePort()
+    {
+        var (ui, link) = StartSoundOnly();
+        using var _ui = ui;
+        ui.Type("env2");
+        ui.Expect("env2 (4)");
+        ui.Press("delete");
+        Assert.Equal(new RemoveModule(9), link.Sent[^1]);
+        var patch = OutOfOrder();
+        link.Heard.Enqueue(new LinkEvent.Patched(1, new PatchMessage(1, patch with
+        {
+            Modules = [.. patch.Modules.Where(m => m.Id != 9)],
+            Connections = [.. patch.Connections.Where(c => c.Id != 6)],
+        })));
+        ui.Wait(50);
+        ui.Expect("amount 0");
+    }
+
     [Fact]
     public void AModuleConnectedMovesBesideWhatItFeedsAndTheCursorStaysOnIt()
     {

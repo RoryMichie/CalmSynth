@@ -23,6 +23,12 @@ internal sealed partial class PatchView(
     /// <summary>The modules shown the other way round, by the across of
     /// their ports (Change view), for as long as the controller runs.</summary>
     private readonly HashSet<uint> _acrossViews = [];
+    /// <summary>While only the sound is shown, the connection each module
+    /// that is not a root was last come to by, by its node's key: the
+    /// module is inside it.</summary>
+    private readonly Dictionary<uint, string> _homes = [];
+    /// <summary>Whether the tree as last built shows only the sound.</summary>
+    private bool _builtSoundOnly;
     private long _follows;
     private ulong _requests;
     /// <summary>The request that saves the patch, until its reply: the
@@ -538,6 +544,7 @@ internal sealed partial class PatchView(
         {
             _nodes = [];
             _followed.Clear();
+            _homes.Clear();
             _nudged.Clear();
             _fileSteps.Clear();
             // A patch loaded is numbered afresh: nothing chosen for fitting is kept.
@@ -1098,6 +1105,54 @@ internal sealed partial class PatchView(
             return text;
         }
 
+        // Only the sound (Rory, 3 December 2026): the roots are the modules a
+        // sound goes through on its way to the output, and every other is
+        // inside a connection that leads to it, the one it was last come to
+        // by, or else the first the tree comes to, nearest the roots. A
+        // module is put there once its connection's line is made, from a
+        // queue and not by a call within a call, as a patch may be a chain
+        // of thousands.
+        var shown = patch.Modules.Where(m => !through.ContainsKey(m.Id) && m.Flow == InFlow).ToList();
+        var shownLinks = ShownLinks(links, modules);
+        _builtSoundOnly = settings.SoundOnly;
+        var aside = _builtSoundOnly ? Aside(shown, links, shownLinks, modules) : null;
+        var unplaced = aside is null ? [] : new HashSet<uint>(aside);
+        var pending = new Queue<(PatchNode Line, uint Module)>();
+        // Lines passed by, as their module was last come to by another.
+        var passed = new List<(PatchNode Line, uint Module)>();
+        void Offer(PatchNode line, uint leads)
+        {
+            leads = ShownAs(leads, modules);
+            if (aside is null || !aside.Contains(leads) || leads == ShownAs(line.Module, modules))
+                return;
+            line.Leads = leads;
+            if (!unplaced.Contains(leads))
+                return;
+            if (_homes.TryGetValue(leads, out var home) && home != line.Key)
+            {
+                passed.Add((line, leads));
+                return;
+            }
+            unplaced.Remove(leads);
+            pending.Enqueue((line, leads));
+        }
+        // Until nothing waits: a module whose own connection the tree never
+        // came to, as it is within that module, goes in the first passed by.
+        void Settle()
+        {
+            for (;;)
+            {
+                while (pending.TryDequeue(out var next))
+                    next.Line.Children.Add(ModuleNode(modules[next.Module]));
+                var at = passed.FindIndex(line => unplaced.Contains(line.Module));
+                if (at < 0)
+                    return;
+                unplaced.Remove(passed[at].Module);
+                pending.Enqueue(passed[at]);
+                passed.RemoveRange(0, at + 1);
+            }
+        }
+
         var kept = new Dictionary<string, PatchNode>();
         _exposedDescriptions.Clear();
         PatchNode Node(string key, Part part, uint module, string text)
@@ -1111,7 +1166,8 @@ internal sealed partial class PatchView(
             // was taken for landing on the module (Rory, 30 September 2026).
             // The velocity add is skipped too, so that typing m finds an
             // MSEG and not it.
-            node.SkipsTypeahead = part is Part.Connection or Part.Side or Part.VelocityAdd;
+            node.SkipsTypeahead = part is Part.Connection or Part.Side or Part.VelocityAdd or Part.Lonely;
+            node.Leads = null;
             if (node.Value != text)
                 node.Value = text;
             MarkPick(node);
@@ -1143,6 +1199,16 @@ internal sealed partial class PatchView(
                 node.Far = output
                     ? through.ContainsKey(link.To.Module) ? $"{HomeKey(link)}c{through[link.To.Module].Connection}" : HomeKey(link)
                     : $"m{link.From.Module}o{link.From.Port}";
+                var leads = link.From.Module;
+                if (output)
+                {
+                    // Through the modulations it moves the ends of, to what they move.
+                    var to = link.To;
+                    while (through.TryGetValue(to.Module, out var moved))
+                        to = moved.To;
+                    leads = to.Module;
+                }
+                Offer(node, leads);
                 nodes.Add(node);
                 if (output || link.Modulation is not { } modulation)
                     return;
@@ -1226,6 +1292,7 @@ internal sealed partial class PatchView(
                     governing.Id, new End(governing.From, 0), new End(governing.To, 0), Combines.Multiplies, governing.Delayed,
                     null, 0, 0);
                 node.Far = output ? $"m{governing.To}mi" : $"m{governing.From}mo";
+                Offer(node, other);
                 return node;
             }
             // A macro module's macro, where the host has it, as the module gives
@@ -1348,14 +1415,116 @@ internal sealed partial class PatchView(
             var parameter = modules[g.To].Inputs.Select((input, port) => (input, port)).FirstOrDefault(pair => !pair.input.Audio);
             return new PatchLink(g.Id, new End(g.From, 0), new End(g.To, (uint)parameter.port), Combines.Multiplies, g.Delayed, null, 0, 0);
         });
-        foreach (var module in Ordered(patch.Modules.Where(m => !through.ContainsKey(m.Id) && m.Flow == InFlow).ToList(),
-                     [.. ShownLinks(links, modules), .. governing], through))
-            _roots.Add(ModuleNode(module));
+        var ordered = Ordered(shown, [.. shownLinks, .. governing], through);
+        foreach (var module in ordered)
+            if (aside is null || !aside.Contains(module.Id))
+                _roots.Add(ModuleNode(module));
+        Settle();
+        // What no connection leads to from the roots is lonely, last of them
+        // (Rory, 3 December 2026): first what makes or works on a sound, with
+        // what moves it inside its connections, and then the rest.
+        if (unplaced.Count > 0)
+        {
+            var lonely = Node("lonely", Part.Lonely, NoModule, "lonely");
+            var alone = new HashSet<uint>(unplaced);
+            var moving = new HashSet<uint>();
+            for (var i = 0; i < links.Count; i++)
+            {
+                var (from, to) = (shownLinks[i].From.Module, shownLinks[i].To.Module);
+                if (from != to && alone.Contains(from) && alone.Contains(to) && !Sounds(links[i].To, modules))
+                    moving.Add(from);
+            }
+            foreach (var first in new[] { true, false })
+                foreach (var module in ordered)
+                {
+                    if (!unplaced.Contains(module.Id)
+                        || (first && (Plumbing.Contains(module.Kind) || module.Governs is not null || moving.Contains(module.Id))))
+                        continue;
+                    unplaced.Remove(module.Id);
+                    lonely.Children.Add(ModuleNode(module));
+                    Settle();
+                }
+            _roots.Add(lonely);
+        }
         // A flow opened has its own settings after its modules.
         if (InFlow is not null)
             FlowSettingLines(patch, Node);
         _nodes = kept;
         _tree?.Refresh();
+    }
+
+    /// <summary>The kinds that are not roots while only the sound is shown
+    /// though a sound goes through them: what a minimixer does, and the
+    /// logic, by the names the plugin gives (Rory, 3 December 2026: "I
+    /// really only want the oscillators, filters, voice sum, effects, note,
+    /// and lonely"; the phase inverter, width, imager, and binaural pan stay).</summary>
+    private static readonly HashSet<string> Plumbing =
+    [
+        "gain", "pan", "dry wet", "mid side split", "mid side join", "DC blocker",
+        "comparator", "logic gate", "arithmetic", "formula", "DSP code", "lookup table", "clock divider", "flip-flop",
+        "probability gate",
+    ];
+
+    /// <summary>Whether a connection arriving there is a sound into an input for sound.</summary>
+    private static bool Sounds(End to, Dictionary<uint, Module> modules) =>
+        modules.TryGetValue(to.Module, out var target) && to.Port < target.Inputs.Count && target.Inputs[(int)to.Port].Audio;
+
+    /// <summary>The modules that are not roots while only the sound is
+    /// shown. A root is a module a sound goes through on its way to the
+    /// output, back from the output over every connection into an input for
+    /// sound, the delayed ones too, that is not plumbing; and the note, the
+    /// voice sum, and the output, whatever they are connected to. In a flow
+    /// opened the sound is on its way to the flow's outs.</summary>
+    private HashSet<uint> Aside(
+        List<Module> shown, List<PatchLink> links, List<PatchLink> shownLinks, Dictionary<uint, Module> modules)
+    {
+        var into = new Dictionary<uint, List<uint>>();
+        for (var i = 0; i < links.Count; i++)
+        {
+            if (!Sounds(links[i].To, modules))
+                continue;
+            if (!into.TryGetValue(shownLinks[i].To.Module, out var feeding))
+                into[shownLinks[i].To.Module] = feeding = [];
+            feeding.Add(shownLinks[i].From.Module);
+        }
+        var sounding = new HashSet<uint>();
+        var walking = new Stack<uint>(shown
+            .Where(m => m is { Core: true, Kind: "output" } || (InFlow is not null && m.Face is { Kind: FaceKind.Out }))
+            .Select(m => m.Id));
+        while (walking.TryPop(out var at))
+            if (sounding.Add(at) && into.TryGetValue(at, out var feeding))
+                foreach (var from in feeding)
+                    walking.Push(from);
+        return [.. shown
+            .Where(m => !(m.Core && m.Kind != "MIDI notes") && !(sounding.Contains(m.Id) && !Plumbing.Contains(m.Kind)))
+            .Select(m => m.Id)];
+    }
+
+    /// <summary>Shows only the sound, or everything again, in every tree
+    /// (Rory, 3 December 2026). The cursor stays on its line, wherever
+    /// that now is; from lonely, which goes, it lands as a patch opened does.</summary>
+    private void SwitchSoundOnly()
+    {
+        settings.SoundOnly = !settings.SoundOnly;
+        app.Announce(settings.SoundOnly ? "Sound only." : "Everything.");
+        KeepView();
+    }
+
+    /// <summary>Builds the tree again where it was built for the other view:
+    /// the view is every tree's, and changed from one of them.</summary>
+    public void KeepView()
+    {
+        if (_builtSoundOnly == settings.SoundOnly || _patch is null)
+            return;
+        var key = Cursor?.Key;
+        Build();
+        if (_tree is not { } tree)
+            return;
+        // Its line may be inside a branch that is shut.
+        if (key is not null && _nodes.TryGetValue(key, out var kept))
+            tree.SelectNode(kept);
+        else if (_roots.Count > FirstLanding)
+            tree.SelectNode(_roots[FirstLanding]);
     }
 
     /// <summary>The modules in the order of the roots, so that modules
@@ -1575,6 +1744,8 @@ internal sealed partial class PatchView(
     /// outside a module.</summary>
     internal string Description(PatchNode node)
     {
+        if (node.Part == Part.Lonely)
+            return "The modules that no connection leads to from the modules above.";
         if (ModuleOf(node) is not { } module)
             return "";
         if (_exposedDescriptions.TryGetValue(node.Key, out var exposedAbout))
@@ -1652,7 +1823,13 @@ internal sealed partial class PatchView(
             return;
         }
         _followed[link.Connection] = ++_follows;
+        // To a module that is not a root: it is inside this connection from
+        // now on, and the cursor goes to its own line.
+        if (connection.Leads is { } leads)
+            _homes[leads] = connection.Key;
         Build();
+        if (connection.Leads is { } inside && _nodes.TryGetValue($"m{inside}", out var module))
+            port = module;
         _tree?.SelectNode(port);
     }
 
@@ -1727,6 +1904,7 @@ internal sealed partial class PatchView(
                 Part.Connection => "A plain connection can't be modulated.",
                 Part.Category => "Not a port; the ports are inside.",
                 Part.Pair => "Not a port; its bass and treble are inside.",
+                Part.Lonely => "Not a port; its modules are inside.",
                 _ => "Settings can't be modulated.",
             });
     }
@@ -1983,6 +2161,9 @@ internal sealed partial class PatchView(
                 }
                 var at = _roots.IndexOf(node);
                 var next = at + 1 < _roots.Count ? _roots[at + 1] : at > 0 ? _roots[at - 1] : null;
+                // Inside a connection, which goes with it: on that connection's port.
+                if (at < 0)
+                    next = node.Parent is { Part: Part.Connection, Parent: { } port } ? port : _roots.ElementAtOrDefault(FirstLanding);
                 Send(new RemoveModule(node.Module), next?.Key);
                 break;
             case Part.Category when PointAndPrefixOf(node) is var (module, point, prefix, across):
@@ -3206,6 +3387,13 @@ internal sealed partial class PatchView(
                 else
                     app.Announce("Can only remove a point of an MSEG or a remap curve, a step, or a superfilter's filter or snapshot.");
             },
+        });
+        commands.Add(new Lightspeed.Core.Command
+        {
+            Name = "Sound only",
+            Category = "Patch",
+            Binding = KeyCombo.Plain(Key.F(8)),
+            Execute = () => SwitchSoundOnly(),
         });
         commands.Add(new Lightspeed.Core.Command
         {

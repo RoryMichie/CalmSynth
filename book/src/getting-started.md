@@ -69,6 +69,34 @@ Below it are two more lines:
 * MIDI notes: the keys you are holding (chapter 5).
 * The note: this holds the patch's polyphony (chapter 4).
 
+### 2.1.4. Showing only the sound
+
+A large patch has many modules that only move other modules: envelopes, LFOs, macros, gains and lookup tables. F8 hides them from the top level of the tree. The controller says "Sound only." Press F8 again to show everything, and it says "Everything."
+
+While only the sound is shown, the top level holds:
+
+* the note
+* the modules that a sound passes through on its way to the output: oscillators, filters and effects
+* the voice sum and the output
+* an item called lonely, at the bottom, if the patch needs it.
+
+Gains, pans, dry wet mixers, DC blockers, mid side splits and joins, and the logic modules are hidden too, even when a sound passes through them.
+
+A hidden module is not gone. It is inside a connection that leads to it:
+
+1. Go to the port that the module is connected to, such as a filter's cutoff.
+2. Go to the connection, such as "envelope 1, adds 0 to 5000 Hz".
+3. Press Right arrow. You are now on the module's own line, and everything about it is inside.
+4. Press Left arrow to go back out to the connection.
+
+A module that is connected to several things is inside one of those connections. When you press Right arrow on another of them, the module moves inside that one, so Left arrow always takes you back the way you came.
+
+Typed letters find hidden modules too. They land on the module's own line, never on a connection to it.
+
+Lonely holds the modules that you cannot reach this way, because nothing connects them to the sound. A new LFO that you have not connected yet is there.
+
+The setting is for every instance, and the controller remembers it.
+
 ## 2.2. Parameters and connections
 
 ### 2.2.1. Changing a parameter

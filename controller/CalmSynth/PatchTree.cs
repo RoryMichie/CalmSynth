@@ -36,6 +36,9 @@ internal enum Part
     /// <summary>Where the host has a macro module's macro, as the module
     /// gives it out: from 0 to 1, or -1 to 1 where its range says.</summary>
     MacroValue,
+    /// <summary>Last of the roots while only the sound is shown: the
+    /// modules no connection leads to from the roots, inside it.</summary>
+    Lonely,
 }
 
 /// <summary>A node of the patch tree. Nodes are kept from one patch to
@@ -65,6 +68,11 @@ internal sealed class PatchNode(string key) : TreeNode<PatchNode>("")
 
     /// <summary>A connection's other end: the key of the port it leads to.</summary>
     public string? Far { get; set; }
+
+    /// <summary>While only the sound is shown, the module a connection
+    /// leads to where that module is not a root: it is inside the
+    /// connection it was last come to by.</summary>
+    public uint? Leads { get; set; }
 
     /// <summary>Its value alone, "7 semitones", for what can be nudged:
     /// a nudge is heard as this and not the whole line.</summary>
@@ -190,9 +198,12 @@ internal sealed class PatchTree : TreeView<PatchNode>, ICommandOwner
                 case InputKind.MoveRight when node.Part == Part.Connection:
                     _view.Follow(node);
                     return true;
-                case InputKind.MoveLeft when node.Part != Part.Module && node.Part != Part.Connection
-                                             && node.Parent is { } module:
-                    SelectNode(module);
+                // Out of a branch at once, and not first shutting it: a module
+                // inside a connection, while only the sound is shown, goes out
+                // to that connection, and the connection to its port.
+                case InputKind.MoveLeft when node.Parent is { } parent
+                                             && (node.Part != Part.Connection || node.Children.Count > 0):
+                    SelectNode(parent);
                     return true;
                 case InputKind.Activate:
                     _view.Edit(node);

@@ -282,7 +282,10 @@ public static class CalmSynthProgram
             Say(readings);
             foreach (var instance in _instances)
                 foreach (var each in instance.Views)
+                {
                     each.TakeDecoded();
+                    each.KeepView();
+                }
             for (var i = 0; _clients is not null && i < 32 && _clients.TryRead(out var asked); i++)
                 Serve(asked!);
         }
@@ -461,6 +464,11 @@ public sealed class CalmSynthSettings
     /// tree; not kept between runs, each starting at connect.</summary>
     [System.Text.Json.Serialization.JsonIgnore]
     public DragMode Drag { get; set; }
+
+    /// <summary>Whether every tree shows only the sound: the modules a
+    /// sound goes through on its way to the output as its roots, and every
+    /// other inside the connection that leads to it (Rory, 3 December 2026).</summary>
+    public bool SoundOnly { get; set; }
 
     /// <summary>Where a patch was last saved or opened.</summary>
     public string? PatchFolder { get; set; }
