@@ -1087,7 +1087,7 @@ impl ModuleSpec for CodeModule {
             transforms: transforms.clone(),
             number: {
                 voice += 1;
-                numbering.number(voice - 1)
+                numbering.seed(voice - 1)
             },
             stats: vec![[Watch::EMPTY; 2]; watched.len()].into(),
             watched: watched.clone().into(),

@@ -127,7 +127,7 @@ impl ModuleSpec for SpringReverb {
         Each::build(numbering.count, || {
             voice += 1;
             SpringVoice {
-                spring: spring::Spring::new(config.sample_rate, seed(numbering.number(voice - 1))),
+                spring: spring::Spring::new(config.sample_rate, seed(numbering.seed(voice - 1))),
                 knock: Gate::default(),
             }
         })

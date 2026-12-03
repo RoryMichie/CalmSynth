@@ -199,7 +199,7 @@ impl ModuleSpec for Breath {
         let rate = config.sample_rate as f32;
         let mut voice = 0;
         Each::build(numbering.count, || {
-            let number = numbering.number(voice) + 1;
+            let number = numbering.seed(voice) + 1;
             voice += 1;
             BreathVoice {
                 kind: self.kind,

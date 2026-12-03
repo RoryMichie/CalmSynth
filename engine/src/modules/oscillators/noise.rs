@@ -158,7 +158,7 @@ impl ModuleSpec for Noise {
         let voices = numbering.count;
         let mut voice = 0;
         Each::build(voices, || {
-            let number = numbering.number(voice) + 1;
+            let number = numbering.seed(voice) + 1;
             voice += 1;
             NoiseVoice {
                 colour: self.colour,

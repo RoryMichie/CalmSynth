@@ -252,7 +252,7 @@ impl ModuleSpec for Mallet {
     fn build(&self, config: &EngineConfig, numbering: Numbering) -> Box<dyn Module> {
         let mut voice = 0;
         Each::build(numbering.count, || {
-            let number = numbering.number(voice) + 1;
+            let number = numbering.seed(voice) + 1;
             voice += 1;
             MalletVoice {
                 blow: Blow::shaped(self.blow),

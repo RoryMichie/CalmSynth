@@ -321,7 +321,7 @@ impl ModuleSpec for Erosion {
         let kept = samples(Self::KEPT_SECONDS, config);
         let mut voice = 0;
         Each::build(numbering.count, || {
-            let stream = Self::STREAMS + 2 * (numbering.number(voice) + 1);
+            let stream = Self::STREAMS + 2 * (numbering.seed(voice) + 1);
             voice += 1;
             ErosionVoice {
                 mode: self.mode,

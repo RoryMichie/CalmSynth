@@ -208,7 +208,7 @@ impl ModuleSpec for Nimbus {
         Each::build(numbering.count, || {
             voice += 1;
             NimbusVoice {
-                nimbus: clouds::Nimbus::new(config.sample_rate, seed(numbering.number(voice - 1)) as u32),
+                nimbus: clouds::Nimbus::new(config.sample_rate, seed(numbering.seed(voice - 1)) as u32),
                 mode: self.mode,
                 quality: self.quality,
                 freeze: Gate::default(),

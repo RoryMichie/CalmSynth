@@ -1783,7 +1783,7 @@ static ABOUT: &[About] = &[
     },
     About {
         name: "autostack",
-        text: "Plays multiple copies of each module it applies to. All copies share the original's inputs and settings, so there's still only one module to edit.\n\nSerial chains each module's copies one after another: eight all-pass filters make a disperser, and four filters make a steeper one. It's the same as a module's own autostack setting, but for any number of modules at once.\n\nAlternating serial takes modules connected in a chain, such as a filter into a saturator, and repeats the whole chain: filter, saturator, filter, saturator. Use it to build a filter with saturation after every pole.\n\nParallel runs the copies side by side on the same input and sums them. Parallel average divides the sum by the count, so the level doesn't change. Modules connected in a chain are copied as a whole chain.\n\nIdentical parallel copies are just louder, so functions make them differ. Each function has a formula and an output. Connect the output to any input of a module the autostack applies to, and that input is multiplied by the formula's value for each copy. In a formula, k is the copy number and m is the module's position in the chain, both starting at 1. Pitch times 2 ^ ((k - 1) / 12) puts each copy a semitone above the last. Cutoff times k makes a filter bank at the harmonics. Delay time times 1 + 0.1 * k smears an echo.",
+        text: "Plays multiple copies of each module it applies to. All copies share the original's inputs and settings, so there's still only one module to edit. Its minimixer is copied too, so each copy has its own level, pan and dry wet.\n\nSerial chains each module's copies one after another: eight all-pass filters make a disperser, and four filters make a steeper one. It's the same as a module's own autostack setting, but for any number of modules at once.\n\nAlternating serial takes modules connected in a chain, such as a filter into a saturator, and repeats the whole chain: filter, saturator, filter, saturator. Use it to build a filter with saturation after every pole.\n\nParallel runs the copies side by side on the same input and sums them. Parallel average divides the sum by the count, so the level doesn't change. Modules connected in a chain are copied as a whole chain.\n\nConnections between two modules it applies to go copy to copy. Apply it to an LFO and to the filter the LFO modulates, and each copy of the filter is moved by its own copy of the LFO. Anything outside the stack is heard by every copy alike. What a copied modulator gives to modules outside the stack is set by outside hears.\n\nCopies of a module that uses randomness, such as noise or a Lorenz system, each draw their own. Other identical parallel copies are just louder, so functions make them differ. Each function has a formula and an output. Connect the output to any input of a module the autostack applies to, and that input is multiplied by the formula's value for each copy. In a formula, k is the copy number and m is the module's position in the chain, both starting at 1. Pitch times 2 ^ ((k - 1) / 12) puts each copy a semitone above the last. Cutoff times k makes a filter bank at the harmonics. Delay time times 1 + 0.1 * k smears an echo.",
         inputs: &[],
         outputs: &[(
             "function #",
@@ -1791,6 +1791,10 @@ static ABOUT: &[About] = &[
         )],
         settings: &[
             ("count", "How many copies of each module to play, from 1 (just the module) to 64."),
+            (
+                "outside hears",
+                "What modules outside the stack get from a copied module that isn't part of a serial chain, such as an LFO. First copy: only the first copy, as if it weren't stacked. Total: all copies added. Average: all copies averaged. Sound from parallel copies is always summed or averaged as the mode says.",
+            ),
             ("functions", "How many functions it has, from 0 to 8. Each has a formula and an output."),
             (
                 "function # formula",
@@ -1909,7 +1913,7 @@ static ABOUT: &[About] = &[
     },
     About {
         name: "Lorenz",
-        text: "It's the Lorenz attractor, the classic system of chaos theory, run in real time. Its three outputs wander endlessly and smoothly. They never repeat and never run away. x swings between two sides, staying on each for a while before crossing at irregular moments. y moves much like x, a little ahead. z rises and falls in loops without crossing sides.\n\nWhen slow, it's an LFO that never loops, for organic drift. When very fast, it becomes a chaotic, buzzing tone. It's global by default, and notes don't restart it. When it is set to per voice, every note wanders differently.",
+        text: "It's the Lorenz attractor, the classic system of chaos theory, run in real time. Its three outputs wander endlessly and smoothly. They never repeat and never run away. x swings between two sides, staying on each for a while before crossing at irregular moments. y moves much like x, a little ahead. z rises and falls in loops without crossing sides.\n\nWhen slow, it's an LFO that never loops, for organic drift. When very fast, it becomes a chaotic, buzzing tone. It's global by default, and notes don't restart it. When it is set to per voice, every note wanders differently. Each copy made by an autostack wanders differently too.",
         inputs: &[(
             "speed",
             "How fast the system runs. At 1 it swings from one side to the other about once a second. Doubling it doubles the speed.",

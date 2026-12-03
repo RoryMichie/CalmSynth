@@ -71,7 +71,7 @@ impl ModuleSpec for ProbabilityGate {
         let voices = numbering.count;
         let mut voice = 0;
         Each::build(voices, || {
-            let number = numbering.number(voice) + 1;
+            let number = numbering.seed(voice) + 1;
             voice += 1;
             ProbabilityVoice { trigger: Gate::default(), to_a: false, stream: seed(1000 + number) }
         })

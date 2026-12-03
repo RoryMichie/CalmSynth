@@ -1178,12 +1178,37 @@ pub struct Numbering {
     /// reached by one connection alone, from an output that gives them (`Output::numbers`), so
     /// that a change from one number to another is a new note (docs/ideas.md, section 2.2).
     pub numbers: u64,
+    /// Which copy of a stacked module it is (engine/src/grouped.rs), from 0, the module itself
+    /// and every module not stacked: what it draws at random it draws by [`Numbering::seed`], so
+    /// that the copies draw apart.
+    pub copy: usize,
 }
+
+/// How far apart in [`Numbering::seed`] two copies of a stacked module are: more than a patch
+/// has voices, so that no copy's voice has another's.
+const COPY_SEEDS: usize = 1 << 10;
 
 impl Numbering {
     /// So many voices, the patch's own, unsplit.
     pub fn all(count: usize) -> Self {
-        Self { count, first: 0, stride: 1, patch: count, numbers: 0 }
+        Self { count, first: 0, stride: 1, patch: count, numbers: 0, copy: 0 }
+    }
+
+    /// The same, for copy `copy` of a stacked module.
+    pub fn copied(self, copy: usize) -> Self {
+        Self { copy, ..self }
+    }
+
+    /// What the module's voice `voice` seeds what it draws at random by: the patch's number for
+    /// it, and for a copy of a stacked module past the first, one no voice of another copy has.
+    pub fn seed(&self, voice: usize) -> usize {
+        self.number(voice) + self.copy * COPY_SEEDS
+    }
+
+    /// The time seed a note is begun with ([`Module::note_on_at`]) as copy `copy` of a stacked
+    /// module is given it: as it is for the first, and another for each copy after.
+    pub fn time_seed(time_seed: u64, copy: usize) -> u64 {
+        time_seed ^ (copy as u64).wrapping_mul(0x9E37_79B9_7F4A_7C15)
     }
 
     /// The same, its inputs `numbers` hearing note numbers.

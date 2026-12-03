@@ -154,7 +154,7 @@ impl ModuleSpec for Imager {
         let density = self.density.clamp(1, Self::MOST_DENSITY);
         debug_assert!(density as f64 * (Self::HIGHEST_SPREAD / Self::LOWEST_SPREAD).log2() < MOST_CORNERS as f64);
         Each::build(numbering.count, || {
-            let number = numbering.number(voice) + 1;
+            let number = numbering.seed(voice) + 1;
             voice += 1;
             ImagerVoice {
                 imager: imager::Imager::new(f64::from(self.spread), density, config.sample_rate, seed(number)),

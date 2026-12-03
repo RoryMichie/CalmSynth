@@ -249,7 +249,7 @@ impl ModuleSpec for SurgeTwist {
         // its voices as one that is not (docs/engine/planning.md, section 7).
         let mut own = 0;
         Each::build(numbering.count, || {
-            let voice = numbering.number(own) as u64 + 1;
+            let voice = numbering.seed(own) as u64 + 1;
             own += 1;
             TwistVoice {
                 osc: Twist::new(setup, rate, voice),

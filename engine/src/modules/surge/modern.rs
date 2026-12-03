@@ -298,7 +298,7 @@ impl ModuleSpec for SurgeModern {
         // its voices as one that is not (docs/engine/planning.md, section 7).
         let mut own = 0;
         Each::build(numbering.count, || {
-            let voice = numbering.number(own) as u64 + 1;
+            let voice = numbering.seed(own) as u64 + 1;
             own += 1;
             ModernVoice {
                 osc: Modern::new(setup, rate, voice),

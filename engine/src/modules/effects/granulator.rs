@@ -179,7 +179,7 @@ impl ModuleSpec for Granulator {
         Each::build(numbering.count, || GranulatorVoice {
             random: {
                 voice += 1;
-                seed(numbering.number(voice - 1))
+                seed(numbering.seed(voice - 1))
             },
             lines: [Line::new(samples), Line::new(samples)],
             sample_rate: config.sample_rate,

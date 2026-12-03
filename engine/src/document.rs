@@ -28,18 +28,31 @@ fn time_output(input: &crate::module::Input) -> Option<usize> {
 
 /// Names a module for the life of the document. Never reused.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Hash)]
-pub struct ModuleId(u32);
+pub struct ModuleId(u64);
 
 impl ModuleId {
-    /// The number that names the module, as it is written down or sent to a controller.
+    /// The number that names the module, as it is written down or sent to a controller. A hidden
+    /// copy of a stacked module ([`Document::with_stacks`]) has its original's.
     pub fn number(self) -> u32 {
-        self.0
+        self.0 as u32
     }
 
     /// The module named by a number, as it is written down or sent by a controller. Whether the
     /// document has such a module is the document's to say.
     pub fn from_number(number: u32) -> Self {
-        Self(number)
+        Self(u64::from(number))
+    }
+
+    /// Which copy of a stacked module it is ([`Document::with_stacks`]), from 0, the module
+    /// itself, and so every module of a patch's own document: what a copy draws at random it
+    /// draws apart from the others by this ([`Numbering::copy`](crate::module::Numbering)).
+    pub fn copy(self) -> usize {
+        if self.0 & STACK_KIND == 0 { (self.0 >> COPY_SHIFT & COPY_MASK) as usize } else { 0 }
+    }
+
+    /// Copy `copy` of this module in a stack, from 0, itself.
+    pub(crate) fn copied(self, copy: usize) -> Self {
+        Self(self.0 | (copy as u64 & COPY_MASK) << COPY_SHIFT)
     }
 
     /// One of this module's ports: an output where a connection starts, an input where it ends.
@@ -50,17 +63,22 @@ impl ModuleId {
 
 /// Names a connection for the life of the document. Never reused.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Hash)]
-pub struct ConnectionId(u32);
+pub struct ConnectionId(u64);
 
 impl ConnectionId {
     /// The number that names the connection.
     pub fn number(self) -> u32 {
-        self.0
+        self.0 as u32
     }
 
     /// The connection named by a number; whether there is one is the document's to say.
     pub fn from_number(number: u32) -> Self {
-        Self(number)
+        Self(u64::from(number))
+    }
+
+    /// The connection, or the governing, made again for copy `copy` of a stack, from 0, itself.
+    fn copied(self, copy: usize) -> Self {
+        Self(self.0 | (copy as u64 & COPY_MASK) << COPY_SHIFT)
     }
 }
 
@@ -294,8 +312,8 @@ pub struct Document {
     /// Inputs whose resting value the patch sets, in place of what their module's spec says.
     rests: BTreeMap<(ModuleId, usize), f32>,
     output: ModuleId,
-    next_module: u32,
-    next_connection: u32,
+    next_module: u64,
+    next_connection: u64,
     /// Which patch this is: a number no other patch made in this process has, and that every
     /// copy of this one keeps. Modules and connections are numbered from nothing in every new
     /// patch, so a module's number says which module only within the patch and its copies; a
@@ -305,20 +323,40 @@ pub struct Document {
     /// ([`Document::with_partials`]): what a rest set while playing is sent to. Empty in a patch's
     /// own document.
     aliases: BTreeMap<(ModuleId, usize), End>,
+    /// How many copies each module stacked is played as ([`Document::with_stacks`]), the module
+    /// itself among them: what a rest set while playing is sent to besides. Empty in a patch's
+    /// own document.
+    stacks: BTreeMap<ModuleId, usize>,
 }
 
 /// The second highest bit of a module's number, set in the names of the hidden modules that are
 /// chains of partials ([`Document::with_partials`]).
-const CHAINED: u32 = 1 << 30;
+const CHAINED: u64 = 1 << 30;
 
 /// The second highest bit of a connection's number, set in the names of the connections a
 /// warper is played by ([`Document::with_metas`]).
-const WARPED: u32 = 1 << 30;
+const WARPED: u64 = 1 << 30;
 
 /// The highest bit of a module's or connection's number, set in the names of the crossings
 /// between rates and their connections ([`Document::with_zones`]), which a document's own never
 /// reach.
-const HIDDEN: u32 = 1 << 31;
+const HIDDEN: u64 = 1 << 31;
+
+/// Above the 32 bits of a number a patch's own document gives, in the names of what a stack is
+/// played by ([`Document::with_stacks`]): six bits of which copy, from bit 32, and from bit 40
+/// what it is, nothing for a copy of a module or of a connection, each named by its original's
+/// number below. A module's or connection's own number is its name with these at nothing, so the
+/// first copy is the module itself, and every name is the same from plan to plan.
+const COPY_SHIFT: u32 = 32;
+const COPY_MASK: u64 = 63;
+const STACK_KIND: u64 = 3 << 40;
+/// A module that adds a stacked module's copies at one output, named by the module's number,
+/// with the output's in the copy's place and whether it is their mean a bit above; and a
+/// connection into one, named by the copy and the first connection that hears it.
+const STACK_SUM: u64 = 1 << 40;
+/// A connection from one copy to the next in a row or in turn, named by the copy it comes from
+/// and the number of the module it goes into.
+const STACK_LINK: u64 = 2 << 40;
 
 /// The next patch's lineage.
 static NEXT_LINEAGE: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(0);
@@ -415,6 +453,7 @@ impl Document {
             next_connection: 0,
             lineage: NEXT_LINEAGE.fetch_add(1, std::sync::atomic::Ordering::Relaxed),
             aliases: BTreeMap::new(),
+            stacks: BTreeMap::new(),
         };
         document.output = document.add(Output { _made_by_the_document: () });
         document
@@ -1336,22 +1375,40 @@ impl Document {
     }
 
     /// The patch as the planner and the reference play it, where an autostack metamodule applies
-    /// to anything (engine/src/grouped.rs); nothing where none does. Each module stacked, or
-    /// each run of modules stacked together and joined first sound output to first sound input
-    /// by a connection that is played, is one hidden module, a [`Group`](crate::grouped::Group),
-    /// as a chain of partials is ([`Document::with_partials`]): its inputs and outputs are its
-    /// members', one member after another, every connection played to or from a member is made
-    /// to or from it, keeping its number, delayed where it joins the group to itself, the
-    /// connections that join a run are gone into it, and the members' rests go with their inputs,
-    /// each input's alias where a rest set while playing is sent. It is named by its first
-    /// member's number with the second highest bit set. A member is built as it would be alone
-    /// ([`shared_to_build`](crate::plan::shared_to_build)), so undersampled or companded where
-    /// it is those. Not stacked: a module bypassed, one whose minimixer is in use, and one the
-    /// first autostack that applies to it leaves at one copy.
+    /// to anything (engine/src/grouped.rs); nothing where none does. Each module stacked is so
+    /// many modules: itself, the first copy, and each other copy a hidden module named by its
+    /// number with the copy's above it, with its rests, its flags, and what else governs it, so
+    /// that a copy's minimixer is played as the module's is and an undersampler on the module is
+    /// on every copy. A modulation that hears a module of a stack and moves only modules of that
+    /// stack is copied with them.
+    ///
+    /// Each connection played to or from a copied module is made again, the first by its own
+    /// number and the others by it with the copy's above:
+    ///
+    /// * **Within a stack,** copy to copy.
+    /// * **A row:** in a row, each module with a first input and a first output for sound; in
+    ///   turn, each run of modules joined first sound output to first sound input, by a
+    ///   connection that is played and not delayed, with the same voices and in the same flow.
+    ///   A hidden connection joins each copy's last module to the next copy's first, and a
+    ///   row's first input for sound hears what is not of the row at its first copy alone.
+    /// * **From outside,** to every copy alike.
+    /// * **To outside,** and from a module of the stack to a row's first input for sound: a
+    ///   row's last copy; of any other module, sound side by side is the copies added or their
+    ///   mean, as the mode is, and anything else what the autostack's "outside hears" says, the
+    ///   first copy, the copies added, or their mean. Added or their mean, the copies go into a
+    ///   hidden module ([`Sum`](crate::grouped::Sum)) that the connection is made from.
+    /// * **From a function of the autostack** to a module it stacks: from an output of the
+    ///   autostack as played ([`Factors`](crate::grouped::Factors)) that gives the function's
+    ///   value at that copy and at the module's place in its run.
+    ///
+    /// A connection out of a stack that would close a loop the patch has not, a row's last copy
+    /// heard by its own first, is delayed. The autostacks' governings are gone from what is
+    /// given. Not stacked: a module bypassed, and one the first autostack that applies to it
+    /// leaves at one copy.
     pub fn with_stacks(&self) -> Option<Document> {
-        use crate::grouped::{Group, Member, Mode, main_ports, may_stack};
+        use crate::grouped::{Factors, Mode, Outward, SUM, Sum, main_ports, may_stack};
         // For each module stacked, the autostack that stacks it: the first made that applies.
-        let mut by: BTreeMap<ModuleId, ModuleId> = BTreeMap::new();
+        let mut owner: BTreeMap<ModuleId, ModuleId> = BTreeMap::new();
         for governing in self.governings.values() {
             let (Some(from), Some(to)) = (self.modules.get(&governing.from), self.modules.get(&governing.to)) else {
                 continue;
@@ -1359,24 +1416,65 @@ impl Document {
             if from.spec.as_stacker().is_some_and(|stacker| stacker.count > 1)
                 && may_stack(&*to.spec)
                 && !self.bypassed(governing.to)
-                && self.minimixer_in_use(governing.to).is_none()
             {
-                by.entry(governing.to).or_insert(governing.from);
+                owner.entry(governing.to).or_insert(governing.from);
             }
         }
-        if by.is_empty() {
+        if owner.is_empty() {
             return None;
         }
-        let stacker = |id: ModuleId| self.modules[&by[&id]].spec.as_stacker().expect("found as one above");
+        let stacker = |stack: ModuleId| self.modules[&stack].spec.as_stacker().expect("found as one above");
         let played = self.connections_played();
         let settled = self.voice_groups();
+        let governed: BTreeSet<ModuleId> = owner.keys().copied().collect();
+        // The modulations copied with a stack: each whose every connection out goes to a module
+        // of the one stack, another such modulation among them, and that hears a module of it,
+        // straight or through another.
+        let modulations: Vec<ModuleId> =
+            self.modules.iter().filter(|(_, placed)| placed.spec.is_modulation()).map(|(&id, _)| id).collect();
+        loop {
+            let mut grew = false;
+            for &id in &modulations {
+                if owner.contains_key(&id) {
+                    continue;
+                }
+                let mut stacks = played
+                    .iter()
+                    .filter(|(_, _, c)| c.from.module == id)
+                    .map(|(_, _, c)| owner.get(&c.to.module).copied());
+                let Some(Some(first)) = stacks.next() else { continue };
+                if stacks.all(|stack| stack == Some(first)) {
+                    owner.insert(id, first);
+                    grew = true;
+                }
+            }
+            if !grew {
+                break;
+            }
+        }
+        let mut hearing = governed.clone();
+        loop {
+            let before = hearing.len();
+            for (_, _, c) in &played {
+                let stack = owner.get(&c.to.module);
+                if stack.is_some() && stack == owner.get(&c.from.module) && hearing.contains(&c.from.module) {
+                    hearing.insert(c.to.module);
+                }
+            }
+            if hearing.len() == before {
+                break;
+            }
+        }
+        owner.retain(|id, _| hearing.contains(id));
+        let count_of = |id: ModuleId| stacker(owner[&id]).count;
+
+        // The runs: modules stacked together, joined first sound output to first sound input.
         let ports: BTreeMap<ModuleId, (Option<usize>, Option<usize>)> =
-            by.keys().map(|&id| (id, main_ports(&*self.modules[&id].spec))).collect();
-        // The connections that join a run: from a member's first sound output to the first sound
-        // input of another member of the same autostack, stacked together, with the same voices.
+            governed.iter().map(|&id| (id, main_ports(&*self.modules[&id].spec))).collect();
         let joins = |c: &Connection| {
-            let (Some(&a), Some(&b)) = (by.get(&c.from.module), by.get(&c.to.module)) else { return false };
-            a == b
+            governed.contains(&c.from.module)
+                && governed.contains(&c.to.module)
+                && owner[&c.from.module] == owner[&c.to.module]
                 && c.from.module != c.to.module
                 && !c.delayed
                 && ports[&c.from.module].1 == Some(c.from.port)
@@ -1384,133 +1482,250 @@ impl Document {
                 && settled.get(&c.from.module) == settled.get(&c.to.module)
                 && self.modules[&c.from.module].flow == self.modules[&c.to.module].flow
         };
-        // Each member's next in its run: the first such connection out of it, into a member
-        // nothing else is joined to.
         let mut next: BTreeMap<ModuleId, ModuleId> = BTreeMap::new();
         let mut joined: BTreeSet<ModuleId> = BTreeSet::new();
-        let mut links: BTreeSet<ConnectionId> = BTreeSet::new();
-        for (id, _, c) in &played {
+        for (_, _, c) in &played {
             if joins(c) && !next.contains_key(&c.from.module) && !joined.contains(&c.to.module) {
                 next.insert(c.from.module, c.to.module);
                 joined.insert(c.to.module);
-                links.insert(*id);
             }
         }
-        let mut made = self.clone();
-        let mut group_of: BTreeMap<ModuleId, (ModuleId, usize)> = BTreeMap::new();
-        let mut groups: BTreeMap<ModuleId, Group> = BTreeMap::new();
-        for &start in by.keys().filter(|id| !joined.contains(id)) {
+        // Each module's place in its run, which a function's `m` is; and the row it is in, by
+        // the row's first and last modules.
+        let mut place: BTreeMap<ModuleId, usize> = BTreeMap::new();
+        let mut row: BTreeMap<ModuleId, (ModuleId, ModuleId)> = BTreeMap::new();
+        for &start in governed.iter().filter(|id| !joined.contains(id)) {
             let mut run = vec![start];
             while let Some(&after) = next.get(run.last().expect("a run has a first")) {
-                if run.contains(&after) || run.len() >= crate::grouped::MOST_MEMBERS {
+                if run.contains(&after) {
                     break;
                 }
                 run.push(after);
             }
-            let stacking = stacker(start);
-            // Each member, with the inputs its autostack's functions multiply: by the function's
-            // value at each copy and at the member's place in the run, in the order of the sound.
-            let members: Vec<Member> = run
-                .iter()
-                .enumerate()
-                .map(|(m, &id)| Member {
-                    id,
-                    spec: crate::plan::shared_to_build(self, id).expect("the document's own module"),
-                    main_in: ports[&id].0,
-                    main_out: ports[&id].1,
-                    scales: played
-                        .iter()
-                        .filter(|(_, _, c)| c.from.module == by[&id] && c.to.module == id)
-                        .filter_map(|(_, _, c)| {
-                            let function = stacking.functions.get(c.from.port)?;
-                            Some(crate::grouped::Scale {
-                                port: c.to.port,
-                                factors: (0..stacking.count).map(|k| function.at(k, m, stacking.count)).collect(),
-                            })
-                        })
-                        .collect(),
-                })
-                .collect();
-            let voicing = if settled.contains_key(&start) { Voicing::PerVoice } else { Voicing::Global };
-            // In a row, every member of the run is a group of its own.
-            let grouped: Vec<Vec<Member>> = if stacking.mode.together() {
-                vec![members]
-            } else {
-                members.into_iter().map(|member| vec![member]).collect()
-            };
-            for members in grouped {
-                let run: Vec<ModuleId> = members.iter().map(|member| member.id).collect();
-                let start = run[0];
-                let mode =
-                    if stacking.mode == Mode::Alternating && run.len() == 1 { Mode::Serial } else { stacking.mode };
-                let group = Group { members, count: stacking.count, mode, voicing };
-                let hidden = ModuleId(CHAINED | start.0);
-                let mut generation = group.stamp();
-                for (at, &id) in run.iter().enumerate() {
-                    group_of.insert(id, (hidden, at));
-                    let placed = &self.modules[&id];
-                    generation = (generation ^ placed.generation).wrapping_mul(0x0100_0193);
-                    for port in 0..placed.spec.inputs().len() {
-                        let to = hidden.port(group.input_of(at, port));
-                        made.aliases.insert((id, port), to);
-                        if let Some(&rest) = self.rests.get(&(id, port)) {
-                            made.rests.insert((to.module, to.port), rest);
+            for (m, &id) in run.iter().enumerate() {
+                place.insert(id, m);
+            }
+            let whole = |id: ModuleId| ports[&id].0.is_some() && ports[&id].1.is_some();
+            match stacker(owner[&start]).mode {
+                Mode::Serial => {
+                    for &id in run.iter().filter(|&&id| whole(id)) {
+                        row.insert(id, (id, id));
+                    }
+                }
+                Mode::Alternating => {
+                    let (first, last) = (run[0], run[run.len() - 1]);
+                    if ports[&first].0.is_some() && ports[&last].1.is_some() {
+                        for &id in &run {
+                            row.insert(id, (first, last));
                         }
                     }
                 }
-                let first = &self.modules[&start];
-                made.modules.insert(
-                    hidden,
-                    Placed {
-                        spec: Arc::new(group.clone()),
-                        voicing,
-                        name: format!("{} {}", crate::grouped::GROUP, start.0),
-                        generation,
-                        muted: false,
-                        soloed: run.iter().any(|id| self.modules[id].soloed),
-                        bypassed: false,
-                        synced: run.iter().any(|id| self.modules[id].synced),
-                        stack: 1,
-                        flow: first.flow,
-                        pins: BTreeMap::new(),
-                        mixing: false,
+                Mode::Parallel | Mode::ParallelMean => {}
+            }
+        }
+
+        let mut made = self.clone();
+        made.connections.retain(|_, c| !owner.contains_key(&c.from.module) && !owner.contains_key(&c.to.module));
+        let stacks = |governing: &Governing| {
+            matches!(self.modules.get(&governing.from).and_then(|placed| placed.spec.governs()), Some(Governs::Stack))
+        };
+        made.governings.retain(|_, governing| !stacks(governing));
+        for (&id, governing) in self.governings.iter().filter(|(_, governing)| !stacks(governing)) {
+            if owner.contains_key(&governing.to) {
+                for k in 1..count_of(governing.to) {
+                    made.governings.insert(id.copied(k), Governing { to: governing.to.copied(k), ..*governing });
+                }
+            }
+        }
+        for &id in owner.keys() {
+            let placed = &self.modules[&id];
+            let count = count_of(id);
+            made.stacks.insert(id, count);
+            for k in 1..count {
+                made.modules.insert(id.copied(k), placed.clone());
+            }
+            for port in 0..placed.spec.inputs().len() {
+                if let Some(&rest) = self.rests.get(&(id, port)) {
+                    for k in 1..count {
+                        made.rests.insert((id.copied(k), port), rest);
+                    }
+                }
+            }
+        }
+        // From each copy's last module of a row to the next copy's first.
+        let firsts: BTreeSet<(ModuleId, ModuleId)> = row.values().copied().collect();
+        for (first, last) in firsts {
+            let (Some(input), Some(output)) = (ports[&first].0, ports[&last].1) else { continue };
+            for k in 0..count_of(first) - 1 {
+                made.connections.insert(
+                    ConnectionId(STACK_LINK | first.0 | (k as u64) << COPY_SHIFT),
+                    Connection {
+                        from: last.copied(k).port(output),
+                        to: first.copied(k + 1).port(input),
+                        side: Side::Both,
+                        delayed: false,
+                        combines: Combines::Adds,
                     },
                 );
-                groups.insert(hidden, group);
             }
         }
-        // A run broken off, as one longer than a group holds, leaves members in no group.
-        let member = |id: ModuleId| group_of.contains_key(&id);
-        made.connections.retain(|_, c| !member(c.from.module) && !member(c.to.module));
-        made.rests.retain(|(id, _), _| !member(*id));
-        made.governings.retain(|_, governing| !member(governing.to));
-        for id in group_of.keys() {
-            made.modules.remove(id);
+        // The connections within a stack and into one; those out of one are kept for after.
+        let mut factors: BTreeMap<ModuleId, Vec<f32>> = BTreeMap::new();
+        let mut outward: Vec<(ConnectionId, Connection)> = Vec::new();
+        for (id, _, c) in &played {
+            let (from_stack, to_stack) = (owner.get(&c.from.module).copied(), owner.get(&c.to.module).copied());
+            if from_stack.is_none() && to_stack.is_none() {
+                continue;
+            }
+            // A function of the autostack that stacks the module.
+            if to_stack == Some(c.from.module) {
+                let stacking = stacker(c.from.module);
+                let Some(function) = stacking.functions.get(c.from.port) else { continue };
+                let m = place.get(&c.to.module).copied().unwrap_or(0);
+                let values = factors.entry(c.from.module).or_default();
+                for k in 0..stacking.count {
+                    values.push(function.at(k, m, stacking.count));
+                    let port = stacking.functions.len() + values.len() - 1;
+                    made.connections.insert(
+                        id.copied(k),
+                        Connection { from: c.from.module.port(port), to: c.to.module.copied(k).port(c.to.port), ..*c },
+                    );
+                }
+                continue;
+            }
+            // A row's first input for sound hears what is not of the row at its first copy.
+            let entry = row.contains_key(&c.to.module) && ports[&c.to.module].0 == Some(c.to.port);
+            let one_row = row.contains_key(&c.from.module) && row.get(&c.from.module) == row.get(&c.to.module);
+            if from_stack.is_some() && from_stack == to_stack && (!entry || one_row) {
+                for k in 0..count_of(c.to.module) {
+                    made.connections.insert(
+                        id.copied(k),
+                        Connection {
+                            from: c.from.module.copied(k).port(c.from.port),
+                            to: c.to.module.copied(k).port(c.to.port),
+                            ..*c
+                        },
+                    );
+                }
+            } else if from_stack.is_some() {
+                outward.push((*id, *c));
+            } else {
+                let copies = if entry { 1 } else { count_of(c.to.module) };
+                for k in 0..copies {
+                    made.connections
+                        .insert(id.copied(k), Connection { to: c.to.module.copied(k).port(c.to.port), ..*c });
+                }
+            }
         }
-        for (id, _, connection) in &played {
-            if !member(connection.from.module) && !member(connection.to.module) {
-                continue;
+        // What reaches what without a delay, so far: a connection out of a stack that would
+        // close a loop is delayed, as one made by the player is.
+        let mut reaches: BTreeMap<ModuleId, Vec<ModuleId>> = BTreeMap::new();
+        for c in made.connections.values().filter(|c| !c.delayed) {
+            reaches.entry(c.from.module).or_default().push(c.to.module);
+        }
+        for governing in made.governings.values().filter(|governing| !governing.delayed) {
+            reaches.entry(governing.from).or_default().push(governing.to);
+        }
+        let closes = |reaches: &BTreeMap<ModuleId, Vec<ModuleId>>, from: ModuleId, to: ModuleId| {
+            let mut seen = BTreeSet::from([to]);
+            let mut pending = vec![to];
+            while let Some(module) = pending.pop() {
+                if module == from {
+                    return true;
+                }
+                for &after in reaches.get(&module).into_iter().flatten() {
+                    if seen.insert(after) {
+                        pending.push(after);
+                    }
+                }
             }
-            // A connection that joins two members of one group is gone into it, and so is one
-            // from an autostack's function to a member it stacks, which the group multiplies by.
-            let within = links.contains(id)
-                && group_of.get(&connection.from.module).map(|&(hidden, _)| hidden)
-                    == group_of.get(&connection.to.module).map(|&(hidden, _)| hidden);
-            if within || by.get(&connection.to.module) == Some(&connection.from.module) {
-                continue;
+            false
+        };
+        for (id, c) in outward {
+            let stacking = stacker(owner[&c.from.module]);
+            let count = stacking.count;
+            let from = if row.contains_key(&c.from.module) {
+                c.from.module.copied(count - 1).port(c.from.port)
+            } else {
+                let to = &self.modules[&c.to.module].spec;
+                let sound = !to.is_modulation() && to.inputs().get(c.to.port).is_some_and(|input| input.audio);
+                let how = match (sound, stacking.mode) {
+                    (true, Mode::Parallel) => Outward::Total,
+                    (true, Mode::ParallelMean) => Outward::Mean,
+                    _ => stacking.outward,
+                };
+                if how == Outward::First || c.from.port > COPY_MASK as usize {
+                    c.from
+                } else {
+                    let mean = how == Outward::Mean;
+                    let name = c.from.module.0 | STACK_SUM | (c.from.port as u64) << COPY_SHIFT | u64::from(mean) << 38;
+                    let sum = ModuleId(name);
+                    if !made.modules.contains_key(&sum) {
+                        let placed = &self.modules[&c.from.module];
+                        let spec = Sum {
+                            output: placed.spec.outputs()[c.from.port],
+                            scale: if mean { 1.0 / count as f32 } else { 1.0 },
+                        };
+                        made.modules.insert(
+                            sum,
+                            Placed {
+                                generation: spec.stamp(),
+                                spec: Arc::new(spec),
+                                voicing: Voicing::Follow,
+                                name: format!("{SUM} {}", c.from.module.0),
+                                muted: false,
+                                soloed: false,
+                                bypassed: false,
+                                synced: false,
+                                stack: 1,
+                                flow: placed.flow,
+                                pins: BTreeMap::new(),
+                                mixing: false,
+                            },
+                        );
+                        for k in 0..count {
+                            let copy = c.from.module.copied(k);
+                            made.connections.insert(
+                                ConnectionId(name | (k as u64) << 42),
+                                Connection {
+                                    from: copy.port(c.from.port),
+                                    to: sum.port(0),
+                                    side: Side::Both,
+                                    delayed: false,
+                                    combines: Combines::Adds,
+                                },
+                            );
+                            reaches.entry(copy).or_default().push(sum);
+                        }
+                    }
+                    sum.port(0)
+                }
+            };
+            let entry = row.contains_key(&c.to.module) && ports[&c.to.module].0 == Some(c.to.port);
+            let copies = if entry || !owner.contains_key(&c.to.module) { 1 } else { count_of(c.to.module) };
+            for k in 0..copies {
+                let to = c.to.module.copied(k).port(c.to.port);
+                let delayed = c.delayed || closes(&reaches, from.module, to.module);
+                if !delayed {
+                    reaches.entry(from.module).or_default().push(to.module);
+                }
+                made.connections.insert(id.copied(k), Connection { from, to, delayed, ..c });
             }
-            let from = match group_of.get(&connection.from.module) {
-                Some(&(hidden, at)) => hidden.port(groups[&hidden].output_of(at, connection.from.port)),
-                None => connection.from,
-            };
-            let to = match group_of.get(&connection.to.module) {
-                Some(&(hidden, at)) => hidden.port(groups[&hidden].input_of(at, connection.to.port)),
-                None => connection.to,
-            };
-            let delayed = connection.delayed || from.module == to.module;
-            made.connections.insert(*id, Connection { from, to, delayed, ..*connection });
+        }
+        // Each autostack that has a function heard, as it is played.
+        for (stack, values) in factors {
+            let spec = Factors { functions: stacker(stack).functions.len(), values };
+            let placed = made.modules.get_mut(&stack).expect("the document's own module");
+            placed.generation = (placed.generation ^ spec.stamp()).wrapping_mul(0x0100_0193);
+            placed.spec = Arc::new(spec);
         }
         Some(made)
+    }
+
+    /// The hidden copies of each module stacked ([`Document::with_stacks`]), each with the
+    /// module it is a copy of: where a rest of the module set while playing is sent besides.
+    pub fn copies(&self) -> Vec<(ModuleId, ModuleId)> {
+        self.stacks.iter().flat_map(|(&id, &count)| (1..count).map(move |k| (id, id.copied(k)))).collect()
     }
 
     /// Every input played on a chain of partials, and where on the chain.
@@ -1656,7 +1871,8 @@ impl Document {
             };
             mix(u32::from(voicing == Voicing::PerVoice));
             for member in &chain.members {
-                mix(member.id.0);
+                mix(member.id.0 as u32);
+                mix((member.id.0 >> 32) as u32);
                 mix(self.modules[&member.id].generation);
                 mix(u32::from(member.bypassed));
                 for fed in &member.fed_by {
@@ -2514,7 +2730,7 @@ impl Document {
                     continue;
                 }
                 made.connections.insert(
-                    ConnectionId(WARPED | id.0 << 14 | port as u32),
+                    ConnectionId(WARPED | id.0 << 14 | port as u64),
                     Connection {
                         from: governing.from.port(output),
                         to: governing.to.port(port),
@@ -2557,7 +2773,7 @@ impl Document {
 
     /// Whether `to` is `from`, or can be reached from it along connections that are not delayed.
     fn reaches(&self, from: ModuleId, to: ModuleId) -> bool {
-        self.reaches_past(from, to, ConnectionId(u32::MAX))
+        self.reaches_past(from, to, ConnectionId(u64::MAX))
     }
 
     /// As [`Document::reaches`], not along the connection `past`.

@@ -514,6 +514,9 @@ pub struct Plan {
     /// Where an input of a module played within a chain of partials is, on the chain
     /// ([`Document::alias`]).
     aliases: Vec<((ModuleId, usize), End)>,
+    /// Each hidden copy of a module stacked, after the module it is a copy of
+    /// ([`Document::copies`]).
+    copies: Vec<(ModuleId, ModuleId)>,
     /// The inputs that rest where another does: a module's input, and the port of the sum's body
     /// for sound that is already one signal that hears the same rest.
     mirrors: Vec<((ModuleId, usize), usize)>,
@@ -986,6 +989,7 @@ impl Handover {
         for (place, slot) in self.plan.slots.iter().enumerate() {
             if slot.per_voice {
                 if slot.group == group {
+                    let time_seed = Numbering::time_seed(time_seed, slot.module.copy());
                     installed(&mut shard.modules[place]).note_on_at(own, first, now, time_seed);
                     // What the voice's modules held through the spans before was the last note's.
                     forget_steady(
@@ -997,6 +1001,7 @@ impl Handover {
                     );
                 }
             } else if globals {
+                let time_seed = Numbering::time_seed(time_seed, slot.module.copy());
                 installed(&mut self.main.modules[place]).note_on_at(0, first, now, time_seed);
             }
         }
@@ -1025,6 +1030,7 @@ impl Handover {
         }
         for (place, slot) in self.plan.slots.iter().enumerate() {
             if !slot.per_voice {
+                let time_seed = Numbering::time_seed(time_seed, slot.module.copy());
                 installed(&mut self.main.modules[place]).note_on_at(0, first, now, time_seed);
             }
         }
@@ -1061,6 +1067,17 @@ impl Handover {
     /// [`REST_GLIDE_SECONDS`](crate::module::REST_GLIDE_SECONDS). Says whether the patch has the
     /// input.
     pub(crate) fn set_rest(&mut self, input: End, value: f32) -> bool {
+        // Every copy of a stacked module rests where the module does (engine/src/grouped.rs).
+        for at in 0..self.plan.copies.len() {
+            let (of, copy) = self.plan.copies[at];
+            if of == input.module {
+                self.set_one_rest(copy.port(input.port), value);
+            }
+        }
+        self.set_one_rest(input, value)
+    }
+
+    fn set_one_rest(&mut self, input: End, value: f32) -> bool {
         let input =
             self.plan.aliases.iter().find(|(at, _)| *at == (input.module, input.port)).map_or(input, |&(_, to)| to);
         let Some(port) = self.plan.slots.iter().find_map(|slot| {
@@ -1170,7 +1187,12 @@ impl Handover {
         for &place in &self.plan.reporters {
             let slot = &self.plan.slots[place];
             let (module, per_voice, group) = (slot.module, slot.per_voice, slot.group);
-            let mut hand_on = |report| out(module, per_voice, group, report);
+            // A hidden copy of a stacked module tells nothing: the module itself, the first, does.
+            let mut hand_on = |report| {
+                if module.copy() == 0 {
+                    out(module, per_voice, group, report);
+                }
+            };
             if per_voice {
                 for shard in &mut self.shards {
                     installed(&mut shard.modules[place]).report(&mut hand_on);
@@ -3362,16 +3384,6 @@ impl<'a> std::ops::Deref for SpecToBuild<'a> {
     }
 }
 
-/// What module `id` of `document` is built as, shared: for a member of a group stacked
-/// (engine/src/grouped.rs), which builds its members itself.
-pub fn shared_to_build(document: &Document, id: ModuleId) -> Option<std::sync::Arc<dyn crate::ModuleSpec>> {
-    let spec = document.spec(id)?;
-    Some(match spec_to_build(document, id, &*spec) {
-        SpecToBuild::Own(_) => spec.clone(),
-        SpecToBuild::AtRests(built) => built,
-    })
-}
-
 /// [`SpecToBuild`] for module `id` of `document`, whose spec is `spec`.
 pub fn spec_to_build<'a>(document: &Document, id: ModuleId, spec: &'a (dyn crate::ModuleSpec + 'a)) -> SpecToBuild<'a> {
     let mut rested = spec.at_rests(&document.rests_of(id));
@@ -3466,13 +3478,14 @@ impl Planner {
         // governs.
         let warped = document.with_metas();
         let document = warped.as_ref().unwrap_or(document);
-        // Autostacks (engine/src/grouped.rs): each module or run stacked one hidden module.
+        // Autostacks (engine/src/grouped.rs): each module stacked so many modules.
         let stacked = document.with_stacks();
         let document = stacked.as_ref().unwrap_or(document);
         // Chains of partials (docs/engine/partials.md): each one hidden module.
         let chained = document.with_partials();
         let document = chained.as_ref().unwrap_or(document);
         let aliases = document.aliases();
+        let copies = document.copies();
         // Oversampled flows (docs/engine/flows.md, section 9): a crossing between every two
         // modules at two rates, and every body within a flow so laid out at its rate.
         let zoned = document.with_zones();
@@ -4029,13 +4042,19 @@ impl Planner {
             if voiced {
                 main_modules.push(None);
                 for (number, modules) in shard_modules.iter_mut().enumerate() {
-                    let numbering =
-                        Numbering { count: voices, first: number, stride: shards, patch: patch_voices, numbers };
+                    let numbering = Numbering {
+                        count: voices,
+                        first: number,
+                        stride: shards,
+                        patch: patch_voices,
+                        numbers,
+                        copy: ids[module].copy(),
+                    };
                     modules.push(new.then(|| crate::zones::build(spec, half, config, factor, numbering, laid)));
                 }
                 memory += shards * crate::zones::memory(spec, half, config, factor, voices, laid);
             } else {
-                let numbering = Numbering::all(1).hearing(numbers);
+                let numbering = Numbering::all(1).hearing(numbers).copied(ids[module].copy());
                 main_modules.push(new.then(|| crate::zones::build(spec, half, config, factor, numbering, laid)));
                 for modules in &mut shard_modules {
                     modules.push(None);
@@ -4583,6 +4602,7 @@ impl Planner {
                 shards,
                 sample_rate: self.config.sample_rate,
                 aliases,
+                copies,
                 mirrors,
                 latency: arrival[output_body],
                 slots,

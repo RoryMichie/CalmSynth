@@ -355,7 +355,7 @@ impl ModuleSpec for Texture {
         let ratio = libm::powf(Self::HIGHEST / Self::LOWEST, 1.0 / (split.max(2) - 1) as f32);
         let mut voice = 0;
         Each::build(numbering.count, || {
-            let stream = Self::STREAMS + 2 * (numbering.number(voice) + 1);
+            let stream = Self::STREAMS + 2 * (numbering.seed(voice) + 1);
             voice += 1;
             TextureVoice {
                 mode: self.mode,

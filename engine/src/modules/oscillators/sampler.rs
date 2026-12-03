@@ -430,7 +430,7 @@ impl ModuleSpec for Sampler {
         let module = Each::build(numbering.count, || SamplerVoice {
             random: {
                 voice += 1;
-                seed(numbering.number(voice - 1))
+                seed(numbering.seed(voice - 1))
             },
             random_frames: prepared.as_ref().map_or(0.0, |p| self.random_start * p.rate()),
             prepared: prepared.clone(),

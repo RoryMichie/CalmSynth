@@ -197,7 +197,7 @@ impl ModuleSpec for TapeMachine {
         let rate = config.sample_rate;
         let mut voice = 0;
         Each::build(numbering.count, || {
-            let seed = seed(numbering.number(voice));
+            let seed = seed(numbering.seed(voice));
             voice += 1;
             TapeVoice {
                 factor: config.beyond(self.oversampling),

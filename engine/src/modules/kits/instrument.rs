@@ -1466,7 +1466,7 @@ impl ModuleSpec for InstrumentKit {
         let evening = self.evens.then(|| self.evening());
         let mut voice = 0;
         Each::build(numbering.count, || {
-            let number = numbering.number(voice) + 1;
+            let number = numbering.seed(voice) + 1;
             voice += 1;
             let part = match (&self.part_shapes, self.part) {
                 (_, Part::Bore) => KitPart::Bore(BorePart {

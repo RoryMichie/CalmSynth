@@ -129,7 +129,7 @@ pub fn render_one_sample_at_a_time_with_input(
     // Metamodules, a warper played by connections to what it governs, as the planner has them.
     let warped = document.with_metas();
     let document = warped.as_ref().unwrap_or(document);
-    // Autostacks, each module or run stacked one hidden module, as the planner has them.
+    // Autostacks, each module stacked so many modules, as the planner has them.
     let stacked = document.with_stacks();
     let document = stacked.as_ref().unwrap_or(document);
     // Chains of partials, each one hidden module, as the planner has them.
@@ -592,7 +592,9 @@ pub fn render_one_sample_at_a_time_with_input(
                     half,
                     &config,
                     factor,
-                    Numbering::all(here.voices).hearing(document.numbered_inputs(ids[here.module], &settled)),
+                    Numbering::all(here.voices)
+                        .hearing(document.numbered_inputs(ids[here.module], &settled))
+                        .copied(ids[here.module].copy()),
                     ports,
                 ),
             }
@@ -968,7 +970,12 @@ pub fn render_one_sample_at_a_time_with_input(
                         for module in (0..placed.len())
                             .filter(|&module| placed[module].per_voice && placed[module].group == group)
                         {
-                            modules[module].note_on_at(lane, first, time as u64, 0);
+                            modules[module].note_on_at(
+                                lane,
+                                first,
+                                time as u64,
+                                Numbering::time_seed(0, ids[placed[module].module].copy()),
+                            );
                         }
                         // What was on its way to the channel belonged to the note before.
                         for wire in wires.iter_mut().filter(|wire| wire.voiced && placed[wire.to.0].group == group) {
@@ -983,7 +990,12 @@ pub fn render_one_sample_at_a_time_with_input(
                                 for module in (0..placed.len())
                                     .filter(|&module| placed[module].per_voice && placed[module].group == stack_group)
                                 {
-                                    modules[module].note_on_at(channel, first, time as u64, 0);
+                                    modules[module].note_on_at(
+                                        channel,
+                                        first,
+                                        time as u64,
+                                        Numbering::time_seed(0, ids[placed[module].module].copy()),
+                                    );
                                 }
                                 for wire in wires
                                     .iter_mut()
@@ -1001,7 +1013,12 @@ pub fn render_one_sample_at_a_time_with_input(
                     // told of the keys as they come.
                     if root_cabled {
                         for module in (0..placed.len()).filter(|&module| !placed[module].per_voice) {
-                            modules[module].note_on_at(0, first, time as u64, 0);
+                            modules[module].note_on_at(
+                                0,
+                                first,
+                                time as u64,
+                                Numbering::time_seed(0, ids[placed[module].module].copy()),
+                            );
                         }
                     }
                 }
@@ -1457,7 +1474,12 @@ pub fn render_one_sample_at_a_time_with_input(
                             }
                             for module in (0..placed.len()).filter(|&module| told[module]) {
                                 let voice = if placed[module].per_voice { voice } else { 0 };
-                                modules[module].note_on_at(voice, first, time as u64, 0);
+                                modules[module].note_on_at(
+                                    voice,
+                                    first,
+                                    time as u64,
+                                    Numbering::time_seed(0, ids[placed[module].module].copy()),
+                                );
                             }
                             // What was on its way to the voice, and what it heard by note, belonged to the
                             // note before.
@@ -1489,33 +1511,38 @@ pub fn render_one_sample_at_a_time_with_input(
                             }
                         }
                         Played::Rest { input, value } if group == 0 => {
-                            let input = document.alias(input);
-                            if let Some(module) = ids.iter().position(|&id| id == input.module) {
-                                if let Some((body, port)) = input_at(&placed, module, input.port) {
-                                    let length = if placed[body].steps[port] {
-                                        1
-                                    } else {
-                                        rest_glide_samples(config.sample_rate)
-                                    };
-                                    placed[body].rests[port].set(value, length);
-                                    // And the sum's body for sound that is already one
-                                    // signal, which rests where the sum does.
-                                    for other in 0..placed.len() {
-                                        let mirrored = placed[other].module == module
-                                            && placed[other].half == Half::Whole
-                                            && specs[module].link_channels() == 0;
-                                        let at = placed[other]
-                                            .ports
-                                            .input_index
-                                            .iter()
-                                            .position(|&index| index == Some(input.port));
-                                        if let (true, Some(at)) = (mirrored, at) {
-                                            placed[other].rests[at].set(value, length);
+                            // Every copy of a stacked module rests where the module does.
+                            let copies = document.copies().into_iter().filter(|&(of, _)| of == input.module);
+                            let inputs: Vec<_> = copies.map(|(_, copy)| copy.port(input.port)).chain([input]).collect();
+                            for input in inputs {
+                                let input = document.alias(input);
+                                if let Some(module) = ids.iter().position(|&id| id == input.module) {
+                                    if let Some((body, port)) = input_at(&placed, module, input.port) {
+                                        let length = if placed[body].steps[port] {
+                                            1
+                                        } else {
+                                            rest_glide_samples(config.sample_rate)
+                                        };
+                                        placed[body].rests[port].set(value, length);
+                                        // And the sum's body for sound that is already one
+                                        // signal, which rests where the sum does.
+                                        for other in 0..placed.len() {
+                                            let mirrored = placed[other].module == module
+                                                && placed[other].half == Half::Whole
+                                                && specs[module].link_channels() == 0;
+                                            let at = placed[other]
+                                                .ports
+                                                .input_index
+                                                .iter()
+                                                .position(|&index| index == Some(input.port));
+                                            if let (true, Some(at)) = (mirrored, at) {
+                                                placed[other].rests[at].set(value, length);
+                                            }
                                         }
-                                    }
-                                    for other in 0..placed.len() {
-                                        if placed[other].module == module && !placed[other].per_voice {
-                                            modules[other].rest_moved(input.port, value);
+                                        for other in 0..placed.len() {
+                                            if placed[other].module == module && !placed[other].per_voice {
+                                                modules[other].rest_moved(input.port, value);
+                                            }
                                         }
                                     }
                                 }

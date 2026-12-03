@@ -360,7 +360,7 @@ impl ModuleSpec for GranularOscillator {
         let module = Each::build(numbering.count, || GranularVoice {
             random: {
                 voice += 1;
-                seed(numbering.number(voice - 1))
+                seed(numbering.seed(voice - 1))
             },
             source: source.clone(),
             synchronous: self.synchronous,

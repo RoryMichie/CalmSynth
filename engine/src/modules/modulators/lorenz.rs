@@ -1,7 +1,7 @@
 //! The Lorenz attractor, run in real time: three outputs that wander smoothly without ever
 //! repeating and without ever running away. Slow, it is an LFO that never loops, for drift; fast, a
 //! chaotic buzzing tone. Global to begin with; per voice, every voice wanders its own way. Notes do
-//! not restart it. x swings between two sides, lingering on each before crossing; y moves much
+//! not restart it. Stacked by an autostack, each copy wanders its own way too. x swings between two sides, lingering on each before crossing; y moves much
 //! like x, a little ahead; z rises and falls in loops without crossing sides.
 //!
 //! It is followed by Heun's method in 64 bits, one step a sample: dt = min(max(speed, 0) / rate,
@@ -99,8 +99,9 @@ impl ModuleSpec for Lorenz {
         let mut voice = 0;
         Each::build(voices, || {
             // Near the attractor, and a hundredth apart from voice to voice, which chaos soon
-            // makes as far apart as anything.
-            let start = [-8.0 + 0.01 * numbering.number(voice) as f64, 8.0, 27.0];
+            // makes as far apart as anything; and each copy of one stacked (engine/src/grouped.rs)
+            // three tenths from the last, still within the attractor at the sixty-fourth.
+            let start = [-8.0 + 0.01 * numbering.number(voice) as f64 + 0.3 * numbering.copy as f64, 8.0, 27.0];
             voice += 1;
             LorenzVoice { state: start, start, period: 1.0 / config.sample_rate }
         })

@@ -3,7 +3,10 @@
 //! alternating serial (useful for making your own custom filters with saturation stages in
 //! them), and parallel (just adds them all together, possibly with another parallel average
 //! mode)"): the modules it applies to are played as so many copies of themselves
-//! (engine/src/grouped.rs). A builder: its count and its mode are settings.
+//! (engine/src/grouped.rs). A builder: its count and its mode are settings, and so is what a
+//! module stacked side by side gives to what is outside the stack, "outside hears" (Rory, 3
+//! December 2026: "either first copy, total, or average"), where the mode does not say: sound
+//! from a stack side by side is its copies added, or their mean, as the mode is.
 //!
 //! Its functions (Rory, 29 November 2026: "a weird kind of output from one of its 'functions'
 //! (you could choose how many of them there were, starting at 0). You would enter a formula for
@@ -15,7 +18,8 @@
 //! that a spread may be even whatever the count, `(k - 1) / (n - 1)`. The engine knows no
 //! formulas: it is handed the values at every count ([`FormulaAbout::Copies`]), and the count
 //! changed reads another part of them. While the patch plays, the output itself gives 1, so
-//! that connected to anything else it changes nothing.
+//! that connected to anything else it changes nothing, and the autostack as played
+//! ([`Factors`](crate::grouped::Factors)) has an output more for each value a copy hears.
 //!
 //! The setting every module that works on sound has, autostack, is its shorthand for one module
 //! in a row, and is kept.
@@ -25,7 +29,7 @@
 use std::sync::Arc;
 
 use crate::document::EditError;
-use crate::grouped::{MOST_COPIES, MOST_MEMBERS, Mode};
+use crate::grouped::{MOST_COPIES, MOST_MEMBERS, Mode, Outward};
 use crate::module::{
     EngineConfig, Governs, Input, Inputs, Module, ModuleSpec, Numbering, Output, Outputs, Voices, Voicing, lasting,
 };
@@ -77,6 +81,8 @@ impl StackFunction {
 
 const MODE_OPTIONS: &[&str] = &["serial", "alternating serial", "parallel", "parallel average"];
 const MODES: [Mode; 4] = [Mode::Serial, Mode::Alternating, Mode::Parallel, Mode::ParallelMean];
+const OUTWARD_OPTIONS: &[&str] = &["first copy", "total", "average"];
+const OUTWARDS: [Outward; 3] = [Outward::First, Outward::Total, Outward::Mean];
 
 /// The autostack metamodule.
 #[derive(Clone, Debug, PartialEq)]
@@ -84,12 +90,15 @@ pub struct Stacker {
     /// How many copies of each module it applies to are played.
     pub count: usize,
     pub mode: Mode,
+    /// What a member not in a row or in turn gives to what is outside the stack, where the mode
+    /// does not say.
+    pub outward: Outward,
     pub functions: Vec<StackFunction>,
 }
 
 impl Default for Stacker {
     fn default() -> Self {
-        Self { count: 2, mode: Mode::Serial, functions: Vec::new() }
+        Self { count: 2, mode: Mode::Serial, outward: Outward::First, functions: Vec::new() }
     }
 }
 
@@ -134,6 +143,14 @@ impl ModuleSpec for Stacker {
             },
             Setting {
                 category: "",
+                name: "outside hears",
+                value: SettingValue::Choice {
+                    chosen: OUTWARDS.iter().position(|&outward| outward == self.outward).unwrap_or(0),
+                    options: OUTWARD_OPTIONS,
+                },
+            },
+            Setting {
+                category: "",
                 name: "functions",
                 value: SettingValue::Whole {
                     value: self.functions.len() as i64,
@@ -154,6 +171,9 @@ impl ModuleSpec for Stacker {
         match name {
             "count" => Ok(Arc::new(Self { count: change.whole(1, MOST_COPIES as i64)? as usize, ..self.clone() })),
             "mode" => Ok(Arc::new(Self { mode: MODES[change.choice(MODE_OPTIONS)?], ..self.clone() })),
+            "outside hears" => {
+                Ok(Arc::new(Self { outward: OUTWARDS[change.choice(OUTWARD_OPTIONS)?], ..self.clone() }))
+            }
             "functions" => {
                 let mut changed = self.clone();
                 changed.functions.resize(change.whole(0, MOST_FUNCTIONS as i64)? as usize, StackFunction::default());

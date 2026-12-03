@@ -228,7 +228,7 @@ impl ModuleSpec for SampleAndHold {
         let voices = numbering.count;
         let mut voice = 0;
         let module = Each::build(voices, || {
-            let number = numbering.number(voice) + 1;
+            let number = numbering.seed(voice) + 1;
             voice += 1;
             let mut made = HoldVoice {
                 stereo: self.stereo,

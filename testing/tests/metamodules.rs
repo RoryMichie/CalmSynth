@@ -8,8 +8,8 @@
 
 use calmsynth_editing::flows::make_flow;
 use calmsynth_engine::modules::{
-    Compander, Gain, MidSideProcessor, NoteSignals, Oscillator, Oversampler, Pan, Shape, Split, Splitter, Stacker,
-    SummedVoices, TimeMultiplier, Undersampler,
+    Compander, Constant, Gain, Lorenz, MidSideProcessor, Noise, NoiseColour, NoteSignals, Oscillator, Oversampler, Pan,
+    Shape, Split, Splitter, Stacker, SummedVoices, TimeMultiplier, Undersampler,
 };
 use calmsynth_engine::settings::{SettingChange, SettingValue};
 use calmsynth_engine::{
@@ -868,11 +868,152 @@ fn an_autostack_in_turn_is_the_run_so_many_times_over() {
     // Which is not what a row of each is.
     choose(&mut patch, stack, "mode", "serial");
     assert_ne!(rendered(&patch), in_turn);
-    // The run is one hidden module in the patch as played, and the patch's own is as it was.
+    // In the patch as played each module is three, itself the first, and the autostack governs
+    // nothing; the patch's own is as it was.
     choose(&mut patch, stack, "mode", "alternating serial");
     let played = patch.with_stacks().unwrap();
-    assert_eq!(played.modules().filter(|(_, spec)| spec.name() == "stack").count(), 1);
-    assert!(played.module(modules[0]).is_none() && patch.module(modules[0]).is_some());
+    assert_eq!(played.modules().count(), patch.modules().count() + 4);
+    assert_eq!(played.copies().iter().filter(|(of, _)| *of == modules[0]).count(), 2);
+    assert!(played.module(modules[0]).is_some() && played.governings().next().is_none());
+    assert!(patch.copies().is_empty() && patch.governings().count() == 2);
+}
+
+/// The input of `module` called `name`.
+fn input(patch: &Document, module: ModuleId, name: &str) -> usize {
+    patch.module(module).unwrap().inputs().iter().position(|input| input.name == name).unwrap()
+}
+
+/// A constant at 1 that an autostack of three copies in `mode` stacks, its value times its copy's
+/// number, so 1, 2, and 3, moving `gain`'s amplitude along a line from nothing at 0 to 1 at 1, by a
+/// connection that multiplies: the patch's gain at rest times the constant's value.
+fn moved_by_copies(patch: &mut Document, gain: ModuleId, mode: &str) -> (ModuleId, ModuleId) {
+    let constant = patch.add(Constant::default());
+    let stack = autostack(patch, 3, mode);
+    patch.govern(stack, constant).unwrap();
+    let k = function(patch, stack, "k");
+    calmsynth_engine::gestures::connect(patch, stack.port(k), constant.port(Constant::VALUE)).unwrap();
+    let made = patch.modulate(constant.port(0), gain.port(Gain::AMPLITUDE), 0.0, 1.0).unwrap();
+    set(patch, made.modulation, "lowest", SettingChange::Number(0.0));
+    set(patch, made.modulation, "highest", SettingChange::Number(1.0));
+    patch.set_combines(made.to.id, calmsynth_engine::Combines::Multiplies).unwrap();
+    (stack, constant)
+}
+
+#[test]
+fn a_modulator_stacked_with_what_it_moves_moves_copy_by_copy() {
+    // Three gains at 1 side by side, each moved by its own copy of the constant, 1, 2, and 3:
+    // six times the one gain, where the first copy moving all three were three times, and the
+    // three added moving all three eighteen.
+    let (plain, _) = through(&[Some(1.0)]);
+    let (mut patch, modules) = through(&[Some(1.0)]);
+    let (stack, constant) = moved_by_copies(&mut patch, modules[0], "parallel");
+    patch.govern(stack, modules[0]).unwrap();
+    assert!(close(&rendered(&plain), &rendered(&patch), 6.0));
+    // The modulation between them is copied with them, and nothing sums the constant.
+    let played = patch.with_stacks().unwrap();
+    assert_eq!(played.modules().filter(|(_, spec)| spec.is_modulation()).count(), 3);
+    assert_eq!(played.modules().filter(|(_, spec)| spec.name() == "stack sum").count(), 1);
+    // In a row, three gains one after another, each by its own: 1 * 2 * 3.
+    choose(&mut patch, stack, "mode", "serial");
+    assert!(close(&rendered(&plain), &rendered(&patch), 6.0));
+    let _ = constant;
+    let loaded = calmsynth_patchfile::load(&calmsynth_patchfile::save(&patch, None)).unwrap();
+    assert_same_bits(&rendered(&loaded), &rendered(&patch));
+    the_same_however_played(&patch, &[], 3000);
+}
+
+#[test]
+fn what_a_stacked_modulator_gives_outside_the_stack_is_the_autostacks_to_say() {
+    // The constant alone stacked, moving a gain that is not: its first copy, 1, unless told its
+    // three added, 6, or their mean, 2.
+    let (plain, _) = through(&[Some(1.0)]);
+    let (mut patch, modules) = through(&[Some(1.0)]);
+    let (stack, _) = moved_by_copies(&mut patch, modules[0], "parallel");
+    assert!(close(&rendered(&plain), &rendered(&patch), 1.0));
+    for mode in ["parallel", "parallel average", "serial"] {
+        choose(&mut patch, stack, "mode", mode);
+        choose(&mut patch, stack, "outside hears", "total");
+        assert!(close(&rendered(&plain), &rendered(&patch), 6.0), "{mode}");
+        choose(&mut patch, stack, "outside hears", "average");
+        assert!(close(&rendered(&plain), &rendered(&patch), 2.0), "{mode}");
+    }
+    let loaded = calmsynth_patchfile::load(&calmsynth_patchfile::save(&patch, None)).unwrap();
+    assert_same_bits(&rendered(&loaded), &rendered(&patch));
+    the_same_however_played(&patch, &[], 3000);
+    choose(&mut patch, stack, "outside hears", "first copy");
+    assert!(close(&rendered(&plain), &rendered(&patch), 1.0));
+}
+
+#[test]
+fn a_stacked_modules_minimixer_is_each_copys() {
+    // A gain whose minimixer is in use is stacked as any other: four at a quarter side by side,
+    // each with its output at a half, are a half of the one at 1.
+    let (plain, _) = through(&[Some(1.0)]);
+    let (mut patch, modules) = through(&[Some(0.25)]);
+    let out = input(&patch, modules[0], "minimixer output amplitude");
+    patch.set_rest(modules[0].port(out), 0.5).unwrap();
+    assert!(patch.minimixer_in_use(modules[0]).is_some());
+    let stack = autostack(&mut patch, 4, "parallel");
+    patch.govern(stack, modules[0]).unwrap();
+    assert!(close(&rendered(&plain), &rendered(&patch), 0.5));
+    // A function reaches a copy's minimixer: each copy's output times its number, 1 + 2 + 3 + 4.
+    let k = function(&mut patch, stack, "k");
+    calmsynth_engine::gestures::connect(&mut patch, stack.port(k), modules[0].port(out)).unwrap();
+    assert!(close(&rendered(&plain), &rendered(&patch), 1.25));
+    // In a row each copy has its own: three gains of 2, each with its output at a half, are 1.
+    let (mut patch, modules) = through(&[Some(2.0)]);
+    patch.set_rest(modules[0].port(out), 0.5).unwrap();
+    let stack = autostack(&mut patch, 3, "serial");
+    patch.govern(stack, modules[0]).unwrap();
+    assert!(close(&rendered(&plain), &rendered(&patch), 1.0));
+    // And a rest of it set while playing reaches every copy's.
+    let rest = Event { at: 1000, played: Played::Rest { input: modules[0].port(out), value: 1.0 } };
+    let moved = render(&patch, CONFIG, &[4800], &[rest]).both();
+    let (eight, _) = through(&[Some(8.0)]);
+    let (moved, eight) = (&moved[4000..4800], &rendered(&eight)[4000..4800]);
+    assert!(close(eight, moved, 1.0));
+    the_same_however_played(&patch, &[rest], 3000);
+}
+
+#[test]
+fn the_copies_of_a_stack_draw_at_random_apart() {
+    // Noise stacked: two copies' mean is not the one's, as two of the same noise would be.
+    let noisy = |count: i64| {
+        let mut patch = Document::new();
+        let noise = patch.add(Noise { colour: NoiseColour::White, stereo: false });
+        let output = patch.output();
+        patch.connect(noise.port(0), output.port(0)).unwrap();
+        if count > 1 {
+            let stack = autostack(&mut patch, count, "parallel average");
+            patch.govern(stack, noise).unwrap();
+        }
+        patch
+    };
+    let heard = |patch: &Document| render(patch, CONFIG, &[4800], &NOTES).both();
+    let (one, two) = (heard(&noisy(1)), heard(&noisy(2)));
+    assert!(one.iter().any(|sample| sample.abs() > 0.01) && !close(&one, &two, 1.0));
+    // Uncorrelated, their mean is about 3 dB under the one.
+    let ratio = level_of(&two) / level_of(&one);
+    assert!((0.6..0.8).contains(&ratio), "{ratio}");
+    the_same_however_played(&noisy(3), &NOTES, 3000);
+    // A Lorenz system stacked wanders its own way in each copy: the first copy, heard outside, is
+    // the one not stacked, and the three added are not three of it.
+    let wandering = |outside: Option<&str>| {
+        let mut patch = Document::new();
+        let lorenz = patch.add(Lorenz { speed: 400.0 });
+        let output = patch.output();
+        patch.connect(lorenz.port(Lorenz::X), output.port(0)).unwrap();
+        if let Some(outside) = outside {
+            let stack = autostack(&mut patch, 3, "serial");
+            patch.govern(stack, lorenz).unwrap();
+            choose(&mut patch, stack, "outside hears", outside);
+        }
+        patch
+    };
+    let alone = rendered(&wandering(None));
+    assert_same_bits(&rendered(&wandering(Some("first copy"))), &alone);
+    assert!(!close(&alone, &rendered(&wandering(Some("total"))), 3.0));
+    the_same_however_played(&wandering(Some("average")), &[], 3000);
 }
 
 #[test]
