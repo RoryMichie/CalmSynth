@@ -186,7 +186,8 @@ pub struct SavedMacro {
     pub value: f32,
 }
 
-/// A sample, kept by where it was found (Rory, 30 September 2026): its file's absolute path, its
+/// A sample, kept by where it was found (Rory, 30 September 2026): its file's absolute path (one
+/// within the user's own folder from ~, [`portable_path`]), its
 /// path within the controller's sample folder, and the hash of its audio, in 16 hexadecimal
 /// digits; and the audio itself where a module embeds it.
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
@@ -675,7 +676,7 @@ pub fn save(document: &Document, name: Option<&str>) -> SavedPatch {
             .iter()
             .map(|(reference, audio, embedded)| SavedSample {
                 name: reference.name.clone(),
-                absolute: reference.absolute.clone(),
+                absolute: reference.absolute.as_deref().map(portable_path),
                 relative: reference.relative.clone(),
                 hash: reference.hash.map(|hash| format!("{hash:016x}")),
                 audio: audio.as_ref().filter(|_| *embedded).map(|audio| {
@@ -718,7 +719,7 @@ fn loaded_sample(
     };
     let reference = SampleReference {
         name: saved.name.clone(),
-        absolute: saved.absolute.clone(),
+        absolute: saved.absolute.as_deref().map(local_path),
         relative: saved.relative.clone(),
         hash,
     };

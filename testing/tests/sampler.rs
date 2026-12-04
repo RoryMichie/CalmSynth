@@ -498,3 +498,24 @@ fn a_missing_sample_supplied_by_the_controller_keeps_its_settings() {
     let played = [pressed(0, 69)];
     assert_eq!(heard(&patch, &played, 5000), heard(&lost, &played, 5000));
 }
+
+#[test]
+fn a_sample_in_the_users_folder_is_saved_from_a_tilde_and_loaded_from_the_folder() {
+    let home = std::env::var("USERPROFILE").or_else(|_| std::env::var("HOME")).unwrap();
+    let within = format!("{home}/samples/sine.wav");
+    let (patch, module) = patch_of(Sampler::playing(
+        audio(sine(1000.0, 4800)),
+        SampleReference { name: "sine.wav".into(), absolute: Some(within.clone()), relative: None, hash: None },
+    ));
+    let saved = calmsynth_patchfile::save(&patch, None);
+    assert_eq!(saved.samples[0].absolute.as_deref(), Some("~/samples/sine.wav"));
+    let loaded = calmsynth_patchfile::load_finding(&saved, calmsynth_patchfile::blank, &|r| {
+        assert_eq!(r.absolute.as_deref(), Some(within.as_str()));
+        None
+    })
+    .unwrap();
+    assert!(matches!(
+        sample_setting(&loaded, module),
+        SettingValue::Sample { absolute: Some(path), .. } if path == within
+    ));
+}
