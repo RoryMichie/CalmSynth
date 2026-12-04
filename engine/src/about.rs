@@ -5126,7 +5126,7 @@ static ABOUT: &[About] = &[
             ),
             (
                 "bands",
-                "How many frequency bands the sound is followed in, from 1 to 16. At 1 the whole sound controls the whole texture. With more, the bands are spread evenly from 100 Hz to 10 kHz, and each band of the texture follows the same band of the sound, in whichever mode is chosen. More bands follow the sound's tone more closely and use more CPU. In gate mode each band has its own gate, and the threshold applies to each band.",
+                "How many frequency bands the sound is followed in, from 1 to 64. At 1 the whole sound controls the whole texture. With more, the bands are spread evenly from 100 Hz to 10 kHz, and each band of the texture follows the same band of the sound, in whichever mode is chosen. More bands follow the sound's tone more closely and use more CPU; past 30 or so they are narrow enough to ring a little. In gate mode each band has its own gate, and the threshold applies to each band.",
             ),
         ],
     },
@@ -5199,7 +5199,7 @@ static ABOUT: &[About] = &[
     },
     About {
         name: "vocoder",
-        text: "It makes one sound speak with the shape of another. The modulator, such as a voice or a drum loop, is split into bands spaced evenly in octaves, and its loudness in each band is tracked. The carrier, such as a bright saw or chord, is split into the same bands, and each band is turned up and down to match. With a voice as the modulator, the synth seems to talk.\n\nIt can have from 4 to 1024 bands. The bands always meet edge to edge, so many bands means narrow bands, and narrow bands ring. At a thousand, the lowest ring for most of a second, which turns the carrier into a bank of tuned resonators. The modulator is read in mono. The carrier keeps its stereo.\n\nSurge XT's vocoder is Surge's design, with up to 20 bands, a gate, and a choice of modulator channels, for Surge's patches. This one is CalmSynth's own. It runs per voice when its input does, and adds no latency.",
+        text: "It makes one sound speak with the shape of another. The modulator, such as a voice or a drum loop, is split into bands spaced evenly in octaves, and its loudness in each band is tracked. The carrier, such as a bright saw or chord, is split into the same bands, and each band is turned up and down to match. With a voice as the modulator, the synth seems to talk.\n\nIt can have from 4 to 1024 bands. The bands always meet edge to edge, so many bands means narrow bands, and narrow bands ring. At a thousand, the lowest ring for most of a second, which turns the carrier into a bank of tuned resonators. The modulator is read in mono. The carrier keeps its stereo.\n\nThe depth sets how strongly the carrier is shaped, and the gate silences every band the modulator is quiet in. Connect one sound to both the carrier and the modulator and raise the gate, and each band of that sound plays only while it is loud: noise breaks up into a sputter, which is what Ableton's vocoder does in its modulator mode.\n\nSurge XT's vocoder is Surge's design, with up to 20 bands and a choice of modulator channels, for Surge's patches. This one is CalmSynth's own. It runs per voice when its input does, and adds no latency.",
         inputs: &[
             (
                 "carrier",
@@ -5218,6 +5218,14 @@ static ABOUT: &[About] = &[
             (
                 "release",
                 "How quickly each band follows the modulator getting quieter, in seconds. Longer is smoother but less clear.",
+            ),
+            (
+                "gate",
+                "A threshold for every band, in dB. A band is silent while the modulator is quieter than this in that band, and plays as usual while it is louder. At its lowest, -120 dB, nothing is gated. A sine at full level in the middle of a band reads 0 dB; a sound spread over many bands has less in each, so useful thresholds are often -20 dB or lower. The bands open and close as fast as the attack and release let them.",
+            ),
+            (
+                "depth",
+                "How much of the modulator's shape the carrier takes, from 0 to 2. At 1 it is a normal vocoder. At 0 the modulator is ignored and the carrier just passes through the bands. Above 1 the shape is exaggerated, and at 2 only the modulator's loudest moments come through.",
             ),
         ],
         outputs: &[("audio", "The carrier, shaped by the modulator.")],
@@ -7185,8 +7193,11 @@ static ABOUT: &[About] = &[
     },
     About {
         name: "noise",
-        text: "It makes noise in three colours, all equally loud. White noise is even at every frequency and sounds like hiss. Pink falls 3 dB an octave and sounds like rain or a waterfall. Brown falls 6 dB an octave and sounds like surf or distant thunder.\n\nEvery voice has its own noise. With stereo on, each side has its own too. Noise is also the usual way to pluck a string or scrape a resonator.",
-        inputs: &[],
+        text: "It makes noise in three colours, all equally loud. White noise is even at every frequency and sounds like hiss. Pink falls 3 dB an octave and sounds like rain or a waterfall. Brown falls 6 dB an octave and sounds like surf or distant thunder.\n\nEvery voice has its own noise. With stereo on, each side has its own too. Noise is also the usual way to pluck a string or scrape a resonator.\n\nTurn the density down and the noise thins out into crackle: separate clicks, like vinyl or a Geiger counter.",
+        inputs: &[(
+            "density",
+            "How much of the noise is there, from 0 to 1. At 1 it is ordinary noise. Lower, more and more of its samples are left out, so it thins into a crackle of separate clicks, and at 0 it is silent. It gets quieter as it thins. The clicks start to separate below about 0.01; try 0.001 for vinyl crackle. Pink and brown clicks are soft thuds rather than ticks.",
+        )],
         outputs: &[("audio", "The noise, from -1 to 1, in stereo.")],
         settings: &[
             (

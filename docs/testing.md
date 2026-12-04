@@ -40,7 +40,7 @@ And over random patches, built of the kinds whose interplay the engine most need
 * document.rs: the rule of cycles, what a new connection starts as, which modules are per voice.
 * edits.rs: an edit builds only what it added, and what was sounding goes on; a patch loaded over another takes nothing from it.
 * dx7.rs: the DX7's laws held to Dexed's own code by checksums over grids, its algorithms' routing, the Mark I's sine and Dexed's 16-bit output, and the classic FM kit under them playing a voice within 0.1 dB of Dexed, with grit and without (engine/src/modules/kits/classic_fm.rs and dx7.rs).
-* effects.rs: the delays, echo, chorus, flanger, comb, phaser, compressors, string's damper, DC blocker, mid side split and join, the erosion's sidebands and modes, the texture's envelope in each mode, and the rest of the effects.
+* effects.rs: the delays, echo, chorus, flanger, comb, phaser, compressors, string's damper, DC blocker, mid side split and join, the erosion's sidebands and modes, the texture's envelope in each mode and its bands to the most, the vocoder's depth and gate, and the rest of the effects.
 * envelope.rs: an envelope's times and sustain as inputs, turned mid-note.
 * filter.rs: the core filter's cutoff moved by connections and the keyboard; the band reject's centre gone, its edges 3 dB down, and the rest at the formula's level, for each slope.
 * fm.rs: the classic FM kit.
@@ -71,7 +71,7 @@ And over random patches, built of the kinds whose interplay the engine most need
 * pitch_detector.rs: the pitch detector (engine/src/modules/notes/pitch_detector.rs), notes from the host input at the sound's pitch, nothing from silence, quiet sound, or noise, continuous and notes modes through a glide, vibrato keeping a note, transients making a syllable a note, a probe reading each sung note with no key pressed, a group playing it, and against the reference and split. Its tracker's own tests are in dsp/src/pitch_tracker.rs.
 * sequencers.rs: the step sequencer, the polyphonic sequencer, the arpeggiator, the stack, and the transport (engine/src/modules/notes/), groups playing their notes, an envelope hearing their numbers, past the most sources and groups, and a mono voice moved by an ending onto a channel whose note begins again at the same sample, which the reference once took for that note (it took up the channels' new numbers before the endings were heard).
 * notes.rs: notes as signals (engine/src/modules/core/midi_notes.rs), and groups playing them by their note's inputs (docs/engine/voices.md, section 2.2).
-* noise.rs: noise colours and sample and hold.
+* noise.rs: noise colours, the noise's density, and sample and hold.
 * probe.rs: the probe and its readings, among them a source's gate into its trigger and the latest of a source's channels by the source's own gate (docs/engine/reports.md).
 * rendering.rs: a patch rendered to a file as an instance renders it.
 * rests.rs: rests set while playing.

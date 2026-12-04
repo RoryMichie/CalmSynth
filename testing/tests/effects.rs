@@ -725,6 +725,66 @@ fn a_vocoder_is_silent_where_its_modulator_is() {
     assert!(loudest > 1e-4 && loudest < 2.0, "{loudest}");
 }
 
+use calmsynth_engine::modules::{Noise, NoiseColour};
+
+/// The vocoder's depth and gate. Noise under a 1 kHz sine: at a depth of 1 it is louder about
+/// 1 kHz than about 6 kHz, at 2 more so, and at 0, the modulator let go of, as loud at both. A sine at -20 dB
+/// as its own carrier is heard under a gate of -30 dB and silent to the bit under one of -10 dB.
+#[test]
+fn a_vocoder_has_a_depth_and_a_gate() {
+    let noise_under_a_sine = |depth: f32| {
+        let mut patch = Document::new();
+        let noise = patch.add(Noise { colour: NoiseColour::White, stereo: false });
+        let sine = patch.add(Oscillator::hertz(1000.0).shaped(Shape::Sine));
+        let vocoder = patch.add(Vocoder { depth, ..Vocoder::default() });
+        let output = patch.output();
+        patch.connect(noise.port(0), vocoder.port(Vocoder::CARRIER)).unwrap();
+        patch.connect(sine.port(0), vocoder.port(Vocoder::MODULATOR)).unwrap();
+        patch.connect(vocoder.port(0), output.port(0)).unwrap();
+        render(&patch, CONFIG, &[24_000], &[pressed(0)]).left
+    };
+    // The mean power of forty bins, 10 Hz apart, from `hertz`, in dB.
+    let about = |played: &[f32], hertz: f64| {
+        let power: f64 =
+            (0..40).map(|bin| 10f64.powf(level_at(played, hertz + 10.0 * f64::from(bin), 9600) / 10.0)).sum();
+        10.0 * (power / 40.0).log10()
+    };
+    // A band is one band pass, 6 dB an octave either side, so the sine is in its neighbours too.
+    let shaped = noise_under_a_sine(1.0);
+    let tilt = about(&shaped, 900.0) - about(&shaped, 6000.0);
+    assert!(tilt > 8.0, "{tilt} dB");
+    let through = noise_under_a_sine(0.0);
+    let tilt = about(&through, 900.0) - about(&through, 6000.0);
+    assert!(tilt.abs() < 6.0, "{tilt} dB");
+    // Squared, it is further down where the sine is not: 18 dB where it was 11.
+    let squared = noise_under_a_sine(2.0);
+    let further = about(&squared, 900.0) - about(&squared, 6000.0);
+    println!("depth 1: {} dB, depth 0: {tilt} dB, depth 2: {further} dB", about(&shaped, 900.0) - about(&shaped, 6000.0));
+    assert!(further > about(&shaped, 900.0) - about(&shaped, 6000.0) + 5.0, "{further} dB");
+    assert!(squared.iter().all(|s| s.is_finite()));
+
+    let gated = |gate: f32| {
+        let mut patch = Document::new();
+        let sine = patch.add(Oscillator::hertz(1000.0).shaped(Shape::Sine));
+        let gain = patch.add(Gain { amplitude: 0.1 });
+        let vocoder = patch.add(Vocoder { gate, ..Vocoder::default() });
+        let output = patch.output();
+        patch.connect(sine.port(0), gain.port(0)).unwrap();
+        patch.connect(gain.port(0), vocoder.port(Vocoder::CARRIER)).unwrap();
+        patch.connect(gain.port(0), vocoder.port(Vocoder::MODULATOR)).unwrap();
+        patch.connect(vocoder.port(0), output.port(0)).unwrap();
+        render(&patch, CONFIG, &[9600], &[pressed(0)]).left
+    };
+    let loudest = |played: &[f32]| played[4800..].iter().fold(0.0f32, |most, s| most.max(s.abs()));
+    let open = gated(-30.0);
+    assert!(loudest(&open) > 0.003, "{}", loudest(&open));
+    // With no gate the bands either side, which the sine is in more quietly, are heard too.
+    let none = gated(Vocoder::NO_GATE);
+    assert!(loudest(&none) > loudest(&open), "{} {}", loudest(&none), loudest(&open));
+    let shut = gated(-10.0);
+    assert!(shut.iter().all(|&s| s == 0.0));
+}
+
 /// What of a 3700 Hz sine through a distortion driven four times over folds back: all its energy
 /// over the second half second but that of its harmonics and offset, by Parseval. 3700 Hz, as no
 /// harmonic of it falls within the halfbands' transition band, 23 to 25 kHz, where a little
@@ -1176,6 +1236,11 @@ fn a_texture_in_bands_is_where_the_sound_is() {
     let tilt = about(&split, 1200.0) - about(&split, 8000.0);
     assert!(tilt > 20.0, "{tilt} dB");
     assert!(split.iter().all(|s| s.is_finite() && s.abs() < 2.0));
+    // At the most bands, each a ninth of an octave, it is nearer the sine still, and finite.
+    let most = texture_of(Texture::MOST_BANDS);
+    let tilt = about(&most, 1000.0) - about(&most, 8000.0);
+    assert!(tilt > 30.0, "{tilt} dB");
+    assert!(most.iter().all(|s| s.is_finite() && s.abs() < 2.0));
     let whole = texture_of(1);
     let tilt = about(&whole, 1200.0) - about(&whole, 8000.0);
     assert!(tilt.abs() < 6.0, "{tilt} dB");

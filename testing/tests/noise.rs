@@ -56,6 +56,34 @@ fn stereo_noise_differs_between_channels_and_mono_does_not() {
     assert_eq!(left, right);
 }
 
+/// White noise, one channel, at a density.
+fn thinned(density: f32, samples: usize) -> Vec<f32> {
+    let mut patch = Document::new();
+    let noise = patch.add(Noise { colour: NoiseColour::White, stereo: false });
+    let output = patch.output();
+    patch.set_rest(noise.port(Noise::DENSITY), density).unwrap();
+    patch.connect(noise.port(0), output.port(0)).unwrap();
+    render(&patch, CONFIG, &[samples], &[pressed(0, 60)]).left
+}
+
+#[test]
+fn a_density_thins_the_noise_to_clicks() {
+    // At 1 it is the noise of a patch that does not say, to the bit.
+    assert_eq!(thinned(1.0, 4800), noise(NoiseColour::White, false, 4800)[0]);
+    // At 0.01 a sample in a hundred sounds, 4800 of 480,000 give or take (a deviation of 69), and
+    // those lie evenly to full scale: a mean size of a half, and some near 1.
+    let sparse = thinned(0.01, 480_000);
+    let sounding: Vec<f32> = sparse.iter().copied().filter(|&s| s != 0.0).collect();
+    assert!((4400..5200).contains(&sounding.len()), "{}", sounding.len());
+    let mean = sounding.iter().map(|s| f64::from(s.abs())).sum::<f64>() / sounding.len() as f64;
+    assert!((mean - 0.5).abs() < 0.03, "{mean}");
+    assert!(sounding.iter().any(|s| s.abs() > 0.95) && sounding.iter().all(|s| s.abs() <= 1.0));
+    // Its loudness is the square root of the density of the whole's.
+    let half = root_mean_square(&thinned(0.5, 480_000));
+    assert!((half - (0.5f64 / 3.0).sqrt()).abs() < 0.01, "{half}");
+    assert!(thinned(0.0, 4800).iter().all(|&s| s == 0.0));
+}
+
 fn held(frequency: f32, retrigger: Retrigger, played: &[Event], samples: usize) -> Vec<f32> {
     let mut patch = Document::new();
     let hold = patch.add(SampleAndHold { retrigger, ..SampleAndHold::hertz(frequency) });

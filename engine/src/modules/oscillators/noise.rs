@@ -9,9 +9,26 @@
 //! the same and 2.6 with each its own (render/benches/instrument.rs, 32 voices, blocks of 64 at
 //! 48 kHz).
 //!
+//! The density, its one input, thins it: the share of the white samples that sound, from 0 to 1,
+//! the others being nothing, so that a low density is separate clicks, a crackle, and 1 is the
+//! noise whole. With u the draw, even from -1 to 1, and d the density:
+//!
+//! ```text
+//! white = sign(u) (|u| - (1 - d)) / d     where |u| > 1 - d
+//!       = 0                               otherwise
+//! ```
+//!
+//! which is a sample d of the time, even from -1 to 1 again, by the one draw, and u itself at 1:
+//! the noise of a density of 1 is the noise there was before there was a density, to the bit. The
+//! thinning is before the colour, so a pink or brown click is the filter's answer to one sample,
+//! a thud. Its loudness falls as the square root of the density and is not made up: at 0.001 the
+//! making up would be 30 dB onto clicks already at full scale. A density of d at a rate of fs is
+//! about d fs clicks a second, so the same density is more clicks at a higher rate.
+//!
 //! Tested in testing/tests/noise.rs: every colour within 5 percent of white's loudness and
 //! white's within 0.01 of 1 / sqrt(3), the colours darkening from white to brown, and stereo
-//! channels differing where mono ones do not.
+//! channels differing where mono ones do not; a density of 1 the noise of no density to the bit,
+//! one of 0.01 a sample in a hundred sounding and those even to full scale, and 0 silence.
 //!
 //! Open: Kellet's coefficients are for 44.1 kHz, so at other rates the pink bends a little from
 //! -3 dB an octave, and the brown's corner moves with the rate.
@@ -20,7 +37,7 @@ use std::sync::Arc;
 
 use crate::document::EditError;
 use crate::module::{
-    Each, EngineConfig, Input, Module, ModuleSpec, Note, Numbering, Output, Voice, VoiceInputs, VoiceOutputs, Voicing,
+    Combines, Each, EngineConfig, Input, Module, ModuleSpec, Note, Numbering, Output, Voice, VoiceInputs, VoiceOutputs, Voicing,
 };
 use crate::modules::random::{draw, seed};
 use crate::settings::{Setting, SettingChange, SettingValue, options};
@@ -40,7 +57,7 @@ pub enum NoiseColour {
 
 const COLOURS: [NoiseColour; 3] = [NoiseColour::White, NoiseColour::Pink, NoiseColour::Brown];
 
-/// Noise, for sound. It has no inputs; its output is scaled so that every colour is as loud as
+/// Noise, for sound. Its one input is the density; its output is scaled so that every colour is as loud as
 /// white noise, whose samples lie evenly from -1 to 1: a root mean square of 1 over the square
 /// root of 3, 4.8 dB below full scale. Pink and brown go past 1 now and then.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -48,6 +65,10 @@ pub struct Noise {
     pub colour: NoiseColour,
     /// Whether each channel has noise of its own, or both the same.
     pub stereo: bool,
+}
+
+impl Noise {
+    pub const DENSITY: usize = 0;
 }
 
 /// How much pink and brown noise are scaled by to be as loud as white, which the tests hold them
@@ -73,6 +94,26 @@ impl Stream {
     #[inline(always)]
     pub(crate) fn next(&mut self, colour: NoiseColour) -> f32 {
         let white = draw(&mut self.random) as f32;
+        self.coloured(white, colour)
+    }
+
+    /// The next sample at a density, the share of white samples that sound: at 1 or over, and
+    /// where it is not a number, `next`.
+    #[inline(always)]
+    pub(crate) fn thinned(&mut self, colour: NoiseColour, density: f32) -> f32 {
+        let drawn = draw(&mut self.random);
+        let white = if density < 1.0 {
+            let density = f64::from(density.max(0.0));
+            let over = drawn.abs() - (1.0 - density);
+            if over > 0.0 { (over / density).copysign(drawn) as f32 } else { 0.0 }
+        } else {
+            drawn as f32
+        };
+        self.coloured(white, colour)
+    }
+
+    #[inline(always)]
+    fn coloured(&mut self, white: f32, colour: NoiseColour) -> f32 {
         let b = &mut self.terms;
         match colour {
             NoiseColour::White => white,
@@ -135,7 +176,7 @@ impl ModuleSpec for Noise {
     }
 
     fn own_inputs(&self) -> Vec<Input> {
-        Vec::new()
+        vec![Input::parameter("density", 1.0, Combines::Adds).range(0.0, 1.0).depth(-0.5, 0.0).nudged_by(0.01)]
     }
 
     fn outputs(&self) -> Vec<Output> {
@@ -170,15 +211,16 @@ impl ModuleSpec for Noise {
 }
 
 impl Voice for NoiseVoice {
-    fn process(&mut self, _: &Note, _: VoiceInputs<'_>, mut outputs: VoiceOutputs<'_>) {
+    fn process(&mut self, _: &Note, inputs: VoiceInputs<'_>, mut outputs: VoiceOutputs<'_>) {
         let colour = self.colour;
+        let density = inputs.mono(Noise::DENSITY);
         let [left, right] = outputs.stereo(0);
-        for sample in left.iter_mut() {
-            *sample = self.streams[0].next(colour);
+        for (sample, &density) in left.iter_mut().zip(density) {
+            *sample = self.streams[0].thinned(colour, density);
         }
         if self.stereo {
-            for sample in right.iter_mut() {
-                *sample = self.streams[1].next(colour);
+            for (sample, &density) in right.iter_mut().zip(density) {
+                *sample = self.streams[1].thinned(colour, density);
             }
         } else {
             right.copy_from_slice(left);

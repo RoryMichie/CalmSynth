@@ -124,7 +124,10 @@ impl Texture {
     pub const TEXTURE_INPUT: usize = 10;
     /// The texture output.
     pub const TEXTURE: usize = 1;
-    pub const MOST_BANDS: usize = 16;
+    /// The most bands: 64, a quarter of a tone apart less than a ninth of an octave, past what
+    /// Ableton's vocoder, at 40, and most others have. They are boxed with the voice, as many as
+    /// are set, and declared in its memory.
+    pub const MOST_BANDS: usize = 64;
     /// The first and last bands' centres, in hertz.
     const LOWEST: f32 = 100.0;
     const HIGHEST: f32 = 10_000.0;
@@ -135,6 +138,13 @@ impl Texture {
     const CLOSES: f32 = 0.707_945_8;
     /// Where its voices' noise streams begin, apart from the noise oscillator's.
     const STREAMS: usize = 0x5458_0000;
+}
+
+impl Texture {
+    /// How many bands are made: none where the sound is followed whole.
+    fn split(&self) -> usize {
+        if self.bands > 1 { self.bands.min(Self::MOST_BANDS) } else { 0 }
+    }
 }
 
 impl Default for Texture {
@@ -243,7 +253,7 @@ struct TextureVoice {
     /// How many of the bands are used, none where the sound is followed whole, and their damping.
     split: usize,
     k: f32,
-    bands: [Band; Texture::MOST_BANDS],
+    bands: Box<[Band]>,
     streams: [NoiseStream; 2],
     /// Each channel's low cut and high cut.
     cuts: [[Svf; 2]; 2],
@@ -344,13 +354,13 @@ impl ModuleSpec for Texture {
     }
 
     fn memory(&self, _: &EngineConfig, voices: usize) -> usize {
-        Each::<TextureVoice>::memory(voices)
+        Each::<TextureVoice>::memory(voices) + voices * self.split() * size_of::<Band>()
     }
 
     fn build(&self, config: &EngineConfig, numbering: Numbering) -> Box<dyn Module> {
         let rate = config.sample_rate as f32;
         let period = 1.0 / rate;
-        let split = if self.bands > 1 { self.bands.min(Self::MOST_BANDS) } else { 0 };
+        let split = self.split();
         // Evenly in octaves from the lowest to the highest, neighbours crossing 3 dB down.
         let ratio = libm::powf(Self::HIGHEST / Self::LOWEST, 1.0 / (split.max(2) - 1) as f32);
         let mut voice = 0;
@@ -364,12 +374,14 @@ impl ModuleSpec for Texture {
                 whole: Detector::new(rate),
                 split,
                 k: Self::WIDER * (ratio - 1.0) / libm::sqrtf(ratio),
-                bands: std::array::from_fn(|band| Band {
-                    g: warped((Self::LOWEST * libm::powf(ratio, band as f32)).min(0.45 * rate), period),
-                    hears: [[Svf::new(); 2]; 2],
-                    layer: [[Svf::new(); 2]; 2],
-                    detector: Detector::new(rate),
-                }),
+                bands: (0..split)
+                    .map(|band| Band {
+                        g: warped((Self::LOWEST * libm::powf(ratio, band as f32)).min(0.45 * rate), period),
+                        hears: [[Svf::new(); 2]; 2],
+                        layer: [[Svf::new(); 2]; 2],
+                        detector: Detector::new(rate),
+                    })
+                    .collect(),
                 streams: [NoiseStream::new(stream), NoiseStream::new(stream + 1)],
                 cuts: [[Svf::new(); 2]; 2],
                 period,
@@ -428,7 +440,7 @@ impl Voice for TextureVoice {
                 let k = self.k;
                 let heard = x.map(|sample| if sample.is_finite() { sample } else { 0.0 });
                 let mut sum = [0.0; 2];
-                for band in &mut self.bands[..self.split] {
+                for band in self.bands.iter_mut() {
                     let left = Band::pass(&mut band.hears[0], heard[0], band.g, k);
                     let right = Band::pass(&mut band.hears[1], heard[1], band.g, k);
                     let envelope = band.detector.envelope(self.mode, left.abs().max(right.abs()), by);
@@ -462,7 +474,7 @@ impl Voice for TextureVoice {
     /// filters hold, and its gate is shut; its noise carries on.
     fn ended(&mut self) {
         self.whole.forget();
-        for band in &mut self.bands {
+        for band in self.bands.iter_mut() {
             band.detector.forget();
             band.hears = [[Svf::new(); 2]; 2];
             band.layer = [[Svf::new(); 2]; 2];
