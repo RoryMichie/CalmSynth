@@ -1,5 +1,5 @@
 //! The looped low pass: a low pass whose output comes back round to its input through two short
-//! delays, Serum's French LP as its code builds it (reference/serum-filter.md, section 4; the loop
+//! delays, Serum's French LP as its code builds it (serum-notes/serum-filter.md, section 4; the loop
 //! in dsp/src/chamberlin.rs, `LoopedLowPass`). Serum's saturating state-variable stage, 12 dB an
 //! octave, its low held by the soft clip and fed back through two lines a little under half and a
 //! third of the cutoff's period long, each softened by a one-pole on the stage's frequency, times

@@ -1,4 +1,4 @@
-//! The digital ladder: Serum's MG filters as its code builds them (reference/serum-filter.md,
+//! The digital ladder: Serum's MG filters as its code builds them (serum-notes/serum-filter.md,
 //! section 4; the arithmetic in dsp/src/digital_ladder.rs). The early digital copy of the Moog
 //! ladder: four one-poles in a loop fed back from the last to the first a step late, with a
 //! ceiling on the loop's input where the analogue ladder has its saturation. The sound meets

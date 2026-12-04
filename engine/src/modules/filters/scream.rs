@@ -1,5 +1,5 @@
 //! The scream: an allpass fed back on itself and driven into a hard clip, Serum's Scream types as
-//! its code builds them (reference/serum-filter.md, section 4). Half the sound and the scream's
+//! its code builds them (serum-notes/serum-filter.md, section 4). Half the sound and the scream's
 //! last output go through a second-order allpass that turns the phase over around a frequency;
 //! what comes back is driven hard into a clip, its offset taken away, quieted by a gate when no
 //! sound comes in, and shaped by the Chamberlin filter's stage. The arithmetic is

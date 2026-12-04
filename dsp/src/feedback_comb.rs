@@ -1,4 +1,4 @@
-//! Serum's comb filters, Cmb + to Cmb HL6-, as its code builds them (reference/serum-filter.md,
+//! Serum's comb filters, Cmb + to Cmb HL6-, as its code builds them (serum-notes/serum-filter.md,
 //! section 4): the sound through Serum's soft clip into a delay line; what the line gives back a
 //! period later, times the feedback and held to 5/6 either way, through a filter in the loop, is
 //! added back into the line a step behind, and is the wet. It runs at twice the rate, as Serum's

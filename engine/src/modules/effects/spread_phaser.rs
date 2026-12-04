@@ -1,4 +1,4 @@
-//! The spread phaser: Serum's phaser as its code builds it (reference/serum-chorus.md, section 4),
+//! The spread phaser: Serum's phaser as its code builds it (serum-notes/serum-chorus.md, section 4),
 //! the arithmetic in calmsynth_dsp::spread_phaser: eight first-order allpass stages in four pairs,
 //! each pair at its own multiple of the frequency, their frequencies swept up and back by a
 //! triangle, with feedback from the last stage to the first, mixed with the sound. The right

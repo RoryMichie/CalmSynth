@@ -1,4 +1,4 @@
-//! Serum's Hyper and Dimension, as its code builds them (reference/serum-hyper.md).
+//! Serum's Hyper and Dimension, as its code builds them (serum-notes/serum-hyper.md).
 //!
 //! Hyper: each channel through a high pass at 240 Hz, Q 0.731 (Chamberlin's state-variable
 //! filter at two steps a sample, its band bent by a cubic), into a line read by up to seven

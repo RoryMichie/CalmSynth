@@ -266,7 +266,7 @@ A frame need not start where a period does: each sample of the frame is read whe
 
 ### 4.1. Resampling the patch
 
-editing/src/tables.rs, `resampled`, as Serum resamples (reference/serum-resample.md): one key held, played at a rate where its period is exactly a frame, so that frame n is period n of the sound, nothing read between samples. The length asked says the key and the tempo (`resample_at`):
+editing/src/tables.rs, `resampled`, as Serum resamples (serum-notes/serum-resample.md): one key held, played at a rate where its period is exactly a frame, so that frame n is period n of the sound, nothing read between samples. The length asked says the key and the tempo (`resample_at`):
 
     in minims (tempo sync):  key F0, MIDI 17, 21.83 Hz
                              rate = 2048 * f(F0) = 44701 Hz

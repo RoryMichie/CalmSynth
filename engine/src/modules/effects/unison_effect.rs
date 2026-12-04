@@ -1,6 +1,6 @@
 //! The unison effect: copies of the sound laid over it, each held a steady way sharp and then flat
 //! in turn, and a stereo spread after them: Serum's Hyper and Dimension, as its code builds them
-//! (reference/serum-hyper.md), the arithmetic in calmsynth_dsp::hyper. A copy's pitch does not
+//! (serum-notes/serum-hyper.md), the arithmetic in calmsynth_dsp::hyper. A copy's pitch does not
 //! wobble as a chorus's does; it is steady while sharp or flat and turns over at once, so the
 //! copies beat against the sound as detuned unison voices do. Its voicing follows its inputs.
 //!

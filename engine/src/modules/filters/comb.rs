@@ -6,7 +6,7 @@
 //! Its feedback is a decay time, the T60, and not a gain, as for everything that resonates here.
 //! Its form rings, the line alone heard, or is a flange, the sound and the line together. The
 //! flange is Serum's comb and flange, which are one filter, measured from Serum's renders in
-//! reference/serum-static-filters.md, section 2: a feed-forward and a feedback comb at one period
+//! serum-notes/serum-static-filters.md, section 2: a feed-forward and a feedback comb at one period
 //! of the cutoff, with a dry level of 0.5 / (1 + g); Serum's resonance knob at 80 percent is a g
 //! of about 0.80, its law below that not measured. With the shortest decay the flange is the
 //! plain feed-forward comb of half the sound and half its echo, so no third form is needed.

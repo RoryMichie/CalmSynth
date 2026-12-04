@@ -13,7 +13,7 @@
 //! ([`Wavetables::look_again`]), or, at audio rate, reads the table's mipmaps
 //! (calmsynth_dsp::wavetable::Mipmaps). The warps are calmsynth_dsp::warp and
 //! calmsynth_dsp::spectral. Vital's code, as read, is reference/vital-oscillator.md; Serum's
-//! unison reference/serum-unison.md, and its warps reference/serum-warps.md.
+//! unison serum-notes/serum-unison.md, and its warps serum-notes/serum-warps.md.
 //!
 //! Where it parts from Vital: a wave is built on a grid of samples counted from the note, from the
 //! inputs at that sample, where Vital takes the pitch at the end of whatever block the host gave;
@@ -709,7 +709,7 @@ struct Due {
 }
 
 /// The middle pair's and the rest's levels as Serum sets them, read from its code and copied from
-/// the running plugin (reference/serum-unison.md): with w the blend squared, the middle
+/// the running plugin (serum-notes/serum-unison.md): with w the blend squared, the middle
 /// 0.95795 (0.99785 - 0.55366 w) and the rest 0.95795 (0.04437 + 1.2841 w - 0.73764 w^2), two
 /// copies 0.67817 each whatever the blend, and the whole 0.5 10^(-n / 80), a quarter of a dB less
 /// for each copy. The middle is the middle copy where there is an odd number, which is not panned
@@ -1303,7 +1303,7 @@ impl ModuleSpec for WavetableOscillator {
         }
         // How far each lane moves for a spread of 1: by its place, the outermost 1 either way, so
         // that the spread follows the pitch; or by its copy's rank as Serum's helpers have it
-        // (reference/serum-warps.md, section 4), the flattest unmoved and the rest by halves
+        // (serum-notes/serum-warps.md, section 4), the flattest unmoved and the rest by halves
         // either side, 2^-ceil(r / 2) for the warp and 2^-ceil((r + 1) / 2) for the frame, down
         // for an odd rank: Serum's Uni Warp and Uni WTPos, the spread 2u - 1 of their knob u.
         // Serum spreads each copy's knob and maps it by the mode's law; here the amount is

@@ -108,7 +108,7 @@ A glide is a line in semitones, a whole number of chunks long, the time rounded 
     pitch(k) = from + (target - from) * u            halfway 0.5, and target exactly at k = chunks
     pitch(k) = from + (target - from) * (e^(c u) - 1) / (e^c - 1),   c = 2 ln((1 - h) / h)   otherwise
 
-The bend is the MSEG's curved segment, the same code (calmsynth_dsp::mseg::Bend, dsp/src/mseg.rs), and h is held within 0.001 of either end as there. It is Serum's glide curve: Serum's knob s bends by 5 ln((1 - s) / s) (reference/serum-preset.md, section 2.5), which is a halfway of s^2.5 / (s^2.5 + (1 - s)^2.5), so Serum's 0.25 is a halfway of 0.06 and its 0.4 one of 0.27. A halfway is a number a player can check by ear at the glide's middle, where Serum's knob is not. At 0.5 the line is worked as it was before glides could bend, to the bit, so no patch changes. By rate, the time is the rate's and the bend is over that time.
+The bend is the MSEG's curved segment, the same code (calmsynth_dsp::mseg::Bend, dsp/src/mseg.rs), and h is held within 0.001 of either end as there. It is Serum's glide curve: Serum's knob s bends by 5 ln((1 - s) / s) (serum-notes/serum-preset.md, section 2.5), which is a halfway of s^2.5 / (s^2.5 + (1 - s)^2.5), so Serum's 0.25 is a halfway of 0.06 and its 0.4 one of 0.27. A halfway is a number a player can check by ear at the glide's middle, where Serum's knob is not. At 0.5 the line is worked as it was before glides could bend, to the bit, so no patch changes. By rate, the time is the rate's and the bend is over that time.
 
 Taking the place from the start each time, rather than adding a step, arrives exactly. A glide of less than a sample is a jump. At the target the frequency is the key's exactly.
 

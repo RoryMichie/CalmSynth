@@ -6,7 +6,7 @@
 //! drive 6 dB, bias 0.2, mix 1, oversampled 4 times.
 //!
 //! The shapes and their antialiasing are calmsynth_dsp::shaper: the four of its own by their
-//! antiderivatives, Serum's sample by sample as Serum's are (reference/serum-distortion.md). A
+//! antiderivatives, Serum's sample by sample as Serum's are (serum-notes/serum-distortion.md). A
 //! shape makes harmonics far above half the rate that fold back as tones that are no harmonic of
 //! anything, so it is oversampled too, by the halfbands of calmsynth_dsp::oversample, Laurent de
 //! Soras's polyphase IIR with Surge XT's steep coefficients. Being IIR they are late by a few

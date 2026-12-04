@@ -33,7 +33,7 @@ pub enum PhaseWarp {
     /// The whole wave played in the middle 1 - a of the cycle, round its start, and silence for
     /// the rest.
     PulseWidth,
-    /// Serum's bend (reference/serum-warps.md): each half of the cycle bent by the curve
+    /// Serum's bend (serum-notes/serum-warps.md): each half of the cycle bent by the curve
     /// x / (x + k (x - 1)), x the share of the half gone, k = 1 - 1 / a in the first half and
     /// 1 - 1 / (1 - a) in the second; straight at a half.
     HalfCurves,
@@ -52,7 +52,7 @@ pub enum PhaseWarp {
     /// Serum's flip: the wave turned upside down over part of the cycle, the phase as it is. With
     /// b = 2a: below 1, before b; from 1, after b - 1; none at 0 and at 1, the whole at a half.
     Flip,
-    /// Serum's sync (reference/serum-warps.md, section 5): the wave played m = 1 + 15 a^3 times a
+    /// Serum's sync (serum-notes/serum-warps.md, section 5): the wave played m = 1 + 15 a^3 times a
     /// cycle, from once at 0 to 16 times at 1, and started again at the cycle's start, `frac(m u)`.
     SyncAtStart,
     /// As sync at start, the wave faded in over the cycle's first quarter by sin(2 pi u) and out
@@ -63,7 +63,7 @@ pub enum PhaseWarp {
     SyncWindowed,
     /// The phase through the oscillator's own drawn curve R over n parts of the cycle, the last of
     /// two or more mirrored, the curve mixed with a straight line by the amount within each
-    /// part: Serum's Remap 1 to 4 (reference/serum-warps.md), whose straight curve plays the wave
+    /// part: Serum's Remap 1 to 4 (serum-notes/serum-warps.md), whose straight curve plays the wave
     /// n times a cycle at any amount. The curve is the oscillator's; [`remap`] reads it.
     Remap(u8),
 }

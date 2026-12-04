@@ -1,5 +1,5 @@
 //! The ring modulator: the sound multiplied by a sine, Serum's Ring Mod and Ring Modx2 as its
-//! code builds them (reference/serum-filter.md, section 4). The sine is the Chamberlin filter's
+//! code builds them (serum-notes/serum-filter.md, section 4). The sine is the Chamberlin filter's
 //! stage at a damping of -0.1 with nothing coming in, ringing up of itself until its saturation
 //! holds it, so it is steady and smooth (dsp/src/chamberlin.rs, `Ringing`, which starts it struck
 //! so that it is at its own level within a few cycles); with two rings the sound is multiplied by

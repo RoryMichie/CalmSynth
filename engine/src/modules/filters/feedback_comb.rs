@@ -2,7 +2,7 @@
 //! of the frequency long, what comes back fed in again through a filter in the loop, so the sound
 //! rings at the frequency's harmonics, or with negative feedback at the odd harmonics an octave
 //! below. The arithmetic, which runs at twice the rate as Serum's voices do, is
-//! calmsynth_dsp::feedback_comb, read from Serum's code (reference/serum-filter.md, section 4).
+//! calmsynth_dsp::feedback_comb, read from Serum's code (serum-notes/serum-filter.md, section 4).
 //! Its voicing follows its inputs. The Serum import makes Serum's Cmb + to Cmb HL6- with its
 //! rings form and Flg + to Flg HL6- with its flange form.
 //!

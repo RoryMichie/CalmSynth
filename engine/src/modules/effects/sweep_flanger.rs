@@ -1,4 +1,4 @@
-//! The sweep flanger: Serum's flanger as its code builds it (reference/serum-chorus.md, section
+//! The sweep flanger: Serum's flanger as its code builds it (serum-notes/serum-chorus.md, section
 //! 3), the arithmetic in calmsynth_dsp::sweep_flanger: each channel through a gentle clip and a
 //! low pass at 8 kHz into a short delay line whose length sweeps in straight lines, with feedback,
 //! mixed back in. The right channel's sweep runs ahead of the left's by the stereo input. Its

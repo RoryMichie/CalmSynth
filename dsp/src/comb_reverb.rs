@@ -1,4 +1,4 @@
-//! Serum's Reverb, Combs, and Allpasses filter types, as its code builds them (reference/serum-
+//! Serum's Reverb, Combs, and Allpasses filter types, as its code builds them (serum-notes/serum-
 //! filter.md, section 4): Freeverb's eight combs, each with a low pass in its loop, side by side,
 //! and its four allpasses after them, their lengths Freeverb's tunings over the frequency, so that
 //! the reverb is a small room tuned by the cutoff. It runs at twice the rate, as Serum's voices do,

@@ -1,5 +1,5 @@
 //! A Serum preset read into what it means: its parameters in the current Serum's numbering and
-//! scale, its mod slots, its LFOs' shapes, and its tables, as reference/serum-preset.md says.
+//! scale, its mod slots, its LFOs' shapes, and its tables, as serum-notes/serum-preset.md says.
 
 use crate::params;
 
@@ -35,7 +35,7 @@ pub struct Patch {
     /// Each effect's place in the rack, by the effects' numbers: distortion, flanger, phaser,
     /// chorus, delay, compressor, reverb, EQ, filter, hyper (section 2.7).
     pub effect_order: [u32; 10],
-    /// Each effect switched off by its record's own flag (reference/serum-preset.md, section
+    /// Each effect switched off by its record's own flag (serum-notes/serum-preset.md, section
     /// 2.7), which Serum honours whatever its enable says.
     pub effect_off: [bool; 10],
     /// Every host parameter, normalised 0 to 1, rescaled to the current lists.
@@ -93,7 +93,7 @@ pub enum AuxMode {
     Bypass,
 }
 
-/// The sources, in the current numbering (reference/serum-preset.md, section 2.2).
+/// The sources, in the current numbering (serum-notes/serum-preset.md, section 2.2).
 pub const SOURCES: [&str; 34] = [
     "none",
     "Mod Wheel",
@@ -151,7 +151,7 @@ pub struct Noise {
 
 /// Reads the second stream of a chunk by the sizes the state gives for each part: Osc A's table
 /// at 18,792 and Osc B's at 18,796, in bytes; the tuning, its bytes at 21,472; then the noise,
-/// its frames, channels, and bytes at 21,820, 21,824, and 21,828 (reference/serum-preset.md,
+/// its frames, channels, and bytes at 21,820, 21,824, and 21,828 (serum-notes/serum-preset.md,
 /// section 2.8).
 pub fn embedded(state: &[u8], data: &[u8]) -> Result<Embedded, String> {
     let size = |at: usize| u32_at(state, at).unwrap_or(0) as usize;
@@ -189,7 +189,7 @@ pub fn embedded(state: &[u8], data: &[u8]) -> Result<Embedded, String> {
     Ok(Embedded { tables, noise, tuning })
 }
 
-/// Serum's filter types, by index (reference/serum-preset.md, section 3).
+/// Serum's filter types, by index (serum-notes/serum-preset.md, section 3).
 pub const FILTER_TYPES: [&str; 96] = [
     "MG Low 6",
     "MG Low 12",

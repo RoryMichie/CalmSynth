@@ -69,7 +69,7 @@ fn index(name: &str) -> usize {
 /// reading of 0.17 into the filter where CalmSynth's heard 0.73), 1.66 dB less.
 const VOICE: f64 = 10.3818;
 
-/// What a Serum knob is in natural units, as Serum shows it (reference/serum-preset.md and the
+/// What a Serum knob is in natural units, as Serum shows it (serum-notes/serum-preset.md and the
 /// host's display, sampled by serum-host params).
 #[derive(Clone, Copy, PartialEq)]
 enum Curve {
@@ -122,7 +122,7 @@ enum Curve {
     /// The hall's size, 1 - (1 - k)^6, as Serum's reverb sets it.
     HallSize,
     /// Hertz of the one-pole whose coefficient Serum's hall works out of its knob's c, 1 - k for
-    /// the high cut and 0.05 + 0.95 k for the low (reference/serum-reverb.md, section 2).
+    /// the high cut and 0.05 + 0.95 k for the low (serum-notes/serum-reverb.md, section 2).
     HallCut(bool),
     /// An effect's wet, sin^2(pi k / 2), and its dry, 1 less the wet squared, as Serum's code
     /// mixes its reverb.
@@ -151,7 +151,7 @@ enum Curve {
 }
 
 /// ln Q of the delay's band pass by its BW knob, fitted on a click's first echo within 0.1 dB at
-/// Freq 0.1 to 0.9 (reference/serum-delay.md, section 4).
+/// Freq 0.1 to 0.9 (serum-notes/serum-delay.md, section 4).
 const DELAY_Q: &[(f64, f64)] = &[
     (0.0, 0.080),
     (0.025, -0.174),
@@ -722,7 +722,7 @@ impl Builder {
         }
         // Remap reads the wave at the oscillator's remap curve of the phase, Remap 2, 3, and 4
         // the curve over halves, thirds, and quarters, the last mirrored, the knob mixing it with
-        // the phase (reference/serum-warps.md): the oscillator's remap warp, its curve the preset's
+        // the phase (serum-notes/serum-warps.md): the oscillator's remap warp, its curve the preset's
         // as MSEG points, each x a place and each value a start.
         if (13..=16).contains(&mode) {
             let curve = &patch.remaps[usize::from(letter == "B")];
@@ -749,7 +749,7 @@ impl Builder {
             return;
         }
         // Bend, Asym, PWM, Mirror, and Quantize are Serum's own warps, their amounts as its
-        // code gives them from the knob (reference/serum-warps.md); the steps' amount is
+        // code gives them from the knob (serum-notes/serum-warps.md); the steps' amount is
         // 1 - (1 - k)^5, Serum's 1022 (1 - k)^5 + 2 steps.
         const STEPS: &[(f64, f64)] = &[
             (0.0, 0.0),
@@ -768,7 +768,7 @@ impl Builder {
         ];
         let made: Option<(&str, Curve, bool)> = match mode {
             0 => None,
-            // Serum's three syncs as its code makes them (reference/serum-warps.md, section 5):
+            // Serum's three syncs as its code makes them (serum-notes/serum-warps.md, section 5):
             // the knob is the amount, the wave 1 + 15 k^3 times a cycle.
             1 => Some(("sync at start", Curve::Line(0.0, 1.0), true)),
             2 => Some(("sync tapered", Curve::Line(0.0, 1.0), true)),
@@ -852,7 +852,7 @@ impl Builder {
         if glides {
             self.step(Step::GlideTime(glide));
             // Serum's curve knob c bends the glide by k = 5 ln((1 - c) / c), which is
-            // CalmSynth's bend of a halfway c^2.5 / (c^2.5 + (1 - c)^2.5) (reference/serum-
+            // CalmSynth's bend of a halfway c^2.5 / (c^2.5 + (1 - c)^2.5) (serum-notes/serum-
             // preset.md, section 2.5), held within 0.001 of either end as the glide holds it.
             let c = f64::from(p(patch, "PortCurve")).clamp(0.0, 1.0);
             if (c - 0.5).abs() > 1e-6 {
@@ -897,7 +897,7 @@ impl Builder {
             let unison = (p(patch, &format!("{letter} Unison")) * 15.0).round() as usize + 1;
             self.setting(&name, "unison", &unison.to_string());
             // Serum spreads the warp and the table position over the copies by its own law
-            // (reference/serum-warps.md, section 4). The frame spread needs the audio-rate
+            // (serum-notes/serum-warps.md, section 4). The frame spread needs the audio-rate
             // crossfade, which a stepped table's instant step is not.
             self.setting(&name, "spread law", "Serum's");
             let uni_position = index(&format!("{letter} Uni WTPos"));
@@ -997,7 +997,7 @@ impl Builder {
             // is on: 96 semitones over the knob's upper half and 384 over its lower, measured.
             // Tracked, C5 at the knob's middle plays the sample as recorded and the knob is 128
             // semitones; not, 96 semitones over its upper half and 384 over its lower
-            // (reference/serum-preset.md, section 2.11). The sample's root is C4.
+            // (serum-notes/serum-preset.md, section 2.11). The sample's root is C4.
             let pitch = if patch.noise_keytrack {
                 Curve::Line(-76.0, 52.0)
             } else {
@@ -1242,7 +1242,7 @@ impl Builder {
                 let mix = p(patch, "Fil Mix");
                 if mix < 0.999 || modulated.contains(&index("Fil Mix")) {
                     // Serum's dry is the sound driven and through the soft clip, as the filter
-                    // hears it (reference/serum-filter.md, section 4): a gain of the drive less
+                    // hears it (serum-notes/serum-filter.md, section 4): a gain of the drive less
                     // 1.5, into the clip as a function of -1 to 1, s - 4/27 s^3 at s = 1.5 x. On
                     // the combs, flangers, and phasers it is over 1 + r, their own dry's law, so
                     // that with theirs the dry is (1 - m / 2) / (1 + r). German LP, Add Bass, the
@@ -1437,7 +1437,7 @@ impl Builder {
                 Target { module: fm, input: "minimum".into(), curve: Curve::Fm(-depth), offset: 0.0 },
             );
         }
-        // AM and RM, read from Serum's code (reference/serum-warps.md): the oscillator times
+        // AM and RM, read from Serum's code (serum-notes/serum-warps.md): the oscillator times
         // 1 + 2 a o for AM and (1 - a) + 2 a o for RM, o the other oscillator's sample and a the
         // knob as it is; made on the oscillator's volume, its amplitude resting at 1 or 1 - a and
         // the other added from -2 a to 2 a.
@@ -1814,7 +1814,7 @@ impl Builder {
     }
 
     /// Velo or Note#, the note's output, or where the preset draws a curve for it, a map of the
-    /// MIDI value 0 to 127 to the curve's values (reference/serum-preset.md, section 2.12), made
+    /// MIDI value 0 to 127 to the curve's values (serum-notes/serum-preset.md, section 2.12), made
     /// once, with only the points where its slope turns.
     fn curved_source(&mut self, name: &str, output: &str, curve: Option<&[f32]>) -> (String, String) {
         let Some(curve) = curve else {
@@ -2132,7 +2132,7 @@ fn source_name(s: u16) -> &'static str {
 }
 
 /// The word that sets an oscillator's unison range: the outermost copies at 48 times it in
-/// semitones, at full detune (reference/serum-preset.md, section 2.10).
+/// semitones, at full detune (serum-notes/serum-preset.md, section 2.10).
 fn range_word(patch: &Patch, osc: usize) -> f32 {
     let w = patch.unison_range[osc];
     if w > 0.0 { w } else { 1.0 / 24.0 }

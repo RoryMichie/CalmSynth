@@ -1,5 +1,5 @@
 //! The distorted comb: a comb fed back on itself and driven into a hard clip, Serum's Dist.Comb
-//! types as its code builds them (reference/serum-filter.md, section 4). The sound and the comb's
+//! types as its code builds them (serum-notes/serum-filter.md, section 4). The sound and the comb's
 //! last output go round two lines a period of the frequency long; what comes back is driven hard
 //! into a clip, its offset taken away, quieted by a gate when no sound comes in, and shaped by the
 //! Chamberlin filter's stage. The arithmetic is dsp/src/chamberlin.rs's `DistortedComb`. The Serum

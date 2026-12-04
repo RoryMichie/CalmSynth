@@ -265,7 +265,7 @@ fn copies_not_detuned_add_up_by_the_blend() {
 fn serums_blend_law_sets_the_copies_as_serum_does() {
     // Three copies not detuned and spread full: each channel holds the middle copy whole and one
     // other panned to it, 2.52218 times, all times 0.5 10^(-3 / 80), as read from Serum
-    // (reference/serum-unison.md), with w the blend squared.
+    // (serum-notes/serum-unison.md), with w the blend squared.
     let (alone, _) = played(WavetableOscillator::ratio(one_sine(), 1.0), 2000);
     let whole = 0.5 * 10f32.powf(-3.0 / 80.0);
     for blend in [0.0f32, 0.5, 1.0] {

@@ -1,3 +1,3 @@
 # Formatting-only commits, which git blame passes over (git config blame.ignoreRevsFile .git-blame-ignore-revs).
 # cargo fmt over the whole workspace.
-7611d43bbc7443159e03cf5686af9c71c5618410
+9f9dadb2659de86835cbf667588c5d7316167a7b

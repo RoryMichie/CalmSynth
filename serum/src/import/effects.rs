@@ -9,7 +9,7 @@ use crate::patch::Patch;
 const HALF_DRY: Curve = Curve::Within(&Curve::MixDry, 0.0, 0.5);
 const HALF_WET: Curve = Curve::Within(&Curve::MixWet, 0.0, 0.5);
 
-/// The effects by their numbers in the order words (reference/serum-preset.md, section 2.7).
+/// The effects by their numbers in the order words (serum-notes/serum-preset.md, section 2.7).
 const NAMES: [&str; 10] =
     ["Distortion", "Flanger", "Phaser", "Chorus", "Delay", "Compressor", "Reverb", "EQ", "FX Filter", "Hyper"];
 const ENABLE: [&str; 10] = [
@@ -198,7 +198,7 @@ fn effect(b: &mut Builder, e: usize, patch: &Patch, targets: &mut Targets, last:
                 put(targets, index("Dist_Drv"), t(name, "frequency", Curve::Points(RATE)));
                 return Some(wet(b, name, last, name, "Dist_Wet", patch, targets));
             }
-            // Serum's own shapes, read from its code (reference/serum-distortion.md), the drive
+            // Serum's own shapes, read from its code (serum-notes/serum-distortion.md), the drive
             // knob their amount; HardClip the hard shape at a gain of 1 + 4 d^3. The modes not
             // yet read take the nearest, fitted.
             let serum = match mode {
@@ -317,7 +317,7 @@ fn effect(b: &mut Builder, e: usize, patch: &Patch, targets: &mut Targets, last:
             Some(wet(b, name, last, &level, "Dist_Wet", patch, targets))
         }
         1 => {
-            // Serum's flanger, as its code builds it (reference/serum-chorus.md, section 3): the
+            // Serum's flanger, as its code builds it (serum-notes/serum-chorus.md, section 3): the
             // sweep flanger, its depth 7 k ms, its feedback and stereo the knobs as they are.
             b.add("sweep flanger", name, None);
             b.connect(last, "audio", name, "audio");
@@ -330,7 +330,7 @@ fn effect(b: &mut Builder, e: usize, patch: &Patch, targets: &mut Targets, last:
             Some(name.into())
         }
         2 => {
-            // Serum's phaser, as its code builds it (reference/serum-chorus.md, section 4).
+            // Serum's phaser, as its code builds it (serum-notes/serum-chorus.md, section 4).
             b.add("spread phaser", name, None);
             b.connect(last, "audio", name, "audio");
             put(targets, index("Phs_Rate"), t(name, "rate", Curve::Shown(index("Phs_Rate"), 1.0)));
@@ -343,7 +343,7 @@ fn effect(b: &mut Builder, e: usize, patch: &Patch, targets: &mut Targets, last:
             Some(name.into())
         }
         3 => {
-            // Serum's chorus, as its code builds it (reference/serum-chorus.md): the quad chorus,
+            // Serum's chorus, as its code builds it (serum-notes/serum-chorus.md): the quad chorus,
             // its knobs' laws copied from the running plugin.
             const DELAY: &[(f64, f64)] = &[
                 (0.0, 0.1000),
@@ -645,7 +645,7 @@ fn effect(b: &mut Builder, e: usize, patch: &Patch, targets: &mut Targets, last:
                 return None;
             }
             if patch.reverb_plate {
-                // Serum's Plate as its code builds it (reference/serum-reverb.md, section 3):
+                // Serum's Plate as its code builds it (serum-notes/serum-reverb.md, section 3):
                 // VerbSize sets its lengths and Decay its decay, each a note's period; Spin Rate
                 // and Spin Depth its LFO; the cuts two shelves.
                 b.add("plate reverb", name, None);
@@ -659,7 +659,7 @@ fn effect(b: &mut Builder, e: usize, patch: &Patch, targets: &mut Targets, last:
                 put(targets, index("Spin Rate"), t(name, "rate", Curve::Line(0.0, 2.0)));
                 put(targets, index("Spin Depth"), t(name, "depth", Curve::Line(0.0, 0.002)));
             } else {
-                // Serum's Hall as its code builds it (reference/serum-reverb.md, section 2): Decay
+                // Serum's Hall as its code builds it (serum-notes/serum-reverb.md, section 2): Decay
                 // is its pre-delay, Spin Rate its damping, and Spin Depth its width.
                 b.add("hall reverb", name, None);
                 b.connect(last, "audio", name, "audio");
@@ -745,11 +745,11 @@ fn effect(b: &mut Builder, e: usize, patch: &Patch, targets: &mut Targets, last:
     }
 }
 
-/// Serum's Hyper's dry gain at each wet: 1 - (5/9) times its wet (reference/serum-hyper.md), so
+/// Serum's Hyper's dry gain at each wet: 1 - (5/9) times its wet (serum-notes/serum-hyper.md), so
 /// that at full wet the sound stays at 4/9.
 const HYPER_DRY: Curve = Curve::Scaled(&Curve::MixWet, 1.0, -5.0 / 9.0);
 
-/// Serum's Hyper and Dimension, as its code builds them: the unison effect (reference/serum-hyper.md).
+/// Serum's Hyper and Dimension, as its code builds them: the unison effect (serum-notes/serum-hyper.md).
 fn hyper(b: &mut Builder, name: &str, patch: &Patch, targets: &mut Targets, last: &str) -> Option<String> {
     let moved = |param: &str| patch.mods.iter().any(|m| m.destination as usize == index(param));
     b.add("unison effect", name, None);

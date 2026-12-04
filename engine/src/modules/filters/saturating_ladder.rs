@@ -1,5 +1,5 @@
 //! The saturating ladder: a four-pole low pass in the Moog manner, Serum's German LP as its code
-//! builds it (reference/serum-filter.md, section 4; the arithmetic in
+//! builds it (serum-notes/serum-filter.md, section 4; the arithmetic in
 //! dsp/src/saturating_ladder.rs). Teemu Voipio's cheap nonlinear zero-delay ladder, each stage's
 //! gain bent by tanh of its own state, the loop solved at once, so it stays in tune with its
 //! resonance. The sound comes through Serum's drive and soft clip first. The Serum import makes

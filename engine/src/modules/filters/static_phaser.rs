@@ -16,7 +16,7 @@
 //! The loop is solved with no delay in it, so it sounds the same at every sample rate; the dry
 //! scale 0.5 / (1 + g) is the comb's, which keeps the notches deep.
 //!
-//! Against renders of Serum's Phs12 (reference/serum-static-filters.md, section 3): Serum places
+//! Against renders of Serum's Phs12 (serum-notes/serum-static-filters.md, section 3): Serum places
 //! its stages at half its cutoff, about 30 cents above, so its 330 Hz is a pitch of 165 Hz here.
 //! At 0 percent resonance the two agree. At 80 percent they agree within about a decibel below
 //! 1 kHz and part above, as Serum's loop holds about a sample and a low pass: positive, Serum

@@ -1,4 +1,4 @@
-//! Serum's chorus, as its code builds it (reference/serum-chorus.md): each channel into two delay
+//! Serum's chorus, as its code builds it (serum-notes/serum-chorus.md): each channel into two delay
 //! lines, four in all, read where one phase's four quarters, folded into triangles, put them.
 //!
 //! ```text

@@ -1,4 +1,4 @@
-//! Serum's German LP filter type, as its code builds it (reference/serum-filter.md, section 4):
+//! Serum's German LP filter type, as its code builds it (serum-notes/serum-filter.md, section 4):
 //! Teemu Voipio's cheap nonlinear zero-delay Moog ladder, each stage's gain bent by tanh(s) / s
 //! of its state and the input's by that of the input less the feedback, the bent gains held for
 //! the step so the feedback solves as a linear ladder's. Each step of an input x, with f the

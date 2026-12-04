@@ -1,4 +1,4 @@
-//! Serum's flanger, as its code builds it (reference/serum-chorus.md, section 3): each channel
+//! Serum's flanger, as its code builds it (serum-notes/serum-chorus.md, section 3): each channel
 //! through the soft clip and a low pass at 8 kHz into a delay line, read where a phase folded into
 //! a triangle puts it, the right's phase the left's plus the stereo offset, with feedback.
 //!

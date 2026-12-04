@@ -2,7 +2,7 @@
 //! four allpasses with their lengths shrunk to a frequency, so that it is a small room, or a metal
 //! box, ringing at pitches the frequency sets. The arithmetic, which runs at twice the rate as
 //! Serum's voices do, is calmsynth_dsp::comb_reverb, read from Serum's code
-//! (reference/serum-filter.md, section 4). Its voicing follows its inputs; the Serum import makes
+//! (serum-notes/serum-filter.md, section 4). Its voicing follows its inputs; the Serum import makes
 //! Serum's three types with it.
 //!
 //! Tested in dsp/src/comb_reverb.rs: a click first comes back after the shortest comb, the tail

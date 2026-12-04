@@ -1,4 +1,4 @@
-//! Serum's reverb in its Hall mode, as its code builds it (reference/serum-reverb.md, section 2):
+//! Serum's reverb in its Hall mode, as its code builds it (serum-notes/serum-reverb.md, section 2):
 //! the two sides summed into a pre-delay, an allpass, a high cut and a low cut, then five combs
 //! for each side with a low pass in each loop, their sums each through six allpasses in a row,
 //! and the two sides crossed by the width. Each sample of a sound l, r, the lengths in samples at

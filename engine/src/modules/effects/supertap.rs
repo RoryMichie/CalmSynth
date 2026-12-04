@@ -246,7 +246,7 @@ impl Shape {
     ///
     /// Its peak is 1 at any Q, so it never gains, and one tape's guarantee holds. Brought close,
     /// the cuts make a band that rings at its centre, its echoes taking its pitch, as Serum's
-    /// delay's do (reference/serum-delay.md, section 4); wide apart, it is the two cuts with no
+    /// delay's do (serum-notes/serum-delay.md, section 4); wide apart, it is the two cuts with no
     /// loss between them, where the cuts lose about 3 dB each at a frequency between two that sit
     /// close.
     #[inline(always)]

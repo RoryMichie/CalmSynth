@@ -1,4 +1,4 @@
-//! Serum's phaser, as its code builds it (reference/serum-chorus.md, section 4): eight first-order
+//! Serum's phaser, as its code builds it (serum-notes/serum-chorus.md, section 4): eight first-order
 //! allpass stages in pairs, each pair at its own multiple of the frequency, their coefficients
 //! swept up by a phase folded into a triangle, the right's phase the left's plus the stereo offset,
 //! with feedback from the last stage to the first.

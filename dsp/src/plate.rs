@@ -1,4 +1,4 @@
-//! Serum's reverb in its Plate mode, as its code builds it (reference/serum-reverb.md, section
+//! Serum's reverb in its Plate mode, as its code builds it (serum-notes/serum-reverb.md, section
 //! 3): each side through a high shelf and a low shelf, three allpasses whose lengths an LFO
 //! sweeps, and a long line back into the other side's input, the two sides a loop through each
 //! other. Each sample of a sound l, r, lengths in milliseconds (s the size, o a side's offsets):

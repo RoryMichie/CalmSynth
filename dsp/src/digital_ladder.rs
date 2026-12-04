@@ -1,4 +1,4 @@
-//! Serum's ladder, its MG filters, as its code builds it (reference/serum-filter.md, section 4):
+//! Serum's ladder, its MG filters, as its code builds it (serum-notes/serum-filter.md, section 4):
 //! the sound times its drive through Serum's soft clip, times its level, into four one-poles in a
 //! loop fed back from the last stage a step late, at four steps a sample, brought back to the rate
 //! as the Chamberlin filter is. Each step of an input x, with feedback k:

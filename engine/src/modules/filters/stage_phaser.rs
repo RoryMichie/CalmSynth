@@ -1,5 +1,5 @@
 //! The stage phaser: Serum's filter phasers, Phs 12 to Phs 48HL6-, as its code builds them
-//! (reference/serum-filter.md, section 4; the arithmetic in dsp/src/stage_phaser.rs). The sound
+//! (serum-notes/serum-filter.md, section 4; the arithmetic in dsp/src/stage_phaser.rs). The sound
 //! goes through Serum's soft clip and an input filter, plus the last stage fed back a step late and
 //! held to five sixths either way, through 2 to 8 first-order allpasses on one coefficient; mixed
 //! with the sound, each pair of stages carves a notch. It runs at twice the rate, as Serum's voices

@@ -1,5 +1,5 @@
 //! The quad chorus: a chorus of four taps, Serum's as its code builds it
-//! (reference/serum-chorus.md), the arithmetic in calmsynth_dsp::quad_chorus: each channel into two
+//! (serum-notes/serum-chorus.md), the arithmetic in calmsynth_dsp::quad_chorus: each channel into two
 //! delay lines whose lengths sweep in straight lines, the four a quarter of a sweep apart, with
 //! feedback, low-passed, and mixed back in. Its voicing follows its inputs. The Serum import makes
 //! Serum's chorus with it. Its short name is "quad".

@@ -1,4 +1,4 @@
-//! Serum's formant filters, Formant-I, -II, and -III, as its code builds them (reference/serum-
+//! Serum's formant filters, Formant-I, -II, and -III, as its code builds them (serum-notes/serum-
 //! filter.md, section 4): band passes side by side at a vowel's formants, the vowel chosen by the
 //! frequency, a second table axis by the voice, each band peaking at the gain, summed. It runs at
 //! twice the rate, as Serum's voices do, the two steps of a sample averaged.
@@ -269,7 +269,7 @@ mod tests {
     fn the_tables_give_what_serum_gave() {
         // Copied from Serum at a cutoff knob of 0.5 played at middle C with key tracking (the note
         // 96.4, a place of 0.7517) and Var a half: Formant-I 429.2 Hz Q 10.73 first; Formant-III
-        // 1213.2 Hz Q 20.22 first, as section 4 of reference/serum-filter.md has it.
+        // 1213.2 Hz Q 20.22 first, as section 4 of serum-notes/serum-filter.md has it.
         let place = 0.7517;
         let (sung, _) = bands(FormantTable::Sung, place, 0.5);
         assert!((sung[0].0 - 429.2).abs() < 2.0 && (sung[0].0 / sung[0].1 - 10.73).abs() < 0.1, "{:?}", sung[0]);

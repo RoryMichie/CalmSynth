@@ -1,5 +1,5 @@
 //! The vowel filter: Serum's formant filters, Formant-I, -II, and -III, as its code builds them
-//! (reference/serum-filter.md, section 4; the tables and arithmetic in dsp/src/formant.rs). Band
+//! (serum-notes/serum-filter.md, section 4; the tables and arithmetic in dsp/src/formant.rs). Band
 //! passes side by side at a vowel's formants, the vowel chosen by the frequency's note and a
 //! second axis of the table by the voice, each peaking at the gain, summed. It runs at twice the
 //! rate, as Serum's voices do. The Serum import makes Serum's formant types with it. It is not the

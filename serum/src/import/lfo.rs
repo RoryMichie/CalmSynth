@@ -1,5 +1,5 @@
 //! A Serum LFO as an MSEG: its points, each segment's curve as the MSEG's curved segment, its
-//! rate as lengths in seconds, its mode (reference/serum-preset.md, sections 2.4 and 2.5).
+//! rate as lengths in seconds, its mode (serum-notes/serum-preset.md, sections 2.4 and 2.5).
 
 use super::{Builder, Curve, Step, Target, p};
 use crate::patch::{Lfo, Patch};

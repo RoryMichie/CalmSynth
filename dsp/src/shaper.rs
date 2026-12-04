@@ -30,7 +30,7 @@ pub enum Shape {
     /// the note comes out an octave up, as a Rhodes's bell tone does; to one side the note
     /// itself comes through, and with more drive, which is the tine nearer, its harmonics.
     Pickup,
-    /// Serum's distortion modes, read from its code (reference/serum-distortion.md), each with
+    /// Serum's distortion modes, read from its code (serum-notes/serum-distortion.md), each with
     /// its drive inside the shape as an amount d from 0 to 1, given in the bias's place. Not
     /// antialiased by an antiderivative, as Serum's are not; the module's oversampling is theirs.
     /// Tube: x (1 + g) / (1 + g |x|) with g = k / (1 - k), k = 0.989 d, held at 1.

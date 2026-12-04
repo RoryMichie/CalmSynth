@@ -1,5 +1,5 @@
 //! The three-band compressor, short name "3band": Serum's compressor in its multiband mode, as its
-//! code builds it (reference/serum-compressor.md, sections 2 to 4). The sound is split at 128.3 Hz
+//! code builds it (serum-notes/serum-compressor.md, sections 2 to 4). The sound is split at 128.3 Hz
 //! and 2.5 kHz, each band turned down above its threshold and brought up 4:1 below a second
 //! threshold a fixed distance under it, both sides heard together, and the bands summed with the
 //! low and high 4.6 dB up. The Serum import makes Serum's multiband compressor with it. The

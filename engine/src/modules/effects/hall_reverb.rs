@@ -1,5 +1,5 @@
 //! The hall reverb: Serum's reverb in its Hall mode, as its code builds it
-//! (reference/serum-reverb.md, section 2), the arithmetic in calmsynth_dsp::hall: both sides
+//! (serum-notes/serum-reverb.md, section 2), the arithmetic in calmsynth_dsp::hall: both sides
 //! summed into a pre-delay and an allpass, a high cut and a low cut, then five combs for each side
 //! with a low pass in each loop, each side's sum through six allpasses in a row, and the two sides
 //! crossed by the width. Its voicing is global. The Serum import makes Serum's reverb in its Hall

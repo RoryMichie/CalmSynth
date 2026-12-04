@@ -1,5 +1,5 @@
 //! The Chamberlin filter: Hal Chamberlin's state-variable filter as Serum runs its own
-//! (reference/serum-filter.md; the arithmetic in dsp/src/chamberlin.rs, `Chamberlin`). The sound
+//! (serum-notes/serum-filter.md; the arithmetic in dsp/src/chamberlin.rs, `Chamberlin`). The sound
 //! times its drive goes through a cubic soft clip, times its level into the filter at four steps
 //! a sample, its band's integrator saturating, so a loud resonance is held back and at the most
 //! resonance it sings at a level of its own. Its responses are the 12 dB ones, Serum's one-pole

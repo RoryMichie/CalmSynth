@@ -1,5 +1,5 @@
 //! The plate reverb: Serum's reverb in its Plate mode, as its code builds it
-//! (reference/serum-reverb.md, section 3), the arithmetic in calmsynth_dsp::plate: each side
+//! (serum-notes/serum-reverb.md, section 3), the arithmetic in calmsynth_dsp::plate: each side
 //! through a high shelf and a low shelf, three allpasses whose lengths a slow LFO sweeps, and a
 //! short line back into the other side's input, so the two sides ring through each other. Its
 //! voicing is global. The Serum import makes Serum's reverb in its Plate mode with it. A new one is

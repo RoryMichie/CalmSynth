@@ -1,4 +1,4 @@
-//! Hal Chamberlin's state-variable filter, as Serum runs its own (reference/serum-filter.md): the
+//! Hal Chamberlin's state-variable filter, as Serum runs its own (serum-notes/serum-filter.md): the
 //! sound through a cubic soft clip, then the filter at four steps a sample, its band's integrator
 //! saturating, brought back to the rate. With low l, band b, a frequency coefficient f, and a
 //! damping q (one over the pole's Q), each step of an input x is
@@ -308,7 +308,7 @@ impl Ringing {
     }
 }
 
-/// Serum's French LP (reference/serum-filter.md, section 4): the filter's stage, its low brought
+/// Serum's French LP (serum-notes/serum-filter.md, section 4): the filter's stage, its low brought
 /// back to the rate, held by the soft clip and fed back to the input through two lines a little under half and a third of the cutoff's period long, each
 /// read through a one-pole on the stage's frequency and a tracker of its offset, times the
 /// feedback, max(0.2, Var). Serum's loop runs a second stage after the first and adds it in,
@@ -421,7 +421,7 @@ impl LoopedLowPass {
     }
 }
 
-/// Serum's Dist.Comb types (reference/serum-filter.md, section 4): the sound plus the comb's last
+/// Serum's Dist.Comb types (serum-notes/serum-filter.md, section 4): the sound plus the comb's last
 /// output times the feedback, held to 1, into two lines a period of the comb's frequency long,
 /// nested as allpasses (Dist.Comb 1) or in a row each read through a one-pole and an offset
 /// tracker (Dist.Comb 2); what comes back driven 32 times the feedback into a hard clip, its
@@ -562,7 +562,7 @@ impl DistortedComb {
     }
 }
 
-/// Serum's Scream types (reference/serum-filter.md, section 4): half the sound plus the loop's
+/// Serum's Scream types (serum-notes/serum-filter.md, section 4): half the sound plus the loop's
 /// last output times the feedback, held to 1, through a second-order allpass, driven ten times
 /// the feedback into a hard clip, its offset taken away by a 4 Hz tracker, times a gate that is
 /// 0.13 while sound comes in, into the filter's stage, its low or band out. Once a voice sample

@@ -1,4 +1,4 @@
-//! Serum's filter phasers, Phs 12 to Phs 48HL6-, as its code builds them (reference/serum-
+//! Serum's filter phasers, Phs 12 to Phs 48HL6-, as its code builds them (serum-notes/serum-
 //! filter.md, section 4): the sound through Serum's soft clip and a filter before the chain (the
 //! comb's: a 1 Hz blocker, or a 6 dB low or high pass, or both, dsp/src/feedback_comb.rs), plus the
 //! last stage's output a step before times the feedback, held to 5/6 either way, through 2, 4, 6,

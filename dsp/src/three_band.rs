@@ -1,4 +1,4 @@
-//! Serum's multiband compressor, as its code builds it (reference/serum-compressor.md): the sound
+//! Serum's multiband compressor, as its code builds it (serum-notes/serum-compressor.md): the sound
 //! split at 128.3 Hz and 2.5 kHz by Linkwitz-Riley crossovers of Simper's state-variable filters,
 //! each band squashed down above its threshold and lifted 4:1 below a second one, the two sides
 //! linked, the bands summed, the low and high at +4.6 dB, through the gain, held to 2. A band all

@@ -54,7 +54,7 @@ enum Made {
     None,
 }
 
-/// Serum's 96 types (reference/serum-preset.md, section 3), each as made, and whether exactly.
+/// Serum's 96 types (serum-notes/serum-preset.md, section 3), each as made, and whether exactly.
 fn kind(t: usize) -> (Made, bool) {
     use Made::*;
     match t {
@@ -77,7 +77,7 @@ fn kind(t: usize) -> (Made, bool) {
         16 => (Chamberlin("notch", Second::None), true),
         17 => (Chamberlin("notch", Second::Flat), true),
         // Two stages in a row, the first's response into the second's at Var, as Serum's loops
-        // read their words (reference/serum-filter.md, section 4).
+        // read their words (serum-notes/serum-filter.md, section 4).
         18 => (Chamberlin("low pass 6 dB", Second::AtVar("high pass 6 dB")), true),
         19 => (Chamberlin("low pass", Second::AtVar("high pass")), true),
         20 => (Chamberlin("low pass", Second::AtVar("band pass")), true),
@@ -91,7 +91,7 @@ fn kind(t: usize) -> (Made, bool) {
         28 => (Chamberlin("peak", Second::AtVar("peak")), true),
         29 => (Chamberlin("peak", Second::AtVar("notch")), true),
         30 => (Chamberlin("notch", Second::AtVar("notch")), true),
-        // The blends: one stage's three words crossfaded by Var (reference/serum-filter.md,
+        // The blends: one stage's three words crossfaded by Var (serum-notes/serum-filter.md,
         // section 4), the 24s with a second stage as the other 24s.
         31..=38 => {
             let blend =
@@ -144,7 +144,7 @@ fn kind(t: usize) -> (Made, bool) {
 }
 
 /// Serum's state-variable filters as the Chamberlin filter, read from Serum's code and memory
-/// (reference/serum-filter.md): the damping Serum's tables give at each resonance, copied out of
+/// (serum-notes/serum-filter.md): the damping Serum's tables give at each resonance, copied out of
 /// the running plugin, as a Q, its last a damping below nothing (-0.00002), so that at full the
 /// filter rings up of itself and its saturation holds it; the level into the filter after the
 /// clip, 1 / (1 + 4 r); and the drive into the clip, (1 + d)^4.
@@ -378,7 +378,7 @@ pub(super) fn make(
             }
         }
         Made::Digital(response) => {
-            // Serum's MG filters as its code builds them (reference/serum-filter.md, section 4):
+            // Serum's MG filters as its code builds them (serum-notes/serum-filter.md, section 4):
             // the digital ladder, its feedback 4 r (copied: 4.0002 r), its drive into the clip
             // (1 + d)^4 as the state-variable types', and no level after the clip but Var's.
             b.add("digital ladder", name, None);
@@ -388,7 +388,7 @@ pub(super) fn make(
             put(targets, index(drive), tgt(name, "drive", Curve::Points(CHAMBERLIN_DRIVE)));
         }
         Made::Saturating => {
-            // Serum's German LP as its code builds it (reference/serum-filter.md, section 4):
+            // Serum's German LP as its code builds it (serum-notes/serum-filter.md, section 4):
             // Voipio's ladder, its feedback 4.4444 r, its drive into the clip (1 + d)^4, its
             // cutoff on a law of its own, 1.87 percent above the other types' (copied: f =
             // tan(pi 8.3287 2^(11.3987 k) / 88,200), held to 1), and Var nothing.
@@ -402,7 +402,7 @@ pub(super) fn make(
             put(targets, index(drive), tgt(name, "drive", Curve::Points(CHAMBERLIN_DRIVE)));
         }
         Made::Distorted { filtered, band } => {
-            // Serum's Dist.Comb types as its code builds them (reference/serum-filter.md, section
+            // Serum's Dist.Comb types as its code builds them (serum-notes/serum-filter.md, section
             // 4): the cutoff the stage's, its Q the 12 dB types' at 0.15 of the resonance; Var the
             // comb's frequency on the cutoff's scale; the lines' gain 0.99 r (1 less it for the
             // 2s); the drive the feedback, 0.4 d^2 + 1/12 (d^2 + 1/3 for the 2s); and for the
@@ -437,7 +437,7 @@ pub(super) fn make(
             }
         }
         Made::Scream(band) => {
-            // Serum's Scream types as its code builds them (reference/serum-filter.md, section 4):
+            // Serum's Scream types as its code builds them (serum-notes/serum-filter.md, section 4):
             // the cutoff the stage's, its Q the 12 dB types' at half the resonance; Var the
             // allpass's frequency, the effects filter's law over 2 pi (its table read as radians
             // at the doubled rate); the drive the feedback, 0.7 (1 - (1 - d)^3) + 0.3.
@@ -456,7 +456,7 @@ pub(super) fn make(
             put(targets, index(drive), tgt(name, "feedback", Curve::Cubed(0.3, 0.7)));
         }
         Made::Looped => {
-            // Serum's French LP as its code builds it (reference/serum-filter.md, section 4):
+            // Serum's French LP as its code builds it (serum-notes/serum-filter.md, section 4):
             // the stages' Q the 12 dB types', the drive (1 + d)^4 into both clips, Var the loop's
             // feedback (held to 0.2 or more by the module), no level after the clip.
             b.add("looped low pass", name, None);
@@ -470,7 +470,7 @@ pub(super) fn make(
             );
         }
         Made::Ring(two) => {
-            // Serum's Ring Mod as its code builds it (reference/serum-filter.md, section 4): the
+            // Serum's Ring Mod as its code builds it (serum-notes/serum-filter.md, section 4): the
             // sound through the drive and soft clip times the filter's stage ringing at the
             // cutoff at a damping of -0.1, or times a second ringing at the cutoff knob plus
             // 2 Var - 1 on the stage's own table, 10.666 octaves a knob (copied: its coefficient
@@ -490,7 +490,7 @@ pub(super) fn make(
             b.set(name, "wet", 2.0);
         }
         Made::Reverb(form) => {
-            // Serum's Reverb, Combs, and Allpasses as its code builds them (reference/serum-
+            // Serum's Reverb, Combs, and Allpasses as its code builds them (serum-notes/serum-
             // filter.md, section 4): the cutoff the room's frequency, the resonance 0.99 r its
             // feedback, Var its damping, the drive (1 + d)^4 into the clip, the wet 0.25 (1 with the
             // allpasses alone) and no dry (copied).
@@ -504,7 +504,7 @@ pub(super) fn make(
             b.set(name, "wet", if form == "allpasses" { 1.0 } else { 0.25 });
         }
         Made::Feedback(filter, negative, flange) => {
-            // Serum's combs and flanging combs as its code builds them (reference/serum-filter.md,
+            // Serum's combs and flanging combs as its code builds them (serum-notes/serum-filter.md,
             // section 4): the
             // cutoff the comb's frequency, the resonance its feedback (copied: as it is, turned
             // over for the - types), Var the loop filter's place (21.33 (v - 0.5) octaves for a low
@@ -549,7 +549,7 @@ pub(super) fn make(
             }
         }
         Made::Vowel(table) => {
-            // Serum's formant filters as its code builds them (reference/serum-filter.md, section
+            // Serum's formant filters as its code builds them (serum-notes/serum-filter.md, section
             // 4): the cutoff the vowel filter's frequency, Var its voice, the resonance as it is,
             // each band's gain the drive's (1 + d)^4 plus 0.02, the wet 1 and no dry (copied).
             const GAIN: &[(f64, f64)] = &[
@@ -575,7 +575,7 @@ pub(super) fn make(
             b.set(name, "wet", 1.0);
         }
         Made::Stages(stages, filter, negative) => {
-            // Serum's filter phasers as its code builds them (reference/serum-filter.md, section
+            // Serum's filter phasers as its code builds them (serum-notes/serum-filter.md, section
             // 4): the cutoff the stages' frequency, the resonance their feedback, turned over with
             // the wet for the - types, Var the input filter's place by the combs' laws, the drive
             // (1 + d)^4, the wet 0.5 and the dry 0.5 / (1 + r) (copied).
@@ -614,7 +614,7 @@ pub(super) fn make(
             }
         }
         Made::Bandreject => {
-            // Serum's Bandreject as its code builds it (reference/serum-filter.md, section 4): the
+            // Serum's Bandreject as its code builds it (serum-notes/serum-filter.md, section 4): the
             // sound through the clip into a low pass and a high pass side by side, summed, at the
             // cutoff over and times 2^w, w = 5.333 (0.01 + 0.99 v) octaves (copied at five Vars),
             // the Q the state-variable types', no level after the clip. Where no slot moves Var,
