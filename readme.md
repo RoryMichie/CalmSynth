@@ -8,6 +8,7 @@ It has its own preset format, and also imports Serum and surge XT presets. Serum
 You'll need [Lightspeed](https://github.com/CalmComputers/LSCS) to use this. Once it is installed, do:
 * git submodule init --update for the Airwindows stuff
 * powershell ./build-clap.ps1
+* cargo build --release -p calmsynth-cli for the command line, which the controller packages alongside itself
 * dotnet build controller
 
 If your Lightspeed is set up correctly then you will get an automatic install, otherwise you may have to run the LSI yourself.

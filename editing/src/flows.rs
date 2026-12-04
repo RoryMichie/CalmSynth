@@ -71,10 +71,12 @@ pub fn flow_document(document: &Document, flow: ModuleId) -> Result<Document, St
     Ok(alone)
 }
 
-/// Writes a flow to a flow file, and has it remember the file.
+/// Writes a flow to a flow file, and has it remember the file. The file itself records none:
+/// inserting it records where it is inserted from.
 pub fn save_flow(document: &mut Document, flow: ModuleId, path: &str) -> Result<(), String> {
     set_text(document, flow, "file", path)?;
-    let alone = flow_document(document, flow)?;
+    let mut alone = flow_document(document, flow)?;
+    set_text(&mut alone, flow, "file", "")?;
     let name = document.name(flow).map(str::to_string);
     let saved = calmsynth_patchfile::save(&alone, name.as_deref());
     let text = calmsynth_patchfile::to_text(&saved);
@@ -408,6 +410,7 @@ pub fn update_flow(document: &mut Document, flow: ModuleId) -> Result<Vec<String
         SettingValue::Whole { value, .. } => value,
         _ => 0,
     };
+    let path = calmsynth_patchfile::local_path(&path);
     let was_version = version(document, flow);
     let name = document.name(flow).unwrap_or_default().to_string();
     let into = document.flow(flow);

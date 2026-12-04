@@ -944,3 +944,35 @@ fn a_choice_is_drawn_by_its_weights() {
     assert_eq!(counts[0], 0);
     assert!((850..1150).contains(&counts[1]) && (2850..3150).contains(&counts[2]), "{counts:?}");
 }
+
+#[test]
+fn a_saved_file_does_not_say_whose_folder_a_flow_came_from() {
+    use calmsynth_patchfile::{local_path, portable_path};
+    let home = std::env::var("USERPROFILE").or_else(|_| std::env::var("HOME")).unwrap();
+    let (synth, flow, _) = synth_flow();
+    let mut document = synth.document;
+    document.rename(flow, "Mini").unwrap();
+    // The scratch folder is within the user's own on Windows; a path there is made by hand, so
+    // that the test says the same anywhere.
+    let within = format!("{home}/flows/mini.calmflow");
+    assert_eq!(portable_path(&within), "~/flows/mini.calmflow");
+    assert_eq!(portable_path(&within.to_uppercase()), "~/FLOWS/MINI.CALMFLOW");
+    assert_eq!(portable_path(&format!("{home}er/mini.calmflow")), format!("{home}er/mini.calmflow"));
+    assert_eq!(local_path("~/flows/mini.calmflow"), within);
+    assert_eq!(local_path("mini~.calmflow"), "mini~.calmflow");
+
+    // The flow file records no path at all, and a patch holding the flow records it from ~.
+    let path = scratch("portable.calmflow");
+    save_flow(&mut document, flow, &path).unwrap();
+    let written = std::fs::read_to_string(&path).unwrap();
+    assert!(written.contains("\"file\": \"\""), "the flow file records a path");
+    let mut other = calmsynth_editing::saw_patch();
+    insert_flow(&mut other, &path, None).unwrap();
+    let text = calmsynth_patchfile::to_text(&calmsynth_patchfile::save(&other, None));
+    let kept = portable_path(&path).replace('\\', "\\\\");
+    assert!(text.contains(&format!("\"file\": \"{kept}\"")), "the patch does not record {kept}");
+    // Loaded again, the flow is updated from the file all the same.
+    let mut loaded = calmsynth_patchfile::load(&calmsynth_patchfile::from_text(&text).unwrap()).unwrap();
+    let made = named(&loaded, "Mini");
+    calmsynth_editing::flows::update_flow(&mut loaded, made).unwrap();
+}

@@ -471,6 +471,34 @@ pub(crate) fn old_kind(kind: &str) -> &str {
     }
 }
 
+/// The user's own folder, where the system names one.
+fn home() -> Option<String> {
+    std::env::var("USERPROFILE").or_else(|_| std::env::var("HOME")).ok().filter(|home| !home.is_empty())
+}
+
+/// A path as a file passed on may hold it: one within the user's own folder begins with ~
+/// instead, so that the file does not say who the user is; any other as it is. Letter case and
+/// which way the separators lean do not matter in telling.
+pub fn portable_path(path: &str) -> String {
+    let Some(home) = home() else { return path.to_string() };
+    let home = home.trim_end_matches(['/', '\\']);
+    let plain = |c: u8| if c == b'\\' { b'/' } else { c.to_ascii_lowercase() };
+    let within = path.len() > home.len()
+        && path.bytes().zip(home.bytes()).all(|(a, b)| plain(a) == plain(b))
+        && matches!(path.as_bytes()[home.len()], b'/' | b'\\');
+    if within { format!("~{}", &path[home.len()..]) } else { path.to_string() }
+}
+
+/// A path a file holds as this machine has it: ~ at its start is the user's own folder.
+pub fn local_path(path: &str) -> String {
+    match (path.strip_prefix('~'), home()) {
+        (Some(rest), Some(home)) if rest.starts_with(['/', '\\']) => {
+            format!("{}{rest}", home.trim_end_matches(['/', '\\']))
+        }
+        _ => path.to_string(),
+    }
+}
+
 /// The patch as a file would hold it.
 pub fn save(document: &Document, name: Option<&str>) -> SavedPatch {
     let mut tables: Vec<Arc<Wavetable>> = Vec::new();
@@ -519,6 +547,10 @@ pub fn save(document: &Document, name: Option<&str>) -> SavedPatch {
                     SettingValue::Switch(on) => Value::from(on),
                     SettingValue::Key { value } => Value::from(value),
                     SettingValue::Formula { text, .. } => Value::from(text),
+                    // A flow's file is a path on this machine.
+                    SettingValue::Text { text } if setting.name == "file" && document.is_flow(id) => {
+                        Value::from(portable_path(&text))
+                    }
                     SettingValue::Text { text } => Value::from(text),
                     SettingValue::Code { text, .. } => Value::from(text),
                     SettingValue::Table { name } => {
