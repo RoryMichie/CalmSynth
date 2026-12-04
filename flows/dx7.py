@@ -1,7 +1,5 @@
 """Writes flows/dx7.batch.txt, the calmsynth batch that builds the DX7 flow (flows/README.md,
-section 2): python flows/dx7.py, then
-calmsynth new x.calmsynth; calmsynth batch flows/dx7.batch.txt --patch x.calmsynth;
-calmsynth save-flow DX7 flows/dx7.calmflow --patch x.calmsynth.
+section 2): python flows/build.py dx7 builds flows/dx7.calmflow.
 
 Every number is an exposed control, the kit's or the LFO's own input shown by its label, which
 costs nothing while the patch plays; every choice is a choice control, its options the panel's

@@ -44,7 +44,7 @@
       "voicing": "global",
       "settings": {
         "description": "A Sequential Circuits Prophet-5, Rev 3: two oscillators a voice, A with a saw and a pulse and sync to B, B with a saw, a triangle, and a pulse, and a low frequency mode that makes it an LFO; noise; the four-pole low pass; two envelopes; and Poly-Mod, the filter envelope and oscillator B moving A's pitch, A's pulse width, and the cutoff at audio rate, in each voice. Laid out as its panel is, left to right: Poly-Mod, LFO, Oscillator A, Oscillator B, Mixer, Filter, Filter envelope, Amplifier envelope. It had five voices: set the patch to five to play it as one. Glide and unison are the patch's.",
-        "file": "c:\\CalmComputersCentral\\repos\\CalmSynth\\flows\\prophet5.calmflow",
+        "file": "",
         "version": 1,
         "voicing": "as its modules"
       },

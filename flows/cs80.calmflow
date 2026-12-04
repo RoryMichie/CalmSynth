@@ -44,7 +44,7 @@
       "voicing": "global",
       "settings": {
         "description": "A Yamaha CS-80: two whole channels a voice, I and II, each a VCO of pulse, saw, noise, and a sine mixed in after the filters, a high pass and a low pass in series with the CS-80's envelope of initial and attack levels, and a VCA; touch response to velocity and to pressure, the sub oscillator, the ring modulator, keyboard scaling, master brilliance and resonance, and the chorus or tremolo after the voices. The ribbon is the patch's pitch bend and portamento its glide. It had eight voices: set the patch to eight to play it as one.",
-        "file": "C:\\CalmComputersCentral\\repos\\CalmSynth\\flows\\cs80.calmflow",
+        "file": "",
         "version": 1,
         "voicing": "as its modules"
       },

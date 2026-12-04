@@ -280,9 +280,8 @@ internal static class Fitting
     }
 
     /// <summary>The command line: where the player said it is, beside
-    /// the controller (a package carries the one built with it), on the
-    /// path, or built in the knowledge base's checkout; null where it is in
-    /// none.</summary>
+    /// the controller (a package carries the one built with it), or on
+    /// the path; null where it is in none.</summary>
     public static string? FindCommandLine(string? said)
     {
         if (said is { Length: > 0 } && File.Exists(said))
@@ -298,9 +297,7 @@ internal static class Fitting
             if (File.Exists(path))
                 return path;
         }
-        // Every CalmComputers checkout is in the knowledge base, on every machine.
-        const string built = @"C:\CalmComputersCentral\repos\CalmSynth\target\release\calmsynth.exe";
-        return File.Exists(built) ? built : null;
+        return null;
     }
 
     /// <summary>The threads a fit may take: all but two, for the host's

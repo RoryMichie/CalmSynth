@@ -20,7 +20,7 @@ public sealed class CommandLineMigrationTests
         Assert.Null(Migrated(@"C:\Users\tester\Downloads\calmsynth.exe").CommandLine);
 
     [Theory]
-    [InlineData(@"C:\CalmComputersCentral\repos\CalmSynth\target\release\calmsynth.exe")]
+    [InlineData(@"C:\src\CalmSynth\target\release\calmsynth.exe")]
     [InlineData(@"D:\src\calmsynth\target\debug\calmsynth.exe")]
     [InlineData("D:/src/calmsynth/Target/Release/calmsynth.exe")]
     public void ABuildFromSourceStays(string path) =>

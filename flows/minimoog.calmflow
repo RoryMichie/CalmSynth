@@ -64,7 +64,7 @@
       "voicing": "global",
       "settings": {
         "description": "A Minimoog Model D: three oscillators, a mixer with noise, the 24 dB ladder filter, and two contours, laid out as its panel is, left to right: Controllers, Oscillator Bank, Mixer, Modifiers, Output. It was a monophonic instrument with glide: set the patch to mono with glide to play it as one.",
-        "file": "C:\\CalmComputersCentral\\repos\\CalmSynth\\flows\\minimoog.calmflow",
+        "file": "",
         "version": 3,
         "voicing": "as its modules"
       },

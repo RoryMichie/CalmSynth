@@ -1,7 +1,5 @@
 """Writes flows/minimoog.batch.txt, the calmsynth batch that builds the Minimoog flow
-(flows/README.md): python flows/minimoog.py, then
-calmsynth new x.calmsynth; calmsynth batch flows/minimoog.batch.txt --patch x.calmsynth;
-calmsynth save-flow Minimoog flows/minimoog.calmflow --patch x.calmsynth."""
+(flows/README.md): python flows/build.py minimoog builds flows/minimoog.calmflow."""
 
 lines = []
 def say(*parts):

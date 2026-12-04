@@ -44,7 +44,7 @@
       "voicing": "global",
       "settings": {
         "description": "A Roland TB-303 Bass Line: one oscillator, saw or square, into the four-pole diode ladder, its cutoff swept by a decaying envelope, and accents that make a note louder, snap its envelope short, and push the cutoff up through a capacitor that charges higher the more accents follow one another. The knobs are the 303's, in its order: tuning, waveform, cutoff frequency, resonance, env mod, decay, accent. It played one note at a time and slid between notes played overlapping: set the patch mono, with glide, glide by time 0.06, and glide always off, so a note slides only from a key still held and a note after a gap starts at its own pitch. A note of velocity 0.85 or more, MIDI 108 and up, is accented.",
-        "file": "C:\\CalmComputersCentral\\repos\\CalmSynth\\flows\\tb303.calmflow",
+        "file": "",
         "version": 1,
         "voicing": "as its modules"
       },

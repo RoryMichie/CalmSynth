@@ -1,12 +1,8 @@
 # Flows
 
-Flow files (docs/engine/flows.md): each is inserted with the Flow button of an insert or replace in the controller, or `calmsynth insert-flow <file>`. Each is made by a script beside it, so it can be made again after a change: `python flows/<name>.py` writes the batch, then
+Flow files (docs/engine/flows.md): each is inserted with the Flow button of an insert or replace in the controller, or `calmsynth insert-flow <file>`. Each is made by a script beside it, so it can be made again after a change: `python flows/build.py minimoog` writes the batch with the script and builds the flow from it, with the release command line.
 
-    calmsynth new x.calmsynth
-    calmsynth batch flows/<name>.batch.txt --patch x.calmsynth
-    calmsynth save-flow <Flow> flows/<name>.calmflow --patch x.calmsynth
-
-The analog flows from section 3 on share analog.py, the pieces an analog panel is made of, and are built in one step: `python flows/build.py juno106` writes the batch and the flow. Each is in CalmSynth-Factory's flows folder as "<name> CL.calmflow"; a change is made in its script and the file copied there.
+The analog flows from section 3 on share analog.py, the pieces an analog panel is made of. Each is in CalmSynth-Factory's flows folder as "<name> CL.calmflow"; a change is made in its script and the file copied there.
 
 What they share:
 

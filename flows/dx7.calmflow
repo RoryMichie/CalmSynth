@@ -64,7 +64,7 @@
       "voicing": "global",
       "settings": {
         "description": "A Yamaha DX7: six operators in one of its 32 algorithms, each with its own envelope, output level, keyboard scaling, and frequency, a pitch envelope, and one LFO for every voice, every number as the DX7's panel shows it, 0 to 99 and the like, and what it is in hertz, seconds, or decibels said beside it. Its laws are the DX7's, as Dexed measured them: levels, times, and pitches to the step. calmsynth import makes a patch of it from a DX7 voice or bank.",
-        "file": "C:\\CalmComputersCentral\\repos\\CalmSynth\\flows\\dx7.calmflow",
+        "file": "",
         "version": 3,
         "voicing": "as its modules"
       },

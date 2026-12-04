@@ -64,7 +64,7 @@
       "voicing": "global",
       "settings": {
         "description": "A Roland Juno-106: one oscillator a voice giving a saw, a pulse with its width moved by hand or by the LFO, a square an octave down, and noise; a high pass, the four-pole low pass, an envelope, a VCA, and the chorus, laid out as its panel is, left to right: LFO, DCO, HPF, VCF, VCA, ENV, Chorus. It had six voices: set the patch to six to play it as one.",
-        "file": "C:\\CalmComputersCentral\\repos\\CalmSynth\\flows\\juno106.calmflow",
+        "file": "",
         "oversampling": "as the flow around it",
         "version": 1,
         "voicing": "as its modules"

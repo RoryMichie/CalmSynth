@@ -68,8 +68,8 @@ pub struct Places {
 
 impl Places {
     /// Surge's folders as it is installed (C:\ProgramData\Surge XT), beside a portable Surge's
-    /// CLAP (SURGE_CLAP's SurgeXTData), and a checkout of Surge's source (CalmComputersCentral's
-    /// repos\surge), each that is there; and a scratch folder.
+    /// CLAP (SURGE_CLAP's SurgeXTData), and a checkout of Surge's source in a folder surge beside
+    /// the one this was built from, each that is there; and a scratch folder.
     pub fn usual(scratch: PathBuf) -> Places {
         let mut roots = Vec::new();
         if let Some(clap) = std::env::var_os("SURGE_CLAP") {
@@ -80,7 +80,7 @@ impl Places {
         let program_data =
             std::env::var_os("PROGRAMDATA").map(PathBuf::from).unwrap_or_else(|| "C:\\ProgramData".into());
         roots.push(program_data.join("Surge XT"));
-        roots.push(PathBuf::from(r"C:\CalmComputersCentral\repos\surge\resources\data"));
+        roots.push(Path::new(env!("CARGO_MANIFEST_DIR")).join("../../surge/resources/data"));
         let mut tables = Vec::new();
         for root in roots {
             for sub in ["wavetables", "wavetables_3rdparty"] {

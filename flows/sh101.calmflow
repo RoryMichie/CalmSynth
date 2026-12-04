@@ -44,7 +44,7 @@
       "voicing": "global",
       "settings": {
         "description": "A Roland SH-101: one oscillator giving a pulse, a saw, and a sub oscillator a square or a narrow pulse an octave or two down, and noise, mixed into the four-pole low pass; one envelope for the filter and the amplifier, started by the keys or repeated by the modulator; and the modulator, a triangle, square, random steps, or noise, moving the pitch, the pulse's width, and the cutoff. Laid out as its panel is, left to right: Modulator, VCO, Source mixer, VCF, VCA, Envelope. It played one note at a time: set the patch mono, with glide, its glide the portamento (glide by time 0 for none).",
-        "file": "C:\\CalmComputersCentral\\repos\\CalmSynth\\flows\\sh101.calmflow",
+        "file": "",
         "version": 1,
         "voicing": "as its modules"
       },

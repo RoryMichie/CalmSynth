@@ -44,7 +44,7 @@
       "voicing": "global",
       "settings": {
         "description": "An ARP Odyssey: an LFO giving a sine and a square; a sample and hold of VCO-1 and noise, clocked by the LFO or the keys, with a lag; two oscillators, each a saw and a pulse with frequency modulation and pulse width modulation, VCO-2 synced to VCO-1 at a switch; a mixer of noise or the ring modulator and each oscillator's saw or square; a high pass; the low pass, rev 1's two-pole or rev 3's four-pole ladder; an AR and an ADSR envelope, the LFO repeating them at a switch; and the VCA, laid out as its panel is, left to right: LFO, Sample and hold, VCO-1, VCO-2, Mixer, HPF, VCF, AR envelope, ADSR envelope, Envelope trigger, VCA. The Odyssey was duophonic, its two oscillators split between the lowest and highest keys held; here both oscillators play on every voice: set the patch to mono, its glide the portamento, to play it as one.",
-        "file": "C:\\CalmComputersCentral\\repos\\CalmSynth\\flows\\odyssey.calmflow",
+        "file": "",
         "version": 1,
         "voicing": "as its modules"
       },

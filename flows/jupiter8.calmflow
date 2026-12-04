@@ -44,7 +44,7 @@
       "voicing": "global",
       "settings": {
         "description": "A Roland Jupiter-8: two oscillators a voice, VCO-1 with a triangle, saw, pulse, and square, cross-modulated by VCO-2, and VCO-2 with a sine, saw, pulse, and noise, which can be synced to VCO-1; a pulse width moved by hand, by the LFO, or by ENV-1; a high pass; the low pass at 12 or 24 dB; a VCA with tremolo; and two envelopes that can shorten up the keyboard. Laid out as its panel is, left to right: LFO, VCO modulator, VCO-1, VCO-2, PWM, Source mixer, HPF, VCF, VCA, ENV-1, ENV-2. It had eight voices: set the patch to eight to play it as one. Glide and unison are the patch's.",
-        "file": "C:\\CalmComputersCentral\\repos\\CalmSynth\\flows\\jupiter8.calmflow",
+        "file": "",
         "version": 1,
         "voicing": "as its modules"
       },
