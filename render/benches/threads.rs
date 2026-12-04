@@ -2,7 +2,7 @@
 //!
 //! cargo bench -p calmsynth-render --bench threads
 //!
-//! The stress patches, from patches/stress, each played with every voice held, on a pool of
+//! The stress patches, from testing/patches/stress, each played with every voice held, on a pool of
 //! threads kept running and spinning while they wait, as a host's audio workers are; the thread
 //! that asks takes tasks as well. Blocks of 64 samples at 48 kHz; the median, 99th percentile,
 //! and worst block as a share of the block's real time.
@@ -51,6 +51,7 @@ fn main() {
     let folder = std::path::Path::new(env!("CARGO_MANIFEST_DIR"))
         .parent()
         .expect("the workspace")
+        .join("testing")
         .join("patches")
         .join("stress");
     println!(

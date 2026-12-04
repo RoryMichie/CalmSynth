@@ -11,9 +11,9 @@
 //! heard. The instrument kit's hammer is the hammer and string as two bodies
 //! (calmsynth_dsp::mallet::Blow::next_against); this module uses the felt blow alone.
 //!
-//! patches/marimba.calmsynth, a mallet into a resonator with modes at 1, 4, and 10, is at
-//! 220.00 Hz at A3, its fourth harmonic 12 dB down and its tenth 62; patches/electric
-//! piano.calmsynth's hammer has a hardness following the key from 300 Hz to 3000, stiffening 0.6
+//! A marimba patch, a mallet into a resonator with modes at 1, 4, and 10, was at
+//! 220.00 Hz at A3, its fourth harmonic 12 dB down and its tenth 62; an electric
+//! piano patch's hammer had a hardness following the key from 300 Hz to 3000, stiffening 0.6
 //! octaves.
 //!
 //! Tested in dsp/src/mallet.rs: the blow's contact, peak, area, spectrum, and noise, the felt

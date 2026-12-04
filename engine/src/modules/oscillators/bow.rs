@@ -8,8 +8,8 @@
 //! With the defaults the string sustains at its pitch from 110 to 440 Hz, its harmonics falling as
 //! a saw's; 880 Hz wants a velocity of about 0.7. Bowed too slowly or too lightly it whistles on a
 //! harmonic, and too fast it slips and falls silent: the sweet spot, about a half at a force of a
-//! half, is narrow. patches/bowed.calmsynth, a bow on a stiff string, is in tune within 4 cents
-//! and swells over its first second.
+//! half, is narrow. A patch of a bow on a stiff string was in tune within 4 cents
+//! and swelled over its first second.
 //!
 //! Tested in testing/tests/wind.rs:
 //! `a_bow_sustains_the_string_at_its_note_and_slips_when_too_fast`, within 5 cents at 110, 220,

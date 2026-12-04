@@ -12,11 +12,11 @@
 //! sample (docs/engine/graph.md), and the tube is made a sample shorter for it.
 //!
 //! On a tube at 220 Hz, a reed on a closed tube speaks from a pressure of about 0.4, plays from
-//! 0.5, and overblows and chokes beyond 1.5; patches/clarinet.calmsynth is in tune within a cent,
+//! 0.5, and overblows and chokes beyond 1.5; a clarinet patch of the two was in tune within a cent,
 //! its third harmonic 6 dB under the first and its second 35 dB under. A jet on an open tube
 //! speaks from 0.6, is 13 cents flat at 0.7 and 27 sharp at 0.85, chokes from about 0.9, and plays
 //! the octave with a jet of 0.3; its second harmonic is about 37 dB under the first, as the
-//! ToolKit's flute gives. patches/flute.calmsynth (bell 3000 Hz) is 10 cents flat, breathy, and
+//! ToolKit's flute gives. A flute patch (bell 3000 Hz) was 10 cents flat, breathy, and
 //! odd in its harmonics.
 //!
 //! Tested in testing/tests/wind.rs: a jet with no tube giving no constant however many notes; a

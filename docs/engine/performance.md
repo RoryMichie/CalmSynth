@@ -5,7 +5,7 @@ What the engine costs, how it was brought down, and what was tried and taken out
 ## 1. How it is measured
 
 * `cargo bench -p calmsynth-render` (render/benches/block_time.rs): the block times of section 2, as plain lines.
-* `cargo bench -p calmsynth-render --bench stress`: the stress patches of section 3, written to patches/stress as patch files.
+* `cargo bench -p calmsynth-render --bench stress`: the stress patches of section 3, written to testing/patches/stress as patch files.
 * `cargo bench -p calmsynth-render --bench threads`: the stress patches split among 1, 2, 4, 8, and 12 tasks on a pool of spinning threads such as a host keeps (render/benches/pool.rs).
 * `cargo run --release -p calmsynth-render --example profile -- <file> [tasks]`: a patch file played for ten seconds with every voice held, printing the mean, median, 99th percentile, worst, and the first block, in which every note begins; for VTune.
 * `cargo run --release -p calmsynth-render --example render_patch -- <file> <out.wav>`: a fixed phrase, for holding one build to another bit for bit after a change that should not change the sound.
@@ -76,7 +76,7 @@ Arithmetic on subnormal floats is some hundred times slower. A filter ringing do
 
 ## 8. The piano, as a case study
 
-patches/piano.calmsynth was at 62.8 percent of a block, 24 voices held, one thread. The causes were four, none of them audio rate itself (its thirteen modulations a voice cost a third of a percent):
+testing/patches/piano.calmsynth was at 62.8 percent of a block, 24 voices held, one thread. The causes were four, none of them audio rate itself (its thirteen modulations a voice cost a third of a percent):
 
 * **A global module made per voice.** The soundboard sat per voice after the summed voices, so every voice heard the sum (`Across::SummedAndSpread`) and ran a 48-mode plate on the same sound, and the room heard them added: 27.6 dB too loud with 24 voices, and 4 points of a block. Made global in the file.
 * **Inputs read every sample though they stood still.** The map read its 16 entries through the layout at every sample, several times over. Now it and the function module work out once a span what stands for the span (`steady`), about 11 points.

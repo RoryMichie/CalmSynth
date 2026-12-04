@@ -1,6 +1,6 @@
 /target
 *.wav
 /build
-/patches/stress/bloat.calmsynth
+/testing/patches/stress/bloat.calmsynth
 __pycache__/
 /target-alt

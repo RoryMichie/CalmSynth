@@ -193,7 +193,7 @@ fn the_kit_with_its_board_is_as_the_reference_has_it() {
 #[test]
 #[ignore]
 fn survey_the_kit_beside_the_parts() {
-    let text = std::fs::read_to_string(concat!(env!("CARGO_MANIFEST_DIR"), "/../patches/piano.calmsynth")).unwrap();
+    let text = std::fs::read_to_string(concat!(env!("CARGO_MANIFEST_DIR"), "/patches/piano.calmsynth")).unwrap();
     let parts = calmsynth_patchfile::load(&calmsynth_patchfile::from_text(&text).unwrap()).unwrap();
     let kit = kit_patch("none");
     for key in [36u8, 48, 60, 72, 84] {

@@ -14,7 +14,7 @@
 //! ```text
 //! $env:CARGO_PROFILE_RELEASE_DEBUG = "true"
 //! cargo build --release -p calmsynth-render --example profile
-//! vtune -collect hotspots -knob sampling-mode=sw -result-dir <dir> -- target\release\examples\profile.exe "patches\stress\unison wall.calmsynth"
+//! vtune -collect hotspots -knob sampling-mode=sw -result-dir <dir> -- target\release\examples\profile.exe "testing\patches\stress\unison wall.calmsynth"
 //! vtune -report hotspots -r <dir> -format csv -csv-delimiter tab -column "CPU Time:Self"
 //! vtune -report hotspots -r <dir> -source-object "function=<name>" -format csv -csv-delimiter tab
 //! vtune -report callstacks -r <dir> -format csv -csv-delimiter tab

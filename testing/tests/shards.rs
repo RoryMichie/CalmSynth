@@ -86,7 +86,7 @@ fn heard(document: &mut Document, edits_made: usize) {
 
 #[test]
 fn every_stress_patch_sounds_the_same_split_eight_ways() {
-    let folder = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../patches/stress");
+    let folder = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("patches/stress");
     let played: Vec<Event> = (0..24u8)
         .map(|n| Event {
             at: 7 * usize::from(n),

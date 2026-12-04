@@ -6,7 +6,7 @@
 //! every wave rebuilt, a whole voice on a cycle, filters moved at audio rate and on cycles of
 //! their own, modulation chained deep, a thousand modules, filters ringing down into numbers too
 //! small to be normal, every input pushed far past its range, sound fed back on itself until it
-//! runs away, and a patch made large by its tables. Each is written to patches/stress as a
+//! runs away, and a patch made large by its tables. Each is written to testing/patches/stress as a
 //! .calmsynth file, which the controller opens with Ctrl+O, so that it can be played in a host.
 //!
 //! Blocks are of 64 samples at 48 kHz, on one thread, with numbers too small to be normal
@@ -523,7 +523,7 @@ fn report(name: &str, patch: &Document, plays: &[(&str, Play, bool)], folder: &P
 }
 
 fn main() {
-    let folder = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).parent().unwrap().join("patches").join("stress");
+    let folder = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).parent().unwrap().join("testing").join("patches").join("stress");
     std::fs::create_dir_all(&folder).unwrap();
     println!(
         "Blocks of {BLOCK} samples at {RATE} Hz, one thread, shares of the block's real time. \

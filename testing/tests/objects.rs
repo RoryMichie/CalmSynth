@@ -336,7 +336,7 @@ fn the_kit_is_the_same_in_any_blocks() {
 
 #[test]
 fn every_patch_of_the_kit_loads_and_plays_a_hard_note_within_full_scale() {
-    let folder = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../patches/objects");
+    let folder = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("patches/objects");
     let mut found = 0;
     for entry in std::fs::read_dir(&folder).unwrap() {
         let path = entry.unwrap().path();
