@@ -339,10 +339,84 @@ pub fn flow_for(document: &Document, how: Insert) -> Option<ModuleId> {
     }
 }
 
+/// A module's outputs of sound that are one sound in parts ([`ModuleSpec::gives_parts`], a band
+/// splitter's bands); none for any other module.
+fn parts(spec: &dyn ModuleSpec) -> Vec<usize> {
+    if !spec.gives_parts() {
+        return Vec::new();
+    }
+    spec.outputs().iter().enumerate().filter(|(_, output)| output.audio).map(|(port, _)| port).collect()
+}
+
+/// The outputs a module put into a path of sound gives it on from: every part, where its outputs
+/// are one sound in parts, and otherwise its first.
+pub fn onward(spec: &dyn ModuleSpec) -> Vec<usize> {
+    let parts = parts(spec);
+    if parts.is_empty() { vec![0] } else { parts }
+}
+
+/// Makes a module whose parts all go to the same places, each as the others do, stand as one with
+/// a single output for a swap or a move: the connections of all its parts but the first are taken
+/// away, and those parts given back, for [`expand_parts`] to connect again as the first then is.
+/// Where a part has been taken elsewhere, or the module has no parts, nothing is done, and its
+/// first output is its sound out as any module's is. Modulations hearing a part stay with it.
+fn collapse_parts(document: &mut Document, module: ModuleId) -> Result<Vec<usize>, EditError> {
+    let parts = parts(spec(document, module)?);
+    let Some((&first, others)) = parts.split_first() else {
+        return Ok(Vec::new());
+    };
+    let goes = |port: usize| -> Vec<(ConnectionId, End, Side, crate::Combines)> {
+        document
+            .connections()
+            .filter(|(_, c)| c.from == module.port(port) && !through_modulation(document, c))
+            .map(|(id, c)| (id, c.to, c.side, c.combines))
+            .collect()
+    };
+    let leading = goes(first);
+    let mut gone = Vec::new();
+    for &port in others {
+        let its = goes(port);
+        let alike = its.len() == leading.len()
+            && its.iter().all(|a| leading.iter().any(|b| (a.1, a.2, a.3) == (b.1, b.2, b.3)));
+        if !alike {
+            return Ok(Vec::new());
+        }
+        gone.extend(its.into_iter().map(|(id, ..)| id));
+    }
+    for id in gone {
+        document.disconnect(id)?;
+    }
+    Ok(others.to_vec())
+}
+
+/// Connects the parts `others` of a module wherever its first part goes, as it goes there, after
+/// [`collapse_parts`].
+fn expand_parts(document: &mut Document, module: ModuleId, others: &[usize]) -> Result<(), EditError> {
+    let Some(&first) = parts(spec(document, module)?).first() else {
+        return Ok(());
+    };
+    let leading: Vec<crate::Connection> = document
+        .connections()
+        .map(|(_, c)| c)
+        .filter(|c| c.from == module.port(first) && !through_modulation(document, c))
+        .collect();
+    for &port in others {
+        for went in &leading {
+            let made = document.connect_side(module.port(port), went.to, went.side)?;
+            document.set_combines(made.id, went.combines)?;
+            if went.delayed && !made.delayed {
+                document.set_delayed(made.id, true)?;
+            }
+        }
+    }
+    Ok(())
+}
+
 /// Adds a module and joins it where `how` says, named by its kind and the first free number, or
 /// for [`Insert::Free`] with "free" before its kind. Between, before sound, and before an output,
 /// it gives the sound on from its first output, or, where its outputs are one sound in parts
-/// ([`ModuleSpec::gives_parts`], a band splitter), from every one of them.
+/// ([`ModuleSpec::gives_parts`], a band splitter), from every one of them, as it does beside a
+/// module.
 pub fn insert(document: &mut Document, how: Insert, new: Arc<dyn ModuleSpec>) -> Result<ModuleId, EditError> {
     if new.is_core() {
         return Err(EditError::Core);
@@ -431,13 +505,8 @@ pub fn insert(document: &mut Document, how: Insert, new: Arc<dyn ModuleSpec>) ->
     };
     let name = document.first_free_name(&stem);
     let outputs = new.outputs().len();
-    // Into a path of sound, a module whose outputs are one sound in parts gives it on from every
-    // part, and any other from its first output.
-    let onward: Vec<usize> = if new.gives_parts() {
-        new.outputs().iter().enumerate().filter(|(_, output)| output.audio).map(|(port, _)| port).collect()
-    } else {
-        vec![0]
-    };
+    let parts = parts(&*new);
+    let onward = onward(&*new);
     let flow = flow_for(document, how);
     let added = document.add_named(new, name);
     document.set_flow(added, flow)?;
@@ -494,9 +563,11 @@ pub fn insert(document: &mut Document, how: Insert, new: Arc<dyn ModuleSpec>) ->
                 .filter(|connection| connection.from.module == module)
                 .collect();
             for went in leaving {
-                let port = went.from.port.min(outputs - 1);
-                if let Ok(made) = document.connect_side(added.port(port), went.to, went.side) {
-                    document.set_combines(made.id, went.combines)?;
+                let ports = if parts.is_empty() { vec![went.from.port.min(outputs - 1)] } else { parts.clone() };
+                for port in ports {
+                    if let Ok(made) = document.connect_side(added.port(port), went.to, went.side) {
+                        document.set_combines(made.id, went.combines)?;
+                    }
                 }
             }
         }
@@ -518,7 +589,8 @@ pub fn insert(document: &mut Document, how: Insert, new: Arc<dyn ModuleSpec>) ->
 /// copied before itself (Rory, 28 November 2026: "when duplicating an effect module with control
 /// c, you should get a copy before"): what came into the original's first input for sound now
 /// comes into the copy's, the same connections, and the copy's first output for sound goes into
-/// the original's first input for sound and nowhere else, so the sound goes through one and then
+/// the original's first input for sound (every part of it, where its outputs are one sound in
+/// parts) and nowhere else, so the sound goes through one and then
 /// the other, where a copy beside it played the sound twice over. Everything else that comes
 /// into the original comes into the copy as well, modulations copied; nothing else the original
 /// gives is given by the copy.
@@ -550,7 +622,10 @@ pub fn duplicate(document: &mut Document, module: ModuleId) -> Result<ModuleId, 
             .map(|(id, connection)| (id, connection.from, copy.port(input), connection.side))
             .collect();
         document.reroute(&arriving)?;
-        document.connect(copy.port(output), module.port(input))?;
+        let parts = parts(spec(document, copy)?);
+        for port in if parts.is_empty() { vec![output] } else { parts } {
+            document.connect(copy.port(port), module.port(input))?;
+        }
         Ok(copy)
     };
     let done = before(document);
@@ -740,7 +815,12 @@ fn copy_of(
 
 /// Replaces a module with a new one, of another kind or the same, keeping what it can. A connection
 /// to an input or from an output is kept where the new module has a port of the same name, pitch to
-/// pitch, and failing a name, the old module's first port for sound goes to the new one's; the rest
+/// pitch, and failing a name, the old module's first port for sound goes to the new one's. Outputs
+/// that are one sound in parts ([`ModuleSpec::gives_parts`]) are kept whole: where the new module's
+/// are, every part goes where the old first output of sound went; where the old module's were,
+/// everywhere any part went is gone to from the new first output of sound; and where both are,
+/// parts are matched by name, those the new has more of or fewer going with the old or new last.
+/// The rest
 /// of every input of the same name is kept where it is not the old kind's default, as is the
 /// voicing where the new module's is not its nature. A modulation left feeding nothing, or fed by
 /// nothing, is deleted, as it would do nothing. The new module keeps the old one's name where the
@@ -770,10 +850,11 @@ pub fn replace(document: &mut Document, module: ModuleId, new: Arc<dyn ModuleSpe
         old.inputs().iter().map(|i| (i.name, i.audio)).collect(),
         new.inputs().iter().map(|i| (i.name, i.audio)).collect(),
     );
-    let outputs = port_map(
+    let named = port_map(
         old.outputs().iter().map(|o| (o.name, o.audio)).collect(),
         new.outputs().iter().map(|o| (o.name, o.audio)).collect(),
     );
+    let outputs = output_map(old, &*new, &named);
     // A rest is carried only where it is not the old kind's own default, so that an input the
     // player never moved takes the new kind's default rather than the old one's.
     let defaults = crate::kinds::by_name(old.name()).map(|kind| (kind.make)().inputs());
@@ -828,8 +909,11 @@ pub fn replace(document: &mut Document, module: ModuleId, new: Arc<dyn ModuleSpe
             document.set_rest(added.port(port), rest)?;
         }
     }
-    let end = |end: End, map: &[Option<usize>]| {
-        if end.module == module { map[end.port].map(|port| added.port(port)) } else { Some(end) }
+    let sources = |end: End| -> Vec<End> {
+        if end.module == module { outputs[end.port].iter().map(|&port| added.port(port)).collect() } else { vec![end] }
+    };
+    let target = |end: End| {
+        if end.module == module { inputs[end.port].map(|port| added.port(port)) } else { Some(end) }
     };
     let mut neighbours = Vec::new();
     for was in &touching {
@@ -838,15 +922,21 @@ pub fn replace(document: &mut Document, module: ModuleId, new: Arc<dyn ModuleSpe
                 neighbours.push(end.module);
             }
         }
-        let (Some(from), Some(to)) = (end(was.from, &outputs), end(was.to, &inputs)) else {
+        let Some(to) = target(was.to) else {
             continue;
         };
-        // To the side it was, or to both where the new input has one channel.
-        let made = document.connect_side(from, to, was.side).or_else(|_| document.connect(from, to));
-        if let Ok(made) = made {
-            document.set_combines(made.id, was.combines)?;
-            if was.delayed && !made.delayed {
-                document.set_delayed(made.id, true)?;
+        for from in sources(was.from) {
+            // To the side it was, or to both where the new input has one channel; two parts that
+            // went to one place are one connection there.
+            let made = match document.connect_side(from, to, was.side) {
+                Err(EditError::AlreadyConnected) => continue,
+                made => made.or_else(|_| document.connect(from, to)),
+            };
+            if let Ok(made) = made {
+                document.set_combines(made.id, was.combines)?;
+                if was.delayed && !made.delayed {
+                    document.set_delayed(made.id, true)?;
+                }
             }
         }
     }
@@ -861,6 +951,37 @@ pub fn replace(document: &mut Document, module: ModuleId, new: Arc<dyn ModuleSpe
         }
     }
     Ok(added)
+}
+
+/// Where the connections from each output of a replaced module go from in the new one: `named`,
+/// the output of the same name or the first for sound in place of the first, but for outputs that
+/// are one sound in parts, which stay whole as [`replace`] says.
+fn output_map(old: &dyn ModuleSpec, new: &dyn ModuleSpec, named: &[Option<usize>]) -> Vec<Vec<usize>> {
+    let (was, now) = (parts(old), parts(new));
+    let mut map: Vec<Vec<usize>> = named.iter().map(|port| port.iter().copied().collect()).collect();
+    match (was.last(), now.last()) {
+        (None, None) => {}
+        (None, Some(_)) => {
+            if let Some(first) = sound_out(old) {
+                map[first] = now;
+            }
+        }
+        (Some(_), None) => {
+            for &port in &was {
+                map[port] = sound_out(new).into_iter().collect();
+            }
+        }
+        (Some(&old_last), Some(&new_last)) => {
+            for &port in &was {
+                if map[port].is_empty() {
+                    map[port].push(new_last);
+                }
+            }
+            let more: Vec<usize> = now.iter().copied().filter(|new| !map.iter().any(|m| m.contains(new))).collect();
+            map[old_last].extend(more);
+        }
+    }
+    map
 }
 
 /// Where a connection's end is moved to, by [`move_connection`].
@@ -1005,34 +1126,37 @@ pub fn swap_modules(document: &mut Document, a: ModuleId, b: ModuleId) -> Result
         Ok((sound_in(spec).map(|port| module.port(port)), module.port(out)))
     };
     let ((a_in, a_out), (b_in, b_out)) = (ports(a)?, ports(b)?);
-    let mut changes = Vec::new();
-    for (id, connection) in document.connections() {
-        if through_modulation(document, &connection) {
-            continue;
-        }
-        let from = if connection.from == a_out {
-            b_out
-        } else if connection.from == b_out {
-            a_out
-        } else {
-            connection.from
-        };
-        let to = if Some(connection.to) == a_in {
-            b_in.ok_or(EditError::CannotSwap)?
-        } else if Some(connection.to) == b_in {
-            a_in.ok_or(EditError::CannotSwap)?
-        } else {
-            connection.to
-        };
-        if (from, to) != (connection.from, connection.to) {
-            changes.push((id, from, to, connection.side));
-        }
-    }
     let sides = sides_before(document, &[a, b]);
     whole(document, |document| {
+        let (a_others, b_others) = (collapse_parts(document, a)?, collapse_parts(document, b)?);
+        let mut changes = Vec::new();
+        for (id, connection) in document.connections() {
+            if through_modulation(document, &connection) {
+                continue;
+            }
+            let from = if connection.from == a_out {
+                b_out
+            } else if connection.from == b_out {
+                a_out
+            } else {
+                connection.from
+            };
+            let to = if Some(connection.to) == a_in {
+                b_in.ok_or(EditError::CannotSwap)?
+            } else if Some(connection.to) == b_in {
+                a_in.ok_or(EditError::CannotSwap)?
+            } else {
+                connection.to
+            };
+            if (from, to) != (connection.from, connection.to) {
+                changes.push((id, from, to, connection.side));
+            }
+        }
         if !document.reroute(&changes)?.is_empty() {
             return Err(EditError::MakesLoop);
         }
+        expand_parts(document, a, &a_others)?;
+        expand_parts(document, b, &b_others)?;
         follow_across(document, &sides);
         Ok(())
     })
@@ -1073,6 +1197,7 @@ pub fn move_module(document: &mut Document, module: ModuleId, to: Insert) -> Res
     let sides = sides_before(document, &[module]);
     whole(document, |document| {
         let delayed = delayed_now(document);
+        let others = collapse_parts(document, module)?;
         let arriving: Vec<(ConnectionId, crate::Connection)> = match input {
             Some(input) => {
                 document.connections().filter(|(_, c)| c.to == input && !through_modulation(document, c)).collect()
@@ -1138,6 +1263,7 @@ pub fn move_module(document: &mut Document, module: ModuleId, to: Insert) -> Res
             _ => unreachable!("checked"),
         }
         no_new_loops(document, &delayed, &kept)?;
+        expand_parts(document, module, &others)?;
         follow_across(document, &sides);
         Ok(())
     })

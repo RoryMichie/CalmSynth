@@ -168,6 +168,8 @@ Swapping modules:
 * Release one module on another, and the two trade places in the sound.
 * Take drive, filter and chorus in a row. Swap the drive with the filter, and the order becomes filter, drive, chorus.
 
+A band splitter whose bands all go to the same places moves and swaps with all of them. Once you have taken a band elsewhere, only the first band goes to the new place, and the others stay connected as they were.
+
 When a module moves or swaps, what modulates it goes with it. An LFO on a filter's cutoff stays on that filter. If the module's sound drives a modulation, such as a follower, that goes with it too.
 
 Connections move and swap too:
@@ -184,6 +186,7 @@ There are four ways to insert a module. Each one is in the command palette and h
 
 * Insert Before (Ctrl+B) works on an input port. Everything that was connected to the port now goes through the new module first. On an output port it goes before that output's connections: the output feeds the new module, and the new module feeds everything the output used to, modulations included. A module with no input for sound, such as an oscillator, goes in beside the output instead, in parallel.
 * Insert Between (Ctrl+T) works on one connection. The port's other connections are not changed.
+* A band splitter put into the sound by any of these, or by Replace, gives every band on, so the sound is whole until you take a band elsewhere.
 * Insert Beside (Ctrl+E) works on a module. The new module is connected to the same places as the first module's outputs. Its modulations are not copied. To make a full copy, use Duplicate instead.
 * Insert Free (Ctrl+F) works anywhere. The new module has no connections. It also often starts with different settings. For example, an oscillator inserted this way has a set frequency and no key tracking, so it is ready to use as a modulator rather than as a sound.
 

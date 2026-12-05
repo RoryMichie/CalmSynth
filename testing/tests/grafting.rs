@@ -3,9 +3,11 @@
 //! what came into the place; a modulation comes with what it joins; and what is lost or renamed
 //! is said.
 
+use std::sync::Arc;
+
 use calmsynth_editing::{Graft, graft};
-use calmsynth_engine::gestures::Insert;
-use calmsynth_engine::modules::{Filter, NoteSignals, Oscillator, Shape, SummedVoices};
+use calmsynth_engine::gestures::{self, Insert};
+use calmsynth_engine::modules::{Filter, NoteSignals, Oscillator, Shape, Splitter, SummedVoices};
 use calmsynth_engine::{Document, ModuleId};
 
 /// The saw patch: a saw, waves1, into the voice sum.
@@ -115,6 +117,34 @@ fn one_filter_and_two_oscillators_are_the_oscillators_side_by_side_into_the_filt
             "waves3:0 filter1:0",
         ]
     );
+}
+
+#[test]
+fn a_splitter_from_a_patch_gives_every_part_on() {
+    let mut from = Document::new();
+    let split = from.add(Splitter::new(3));
+    let chosen = [split];
+    let expected = ["band splitter1:0 voice sum:0", "band splitter1:1 voice sum:0", "band splitter1:2 voice sum:0"];
+    for place in 0..3 {
+        let mut here = starting();
+        let sum = voice_sum(&here);
+        let into_sum = here.connections().find(|(_, c)| c.to.module == sum).unwrap().0;
+        let how = match place {
+            0 => Graft::Insert(Insert::Between(into_sum)),
+            1 => Graft::Insert(Insert::Before(sum.port(0))),
+            _ => {
+                let filter = Arc::new(Filter::low_pass(800.0));
+                Graft::Replace(gestures::insert(&mut here, Insert::Between(into_sum), filter).unwrap())
+            }
+        };
+        let made = graft(&mut here, &from, &chosen, how).unwrap().made[0];
+        let name = here.name(made).unwrap().to_string();
+        let wires = wiring(&here);
+        for line in expected {
+            let line = line.replace("band splitter1", &name);
+            assert!(wires.contains(&line), "{place}: {line} in {wires:?}");
+        }
+    }
 }
 
 #[test]

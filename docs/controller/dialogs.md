@@ -54,7 +54,7 @@ On an input, or on a module with exactly one input for sound (such as the master
 
 ### 2.3. Insert beside, Ctrl+E
 
-On a module or anything in it: the new module is connected to wherever that module's outputs go, each output by its number (or the new module's last), with the same sides and combining; no modulation of its own is made, and none of the module's modulations is copied, so beside is always predictable: a copy with its modulations is `duplicate`'s, then replaced. Refused on a connection, "Can only insert beside a module.", and beside a core module, "Can't insert beside the master."
+On a module or anything in it: the new module is connected to wherever that module's outputs go, each output by its number (or the new module's last), but a band splitter from every band to all of them, with the same sides and combining; no modulation of its own is made, and none of the module's modulations is copied, so beside is always predictable: a copy with its modulations is `duplicate`'s, then replaced. Refused on a connection, "Can only insert beside a module.", and beside a core module, "Can't insert beside the master."
 
 ### 2.4. Insert free, Ctrl+F
 
@@ -68,7 +68,7 @@ An oscillator inserted beside another, or between or before where another feeds,
 
 On a module: asks for a kind and puts a new module in its place (`gestures::replace`). It keeps:
 
-* each connection to an input or from an output where the new module has a port of the same name, pitch to pitch; failing a name, the old module's first port for sound goes to the new one's;
+* each connection to an input or from an output where the new module has a port of the same name, pitch to pitch; failing a name, the old module's first port for sound goes to the new one's; but a band splitter in its place gives every band where that went, a band splitter replaced gives everywhere any band went to the new module's sound, and one splitter for another matches bands by number, those more or fewer going with the last;
 * the rest of every input of the same name, and the side of each connection kept where the new input has two channels (both where it has one);
 * the voicing, where the new kind's is not fixed by its nature;
 * its name where the player gave it; a name made for its kind is made again for the new kind, "VA1" becoming "WT1", "free VA1" "free WT1".
@@ -88,7 +88,7 @@ The insert is one edit, all or nothing (editing/src/graft.rs, `graft`, shared by
 * The chosen modules come with their settings, rests, and voicing, and the connections among them. A modulation comes where every module it joins comes (chosen, core, or another that comes) and at least one is chosen.
 * Connections to the note, voice sum, and master are made to this patch's own, keeping their side, combining, and delay.
 * An **end** is a chosen module that feeds nothing chosen (through modulations that come, and not by a delayed connection, so that a cycle chosen whole has one end, the module that leads out of it). A **start** is a chosen module whose first input for sound nothing that comes feeds.
-* Every end is joined where the insert is, as `gestures::insert` joins one module. Between: every start takes the connection's sound and every end gives it on. Before a sound input: what arrived there goes to every start, and every end to the input. Before a parameter: every end modulates it, and each modulation made is asked about in turn, as one inserted alone is. Beside: every end gets the module's connections out. Free: nothing.
+* Every end is joined where the insert is, as `gestures::insert` joins one module, a band splitter by every band. Between: every start takes the connection's sound and every end gives it on. Before a sound input: what arrived there goes to every start, and every end to the input. Before a parameter: every end modulates it, and each modulation made is asked about in turn, as one inserted alone is. Beside: every end gets the module's connections out. Free: nothing.
 * Where the insert is in a path, the ends' connections into the voice sum's or master's sound are not made, the place standing for them; and between, before a sound input, or replacing, neither are those from the note or voice sum into a start's sound.
 * Replacing: what came into the module's sound goes to every start, where it went from every end, and the module is removed.
 * Names: a name made for its kind, "VA1", is numbered afresh; another is kept where free, and numbered where not.

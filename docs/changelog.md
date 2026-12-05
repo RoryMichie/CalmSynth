@@ -6,6 +6,7 @@ What each release brought, for the players who test it. A release's heading is i
 
 * **DSP code** can be inserted into a path of sound and bypassed: its inputs have a "takes sound" switch, on for x. Patches from before have it on for the first input that can take sound. A patch saved now is format 14, which Alpha1 does not read.
 * **Spectral echo and spectral dispersion** can follow one another: each hears the partials in both halves of the list the other gives.
+* **Fixed:** Replace, swapping, moving, duplicating, Insert Beside, and inserting from a patch connected only a band splitter's first band; every band now goes on, as with Insert Before.
 * **Fixed:** a follower modulating the chain of partials it reads crashed (it now runs with its loop delayed), and a resynthesis with a noise density above 12 crashed.
 
 ## 2. Alpha1

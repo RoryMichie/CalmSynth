@@ -332,8 +332,8 @@ pub fn graft_into(
             for &start in &start_here {
                 document.connect(was.from, start).map_err(word)?;
             }
-            for &end in &end_here {
-                let made = document.connect_side(end.port(0), was.to, was.side).map_err(word)?;
+            for end in onward(document, &end_here) {
+                let made = document.connect_side(end, was.to, was.side).map_err(word)?;
                 document.set_combines(made.id, was.combines).map_err(word)?;
             }
         }
@@ -353,8 +353,8 @@ pub fn graft_into(
                     }
                 }
             }
-            for &module in &end_here {
-                document.connect_side(module.port(0), end, Side::Both).map_err(word)?;
+            for from in onward(document, &end_here) {
+                document.connect_side(from, end, Side::Both).map_err(word)?;
             }
         }
         Graft::Insert(Insert::Beside(module)) => {
@@ -371,8 +371,8 @@ pub fn graft_into(
                 if !start_here.is_empty() {
                     document.disconnect(id).map_err(word)?;
                 }
-                for &end in &end_here {
-                    let made = document.connect_side(end.port(0), went.to, went.side).map_err(word)?;
+                for end in onward(document, &end_here) {
+                    let made = document.connect_side(end, went.to, went.side).map_err(word)?;
                     document.set_combines(made.id, went.combines).map_err(word)?;
                 }
             }
@@ -425,13 +425,29 @@ pub fn graft_into(
     Ok(Grafted { made, said })
 }
 
+/// The outputs the ends give the sound on from, as [`gestures::onward`] has each.
+fn onward(document: &Document, ends: &[ModuleId]) -> Vec<End> {
+    ends.iter()
+        .flat_map(|&end| {
+            let ports = document.module(end).map_or_else(|| vec![0], gestures::onward);
+            ports.into_iter().map(move |port| end.port(port))
+        })
+        .collect()
+}
+
 /// Joins an end to where `leaving` went, each as it went there; a pair already joined is left.
+/// Each of its outputs takes where the same of those left went, or its last, but an end whose
+/// outputs are one sound in parts goes there from every part.
 fn join(document: &mut Document, end: ModuleId, leaving: &[Connection]) {
-    let outputs = document.module(end).map_or(1, |s| s.outputs().len().max(1));
+    let (outputs, parts) = document.module(end).map_or((1, None), |spec| {
+        (spec.outputs().len().max(1), spec.gives_parts().then(|| gestures::onward(spec)))
+    });
     for went in leaving {
-        let port = went.from.port.min(outputs - 1);
-        if let Ok(made) = document.connect_side(end.port(port), went.to, went.side) {
-            let _ = document.set_combines(made.id, went.combines);
+        let ports = parts.clone().unwrap_or_else(|| vec![went.from.port.min(outputs - 1)]);
+        for port in ports {
+            if let Ok(made) = document.connect_side(end.port(port), went.to, went.side) {
+                let _ = document.set_combines(made.id, went.combines);
+            }
         }
     }
 }

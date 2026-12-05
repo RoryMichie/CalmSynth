@@ -335,6 +335,88 @@ fn a_module_whose_outputs_are_one_sound_in_parts_gives_every_part_on() {
     assert_eq!(patch.connections().count(), before + 2);
 }
 
+/// waves1 into gain1 into the output, as [`chain`], with the wiring a splitter of `bands` makes
+/// of it between the two.
+fn split_chain(bands: usize) -> (Document, ModuleId, ModuleId, ModuleId) {
+    let (mut patch, osc, gain) = chain();
+    let connection = patch.connections().next().unwrap().0;
+    let split = gestures::insert(&mut patch, Insert::Between(connection), Arc::new(Splitter::new(bands))).unwrap();
+    (patch, osc, split, gain)
+}
+
+/// waves1 into `first` into `second` into the output, where `parts` says how many bands go from
+/// one that is a splitter.
+fn assert_in_a_row(patch: &Document, osc: ModuleId, first: (ModuleId, usize), second: (ModuleId, usize)) {
+    let mut expected = vec![(osc, 0, first.0, 0)];
+    expected.extend((0..first.1).map(|port| (first.0, port, second.0, 0)));
+    expected.extend((0..second.1).map(|port| (second.0, port, patch.output(), 0)));
+    assert_eq!(sorted(wiring(patch)), sorted(expected));
+}
+
+#[test]
+fn replacing_keeps_a_sound_in_parts_whole() {
+    // A module replaced by a splitter: every band goes where it went.
+    let (mut patch, osc, gain) = chain();
+    let split = gestures::replace(&mut patch, gain, Arc::new(Splitter::new(3))).unwrap();
+    let output = patch.output();
+    let mut expected = vec![(osc, 0, split, Splitter::AUDIO)];
+    expected.extend((0..3).map(|band| (split, band, output, 0)));
+    assert_eq!(sorted(wiring(&patch)), sorted(expected));
+
+    // More bands and then fewer, and back to one sound.
+    let more = gestures::replace(&mut patch, split, Arc::new(Splitter::new(4))).unwrap();
+    assert_eq!(patch.connections().count(), 5);
+    let fewer = gestures::replace(&mut patch, more, Arc::new(Splitter::new(2))).unwrap();
+    assert_eq!(patch.connections().count(), 3);
+    let gain = gestures::replace(&mut patch, fewer, Arc::new(Gain { amplitude: 0.5 })).unwrap();
+    assert_eq!(sorted(wiring(&patch)), sorted(vec![(osc, 0, gain, Gain::AUDIO), (gain, 0, output, 0)]));
+
+    // A band taken elsewhere is not lost with the splitter: one sound goes everywhere they did.
+    let (mut patch, _, split, after) = split_chain(2);
+    let output = patch.output();
+    let second = patch.connections().find(|(_, c)| c.from == split.port(1)).unwrap().0;
+    patch.disconnect(second).unwrap();
+    patch.connect(split.port(1), output.port(0)).unwrap();
+    let new = gestures::replace(&mut patch, split, Arc::new(Gain { amplitude: 1.0 })).unwrap();
+    assert!(wiring(&patch).contains(&(new, 0, after, Gain::AUDIO)));
+    assert!(wiring(&patch).contains(&(new, 0, output, 0)));
+}
+
+#[test]
+fn swapping_and_moving_take_every_part() {
+    let (mut patch, osc, split, gain) = split_chain(3);
+    gestures::swap_modules(&mut patch, split, gain).unwrap();
+    assert_in_a_row(&patch, osc, (gain, 1), (split, 3));
+    gestures::swap_modules(&mut patch, gain, split).unwrap();
+    assert_in_a_row(&patch, osc, (split, 3), (gain, 1));
+
+    let output = patch.output();
+    gestures::move_module(&mut patch, split, Insert::Before(output.port(0))).unwrap();
+    assert_in_a_row(&patch, osc, (gain, 1), (split, 3));
+    let first = patch.connections().find(|(_, c)| c.from.module == osc).unwrap().0;
+    gestures::move_module(&mut patch, split, Insert::Between(first)).unwrap();
+    assert_in_a_row(&patch, osc, (split, 3), (gain, 1));
+}
+
+#[test]
+fn a_duplicated_splitter_s_copy_gives_it_every_part() {
+    let (mut patch, osc, split, gain) = split_chain(3);
+    let copy = gestures::duplicate(&mut patch, split).unwrap();
+    let mut expected = vec![(osc, 0, copy, Splitter::AUDIO), (gain, 0, patch.output(), 0)];
+    expected.extend((0..3).map(|band| (copy, band, split, Splitter::AUDIO)));
+    expected.extend((0..3).map(|band| (split, band, gain, Gain::AUDIO)));
+    assert_eq!(sorted(wiring(&patch)), sorted(expected));
+}
+
+#[test]
+fn a_splitter_beside_a_module_goes_where_it_goes_from_every_part() {
+    let (mut patch, osc, gain) = chain();
+    let split = gestures::insert(&mut patch, Insert::Beside(osc), Arc::new(Splitter::new(3))).unwrap();
+    for band in 0..3 {
+        assert!(wiring(&patch).contains(&(split, band, gain, Gain::AUDIO)));
+    }
+}
+
 #[test]
 fn insert_before_takes_every_connection_into_the_input() {
     let mut patch = Document::new();
