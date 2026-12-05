@@ -970,7 +970,7 @@ pub(crate) fn change_setting(
     let changed = spec.with_setting(name, change).map_err(words)?;
     let forgotten = spec.forgets_rests(name, change);
     let owns_voices = changed.owns_voices();
-    document.replace(module, changed).map_err(words)?;
+    gestures::change_spec(document, module, changed).map_err(words)?;
     for port in forgotten {
         document.forget_rest(module.port(port));
     }

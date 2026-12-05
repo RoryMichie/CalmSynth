@@ -8,6 +8,7 @@ use calmsynth_engine::modules::{
     Envelope, EnvelopeCurves, EnvelopeMode, Gain, Modulation, Mseg, Oscillator, Pan, Retrigger, Splitter, SummedVoices,
     WavetableOscillator,
 };
+use calmsynth_engine::settings::SettingChange;
 use calmsynth_engine::{Combines, Document, EditError, End, ModuleId, Voicing};
 use calmsynth_testing::test_table;
 
@@ -380,6 +381,39 @@ fn replacing_keeps_a_sound_in_parts_whole() {
     let new = gestures::replace(&mut patch, split, Arc::new(Gain { amplitude: 1.0 })).unwrap();
     assert!(wiring(&patch).contains(&(new, 0, after, Gain::AUDIO)));
     assert!(wiring(&patch).contains(&(new, 0, output, 0)));
+}
+
+#[test]
+fn a_splitter_given_more_or_fewer_bands_stays_whole() {
+    let bands = |patch: &mut Document, split: ModuleId, count: i64| {
+        let new = patch.module(split).unwrap().with_setting("bands", &SettingChange::Whole(count)).unwrap();
+        gestures::change_spec(patch, split, new)
+    };
+    let (mut patch, osc, split, gain) = split_chain(2);
+    bands(&mut patch, split, 4).unwrap();
+    assert_in_a_row(&patch, osc, (split, 4), (gain, 1));
+    bands(&mut patch, split, 3).unwrap();
+    assert_in_a_row(&patch, osc, (split, 3), (gain, 1));
+
+    // A top band taken elsewhere: the new bands go with it, and fold back into it, but it is
+    // not folded into a band that goes somewhere else.
+    let output = patch.output();
+    let top = patch.connections().find(|(_, c)| c.from == split.port(2)).unwrap().0;
+    patch.disconnect(top).unwrap();
+    patch.connect(split.port(2), output.port(0)).unwrap();
+    bands(&mut patch, split, 4).unwrap();
+    assert!(wiring(&patch).contains(&(split, 3, output, 0)));
+    assert!(!wiring(&patch).contains(&(split, 3, gain, Gain::AUDIO)));
+    bands(&mut patch, split, 3).unwrap();
+    let before = wiring(&patch);
+    assert_eq!(bands(&mut patch, split, 2), Err(EditError::DifferentPorts));
+    assert_eq!(wiring(&patch), before);
+
+    // Nothing connected to the top band, nothing is connected to the new one.
+    let mut patch = Document::new();
+    let split = patch.add(Splitter::new(2));
+    bands(&mut patch, split, 3).unwrap();
+    assert!(wiring(&patch).is_empty());
 }
 
 #[test]

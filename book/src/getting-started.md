@@ -186,7 +186,7 @@ There are four ways to insert a module. Each one is in the command palette and h
 
 * Insert Before (Ctrl+B) works on an input port. Everything that was connected to the port now goes through the new module first. On an output port it goes before that output's connections: the output feeds the new module, and the new module feeds everything the output used to, modulations included. A module with no input for sound, such as an oscillator, goes in beside the output instead, in parallel.
 * Insert Between (Ctrl+T) works on one connection. The port's other connections are not changed.
-* A band splitter put into the sound by any of these, or by Replace, gives every band on, so the sound is whole until you take a band elsewhere.
+* A band splitter put into the sound by any of these, or by Replace, gives every band on, so the sound is whole until you take a band elsewhere. Raising its number of bands connects the new ones wherever the top band goes. Lowering it removes bands that go where the new top band goes; a band you have taken elsewhere has to be disconnected first.
 * Insert Beside (Ctrl+E) works on a module. The new module is connected to the same places as the first module's outputs. Its modulations are not copied. To make a full copy, use Duplicate instead.
 * Insert Free (Ctrl+F) works anywhere. The new module has no connections. It also often starts with different settings. For example, an oscillator inserted this way has a set frequency and no key tracking, so it is ready to use as a modulator rather than as a sound.
 

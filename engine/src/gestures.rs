@@ -316,6 +316,54 @@ pub fn change_setting_moving(
     Ok(true)
 }
 
+/// Puts in a module's spec as a setting changed it ([`Document::replace`]), keeping outputs that
+/// are one sound in parts ([`ModuleSpec::gives_parts`]) whole where the setting says how many
+/// there are, a band splitter's bands (Rory, 6 December 2026). New parts, split from the last,
+/// go wherever the last goes. Parts that go fold into the new last: their connections are taken
+/// away where it makes each of them already, and one taken elsewhere is refused as any port with
+/// a connection is, nothing changed.
+pub fn change_spec(document: &mut Document, module: ModuleId, new: Arc<dyn ModuleSpec>) -> Result<(), EditError> {
+    let (was, now) = (parts(spec(document, module)?), parts(&*new));
+    let (Some(&was_last), Some(&now_last)) = (was.last(), now.last()) else {
+        return document.replace(module, new);
+    };
+    let from = |document: &Document, port: usize| -> Vec<(ConnectionId, crate::Connection)> {
+        document.connections().filter(|(_, c)| c.from == module.port(port)).collect()
+    };
+    let kept = from(document, now_last);
+    let folded: Vec<(ConnectionId, crate::Connection)> =
+        was.iter().skip(now.len()).flat_map(|&port| from(document, port)).collect();
+    let made_already = folded
+        .iter()
+        .all(|(_, gone)| kept.iter().any(|(_, k)| (k.to, k.side, k.combines) == (gone.to, gone.side, gone.combines)));
+    whole(document, |document| {
+        if made_already {
+            for &(id, _) in &folded {
+                document.disconnect(id)?;
+            }
+        }
+        document.replace(module, new)?;
+        let leading: Vec<crate::Connection> = from(document, was_last).into_iter().map(|(_, c)| c).collect();
+        for &port in now.iter().skip(was.len()) {
+            connect_as(document, module.port(port), &leading)?;
+        }
+        Ok(())
+    })
+}
+
+/// Connects `from` wherever the connections `like` go, each as it goes there, to the same side,
+/// adding or multiplying, and delayed where it is.
+fn connect_as(document: &mut Document, from: End, like: &[crate::Connection]) -> Result<(), EditError> {
+    for went in like {
+        let made = document.connect_side(from, went.to, went.side)?;
+        document.set_combines(made.id, went.combines)?;
+        if went.delayed && !made.delayed {
+            document.set_delayed(made.id, true)?;
+        }
+    }
+    Ok(())
+}
+
 /// The input a new module is joined by: its first for sound that it listens to, or else its
 /// first.
 fn main_input(spec: &dyn ModuleSpec) -> Option<usize> {
@@ -401,13 +449,7 @@ fn expand_parts(document: &mut Document, module: ModuleId, others: &[usize]) -> 
         .filter(|c| c.from == module.port(first) && !through_modulation(document, c))
         .collect();
     for &port in others {
-        for went in &leading {
-            let made = document.connect_side(module.port(port), went.to, went.side)?;
-            document.set_combines(made.id, went.combines)?;
-            if went.delayed && !made.delayed {
-                document.set_delayed(made.id, true)?;
-            }
-        }
+        connect_as(document, module.port(port), &leading)?;
     }
     Ok(())
 }
