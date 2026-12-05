@@ -26,6 +26,7 @@ y = if(ph < width, 1, -1) + blep(ph, dt) - blep(frac(ph - width + 1), dt)
   * its type and its unit, alone: `phase`, `hz`, `delay line`, `metres per second`;
   * any of its settings by the name the module shows it by and a value, in the words of its option where it is a choice: `time 0.05`, `given in semitones`, `interpolation cubic`, `elements phase`;
   * for an input, `rest` and where it rests, in its units;
+  * for an input with no unit or a gain, `takes sound on` or `off`. Where no line in the file says, the first such input takes sound and the others do not;
   * `values` and an array's values, last, taking the rest of the line, commas and all.
 
   The variables are in the order of their lines.

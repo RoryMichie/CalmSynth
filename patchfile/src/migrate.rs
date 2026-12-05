@@ -58,6 +58,9 @@ pub fn migrated(saved: &SavedPatch) -> Cow<'_, SavedPatch> {
     if patch.calmsynth < 13 {
         to_format_13(&mut patch);
     }
+    if patch.calmsynth < 14 {
+        to_format_14(&mut patch);
+    }
     patch.calmsynth = FORMAT;
     Cow::Owned(patch)
 }
@@ -209,6 +212,35 @@ fn to_format_11(patch: &mut SavedPatch) {
             if combines == SavedCombines::Adds {
                 scale_what_moves(patch, &modulation, reach, 0);
             }
+        }
+    }
+}
+
+/// From format 13 to format 14, 5 December 2026: an input of the DSP code module takes sound
+/// where its "takes sound" is on, where none had been an input for sound, so that the module
+/// could not be inserted into a path or bypassed. Each such module is given the way in a file of
+/// before could not say: its first input that comes in as a plain number or a gain. A file leaves
+/// out nothing of a variable's that is not as the default module's, x an input and y an output,
+/// both plain numbers.
+fn to_format_14(patch: &mut SavedPatch) {
+    for module in &mut patch.modules {
+        let kind = calmsynth_engine::kinds::renamed(crate::old_kind(&module.kind)).unwrap_or(&module.kind);
+        if kind != "DSP code" {
+            continue;
+        }
+        let count = module.settings.get("variables").and_then(Value::as_u64).unwrap_or(2);
+        let first = (1..=count).find(|k| {
+            let said = |part: &str| module.settings.get(&format!("variable {k} {part}")).and_then(Value::as_str);
+            let kind = said("kind").unwrap_or(match k {
+                1 => "input",
+                2 => "output",
+                _ => "state",
+            });
+            let given = said("given in").or_else(|| said("unit")).unwrap_or("none");
+            kind == "input" && matches!(given, "none" | "gain")
+        });
+        if let Some(k) = first {
+            module.settings.insert(format!("variable {k} takes sound"), Value::Bool(true));
         }
     }
 }

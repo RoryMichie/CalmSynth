@@ -5,6 +5,10 @@
 //! change to the module (`ModuleSpec::code_source`, `calmsynth_patchfile::compiled`), and run by
 //! `calmsynth_dsp::code`.
 //!
+//! An input that comes in as a plain number or a gain may be made to take sound ("takes sound",
+//! as the default's x does): then it is an input for sound, which inserting into a path of sound,
+//! between, and bypass go by, taking the first such.
+//!
 //! Its variables are its settings: how many, then each one's name, its kind (an input, a state,
 //! or an output), its type (a number, a history, a delay line, a phase, smoothed, an array,
 //! clamped, wrapped, folded, saturated, whole, slewed, decaying, a timer, integrated,
@@ -211,6 +215,9 @@ pub struct Variable {
     /// What the code reads it in, and what an input comes in.
     pub unit: CodeUnit,
     pub given: CodeUnit,
+    /// Whether an input is the module's way in for sound, which an insert into a path joins it
+    /// by and a bypass passes it, where what it comes in may be sound ([`Variable::may_take_sound`]).
+    pub sound: bool,
     /// How far an input come in semitones and read in hz follows the note: 1 counts the
     /// semitones from it, 0 from the A at 440 Hz.
     pub tracking: f64,
@@ -290,11 +297,17 @@ impl Variable {
             tracking: 1.0,
             unipolar: false,
             watched: false,
+            sound: false,
             length: 16,
             columns: 1,
             values: String::new(),
             element: 0,
         }
+    }
+
+    /// Whether what it comes in may be sound: a plain number or a gain.
+    pub fn may_take_sound(&self) -> bool {
+        matches!(self.given, CodeUnit::None | CodeUnit::Gain)
     }
 
     /// Its port, where it is an input: by what it comes in, through the input's own map where
@@ -307,7 +320,9 @@ impl Variable {
                 Input { signal: crate::module::Signal::Stereo, ..Input::decibels(name, self.rest) }
             }
             (CodeUnit::Hz, _) => Input::frequency(name, self.rest),
-            (CodeUnit::None | CodeUnit::Gain | CodeUnit::Samples, _) => Input::straight(name, self.rest),
+            (CodeUnit::None | CodeUnit::Gain | CodeUnit::Samples, _) => {
+                Input { audio: self.sound && self.may_take_sound(), ..Input::straight(name, self.rest) }
+            }
             (given, _) => Input {
                 unit: given.spoken(),
                 ..Input::stereo_parameter(name, self.rest, crate::module::Combines::Adds)
@@ -454,7 +469,10 @@ impl Default for CodeModule {
     fn default() -> Self {
         Self {
             text: Arc::from("y = x"),
-            variables: vec![Variable::new("x", VariableKind::Input), Variable::new("y", VariableKind::Output)],
+            variables: vec![
+                Variable { sound: true, ..Variable::new("x", VariableKind::Input) },
+                Variable::new("y", VariableKind::Output),
+            ],
             together: false,
             spectrum: Arc::from(""),
             window_bits: 11,
@@ -573,6 +591,7 @@ impl CodeModule {
                     }
                     variable.tracking = tracking;
                 }
+                "takes sound" => variable.sound = change.switch()?,
                 "range" => variable.unipolar = change.choice(options::CODE_RANGES)? == 1,
                 "watch" => variable.watched = change.switch()?,
                 "length" => variable.length = change.whole(1, MOST_HISTORY)? as u32,
@@ -815,6 +834,7 @@ impl ModuleSpec for CodeModule {
                 },
             );
             push("key tracking", SettingValue::Number { value: variable.tracking, unit: "" });
+            push("takes sound", SettingValue::Switch(variable.sound));
             push(
                 "range",
                 SettingValue::Choice { chosen: usize::from(variable.unipolar), options: options::CODE_RANGES },
@@ -869,6 +889,7 @@ impl ModuleSpec for CodeModule {
                     && variable.given == CodeUnit::Semitones
                     && variable.unit == CodeUnit::Hz,
             );
+            hide("takes sound", variable.kind == VariableKind::Input && variable.may_take_sound());
             hide("range", variable.kind == VariableKind::Output);
             hide("watch", !ty.unwatched());
             hide("length", array || (ty == VariableType::Measured && !peak));

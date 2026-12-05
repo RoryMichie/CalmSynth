@@ -2127,6 +2127,10 @@ static ABOUT: &[About] = &[
                 "What a measured value measures of its most recent values: their mean, their RMS, the least, the greatest, or a peak. A peak holds the greatest magnitude and decays over its time, like a meter.",
             ),
             (
+                "variable # takes sound",
+                "For an input with no unit or a gain: whether it is an input for sound. On, inserting the module into a path of sound connects the sound to it, bypassing the module passes that sound on, and the controller shows it as an input for sound rather than a value. With more than one on, the first is used. It starts on for a new module's x, and off for variables you add.",
+            ),
+            (
                 "variable # unit",
                 "The unit the code reads it in: none (a plain number), hz, seconds, samples, db, a gain, semitones, cycles, radians, metres, or metres per second. Units are checked when the code is compiled, following the rules of physics. hz times seconds is cycles, and hz cannot be added to seconds. tau times cycles is radians, and sin and cos take radians, so sin(phase) is rejected and sin(tau * phase) is accepted. A length divided by a speed is a time. When a level in db meets a gain, it is converted to the equivalent gain, and each such conversion is listed. An integrated value is assigned in its unit per second, and a differentiated one in its unit times seconds.",
             ),

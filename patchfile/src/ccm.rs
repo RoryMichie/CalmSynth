@@ -31,7 +31,7 @@
 use std::sync::Arc;
 
 use calmsynth_engine::ModuleSpec;
-use calmsynth_engine::modules::CodeModule;
+use calmsynth_engine::modules::{CodeModule, VariableKind};
 use calmsynth_engine::settings::{SettingChange, SettingValue};
 
 /// The version of the format this writes, and the newest it reads.
@@ -203,6 +203,12 @@ fn parts(spec: &dyn ModuleSpec) -> Vec<String> {
     spec.settings().into_iter().filter_map(|s| s.name.strip_prefix("variable 1 ").map(str::to_string)).collect()
 }
 
+/// The first of a code module's inputs that may take sound, by its place among its variables.
+fn first_for_sound(spec: &dyn ModuleSpec) -> Option<usize> {
+    let variables = spec.code_source()?.variables;
+    variables.iter().position(|v| v.kind == VariableKind::Input && v.may_take_sound())
+}
+
 /// The code module a file says, its code uncompiled, its library none.
 pub fn build(ccm: &Ccm) -> Result<Built, String> {
     let mut spec: Arc<dyn ModuleSpec> = Arc::new(CodeModule::default());
@@ -252,6 +258,15 @@ pub fn build(ccm: &Ccm) -> Result<Built, String> {
             spec = set(spec, &name(&part), said).map_err(|e| at(line, format!("{part}: {e}")))?;
         }
     }
+    // Where no variable says whether it takes sound, the first that may does.
+    let says = ccm.variables.iter().flat_map(|v| &v.items).any(|item| item.to_lowercase().starts_with("takes sound "));
+    if !says {
+        let first = first_for_sound(&*spec);
+        for k in 0..ccm.variables.len() {
+            let on = if first == Some(k) { "on" } else { "off" };
+            spec = set(spec, &format!("variable {} takes sound", k + 1), on)?;
+        }
+    }
     for (name, said, line) in &ccm.module {
         spec = set(spec, name, said).map_err(|e| at(*line, format!("{name}: {e}")))?;
     }
@@ -286,6 +301,7 @@ pub fn write(spec: &dyn ModuleSpec, rest: impl Fn(&str) -> Option<f32>) -> Resul
         }
     }
     let part_names = parts(&*fresh);
+    let first = first_for_sound(spec);
     for k in 0..count {
         let name = |part: &str| format!("variable {} {part}", k + 1);
         let variable = &source.variables[k];
@@ -304,15 +320,18 @@ pub fn write(spec: &dyn ModuleSpec, rest: impl Fn(&str) -> Option<f32>) -> Resul
             {
                 continue;
             }
-            let default =
-                if part == "given in" { Some(unit.clone()) } else { fresh_said(&format!("variable 1 {part}")) };
+            let default = match part.as_str() {
+                "given in" => Some(unit.clone()),
+                "takes sound" => Some(words(&SettingValue::Switch(first == Some(k)))),
+                _ => fresh_said(&format!("variable 1 {part}")),
+            };
             if let Some(now) = said(&name(part))
                 && Some(&now) != default.as_ref()
             {
                 items.push(format!("{part} {now}"));
             }
         }
-        if variable.kind == calmsynth_engine::modules::VariableKind::Input
+        if variable.kind == VariableKind::Input
             && let Some(rest) = rest(&variable.name)
             && rest != 0.0
         {

@@ -2,7 +2,13 @@
 
 What each release brought, for the players who test it. A release's heading is its name; the newest is first.
 
-## 1. Alpha1
+## 1. Since Alpha1
+
+* **DSP code** can be inserted into a path of sound and bypassed: its inputs have a "takes sound" switch, on for x. Patches from before have it on for the first input that can take sound. A patch saved now is format 14, which Alpha1 does not read.
+* **Spectral echo and spectral dispersion** can follow one another: each hears the partials in both halves of the list the other gives.
+* **Fixed:** a follower modulating the chain of partials it reads crashed (it now runs with its loop delayed), and a resynthesis with a noise density above 12 crashed.
+
+## 2. Alpha1
 
 The engine is stable: hours in REAPER with many instances, and no crash reported.
 
@@ -12,10 +18,10 @@ The engine is stable: hours in REAPER with many instances, and no crash reported
 * **Randomize:** a module or the whole patch, with pins and undo, each roll checked so that it is neither silent nor far louder.
 * **Speed:** large patches take far less processor; RMPx's flow, once too heavy to play, now plays sixteen held notes on one thread.
 
-## 2. Pre2
+## 3. Pre2
 
 Rapid expansion on the testers' suggestions, towards the breadth needed to make music, and the command line, by which a language model can build and measure sounds.
 
-## 3. Pre1
+## 4. Pre1
 
 The first version shared with testers, around the arrival of the granular oscillator.

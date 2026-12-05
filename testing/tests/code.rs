@@ -7,7 +7,8 @@
 //! conversion listed in the setting, and an output's range declared.
 
 use calmsynth_dsp::oversample::{Factor, Oversampler};
-use calmsynth_engine::modules::{Oscillator, Pan, Shape};
+use calmsynth_engine::gestures::Insert;
+use calmsynth_engine::modules::{CodeModule, Oscillator, Pan, Shape};
 use calmsynth_engine::settings::SettingValue;
 use calmsynth_engine::{Document, End, EngineConfig, Event, ModuleId, Played, Voicing};
 use calmsynth_protocol as protocol;
@@ -192,6 +193,71 @@ fn saved_and_loaded_it_plays_the_same_and_keeps_what_does_not_compile() {
     let problem = code_setting(&document, module).1;
     assert!(problem.is_some());
     assert_eq!(code_setting(&loaded, module_loaded).1, problem);
+}
+
+/// Whether each of a module's inputs is for sound, the inspector's reset left out.
+fn for_sound(document: &Document, module: ModuleId) -> Vec<bool> {
+    let inputs = document.module(module).unwrap().inputs();
+    inputs[..inputs.len() - 1].iter().map(|input| input.audio).collect()
+}
+
+#[test]
+fn it_is_inserted_into_a_path_of_sound_by_its_x_and_bypassed_passes_it() {
+    let mut document = Document::new();
+    let square = document.add(Oscillator::hertz(220.0).shaped(Shape::Square));
+    let output = document.output();
+    document.connect(square.port(0), output.port(0)).unwrap();
+    let played = render(&document, CONFIG, &[480], &[]).left;
+    let spec = std::sync::Arc::new(CodeModule::default());
+    let module = calmsynth_engine::gestures::insert(&mut document, Insert::Before(output.port(0)), spec).unwrap();
+    let joined: Vec<(ModuleId, ModuleId)> = document.connections().map(|(_, c)| (c.from.module, c.to.module)).collect();
+    assert_eq!(joined.len(), 2, "{joined:?}");
+    assert!(joined.contains(&(square, module)) && joined.contains(&(module, output)), "{joined:?}");
+    code(&mut document, module, "y = 0.5 * x").unwrap();
+    let halved = render(&document, CONFIG, &[480], &[]).left;
+    assert!(halved.iter().zip(&played).all(|(h, p)| *h == 0.5 * p));
+    document.set_bypassed(module, true).unwrap();
+    assert_same_bits(&render(&document, CONFIG, &[480], &[]).left, &played);
+}
+
+#[test]
+fn an_input_takes_sound_where_it_says_and_a_patch_from_before_has_its_first_that_may() {
+    let mut document = Document::new();
+    let module = add_code(&mut document);
+    // A cutoff in hz first, then x and a drive: a variable added does not take sound.
+    whole(&mut document, module, "variables", 4);
+    for k in [2, 3, 4] {
+        choose(&mut document, module, &format!("variable {k} kind"), if k == 2 { 2 } else { 0 });
+    }
+    choose(&mut document, module, "variable 1 unit", 1);
+    assert_eq!(for_sound(&document, module), [false, false, false]);
+    // As a file of format 13 says it: with nothing of taking sound.
+    let mut saved = calmsynth_patchfile::save(&document, None);
+    saved.calmsynth = 13;
+    for each in &mut saved.modules {
+        each.settings.retain(|name, _| !name.ends_with(" takes sound"));
+    }
+    let loaded = calmsynth_patchfile::load(&saved).unwrap();
+    let module = loaded.modules().find(|(_, spec)| spec.name() == "DSP code").unwrap().0;
+    assert_eq!(for_sound(&loaded, module), [false, true, false]);
+}
+
+#[test]
+fn a_ccm_file_s_first_input_that_may_takes_sound_unless_it_says() {
+    let built = |text: &str| calmsynth_patchfile::ccm::build(&calmsynth_patchfile::ccm::parse(text).unwrap()).unwrap();
+    let takes = |text: &str| {
+        let inputs = built(text).spec.inputs();
+        inputs[..inputs.len() - 1].iter().map(|input| input.audio).collect::<Vec<_>>()
+    };
+    let plain = "#! calmsynth code 1\n#! input f: hz\n#! input x\n#! input q\n#! output y\ny = x\n";
+    assert_eq!(takes(plain), [false, true, false]);
+    let said = plain.replace("input x", "input x: takes sound off").replace("input q", "input q: takes sound on");
+    assert_eq!(takes(&said), [false, false, true]);
+    for text in [plain, &said] {
+        let written = calmsynth_patchfile::ccm::write(&*built(text).spec, |_| None).unwrap();
+        assert_eq!(takes(&written), takes(text), "{written}");
+        assert_eq!(written.contains("takes sound"), text.contains("takes sound"), "{written}");
+    }
 }
 
 #[test]
