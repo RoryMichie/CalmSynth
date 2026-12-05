@@ -5,11 +5,12 @@
 use std::collections::BTreeMap;
 
 use calmsynth_engine::gestures::{self, Insert};
+use calmsynth_engine::modules::ControlType;
 use calmsynth_engine::{Connection, Document, End, ModuleId};
 use calmsynth_patchfile::SavedPatch;
 
 use crate::flows;
-use crate::graft::{Graft, Grafted, graft_into};
+use crate::graft::{Graft, Grafted, graft_into, takes_copies};
 
 /// The module and, of a flow, everything within it.
 fn whole(document: &Document, module: ModuleId) -> Vec<ModuleId> {
@@ -128,7 +129,8 @@ fn same_here(document: &Document, from: &Document, id: ModuleId) -> Option<Modul
 
 /// Pastes the module of a copied module's file where `place` says, as a module inserted there
 /// is joined. What moved it moves the new one too: the same module here where one is still
-/// alike, and otherwise brought from the file with it.
+/// alike, and otherwise brought from the file with it. The first line said is where it went
+/// ([`where_pasted`]).
 pub fn paste(document: &mut Document, saved: &SavedPatch, place: Insert) -> Result<Grafted, String> {
     let name = saved.copied.as_deref().ok_or("that file is a whole patch, not a copied module")?;
     let from = calmsynth_patchfile::load(saved)?;
@@ -147,10 +149,13 @@ pub fn paste(document: &mut Document, saved: &SavedPatch, place: Insert) -> Resu
     // Where each of the file's modules is here: those added so far, and the core modules.
     let mut here: BTreeMap<ModuleId, ModuleId> = grafted.added.clone();
     let new = here[&module];
+    let mut through = grafted.through;
     if flow {
+        through =
+            calmsynth_engine::flows::interface(document, new).iter().any(|face| face.kind == ControlType::SoundIn);
         flows::join_flow(document, new, place)?;
     }
-    let mut said = Vec::new();
+    let mut said = vec![where_pasted(document, place, through).to_string()];
     for (id, spec) in from.modules().filter(|(id, _)| from.is_core(*id)) {
         if let Some((core, _)) =
             document.modules().find(|&(core, other)| document.is_core(core) && other.name() == spec.name())
@@ -230,7 +235,32 @@ pub fn paste(document: &mut Document, saved: &SavedPatch, place: Insert) -> Resu
             let _ = document.govern(a, b);
         }
     }
-    Ok(Grafted { made: vec![new], said, added: BTreeMap::new() })
+    Ok(Grafted { made: vec![new], said, through, added: BTreeMap::new() })
+}
+
+/// Where a module pasted went, as it is said, so that the rules are learnt (Rory, 6 December
+/// 2026): "before" and "after" only where the sound now goes through it.
+fn where_pasted(document: &Document, place: Insert, through: bool) -> &'static str {
+    match place {
+        Insert::Between(_) => "Pasted between",
+        Insert::Beside(_) => "Pasted beside",
+        Insert::Before(end) => {
+            let sound = document
+                .module(end.module)
+                .and_then(|spec| spec.inputs().get(end.port).map(|input| input.audio))
+                .unwrap_or(false);
+            if !sound || takes_copies(document, end) {
+                "Pasted as modulator"
+            } else if through {
+                "Pasted before"
+            } else {
+                "Pasted into"
+            }
+        }
+        Insert::Leaving(_) if through => "Pasted after",
+        Insert::Leaving(_) => "Pasted beside",
+        Insert::Free => "Pasted",
+    }
 }
 
 /// Adds a copy of a module of another patch, free, with its settings, rests, and voicing.

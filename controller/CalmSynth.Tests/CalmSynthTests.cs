@@ -3493,7 +3493,7 @@ public sealed partial class PatchTreeTests
             ui.Press("right");
             ui.Press("ctrl+v");
             Assert.IsType<Before>(Assert.IsType<Paste>(link.Sent[^1]).Place);
-            link.Heard.Enqueue(new LinkEvent.Replied(1, new Reply(4, 4, null, 101)));
+            link.Heard.Enqueue(new LinkEvent.Replied(1, new Reply(4, 4, null, 101, Said: ["Pasted as modulator"])));
             ui.Wait(50);
             ui.Expect("Pasted as modulator");
         }

@@ -913,7 +913,7 @@ public sealed partial class ProtocolJsonContext : JsonSerializerContext
 public static class Framing
 {
     /// <summary>The protocol's version.</summary>
-    public const uint Version = 65;
+    public const uint Version = 66;
 
     /// <summary>The longest frame either side sends: a sample's audio goes
     /// in one.</summary>

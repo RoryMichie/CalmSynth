@@ -121,3 +121,35 @@ fn pasted_on_an_output_every_connection_leaving_it_goes_by_way_of_the_copy() {
         ]
     );
 }
+
+#[test]
+fn an_oscillator_pasted_takes_no_sound_and_each_paste_says_where_it_went() {
+    let (mut patch, filter) = moved();
+    let made = (calmsynth_engine::kinds::by_name("wavetable").unwrap().make)();
+    let wave = gestures::insert(&mut patch, Insert::Before(filter.port(Filter::AUDIO)), made).unwrap();
+    let copy_fm = patch.module(wave).unwrap().inputs().iter().position(|input| input.name == "copy FM").unwrap();
+    let oscillator = copied(&patch, wave, None).unwrap();
+    let effect = copied(&patch, filter, None).unwrap();
+    let cases = [
+        (&oscillator, Insert::Leaving(filter.port(0)), "Pasted beside"),
+        (&oscillator, Insert::Before(filter.port(Filter::AUDIO)), "Pasted into"),
+        (&oscillator, Insert::Before(wave.port(copy_fm)), "Pasted as modulator"),
+        (&oscillator, Insert::Beside(wave), "Pasted beside"),
+        (&effect, Insert::Leaving(wave.port(0)), "Pasted after"),
+        (&effect, Insert::Before(filter.port(Filter::AUDIO)), "Pasted before"),
+        (&effect, Insert::Before(filter.port(Filter::CUTOFF)), "Pasted as modulator"),
+    ];
+    for (saved, place, said) in cases {
+        let mut trial = patch.clone();
+        let pasted = paste(&mut trial, saved, place).unwrap();
+        assert_eq!(pasted.said.first().map(String::as_str), Some(said), "{place:?}");
+        if said == "Pasted beside" {
+            // What was there stays.
+            assert!(trial.connections().any(|(_, c)| c.from == filter.port(0) && c.to == patch.output().port(0)));
+        }
+    }
+    // Moved before an input, as a cut one pasted is, it goes beside what is there.
+    let output = patch.output();
+    gestures::move_module(&mut patch, wave, Insert::Before(output.port(0))).unwrap();
+    assert_eq!(patch.connections().filter(|(_, c)| c.to == output.port(0)).count(), 2);
+}

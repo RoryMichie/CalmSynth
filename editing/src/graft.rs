@@ -21,7 +21,7 @@ use std::collections::{BTreeMap, BTreeSet};
 
 use calmsynth_engine::gestures::{self, Insert};
 use calmsynth_engine::settings::SettingValue;
-use calmsynth_engine::{Connection, ConnectionId, Document, End, ModuleId, ModuleSpec, Side};
+use calmsynth_engine::{Connection, ConnectionId, Document, End, ModuleId, ModuleSpec, Side, Signal, minimixer};
 
 /// Where the chosen modules go: as an insert of one module would, or in place of a module.
 #[derive(Clone, Copy, Debug)]
@@ -36,6 +36,9 @@ pub enum Graft {
 pub struct Grafted {
     pub made: Vec<ModuleId>,
     pub said: Vec<String>,
+    /// Whether the sound at the place now goes through what was added, rather than what was
+    /// added only joining it.
+    pub(crate) through: bool,
     /// Where each module of the other patch that was added is here, modulations too.
     pub(crate) added: BTreeMap<ModuleId, ModuleId>,
 }
@@ -164,7 +167,13 @@ pub fn graft_into(
     let starts: Vec<(ModuleId, usize)> = picked
         .iter()
         .filter_map(|&m| {
-            let input = sound_input(from.module(m)?)?;
+            let spec = from.module(m)?;
+            // What makes sound, inserted, takes none from the place: its inputs for sound are a
+            // way back into it.
+            if matches!(graft, Graft::Insert(_)) && minimixer::makes_sound(spec.name()) {
+                return None;
+            }
+            let input = sound_input(spec)?;
             let fed = connections.iter().any(|(_, c)| c.to == m.port(input) && brought.contains(&c.from.module));
             (!fed).then_some((m, input))
         })
@@ -339,6 +348,19 @@ pub fn graft_into(
                 document.set_combines(made.id, was.combines).map_err(word)?;
             }
         }
+        // An input that takes an oscillator's copies is joined by them alone.
+        Graft::Insert(Insert::Before(end)) if takes_copies(document, end) => {
+            let signal = document.module(end.module).expect("checked").inputs()[end.port].signal;
+            for &module in &end_here {
+                let spec = document.module(module).expect("added");
+                let port = spec
+                    .outputs()
+                    .iter()
+                    .position(|output| output.signal == signal)
+                    .ok_or_else(|| word(calmsynth_engine::EditError::Copies))?;
+                document.connect(module.port(port), end).map_err(word)?;
+            }
+        }
         Graft::Insert(Insert::Before(end)) if !takes_sound => {
             for &module in &end_here {
                 gestures::connect(document, module.port(0), end).map_err(word)?;
@@ -424,7 +446,16 @@ pub fn graft_into(
             gestures::remove_module(document, module).map_err(word)?;
         }
     }
-    Ok(Grafted { made, said, added: here })
+    let through = takes_sound && !start_here.is_empty();
+    Ok(Grafted { made, said, through, added: here })
+}
+
+/// Whether an input takes an oscillator's copies.
+pub(crate) fn takes_copies(document: &Document, end: End) -> bool {
+    document
+        .module(end.module)
+        .and_then(|spec| spec.inputs().get(end.port).map(|input| matches!(input.signal, Signal::Many(_))))
+        .unwrap_or(false)
 }
 
 /// The outputs the ends give the sound on from, as [`gestures::onward`] has each.

@@ -41,9 +41,9 @@ internal sealed partial class PatchView
 
     private Held? Cut => Current is { IsCut: true } held ? held : null;
 
-    /// <summary>A paste until its reply: what will be said of it, and, where
-    /// it duplicates, what was copied.</summary>
-    private (ulong Request, string Said, Held? Duplicating)? _pasting;
+    /// <summary>A paste until its reply, and, where it duplicates, what was
+    /// copied.</summary>
+    private (ulong Request, Held? Duplicating)? _pasting;
 
     /// <summary>A copy or cut until its file is written.</summary>
     private (ulong Request, string Path, Module Module, bool Cut)? _copying;
@@ -136,14 +136,17 @@ internal sealed partial class PatchView
     /// is said as its patch comes (SendSaying).</summary>
     private void Pasted(Reply reply)
     {
-        if (_pasting is not var (request, said, duplicating) || reply.Id != request)
+        if (_pasting is not var (request, duplicating) || reply.Id != request)
             return;
         _pasting = null;
         if (reply.Error is not null)
             return;
         if (reply.Made is { } made)
             duplicating?.Selves.Add(made);
-        app.Announce(said);
+        // The plugin says where a paste went, and what else is to be said of
+        // it; a duplicate it only makes, beside.
+        app.Announce(reply.Said is { Count: > 0 } lines ? string.Join(" ", lines) : "Pasted beside");
+        _toSay = null;
     }
 
     private void PasteHere()
@@ -182,22 +185,6 @@ internal sealed partial class PatchView
         if (_removing?.Request == _requests)
             _removing = (_requests, "Pasted");
     }
-
-    /// <summary>What a paste says: where the module went, so that the rules
-    /// of where it goes are learnt by ear (Rory, 6 December 2026).</summary>
-    private string PastedWhere(Place place) => place switch
-    {
-        Between => "Pasted between",
-        Leaving => "Pasted after",
-        Beside => "Pasted beside",
-        // Into a parameter, or an oscillator's copy FM, it modulates.
-        Before before when _patch?.Modules.FirstOrDefault(m => m.Id == before.Module) is { } takes
-                           && before.Port < takes.Inputs.Count
-                           && takes.Inputs[(int)before.Port] is { Audio: false } or { Takes: not null } =>
-            "Pasted as modulator",
-        Before => "Pasted before",
-        _ => "Pasted",
-    };
 
     private static bool IsCopiedModule(string path)
     {
@@ -253,7 +240,7 @@ internal sealed partial class PatchView
             && copy.Source.InstanceName == InstanceName && copy.Selves.Contains(module!.Id))
         {
             if (SendAndGo(new Duplicate(module.Id)))
-                _pasting = (_requests, PastedWhere(place), copy);
+                _pasting = (_requests, copy);
             return;
         }
         var cut = Cut is { Module: not null } held && held.Clipboard[0] == path ? held : null;
@@ -277,7 +264,9 @@ internal sealed partial class PatchView
                          || place is Before into && _patch!.Modules.First(m => m.Id == into.Module) is var target
                          && target.Inputs[(int)into.Port].Audio))
             {
-                if (SendSaying(new MoveModule(moving.Id, place), PastedWhere(place)))
+                var through = !moving.MakesSound && moving.Inputs.Any(i => i.Audio && i.Used);
+                var said = place is Between ? "Pasted between" : through ? "Pasted before" : "Pasted into";
+                if (SendSaying(new MoveModule(moving.Id, place), said))
                     _pastingCut = (_requests, cut!, false);
                 return;
             }
@@ -289,7 +278,7 @@ internal sealed partial class PatchView
             : null;
         if (!SendAndGo(new Paste(path, place, here ? cut!.Module : null)))
             return;
-        _pasting = (_requests, PastedWhere(place), null);
+        _pasting = (_requests, null);
         if (cut is not null)
             _pastingCut = (_requests, cut, !here);
         if (parameter is { } to)

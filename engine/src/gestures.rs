@@ -495,7 +495,8 @@ pub fn insert(document: &mut Document, how: Insert, new: Arc<dyn ModuleSpec>) ->
     // it was.
     let input = main_input(&*new);
     // Before an input for sound, only an input for sound takes up what was connected there.
-    let sound_input = new.inputs().iter().position(|input| input.audio && input.used);
+    // What makes sound takes none from there, and is only added to what is.
+    let sound_input = sound_in(&*new).filter(|_| !crate::minimixer::makes_sound(new.name()));
     let has_output = !new.outputs().is_empty();
     match how {
         Insert::Between(connection) => {
@@ -1207,8 +1208,8 @@ pub fn swap_modules(document: &mut Document, a: ModuleId, b: ModuleId) -> Result
 /// Moves a module to another place in the sound (Rory, 5 November 2026): taken out of where it
 /// was as deleting it would (what fed its sound in joined to where its sound out went), and put
 /// into a connection, as inserting between does, or before an input for sound, taking up what
-/// came into it, as inserting before does. One with no sound in, an oscillator say, goes beside
-/// what is there, which stays. What else it hears or moves stays with it. The voice sum moves as
+/// came into it, as inserting before does. One that makes sound or has no sound in, an
+/// oscillator say, goes beside what is there, which stays. What else it hears or moves stays with it. The voice sum moves as
 /// any module does, and a module taken across it follows its inputs ([`follow_across`]). Refused
 /// where it is already there, and where it would make a loop of connections that was not there.
 pub fn move_module(document: &mut Document, module: ModuleId, to: Insert) -> Result<(), EditError> {
@@ -1217,7 +1218,10 @@ pub fn move_module(document: &mut Document, module: ModuleId, to: Insert) -> Res
         return Err(EditError::CannotMove);
     }
     let out = module.port(sound_out(moving).ok_or(EditError::CannotMove)?);
-    let input = sound_in(moving).map(|port| module.port(port));
+    // What makes sound carries none: its inputs for sound are a way back into it, and what comes
+    // into them stays with it.
+    let input =
+        sound_in(moving).filter(|_| !crate::minimixer::makes_sound(moving.name())).map(|port| module.port(port));
     let sums = moving.sums_voices();
     match to {
         Insert::Between(id) => {

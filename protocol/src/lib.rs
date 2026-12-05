@@ -9,7 +9,7 @@
 use serde::{Deserialize, Serialize};
 
 /// The protocol's version. A controller and a plugin that differ in it say so and go no further.
-pub const PROTOCOL: u32 = 65;
+pub const PROTOCOL: u32 = 66;
 
 /// How a resampled table is brought to full scale.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
@@ -1241,7 +1241,8 @@ pub enum Command {
     /// Adds the module of a file `copy_module` wrote, joined where `place` says; what moved it
     /// moves the new one, the same module here where one is alike, and otherwise brought with
     /// it. `remove`, of a module cut from this patch, is deleted once the new one is in, all one
-    /// edit. The reply's `made` is the new module. Since version 63.
+    /// edit. The reply's `made` is the new module, and the first line of its `said` where it
+    /// went, "Pasted after", since version 66. Since version 63.
     Paste {
         path: String,
         place: Place,
