@@ -1716,6 +1716,49 @@ public sealed partial class PatchTreeTests
     }
 
     [Fact]
+    public void TheModulationsDialogSetsWhereItsModulatorIsLowestAndHighest()
+    {
+        var (ui, link) = Start();
+        using var _ui = ui;
+        ui.Press("down");
+        ui.Press("right");
+        ui.Press("down");
+        ui.Press("down");
+        ui.Expect("gain 0.5");
+        ui.Press("ctrl+b");
+        ui.Press("enter");
+        ui.Press("enter");
+        // The modulation as the plugin sends it, with its settings.
+        var patch = ThePatch(Osc(9, "lfo 2"));
+        var modulation = new Module(7, "mod 2", "modulation", "", false, true, Voicing.Follow, false,
+            [Sound("signal"), Parameter("minimum", 0), Parameter("maximum", 1)], [Out("out", audio: false)],
+            [new Setting("lowest", new NumberValue(-69, "")), new Setting("highest", new NumberValue(58, ""))]);
+        link.Heard.Enqueue(new LinkEvent.Replied(1, new Reply(1, 1, null, 9)));
+        link.Heard.Enqueue(new LinkEvent.Patched(1, new PatchMessage(1, patch with
+        {
+            Modules = [.. patch.Modules, modulation],
+            Connections = [.. patch.Connections,
+                new Connection(15, new End(9, 0), new End(7, 0), false, Combines.Adds),
+                new Connection(16, new End(7, 0), new End(4, 1), false, Combines.Adds)],
+        })));
+        ui.Wait(50);
+        ui.Expect("minimum edit selected 0");
+        // After the operator, before OK; one left alone is not sent.
+        ui.Press("tab");
+        ui.Press("tab");
+        ui.Press("tab");
+        ui.Expect("modulator lowest edit selected -69");
+        ui.Press("ctrl+a");
+        ui.Type("-29");
+        ui.Press("tab");
+        ui.Expect("modulator highest edit selected 58");
+        ui.Press("tab");
+        ui.Expect("OK button");
+        ui.Press("enter");
+        Assert.Equal([new SetSetting(7, "lowest", new NumberChange(-29))], link.Sent.Skip(1));
+    }
+
+    [Fact]
     public void InsertBeforeAnInputForSoundAsksNothing()
     {
         var (ui, link) = Start();

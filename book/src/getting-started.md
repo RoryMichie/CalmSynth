@@ -132,7 +132,7 @@ If a module has only one audio input, you can drop the connection on the module'
 
 A sound connection is made straight away, and the input's count of connections goes up by one.
 
-A connection to a parameter is a modulation. When you make one, a dialog opens to set its depth. You set the lowest and highest values the modulation reaches, in the parameter's own units. You also choose whether the modulation adds to the parameter or multiplies it. To open this dialog again later, press Enter on the connection.
+A connection to a parameter is a modulation. When you make one, a dialog opens to set its depth. You set the minimum and maximum, the lowest and highest values the modulation reaches, in the parameter's own units. You also choose whether the modulation adds to the parameter or multiplies it. The last two boxes, modulator lowest and modulator highest, say where the modulator is when the minimum and the maximum are reached. They start at the ends of the modulator's range, and you can leave them alone most of the time. Change them to tie two values to two points. For example, connect the note's key to a gain's dB. The key counts semitones from the A above middle C, so E2 is -29 and C3 is -21. With a modulator lowest of -29, a modulator highest of -21, a minimum of 12 and a maximum of 6, the gain is 12 dB at E2 and 6 dB at C3. The line carries on past both keys. To open this dialog again later, press Enter on the connection.
 
 ### 2.2.4. Feedback loops
 

@@ -3080,16 +3080,30 @@ internal sealed partial class PatchView(
         var maximum = new EditBox(dialog, "maximum", Number(link.Maximum));
         var operators = new ListBox(dialog, "operator", ["adds", "multiplies"]);
         operators.SelectedIndex = link.Combines == Combines.Adds ? 0 : 1;
+        // Where the modulator is when the minimum and the maximum are heard:
+        // the modulation's settings, which nothing else shows.
+        var ends = new List<(string Setting, double Was, EditBox Box)>();
+        foreach (var name in (string[])["lowest", "highest"])
+            if (_patch?.Modules.FirstOrDefault(m => m.Id == modulation)?.Settings
+                    .FirstOrDefault(s => s.Name == name)?.Value is NumberValue end)
+                ends.Add((name, end.Value, new EditBox(dialog, $"modulator {name}", Number(end.Value))));
         var ok = new Button(dialog, "OK");
         ok.Activated += () =>
         {
+            var at = new double[ends.Count];
             if (!double.TryParse(minimum.Text.Trim(), NumberStyles.Float, CultureInfo.InvariantCulture, out var low)
-                || !double.TryParse(maximum.Text.Trim(), NumberStyles.Float, CultureInfo.InvariantCulture, out var high))
+                || !double.TryParse(maximum.Text.Trim(), NumberStyles.Float, CultureInfo.InvariantCulture, out var high)
+                || ends.Where((end, i) => !double.TryParse(end.Box.Text.Trim(), NumberStyles.Float,
+                    CultureInfo.InvariantCulture, out at[i]) || !double.IsFinite(at[i])).Any())
             {
                 app.Announce("Not a number.");
                 return;
             }
             dialog.Close();
+            for (var i = 0; i < ends.Count; i++)
+                // By what the box said, which is rounded: a box left alone sends nothing.
+                if (ends[i].Box.Text.Trim() != Number(ends[i].Was))
+                    SendAndGo(new SetSetting(modulation, ends[i].Setting, new NumberChange(at[i])));
             if (low != link.Minimum)
                 SendAndGo(new SetRest(modulation, 1, (float)low));
             if (high != link.Maximum)
