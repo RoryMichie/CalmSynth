@@ -408,6 +408,24 @@ fn fixed_per_voice(spec: &dyn ModuleSpec) -> bool {
     spec.voicing_is_fixed() && spec.voicing() == Voicing::PerVoice
 }
 
+/// Whether a connection from `from` to `to` would close a loop of what `reaches` holds, a module
+/// to itself among them.
+fn closes(reaches: &BTreeMap<ModuleId, Vec<ModuleId>>, from: ModuleId, to: ModuleId) -> bool {
+    let mut seen = BTreeSet::from([to]);
+    let mut pending = vec![to];
+    while let Some(module) = pending.pop() {
+        if module == from {
+            return true;
+        }
+        for &after in reaches.get(&module).into_iter().flatten() {
+            if seen.insert(after) {
+                pending.push(after);
+            }
+        }
+    }
+    false
+}
+
 /// Where a bypassed module's sound goes past it: its first sound input and its first sound output,
 /// or nothing for a module without both.
 fn bypass_ports(spec: &dyn ModuleSpec) -> Option<(usize, usize)> {
@@ -1619,28 +1637,7 @@ impl Document {
         }
         // What reaches what without a delay, so far: a connection out of a stack that would
         // close a loop is delayed, as one made by the player is.
-        let mut reaches: BTreeMap<ModuleId, Vec<ModuleId>> = BTreeMap::new();
-        for c in made.connections.values().filter(|c| !c.delayed) {
-            reaches.entry(c.from.module).or_default().push(c.to.module);
-        }
-        for governing in made.governings.values().filter(|governing| !governing.delayed) {
-            reaches.entry(governing.from).or_default().push(governing.to);
-        }
-        let closes = |reaches: &BTreeMap<ModuleId, Vec<ModuleId>>, from: ModuleId, to: ModuleId| {
-            let mut seen = BTreeSet::from([to]);
-            let mut pending = vec![to];
-            while let Some(module) = pending.pop() {
-                if module == from {
-                    return true;
-                }
-                for &after in reaches.get(&module).into_iter().flatten() {
-                    if seen.insert(after) {
-                        pending.push(after);
-                    }
-                }
-            }
-            false
-        };
+        let mut reaches = made.undelayed();
         for (id, c) in outward {
             let stacking = stacker(owner[&c.from.module]);
             let count = stacking.count;
@@ -1722,6 +1719,18 @@ impl Document {
         Some(made)
     }
 
+    /// What each module reaches without a delay, by a connection or by governing it.
+    fn undelayed(&self) -> BTreeMap<ModuleId, Vec<ModuleId>> {
+        let mut reaches: BTreeMap<ModuleId, Vec<ModuleId>> = BTreeMap::new();
+        for c in self.connections.values().filter(|c| !c.delayed) {
+            reaches.entry(c.from.module).or_default().push(c.to.module);
+        }
+        for governing in self.governings.values().filter(|governing| !governing.delayed) {
+            reaches.entry(governing.from).or_default().push(governing.to);
+        }
+        reaches
+    }
+
     /// The hidden copies of each module stacked ([`Document::with_stacks`]), each with the
     /// module it is a copy of: where a rest of the module set while playing is sent besides.
     pub fn copies(&self) -> Vec<(ModuleId, ModuleId)> {
@@ -1745,7 +1754,7 @@ impl Document {
     /// members in an order in which each follows what feeds it. The chain's inputs and outputs are
     /// its members' that are not partials; each connection to or from a member that is played is
     /// made to or from the chain, keeping its number and its side, delayed where it joins the
-    /// chain to itself; the members' rests go with their inputs. A chain is per voice where any
+    /// chain to itself, at once or by way of others; the members' rests go with their inputs. A chain is per voice where any
     /// member is, and in the group of its first member; a connection of partials between two
     /// groups, or delayed, is not played. It is named by its first member's number with the
     /// second highest bit set, and its generation is worked out from what makes it, so the
@@ -1919,7 +1928,11 @@ impl Document {
             let port = if output { chain.output_of(member, end.port)? } else { chain.input_of(member, end.port)? };
             Some(hidden.port(port))
         };
-        for (id, _, connection) in &played {
+        // Those into a chain last, so that where a path leaves a chain and comes back to it,
+        // through other modules or other chains, it is the way back in that is delayed.
+        let mut reaches = made.undelayed();
+        let (into, others): (Vec<_>, Vec<_>) = played.iter().partition(|(_, _, c)| is_member(c.to.module));
+        for (id, _, connection) in others.into_iter().chain(into) {
             let (from_member, to_member) = (is_member(connection.from.module), is_member(connection.to.module));
             if !from_member && !to_member {
                 continue;
@@ -1931,8 +1944,11 @@ impl Document {
             let from = if from_member { end_of(connection.from, true) } else { Some(connection.from) };
             let to = if to_member { end_of(connection.to, false) } else { Some(connection.to) };
             let (Some(from), Some(to)) = (from, to) else { continue };
-            let delayed = connection.delayed || from.module == to.module;
-            made.connections.insert(*id, Connection { from, to, delayed, ..*connection });
+            let delayed = connection.delayed || (to_member && closes(&reaches, from.module, to.module));
+            if !delayed {
+                reaches.entry(from.module).or_default().push(to.module);
+            }
+            made.connections.insert(id, Connection { from, to, delayed, ..connection });
         }
         Some(made)
     }

@@ -855,6 +855,40 @@ fn the_follower_reads_a_sine_s_level_and_where_it_is() {
 }
 
 #[test]
+fn a_follower_modulating_the_chains_it_hears_closes_its_loop_a_delay_late() {
+    // Two chains, a saw through a level and a follower of that level: each follower modulates
+    // either its own chain's level, or the other's, and so the other its own.
+    for crossed in [false, true] {
+        let mut patch = Document::new();
+        let output = patch.output();
+        let chains: Vec<_> = (0..2)
+            .map(|_| {
+                let source = patch.add(Harmonics::of(HarmonicShape::Saw, 20));
+                let level = patch.add(calmsynth_engine::modules::Level::default());
+                let renderer = patch.add(Render::default());
+                let follower = patch.add(PartialFollower::default());
+                patch.connect(source.port(0), level.port(0)).unwrap();
+                patch.connect(level.port(0), renderer.port(Render::PARTIALS)).unwrap();
+                patch.connect(level.port(0), follower.port(0)).unwrap();
+                patch.connect(renderer.port(0), output.port(0)).unwrap();
+                (level, follower)
+            })
+            .collect();
+        for at in 0..2 {
+            let heard = chains[if crossed { 1 - at } else { at }].1;
+            patch.modulate(heard.port(PartialFollower::LEVEL), chains[at].0.port(2), 0.0, -12.0).unwrap();
+        }
+        let played = [pressed(0, 45)];
+        let whole = render(&patch, CONFIG, &[6000], &played);
+        assert!(level(&whole.left[3000..], 110.0) > 0.05);
+        let cut = render(&patch, CONFIG, &[33; 100], &played);
+        assert_same_bits(&whole.left[..3300], &cut.left[..3300]);
+        let [left, _] = render_one_sample_at_a_time(&patch, CONFIG, 6000, &played);
+        assert_same_bits(&whole.left, &left);
+    }
+}
+
+#[test]
 fn an_imprint_gives_the_first_list_the_second_s_levels() {
     for (flatten, a_level) in [(0.0, 1.0), (1.0, 0.25)] {
         let mut patch = Document::new();
