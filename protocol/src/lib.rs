@@ -9,7 +9,7 @@
 use serde::{Deserialize, Serialize};
 
 /// The protocol's version. A controller and a plugin that differ in it say so and go no further.
-pub const PROTOCOL: u32 = 63;
+pub const PROTOCOL: u32 = 64;
 
 /// How a resampled table is brought to full scale.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
@@ -313,6 +313,10 @@ pub struct Module {
     /// every other module. A metamodule has a meta output. Since version 58.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub governs: Option<String>,
+    /// Of an autostack, the chain its stack is played as, in words, "filter1 x3 into drive1";
+    /// left out for every other module. Since version 64.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub chain: Option<String>,
     pub inputs: Vec<Input>,
     pub outputs: Vec<Output>,
     pub settings: Vec<Setting>,

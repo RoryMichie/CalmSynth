@@ -10,6 +10,9 @@ internal enum Part
     Output,
     Input,
     Setting,
+    /// <summary>The chain an autostack's stack is played as, as the plugin
+    /// words it: to be read, not changed.</summary>
+    Chain,
     /// <summary>A category of a module's ports and settings, named by the
     /// module, "operator 3", with them inside it.</summary>
     Category,

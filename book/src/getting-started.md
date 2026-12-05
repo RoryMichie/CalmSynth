@@ -246,6 +246,8 @@ An effect is duplicated differently, because two copies side by side would only 
 
 If you want many copies of one effect in a row, use its autostack setting instead. Every effect has it, at the end of its settings. Type a number from 1 to 64, and the module is played that many times in a row. Each one works on the sound of the one before. It is still one module in the tree, with one set of inputs and settings, and its line says how many there are: "filter1 (x8)". The module's minimixer and bypass work on the whole row.
 
+An autostack metamodule, which stacks the modules it applies to, has a line after its mode that says the chain they come to, such as "chain filter1 x3 into drive1 into gain1 x3". "x3" means three copies one after another, and a bracket means the modules inside take turns. Copies said to be "side by side" do not hear each other, and the line says whether they are added, averaged, or only the first is heard.
+
 F2 renames a module.
 
 ## 2.4. Patch files

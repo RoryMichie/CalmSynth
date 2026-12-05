@@ -13,7 +13,7 @@ protocol/PROTOCOL.md is the specification of what passes between a plugin instan
 
 ## 2. Version
 
-The version is `calmsynth_protocol::PROTOCOL`, 63. A controller that finds a different version in a hello says so and closes the connection; a client of another version is refused. Every change to a message's shape is a new version and a new fixture. PROTOCOL.md's opening paragraph lists what each version added.
+The version is `calmsynth_protocol::PROTOCOL`, 64. A controller that finds a different version in a hello says so and closes the connection; a client of another version is refused. Every change to a message's shape is a new version and a new fixture. PROTOCOL.md's opening paragraph lists what each version added.
 
 ## 3. The two sides
 

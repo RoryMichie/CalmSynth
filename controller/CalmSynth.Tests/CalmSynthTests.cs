@@ -3456,6 +3456,23 @@ public sealed partial class PatchTreeTests
         }
     }
 
+    /// <summary>An autostack's chain, as the plugin words it, is a line
+    /// after its mode.</summary>
+    [Fact]
+    public void AnAutostacksChainIsReadAfterItsMode()
+    {
+        var stack = new Module(9, "stack1", "autostack", "", false, false, Voicing.Global, true, [], [],
+            [new Setting("mode", new ChoiceValue(0, ["serial"]))],
+            Governs: "stacking", Chain: "gain1 x3 into filter1");
+        var (ui, _) = Start(stack);
+        using var _ui = ui;
+        ui.Type("stack1");
+        ui.Press("right");
+        ui.Expect("mode serial");
+        ui.Press("down");
+        ui.Expect("chain gain1 x3 into filter1");
+    }
+
     [Fact]
     public void ControlLSplitsAPointAndGoesToTheNewOne()
     {

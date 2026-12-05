@@ -210,6 +210,7 @@ fn message(
                     calmsynth_engine::Governs::Part { .. } => "mid side".to_string(),
                     calmsynth_engine::Governs::Stack => "stacking".to_string(),
                 }),
+                chain: document.stack_chain(id),
                 muted: document.muted(id),
                 soloed: document.soloed(id),
                 silenced: silenced.contains(&id),

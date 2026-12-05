@@ -1,5 +1,9 @@
 //! The patch document: modules, and the connections between them.
 
+mod stack_chain;
+mod stacking;
+
+use self::stacking::Stacking;
 use std::collections::{BTreeMap, BTreeSet};
 use std::fmt;
 use std::sync::Arc;
@@ -1424,123 +1428,11 @@ impl Document {
     /// given. Not stacked: a module bypassed, and one the first autostack that applies to it
     /// leaves at one copy.
     pub fn with_stacks(&self) -> Option<Document> {
-        use crate::grouped::{Factors, Mode, Outward, SUM, Sum, main_ports, may_stack};
-        // For each module stacked, the autostack that stacks it: the first made that applies.
-        let mut owner: BTreeMap<ModuleId, ModuleId> = BTreeMap::new();
-        for governing in self.governings.values() {
-            let (Some(from), Some(to)) = (self.modules.get(&governing.from), self.modules.get(&governing.to)) else {
-                continue;
-            };
-            if from.spec.as_stacker().is_some_and(|stacker| stacker.count > 1)
-                && may_stack(&*to.spec)
-                && !self.bypassed(governing.to)
-            {
-                owner.entry(governing.to).or_insert(governing.from);
-            }
-        }
-        if owner.is_empty() {
-            return None;
-        }
+        use crate::grouped::{Factors, Mode, Outward, SUM, Sum};
+        let plan = self.stacking()?;
+        let Stacking { owner, played, ports, place, row, .. } = &plan;
         let stacker = |stack: ModuleId| self.modules[&stack].spec.as_stacker().expect("found as one above");
-        let played = self.connections_played();
-        let settled = self.voice_groups();
-        let governed: BTreeSet<ModuleId> = owner.keys().copied().collect();
-        // The modulations copied with a stack: each whose every connection out goes to a module
-        // of the one stack, another such modulation among them, and that hears a module of it,
-        // straight or through another.
-        let modulations: Vec<ModuleId> =
-            self.modules.iter().filter(|(_, placed)| placed.spec.is_modulation()).map(|(&id, _)| id).collect();
-        loop {
-            let mut grew = false;
-            for &id in &modulations {
-                if owner.contains_key(&id) {
-                    continue;
-                }
-                let mut stacks = played
-                    .iter()
-                    .filter(|(_, _, c)| c.from.module == id)
-                    .map(|(_, _, c)| owner.get(&c.to.module).copied());
-                let Some(Some(first)) = stacks.next() else { continue };
-                if stacks.all(|stack| stack == Some(first)) {
-                    owner.insert(id, first);
-                    grew = true;
-                }
-            }
-            if !grew {
-                break;
-            }
-        }
-        let mut hearing = governed.clone();
-        loop {
-            let before = hearing.len();
-            for (_, _, c) in &played {
-                let stack = owner.get(&c.to.module);
-                if stack.is_some() && stack == owner.get(&c.from.module) && hearing.contains(&c.from.module) {
-                    hearing.insert(c.to.module);
-                }
-            }
-            if hearing.len() == before {
-                break;
-            }
-        }
-        owner.retain(|id, _| hearing.contains(id));
         let count_of = |id: ModuleId| stacker(owner[&id]).count;
-
-        // The runs: modules stacked together, joined first sound output to first sound input.
-        let ports: BTreeMap<ModuleId, (Option<usize>, Option<usize>)> =
-            governed.iter().map(|&id| (id, main_ports(&*self.modules[&id].spec))).collect();
-        let joins = |c: &Connection| {
-            governed.contains(&c.from.module)
-                && governed.contains(&c.to.module)
-                && owner[&c.from.module] == owner[&c.to.module]
-                && c.from.module != c.to.module
-                && !c.delayed
-                && ports[&c.from.module].1 == Some(c.from.port)
-                && ports[&c.to.module].0 == Some(c.to.port)
-                && settled.get(&c.from.module) == settled.get(&c.to.module)
-                && self.modules[&c.from.module].flow == self.modules[&c.to.module].flow
-        };
-        let mut next: BTreeMap<ModuleId, ModuleId> = BTreeMap::new();
-        let mut joined: BTreeSet<ModuleId> = BTreeSet::new();
-        for (_, _, c) in &played {
-            if joins(c) && !next.contains_key(&c.from.module) && !joined.contains(&c.to.module) {
-                next.insert(c.from.module, c.to.module);
-                joined.insert(c.to.module);
-            }
-        }
-        // Each module's place in its run, which a function's `m` is; and the row it is in, by
-        // the row's first and last modules.
-        let mut place: BTreeMap<ModuleId, usize> = BTreeMap::new();
-        let mut row: BTreeMap<ModuleId, (ModuleId, ModuleId)> = BTreeMap::new();
-        for &start in governed.iter().filter(|id| !joined.contains(id)) {
-            let mut run = vec![start];
-            while let Some(&after) = next.get(run.last().expect("a run has a first")) {
-                if run.contains(&after) {
-                    break;
-                }
-                run.push(after);
-            }
-            for (m, &id) in run.iter().enumerate() {
-                place.insert(id, m);
-            }
-            let whole = |id: ModuleId| ports[&id].0.is_some() && ports[&id].1.is_some();
-            match stacker(owner[&start]).mode {
-                Mode::Serial => {
-                    for &id in run.iter().filter(|&&id| whole(id)) {
-                        row.insert(id, (id, id));
-                    }
-                }
-                Mode::Alternating => {
-                    let (first, last) = (run[0], run[run.len() - 1]);
-                    if ports[&first].0.is_some() && ports[&last].1.is_some() {
-                        for &id in &run {
-                            row.insert(id, (first, last));
-                        }
-                    }
-                }
-                Mode::Parallel | Mode::ParallelMean => {}
-            }
-        }
 
         let mut made = self.clone();
         made.connections.retain(|_, c| !owner.contains_key(&c.from.module) && !owner.contains_key(&c.to.module));
@@ -1590,7 +1482,7 @@ impl Document {
         // The connections within a stack and into one; those out of one are kept for after.
         let mut factors: BTreeMap<ModuleId, Vec<f32>> = BTreeMap::new();
         let mut outward: Vec<(ConnectionId, Connection)> = Vec::new();
-        for (id, _, c) in &played {
+        for (id, _, c) in played {
             let (from_stack, to_stack) = (owner.get(&c.from.module).copied(), owner.get(&c.to.module).copied());
             if from_stack.is_none() && to_stack.is_none() {
                 continue;
@@ -1612,7 +1504,7 @@ impl Document {
                 continue;
             }
             // A row's first input for sound hears what is not of the row at its first copy.
-            let entry = row.contains_key(&c.to.module) && ports[&c.to.module].0 == Some(c.to.port);
+            let entry = plan.is_entry(c.to.module, c.to.port);
             let one_row = row.contains_key(&c.from.module) && row.get(&c.from.module) == row.get(&c.to.module);
             if from_stack.is_some() && from_stack == to_stack && (!entry || one_row) {
                 for k in 0..count_of(c.to.module) {
@@ -1698,7 +1590,7 @@ impl Document {
                     sum.port(0)
                 }
             };
-            let entry = row.contains_key(&c.to.module) && ports[&c.to.module].0 == Some(c.to.port);
+            let entry = plan.is_entry(c.to.module, c.to.port);
             let copies = if entry || !owner.contains_key(&c.to.module) { 1 } else { count_of(c.to.module) };
             for k in 0..copies {
                 let to = c.to.module.copied(k).port(c.to.port);

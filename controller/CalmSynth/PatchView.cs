@@ -1392,6 +1392,9 @@ internal sealed partial class PatchView(
                 node.Setting = setting.Name;
                 node.Said = setting.Value is WholeValue said ? Spoken(said) : null;
                 Under(setting.Category).Add(node);
+                // What an autostack's stack comes to, after how it plays it.
+                if (setting.Name == "mode" && module.Chain is { } chain)
+                    Under(setting.Category).Add(Node($"m{module.Id}chain", Part.Chain, module.Id, $"chain {chain}"));
             }
             root.Children.AddRange(categories);
             // The meta ports are last, after the minimixer (Rory, 29 November

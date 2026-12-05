@@ -54,6 +54,7 @@ And over random patches, built of the kinds whose interplay the engine most need
 * randomize.rs: Randomize outside a flow, pins, the check, and undoing (docs/engine/randomize.md, section 8).
 * clipboard.rs: a module copied to a file and pasted, with what moves it.
 * grafting.rs: inserting from another patch.
+* stack_chain.rs: what an autostack says its stack comes to.
 * granular.rs: the granular oscillator and the granulator, and the pitch spread quantized.
 * halves.rs: modules of two halves against the reference, in any blocks and among shards.
 * hologram.rs: the hologram kit: a note the same each time and in any blocks, in stereo; keys and seeds apart, and every key at one place with no seconds for each; a pitch asked for heard there with a harmonic of it; the ground an input, and what it adds much the same at another speed; key tracking moving the speed; as loud at another engine rate; and the composition settings, each another piece where it is set and the seed's own as they rest. The piece itself is tested in dsp/src/hologram.rs.
