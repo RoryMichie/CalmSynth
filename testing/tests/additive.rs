@@ -1134,6 +1134,20 @@ mod resynthesis {
     }
 
     #[test]
+    fn a_noise_density_past_what_the_list_holds_plays_what_fits() {
+        // 40 bands in half of 1024 partials hold 12 each: 13 and 16 play as 12.
+        let audio = recording(&[(300.0, 0.4, 0.4)], &[(300.0, 0.4, 0.4)]);
+        let played = |density: i64| {
+            let (patch, _) = patch(Arc::clone(&audio), &[("noise density", SettingChange::Whole(density))]);
+            render(&patch, CONFIG, &[24_000], &[pressed(0, 60)]).left
+        };
+        let twelve = played(12);
+        for density in [13, 16] {
+            assert_same_bits(&twelve, &played(density));
+        }
+    }
+
+    #[test]
     fn noise_comes_back_as_noise_at_its_power() {
         // White noise, two seconds: played back, its power within 1.5 dB, and as much in each
         // hertz from 1 to 2 kHz as from 4 to 8 kHz, within a factor of two.

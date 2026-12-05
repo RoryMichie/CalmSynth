@@ -759,9 +759,16 @@ pub(super) struct Made {
     pub rate: f64,
 }
 
-/// The partials of noise a player has: none for bins, which hold their noise.
+/// The noise partials a player has for each band, as set where half the list has room for so many
+/// in every band, and otherwise as many as it has room for, at least one.
+fn noise_density(set: usize, capacity: usize) -> usize {
+    if set == 0 { 0 } else { set.min(capacity / 2 / NOISE_BANDS).max(1) }
+}
+
+/// The partials of noise a player has: none for bins, which hold their noise. Never more than half
+/// the list, and no band past the last.
 fn noise_partials(bins: bool, density: usize, capacity: usize) -> usize {
-    if bins { 0 } else { (NOISE_BANDS * density).min(capacity / 2) }
+    if bins { 0 } else { (NOISE_BANDS * noise_density(density, capacity)).min(capacity / 2) }
 }
 
 impl Player {
@@ -798,7 +805,7 @@ impl Player {
             attack: made.attack,
             rate: made.rate,
             noise: vec![Wanderer::default(); noise].into_boxed_slice(),
-            density: if noise > 0 { made.noise_density.min(noise / NOISE_BANDS).max(1) } else { 0 },
+            density: if noise > 0 { noise_density(made.noise_density, capacity) } else { 0 },
             draws: 0,
             phases: vec![0.0; capacity].into_boxed_slice(),
             cycles: vec![0.0; capacity].into_boxed_slice(),

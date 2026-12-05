@@ -955,7 +955,7 @@ static ABOUT: &[About] = &[
             ),
             (
                 "noise density",
-                "How many partials play the noise in each of the 40 critical bands. Each one wanders through its band, so together they sound like noise. About 4 to 8 sounds like noise to the ear. Fewer sounds grainy and shimmering, and 0 leaves the noise out. They use their own slots at the top of the render's partials, 40 times this number. Because they are partials, a filter, the magnet, or a morph works on the noise too.",
+                "How many partials play the noise in each of the 40 critical bands. Each one wanders through its band, so together they sound like noise. About 4 to 8 sounds like noise to the ear. Fewer sounds grainy and shimmering, and 0 leaves the noise out. They use their own slots at the top of the render's partials, 40 times this number. Those slots are at most half the list, so with 1024 partials, anything above 12 plays as 12. Because they are partials, a filter, the magnet, or a morph works on the noise too.",
             ),
             (
                 "model",
@@ -1017,7 +1017,7 @@ static ABOUT: &[About] = &[
             ),
             (
                 "noise density",
-                "How many partials play the noise in each of the 40 critical bands. Each one wanders through its band, so together they sound like noise. About 4 to 8 sounds like noise to the ear. Fewer sounds grainy and shimmering, and 0 leaves the noise out. They use their own slots at the top of the render's partials, 40 times this number.",
+                "How many partials play the noise in each of the 40 critical bands. Each one wanders through its band, so together they sound like noise. About 4 to 8 sounds like noise to the ear. Fewer sounds grainy and shimmering, and 0 leaves the noise out. They use their own slots at the top of the render's partials, 40 times this number. Those slots are at most half the list, so with 1024 partials, anything above 12 plays as 12.",
             ),
             (
                 "floor",
