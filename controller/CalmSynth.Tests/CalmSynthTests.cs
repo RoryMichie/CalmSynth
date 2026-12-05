@@ -3399,7 +3399,7 @@ public sealed partial class PatchTreeTests
             File.WriteAllText(copy.Path, """{"calmsynth": 14, "copied": "osc 1"}""");
             link.Heard.Enqueue(new LinkEvent.Replied(1, new Reply(1, 1, null, null)));
             ui.Wait(50);
-            ui.Expect("Cut osc 1.");
+            ui.Expect("Cut");
             Assert.Equal(copy.Path, Assert.Single(clipboard.Paths));
             ui.Press("ctrl+v");
             ui.Expect("That is osc 1, which is cut.");
@@ -3414,6 +3414,39 @@ public sealed partial class PatchTreeTests
             Assert.Equal(copy.Path, paste.Path);
             Assert.IsType<Before>(paste.Place);
             Assert.Null(paste.Remove);
+        }
+        finally
+        {
+            clipboard.Clear();
+            if (folder is not null)
+                Directory.Delete(folder, true);
+        }
+    }
+
+    /// <summary>A module with no input for sound, copied and pasted on
+    /// itself, is duplicated, and so is the duplicate pasted on.</summary>
+    [Fact]
+    public void AModuleWithNoSoundInPastedOnItselfIsDuplicated()
+    {
+        var clipboard = Lightspeed.Files.FileClipboard.Shared;
+        string? folder = null;
+        try
+        {
+            clipboard.Clear();
+            var (ui, link) = Start();
+            using var _ui = ui;
+            ui.Press("ctrl+c");
+            var copy = Assert.IsType<CopyModule>(Assert.Single(link.Sent));
+            folder = Path.GetDirectoryName(copy.Path)!;
+            File.WriteAllText(copy.Path, """{"calmsynth": 14, "copied": "osc 1"}""");
+            link.Heard.Enqueue(new LinkEvent.Replied(1, new Reply(1, 1, null, null)));
+            ui.Wait(50);
+            ui.Expect("Copy");
+            ui.Press("ctrl+v");
+            Assert.Equal(new Duplicate(1), link.Sent[^1]);
+            link.Heard.Enqueue(new LinkEvent.Replied(1, new Reply(2, 2, null, 99)));
+            ui.Wait(50);
+            ui.Expect("Paste");
         }
         finally
         {

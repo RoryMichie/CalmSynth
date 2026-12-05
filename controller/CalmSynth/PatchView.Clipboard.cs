@@ -22,17 +22,28 @@ internal sealed partial class PatchView
     /// <summary>How long a copied module's file is kept.</summary>
     private static readonly TimeSpan ClipKept = TimeSpan.FromDays(7);
 
-    /// <summary>What has been cut and not yet pasted: a module, with its
-    /// file, or a connection, by its line's key. It lapses when the file
-    /// clipboard changes, whatever was put there being newer.</summary>
+    /// <summary>What was copied, or cut and not yet pasted: a module, with
+    /// its file, or a connection cut, by its line's key. It lapses when the
+    /// file clipboard changes, whatever was put there being newer.</summary>
     private sealed record Held(
-        PatchView Source, IReadOnlyList<string> Clipboard, uint? Module, string? Connection, string Name);
+        PatchView Source, IReadOnlyList<string> Clipboard, uint? Module, string? Connection, string Name, bool IsCut)
+    {
+        /// <summary>Of a module copied: it and the duplicates pasting it on
+        /// itself has made, each of them itself to the next paste.</summary>
+        public HashSet<uint> Selves { get; } = Module is { } copied ? [copied] : [];
+    }
 
-    private static readonly ConditionalWeakTable<FileClipboard, Held> Cuts = [];
+    private static readonly ConditionalWeakTable<FileClipboard, Held> Holding = [];
 
-    private Held? Cut => Cuts.TryGetValue(Clipboard, out var held) && ReferenceEquals(held.Clipboard, Clipboard.Paths)
+    private Held? Current => Holding.TryGetValue(Clipboard, out var held) && ReferenceEquals(held.Clipboard, Clipboard.Paths)
         ? held
         : null;
+
+    private Held? Cut => Current is { IsCut: true } held ? held : null;
+
+    /// <summary>A paste until its reply, and, where it duplicates, what was
+    /// copied.</summary>
+    private (ulong Request, Held? Duplicating)? _pasting;
 
     /// <summary>A copy or cut until its file is written.</summary>
     private (ulong Request, string Path, Module Module, bool Cut)? _copying;
@@ -47,8 +58,8 @@ internal sealed partial class PatchView
         var verb = cut ? "cut" : "copy";
         if (cut && node is { Part: Part.Connection, Link: not null } && !IsMeta(node))
         {
-            Cuts.AddOrUpdate(Clipboard, new Held(this, Clipboard.Paths, null, node.Key, "connection"));
-            app.Announce("Cut connection.");
+            Holding.AddOrUpdate(Clipboard, new Held(this, Clipboard.Paths, null, node.Key, "connection", true));
+            app.Announce("Cut");
             return;
         }
         if (node.Part == Part.Connection || ModuleOf(node) is not { } module)
@@ -102,11 +113,8 @@ internal sealed partial class PatchView
             return false;
         _copying = null;
         Clipboard.SetCopy([path]);
-        if (cut)
-            Cuts.AddOrUpdate(Clipboard, new Held(this, Clipboard.Paths, module.Id, null, module.Name));
-        else
-            Cuts.Remove(Clipboard);
-        app.Announce($"{(cut ? "Cut" : "Copied")} {module.Name}.");
+        Holding.AddOrUpdate(Clipboard, new Held(this, Clipboard.Paths, module.Id, null, module.Name, cut));
+        app.Announce(cut ? "Cut" : "Copy");
         return true;
     }
 
@@ -119,9 +127,23 @@ internal sealed partial class PatchView
         _pastingCut = null;
         if (reply.Error is not null)
             return;
-        Cuts.Remove(Clipboard);
+        Holding.Remove(Clipboard);
         if (removeAfter && cut.Module is { } module)
             cut.Source.Send(new RemoveModule(module));
+    }
+
+    /// <summary>A paste answered: said, once it is done. One that only moves
+    /// is said as its patch comes (SendSaying).</summary>
+    private void Pasted(Reply reply)
+    {
+        if (_pasting is not var (request, duplicating) || reply.Id != request)
+            return;
+        _pasting = null;
+        if (reply.Error is not null)
+            return;
+        if (reply.Made is { } made)
+            duplicating?.Selves.Add(made);
+        app.Announce("Paste");
     }
 
     private void PasteHere()
@@ -148,14 +170,17 @@ internal sealed partial class PatchView
         }
         if (!_nodes.TryGetValue(key, out var from))
         {
-            Cuts.Remove(Clipboard);
+            Holding.Remove(Clipboard);
             app.Announce("The cut connection has gone.");
             return;
         }
         var before = _requests;
         FinishMove(from, node);
-        if (_requests != before)
-            _pastingCut = (_requests, cut, false);
+        if (_requests == before)
+            return;
+        _pastingCut = (_requests, cut, false);
+        if (_removing?.Request == _requests)
+            _removing = (_requests, "Paste");
     }
 
     private static bool IsCopiedModule(string path)
@@ -178,7 +203,9 @@ internal sealed partial class PatchView
     /// <summary>A copied module pasted where the cursor is: into a
     /// connection, before an input or an output's connections, and on a
     /// module before its first input for sound in use, or else beside
-    /// it.</summary>
+    /// it; but one with no such input pasted on itself is duplicated, with
+    /// modulations of its own (Rory, 6 December 2026), where beside itself
+    /// the two would be summed into its one.</summary>
     private void PasteModule(string path)
     {
         if (Cursor is not { } node)
@@ -203,6 +230,14 @@ internal sealed partial class PatchView
             app.Announce(why);
             return;
         }
+        if (place is Beside && node.Part != Part.Connection
+            && Current is { IsCut: false, Module: not null } copy && copy.Clipboard[0] == path
+            && copy.Source.InstanceName == InstanceName && copy.Selves.Contains(module!.Id))
+        {
+            if (SendAndGo(new Duplicate(module.Id)))
+                _pasting = (_requests, copy);
+            return;
+        }
         var cut = Cut is { Module: not null } held && held.Clipboard[0] == path ? held : null;
         var here = cut is not null && cut.Source.InstanceName == InstanceName;
         if (here)
@@ -224,7 +259,7 @@ internal sealed partial class PatchView
                          || place is Before into && _patch!.Modules.First(m => m.Id == into.Module) is var target
                          && target.Inputs[(int)into.Port].Audio))
             {
-                if (SendSaying(new MoveModule(moving.Id, place), $"Moved {moving.Name}."))
+                if (SendSaying(new MoveModule(moving.Id, place), "Paste"))
                     _pastingCut = (_requests, cut!, false);
                 return;
             }
@@ -236,6 +271,7 @@ internal sealed partial class PatchView
             : null;
         if (!SendAndGo(new Paste(path, place, here ? cut!.Module : null)))
             return;
+        _pasting = (_requests, null);
         if (cut is not null)
             _pastingCut = (_requests, cut, !here);
         if (parameter is { } to)

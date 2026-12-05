@@ -804,6 +804,7 @@ internal sealed partial class PatchView(
                         _nudged[key] = sent with { Revision = reply.Revision };
                 }
         CutPasted(reply);
+        Pasted(reply);
         if (reply.Error is { } error)
         {
             _copying = null;
