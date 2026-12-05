@@ -3456,6 +3456,52 @@ public sealed partial class PatchTreeTests
         }
     }
 
+    /// <summary>What makes sound is pasted on beside it, whatever inputs for
+    /// sound it has: itself duplicated, another's file pasted beside; only
+    /// from such an input's own line is it pasted into it.</summary>
+    [Fact]
+    public void PastingOnAMakerGoesBesideItAndOnItsInputIntoIt()
+    {
+        var clipboard = Lightspeed.Files.FileClipboard.Shared;
+        string? folder = null;
+        try
+        {
+            clipboard.Clear();
+            var maker = new Module(9, "waves9", "wavetable oscillator", "", false, false, Voicing.Global, true,
+                [new Input("copy FM", false, true, 0, "", 0, true, Combines.Adds, Takes: "wavetable")], [], [],
+                MakesSound: true);
+            var (ui, link) = Start(maker);
+            using var _ui = ui;
+            ui.Type("waves9");
+            ui.Press("ctrl+c");
+            var copy = Assert.IsType<CopyModule>(Assert.Single(link.Sent));
+            folder = Path.GetDirectoryName(copy.Path)!;
+            File.WriteAllText(copy.Path, """{"calmsynth": 14, "copied": "waves9"}""");
+            link.Heard.Enqueue(new LinkEvent.Replied(1, new Reply(1, 1, null, null)));
+            ui.Wait(50);
+            ui.Press("ctrl+v");
+            Assert.Equal(new Duplicate(9), link.Sent[^1]);
+            link.Heard.Enqueue(new LinkEvent.Replied(1, new Reply(2, 2, null, 99)));
+            ui.Wait(50);
+            // Put on the clipboard again, it is a file like any other's.
+            clipboard.SetCopy([copy.Path]);
+            ui.Press("ctrl+v");
+            Assert.IsType<Beside>(Assert.IsType<Paste>(link.Sent[^1]).Place);
+            link.Heard.Enqueue(new LinkEvent.Replied(1, new Reply(3, 3, null, 100)));
+            ui.Wait(50);
+            ui.Press("right");
+            ui.Press("right");
+            ui.Press("ctrl+v");
+            Assert.IsType<Before>(Assert.IsType<Paste>(link.Sent[^1]).Place);
+        }
+        finally
+        {
+            clipboard.Clear();
+            if (folder is not null)
+                Directory.Delete(folder, true);
+        }
+    }
+
     /// <summary>An autostack's chain, as the plugin words it, is a line
     /// after its mode.</summary>
     [Fact]

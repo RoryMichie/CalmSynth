@@ -178,7 +178,9 @@ public sealed record Module(
     // What it governs where it is a metamodule, "time" for a time multiplier.
     [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] string? Governs = null,
     // Of an autostack, the chain its stack is played as, in words.
-    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] string? Chain = null);
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] string? Chain = null,
+    // An oscillator, a kit, or an exciter, which makes sound rather than works on it.
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)] bool MakesSound = false);
 
 /// <summary>A control as its flow shows it outside (docs/engine/flows.md):
 /// its label, its categories outermost first, what it carries, its
@@ -911,7 +913,7 @@ public sealed partial class ProtocolJsonContext : JsonSerializerContext
 public static class Framing
 {
     /// <summary>The protocol's version.</summary>
-    public const uint Version = 64;
+    public const uint Version = 65;
 
     /// <summary>The longest frame either side sends: a sample's audio goes
     /// in one.</summary>

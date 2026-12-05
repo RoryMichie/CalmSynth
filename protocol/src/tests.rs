@@ -70,6 +70,7 @@ fn sample_patch() -> Patch {
                 pinned: false,
                 governs: None,
                 chain: None,
+                makes_sound: false,
                 flow: None,
                 face: None,
                 inputs: vec![input("audio", true, Combines::Adds)],
@@ -92,6 +93,7 @@ fn sample_patch() -> Patch {
                 pinned: false,
                 governs: None,
                 chain: None,
+                makes_sound: false,
                 flow: None,
                 face: None,
                 inputs: vec![
@@ -178,6 +180,7 @@ fn sample_patch() -> Patch {
                 pinned: false,
                 governs: None,
                 chain: None,
+                makes_sound: false,
                 flow: None,
                 face: None,
                 inputs: vec![input("pitch", false, Combines::Adds)],
@@ -251,6 +254,7 @@ fn sample_patch() -> Patch {
                 pinned: false,
                 governs: None,
                 chain: None,
+                makes_sound: false,
                 flow: None,
                 face: None,
                 inputs: vec![],
@@ -282,6 +286,7 @@ fn sample_patch() -> Patch {
                 pinned: false,
                 governs: None,
                 chain: None,
+                makes_sound: false,
                 flow: Some(3),
                 face: Some(Face {
                     label: "shape".into(),
@@ -318,6 +323,7 @@ fn sample_patch() -> Patch {
                 pinned: false,
                 governs: None,
                 chain: None,
+                makes_sound: false,
                 flow: Some(3),
                 face: Some(Face {
                     label: "drive".into(),
@@ -354,6 +360,7 @@ fn sample_patch() -> Patch {
                 flow: None,
                 face: None,
                 chain: None,
+                makes_sound: false,
                 inputs: vec![Input {
                     stereo: false,
                     rest: 1.0,

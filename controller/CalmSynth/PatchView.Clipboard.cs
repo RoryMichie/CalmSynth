@@ -202,16 +202,18 @@ internal sealed partial class PatchView
 
     /// <summary>A copied module pasted where the cursor is: into a
     /// connection, before an input or an output's connections, and on a
-    /// module before its first input for sound in use, or else beside
-    /// it; but one with no such input pasted on itself is duplicated, with
-    /// modulations of its own (Rory, 6 December 2026), where beside itself
-    /// the two would be summed into its one.</summary>
+    /// module before its first input for sound in use, or else, and always
+    /// on one that makes sound, beside it; but one so pasted on itself is
+    /// duplicated, with modulations of its own (Rory, 6 December 2026),
+    /// where beside itself the two would be summed into its one.</summary>
     private void PasteModule(string path)
     {
         if (Cursor is not { } node)
             return;
         var module = ModuleOf(node);
-        var sound = module?.Inputs.Select((input, port) => (input, port))
+        // What makes sound takes none in on its own line: its inputs for
+        // sound are pasted into from their own lines.
+        var sound = module is { MakesSound: true } ? null : module?.Inputs.Select((input, port) => (input, port))
             .Where(pair => pair.input.Audio && pair.input.Used).Select(pair => (int?)pair.port).FirstOrDefault();
         (Place? place, var why) = node switch
         {

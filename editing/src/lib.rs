@@ -211,6 +211,7 @@ fn message(
                     calmsynth_engine::Governs::Stack => "stacking".to_string(),
                 }),
                 chain: document.stack_chain(id),
+                makes_sound: calmsynth_engine::minimixer::makes_sound(spec.name()),
                 muted: document.muted(id),
                 soloed: document.soloed(id),
                 silenced: silenced.contains(&id),

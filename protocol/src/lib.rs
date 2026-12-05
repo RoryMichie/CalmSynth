@@ -9,7 +9,7 @@
 use serde::{Deserialize, Serialize};
 
 /// The protocol's version. A controller and a plugin that differ in it say so and go no further.
-pub const PROTOCOL: u32 = 64;
+pub const PROTOCOL: u32 = 65;
 
 /// How a resampled table is brought to full scale.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
@@ -317,6 +317,11 @@ pub struct Module {
     /// left out for every other module. Since version 64.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub chain: Option<String>,
+    /// Whether it makes sound rather than works on it, an oscillator, a kit, or an exciter,
+    /// whose inputs for sound are a way back into it: a controller pastes on one beside it.
+    /// Left out for every other module. Since version 65.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub makes_sound: bool,
     pub inputs: Vec<Input>,
     pub outputs: Vec<Output>,
     pub settings: Vec<Setting>,
