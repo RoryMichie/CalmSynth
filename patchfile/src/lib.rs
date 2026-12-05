@@ -146,6 +146,10 @@ pub struct SavedPatch {
     /// before macros were kept, and in one saved where there is no host.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub macros: Vec<SavedMacro>,
+    /// Of a file holding a copied module (docs/controller/dialogs.md, section 4.1), the name of
+    /// that module; absent in a patch.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub copied: Option<String>,
 }
 
 impl SavedPatch {
@@ -655,6 +659,7 @@ pub fn save(document: &Document, name: Option<&str>) -> SavedPatch {
         })
         .collect();
     SavedPatch {
+        copied: None,
         calmsynth: FORMAT,
         name: name.map(str::to_string),
         author: None,

@@ -1138,14 +1138,17 @@ public sealed partial class PatchTreeTests
     }
 
     [Fact]
-    public void CtrlCDuplicatesTheModuleThePlayerIsIn()
+    public void CtrlCCopiesTheModuleThePlayerIsInToAFile()
     {
         var (ui, link) = Start();
         using var _ui = ui;
         // From a part of osc 1 as from osc 1 itself.
         ui.Press("right");
         ui.Press("ctrl+c");
-        Assert.Equal(new Duplicate(1), Assert.Single(link.Sent));
+        var copy = Assert.IsType<CopyModule>(Assert.Single(link.Sent));
+        Assert.Equal(1u, copy.Module);
+        Assert.EndsWith(".calmsynth", copy.Path);
+        Directory.Delete(Path.GetDirectoryName(copy.Path)!, recursive: true);
     }
 
     [Fact]
@@ -1576,7 +1579,7 @@ public sealed partial class PatchTreeTests
         ui.Press("ctrl+r");
         ui.Expect("Can only replace a module.");
         ui.Press("ctrl+c");
-        ui.Expect("Can only duplicate a module.");
+        ui.Expect("Can only copy a module.");
         // The output: always there.
         ui.Press("left");
         ui.Press("left");
@@ -1586,7 +1589,7 @@ public sealed partial class PatchTreeTests
         ui.Press("ctrl+r");
         ui.Expect("The output can't be replaced.");
         ui.Press("ctrl+c");
-        ui.Expect("The output can't be duplicated.");
+        ui.Expect("The output can't be copied.");
         Assert.Empty(link.Sent);
         // Its one audio input: before it, it can.
         ui.Press("ctrl+b");
@@ -3374,6 +3377,49 @@ public sealed partial class PatchTreeTests
         {
             clipboard.Clear();
             Directory.Delete(folder, true);
+        }
+    }
+
+    /// <summary>Ctrl+X writes the module to a file that goes onto the file
+    /// clipboard; pasted into the sound of its own instance it is moved, and
+    /// pasted again, the cut over, the file is pasted as a copy.</summary>
+    [Fact]
+    public void ACutModuleIsMovedWhereItIsPastedAndThenPastesAsACopy()
+    {
+        var clipboard = Lightspeed.Files.FileClipboard.Shared;
+        string? folder = null;
+        try
+        {
+            clipboard.Clear();
+            var (ui, link) = Start();
+            using var _ui = ui;
+            ui.Press("ctrl+x");
+            var copy = Assert.IsType<CopyModule>(Assert.Single(link.Sent));
+            folder = Path.GetDirectoryName(copy.Path)!;
+            File.WriteAllText(copy.Path, """{"calmsynth": 14, "copied": "osc 1"}""");
+            link.Heard.Enqueue(new LinkEvent.Replied(1, new Reply(1, 1, null, null)));
+            ui.Wait(50);
+            ui.Expect("Cut osc 1.");
+            Assert.Equal(copy.Path, Assert.Single(clipboard.Paths));
+            ui.Press("ctrl+v");
+            ui.Expect("That is osc 1, which is cut.");
+            ui.Press("end");
+            ui.Press("ctrl+v");
+            var move = Assert.IsType<MoveModule>(link.Sent[^1]);
+            Assert.Equal(1u, move.Module);
+            link.Heard.Enqueue(new LinkEvent.Replied(1, new Reply(2, 2, null, null)));
+            ui.Wait(50);
+            ui.Press("ctrl+v");
+            var paste = Assert.IsType<Paste>(link.Sent[^1]);
+            Assert.Equal(copy.Path, paste.Path);
+            Assert.IsType<Before>(paste.Place);
+            Assert.Null(paste.Remove);
+        }
+        finally
+        {
+            clipboard.Clear();
+            if (folder is not null)
+                Directory.Delete(folder, true);
         }
     }
 

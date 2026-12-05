@@ -1,0 +1,13 @@
+{
+  "type": "request",
+  "id": 36,
+  "command": {
+    "kind": "paste",
+    "path": "C:\\Clips\\filter1.calmsynth",
+    "place": {
+      "kind": "between",
+      "connection": 2
+    },
+    "remove": 4
+  }
+}

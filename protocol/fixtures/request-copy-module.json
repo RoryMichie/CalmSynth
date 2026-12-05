@@ -1,0 +1,9 @@
+{
+  "type": "request",
+  "id": 35,
+  "command": {
+    "kind": "copy_module",
+    "module": 4,
+    "path": "C:\\Clips\\filter1.calmsynth"
+  }
+}

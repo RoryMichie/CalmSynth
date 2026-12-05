@@ -4,9 +4,11 @@
 
 #![forbid(unsafe_code)]
 
+mod clipboard;
 mod graft;
 mod tables;
 
+pub use clipboard::{copied, copy_module, paste};
 pub use graft::{Graft, Grafted, graft, graft_into};
 pub mod clip;
 pub mod flows;
@@ -508,6 +510,15 @@ fn edit_saying_waiting(
             *document = trial;
             Ok(Edited { said: said.into_iter().collect(), ..Edited::default() })
         }
+        Command::Paste { path, place, remove } => {
+            let mut trial = document.clone();
+            let pasted = clipboard::paste(&mut trial, &read_saved(&path)?, insert_at(place))?;
+            if let Some(cut) = remove {
+                gestures::remove_module(&mut trial, ModuleId::from_number(cut)).map_err(|e| e.to_string())?;
+            }
+            *document = trial;
+            Ok(Edited { made: pasted.made.first().copied(), said: pasted.said, ..Edited::default() })
+        }
         Command::LoadPatch { path } => {
             let saved = read_saved(&path)?;
             *document = calmsynth_patchfile::load(&saved)?;
@@ -837,6 +848,8 @@ fn edit_waiting(
         Command::ReadTable { .. } => Err("a table is read, not changed".into()),
         Command::SaveTable { .. } => Err("a table is saved elsewhere".into()),
         Command::SaveCode { .. } => Err("code is saved elsewhere".into()),
+        Command::CopyModule { module: id, path } => clipboard::copy_module(document, module(id), &path).map(|()| None),
+        command @ Command::Paste { .. } => edit_saying(document, command, surroundings).map(|edited| edited.made),
         // Loaded where what it says is not wanted; edit_saying says it.
         Command::LoadCode { module: id, path, library } => {
             let text = std::fs::read_to_string(&path).map_err(|error| format!("could not read the file: {error}"))?;

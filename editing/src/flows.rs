@@ -186,7 +186,7 @@ pub fn replace_with_flow(document: &mut Document, path: &str, module: ModuleId) 
 }
 
 /// Joins a flow just inserted free where `place` says, by its sound in and out controls.
-fn join_flow(document: &mut Document, flow: ModuleId, place: Insert) -> Result<(), String> {
+pub(crate) fn join_flow(document: &mut Document, flow: ModuleId, place: Insert) -> Result<(), String> {
     if place == Insert::Free {
         return Ok(());
     }

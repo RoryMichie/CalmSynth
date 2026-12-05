@@ -221,6 +221,10 @@ impl Session for FileSession {
                 calmsynth_editing::save_code(&self.document, calmsynth_engine::ModuleId::from_number(module), &path)?;
                 return Ok(None);
             }
+            Command::CopyModule { module, path } => {
+                calmsynth_editing::copy_module(&self.document, calmsynth_engine::ModuleId::from_number(module), &path)?;
+                return Ok(None);
+            }
             command @ Command::LoadPatch { .. } => {
                 // The file's author and description come with its patch; the name stays, as an instance's does.
                 let mut edited = self.document.clone();

@@ -52,6 +52,7 @@ And over random patches, built of the kinds whose interplay the engine most need
 * code.rs: the code module, compiled as it is added, code refused in its own words, filters and oscillators as their equations to the bit, variables renamed and moved carrying their connections and rests, saved and loaded, oversampled as the oversampler is; a pitch in semitones read in hz following the keys, a level in dB read as a gain, units refused and conversions listed, an output's range, the inspector's statistics of a square and their reset, an array as a filter of its values, channels together, and the spectrum: the sound a window late, a steep low pass, its names and refusals, its channel, bands, a spectral chorus, and rand.
 * flows.rs: flows, their controls, and the morph (docs/engine/flows.md, section 7).
 * randomize.rs: Randomize outside a flow, pins, the check, and undoing (docs/engine/randomize.md, section 8).
+* clipboard.rs: a module copied to a file and pasted, with what moves it.
 * grafting.rs: inserting from another patch.
 * granular.rs: the granular oscillator and the granulator, and the pitch spread quantized.
 * halves.rs: modules of two halves against the reference, in any blocks and among shards.

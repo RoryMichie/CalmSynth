@@ -222,7 +222,8 @@ Each command is in Lightspeed's command palette, category "Patch", most with a k
 
 * Insert between Ctrl+T, Insert before Ctrl+B, Insert beside Ctrl+E, Insert free Ctrl+F (docs/controller/dialogs.md, sections 1 to 4). Insert before on a meta in makes a new metamodule that applies to the module, and on a meta out a new module the metamodule applies to, in the module's flow (Rory, 29 November 2026); only a kind from the list, "Only a new module goes on a meta port." for modules from a patch. Insert between on a meta connection: "Can't insert into a meta connection."
 * Replace Ctrl+R (dialogs, section 5).
-* Duplicate Ctrl+C: a copy of the module under the cursor, or the module of the part it is on, with its settings and connections, each to or from the same module as the original's (docs/engine/graph.md, section 7); the cursor goes to the copy, as after an insert. An effect, a module that works on sound, is copied before itself: what came into its first sound input goes into the copy's, and the copy's first sound output into the original's, so the sound goes through both. Named as the original with the next free number, "VA2" from "VA1", or "Bass 2" from "Bass". On a connection, "Can only duplicate a module."; on a core module, "The output can't be duplicated."
+* Copy Ctrl+C and Cut Ctrl+X (dialogs, section 4.1).
+* Duplicate, palette only: a copy of the module under the cursor, or the module of the part it is on, with its settings and connections, each to or from the same module as the original's (docs/engine/graph.md, section 7); the cursor goes to the copy, as after an insert. An effect, a module that works on sound, is copied before itself: what came into its first sound input goes into the copy's, and the copy's first sound output into the original's, so the sound goes through both. Named as the original with the next free number, "VA2" from "VA1", or "Bass 2" from "Bass". On a connection, "Can only duplicate a module."; on a core module, "The output can't be duplicated."
 * Rename F2, the module under the cursor; Rename instance F3, which names the instance in its patch, so the name is saved with it.
 * Save patch Ctrl+S, Open patch Ctrl+O, Initialize Ctrl+N, Next patch Ctrl+Right bracket, Previous patch Ctrl+Left bracket (dialogs, section 7).
 * Render patch Ctrl+Shift+R (dialogs, section 9).
@@ -237,7 +238,7 @@ Each command is in Lightspeed's command palette, category "Patch", most with a k
 * Mute F5, Solo F6, Bypass F7, Unmute all Shift+F5, Unsolo all Shift+F6, Unbypass all Shift+F7 (section 8.6).
 * Instance information Ctrl+I (section 9).
 * Safety Alt+L: the limiter's warnings, the limiter, the level tone, and what it caught (docs/controller/dialogs.md, section 13).
-* Paste file Ctrl+V: the file on Lightspeed's file clipboard where the cursor is (dialogs, Paste file).
+* Paste Ctrl+V: a copied or cut module, or the file on Lightspeed's file clipboard, where the cursor is (dialogs, section 4.1 and Paste file).
 * Describe Alt+Space.
 * Show description Alt+Shift+Space.
 * Here: the palette, whichever way it is opened (Ctrl+Shift+P, an Alt tap, the Applications key, Shift+F10), lists the commands about the module under the cursor first in All, and in a list of their own, Here (Lightspeed's `Command.Here`): Edit on a table or a kit, Load code and Save code on a code module, Repair objects on a kit, Split point and Remove point on a point, Copy octave to all in an octave of a custom scale, Import MIDI clip on a polyphonic sequencer, Import DX7 sysex on a classic FM kit or a DX7 LFO, and the tutorial's Next, Skip, Hints, and Close while one is open.

@@ -352,6 +352,18 @@ impl Editing {
                 read: None,
             };
         }
+        if let protocol::Command::CopyModule { module, path } = &request.command {
+            let error = calmsynth_editing::copy_module(&self.document, ModuleId::from_number(*module), path).err();
+            return protocol::Reply {
+                id: request.id,
+                revision: self.revision,
+                error,
+                made: None,
+                table: None,
+                said: Vec::new(),
+                read: None,
+            };
+        }
         if let protocol::Command::SaveTable { module, path } = &request.command {
             let error = calmsynth_editing::save_table(&self.document, ModuleId::from_number(*module), path).err();
             return protocol::Reply {

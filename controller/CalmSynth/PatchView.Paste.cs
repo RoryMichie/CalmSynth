@@ -3,7 +3,7 @@ using Srui;
 
 namespace Lightspeed.CalmSynth;
 
-/// <summary>Ctrl+V: the file on Lightspeed's file clipboard, copied in an
+/// <summary>Ctrl+V on anything but a copied module: the file on Lightspeed's file clipboard, copied in an
 /// explorer tab, put where the cursor is: a wavetable, a filter or shaper
 /// table, or a recording imported into one; a sample; a MIDI clip; a .ccm
 /// file into a code module; and,

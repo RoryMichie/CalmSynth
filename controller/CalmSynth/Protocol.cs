@@ -489,6 +489,8 @@ public sealed record Meta(uint Module) : Place;
 [JsonDerivedType(typeof(SaveTable), "save_table")]
 [JsonDerivedType(typeof(LoadCode), "load_code")]
 [JsonDerivedType(typeof(SaveCode), "save_code")]
+[JsonDerivedType(typeof(CopyModule), "copy_module")]
+[JsonDerivedType(typeof(Paste), "paste")]
 [JsonDerivedType(typeof(LoadSample), "load_sample")]
 [JsonDerivedType(typeof(SupplySample), "supply_sample")]
 [JsonDerivedType(typeof(SetCombines), "set_combines")]
@@ -735,6 +737,18 @@ public sealed record LoadCode(
     string Path,
     [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] IReadOnlyList<CodeFile>? Library = null) : Command;
 
+/// <summary>Writes a module to a file as it is, with what moves it, to be
+/// pasted or shared.</summary>
+public sealed record CopyModule(uint Module, string Path) : Command;
+
+/// <summary>Adds the module of a file CopyModule wrote, joined where the
+/// place says; Remove, a module cut from this patch, goes in the same
+/// edit.</summary>
+public sealed record Paste(
+    string Path,
+    Place Place,
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] uint? Remove = null) : Command;
+
 /// <summary>Writes a code module to a .ccm file.</summary>
 public sealed record SaveCode(uint Module, string Path) : Command;
 
@@ -895,7 +909,7 @@ public sealed partial class ProtocolJsonContext : JsonSerializerContext
 public static class Framing
 {
     /// <summary>The protocol's version.</summary>
-    public const uint Version = 62;
+    public const uint Version = 63;
 
     /// <summary>The longest frame either side sends: a sample's audio goes
     /// in one.</summary>

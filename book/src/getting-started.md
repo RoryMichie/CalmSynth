@@ -228,11 +228,19 @@ Everything you bring in from a patch is remembered at the end of the list, under
 
 Your saved and inserted flows come after these, under My flows.
 
-### 2.3.2. Replacing, duplicating and renaming
+### 2.3.2. Replacing, copying and renaming
 
 Ctrl+R replaces the module under the cursor with a different kind. The module keeps its name, and it keeps every connection that the new kind has a port for. The list has the same two buttons as the insert list, so you can also replace a module with modules from another patch, or with a flow.
 
-Ctrl+C duplicates a module. The copy has the same settings and the same connections to and from other modules, modulations included.
+Ctrl+C copies a module and Ctrl+X cuts it. Ctrl+V pastes it where the cursor is: into a connection, before an input or an output's connections, or, on a module, before its sound input. On a module with no sound input in use, such as an oscillator, it goes beside. To duplicate a module, press Ctrl+C and then Ctrl+V without moving.
+
+A copy keeps its settings and what modulates it. In the same patch it shares the same modulators, such as an LFO; pasted into another instance, it brings them with it. Where its sound goes is decided by where you paste it.
+
+A cut module stays where it is until you paste it. Pasting it elsewhere in the sound moves it, as a move drop does. You can also cut a connection, and paste its end onto an output or an input.
+
+A copied or cut module is a patch file on Lightspeed's file clipboard. Paste it in an explorer tab to keep it or share it, and copy that file there to paste it into CalmSynth later.
+
+The command palette also has Duplicate. The copy has the same settings and the same connections to and from other modules, modulations included.
 
 An effect is duplicated differently, because two copies side by side would only play the sound twice. An effect is any module that works on sound, such as a filter or a distortion. Its copy goes before it. The sound now goes through the copy first, and then through the original. The copy still gets its own copies of the modulations.
 

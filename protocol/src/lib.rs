@@ -9,7 +9,7 @@
 use serde::{Deserialize, Serialize};
 
 /// The protocol's version. A controller and a plugin that differ in it say so and go no further.
-pub const PROTOCOL: u32 = 62;
+pub const PROTOCOL: u32 = 63;
 
 /// How a resampled table is brought to full scale.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
@@ -1221,6 +1221,23 @@ pub enum Command {
     /// Writes the patch to a file, in calmsynth-patchfile's format, wavetables and all.
     SavePatch {
         path: String,
+    },
+    /// Writes a module to a file as it is, with what moves it, as a patch file that says which
+    /// module it is (`copied`): to be pasted, or shared; nothing in the patch changes. Since
+    /// version 63.
+    CopyModule {
+        module: u32,
+        path: String,
+    },
+    /// Adds the module of a file `copy_module` wrote, joined where `place` says; what moved it
+    /// moves the new one, the same module here where one is alike, and otherwise brought with
+    /// it. `remove`, of a module cut from this patch, is deleted once the new one is in, all one
+    /// edit. The reply's `made` is the new module. Since version 63.
+    Paste {
+        path: String,
+        place: Place,
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        remove: Option<u32>,
     },
     /// Replaces the patch with one read from a file. The instance keeps its name.
     LoadPatch {

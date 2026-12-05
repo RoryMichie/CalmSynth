@@ -36,6 +36,8 @@ pub enum Graft {
 pub struct Grafted {
     pub made: Vec<ModuleId>,
     pub said: Vec<String>,
+    /// Where each module of the other patch that was added is here, modulations too.
+    pub(crate) added: BTreeMap<ModuleId, ModuleId>,
 }
 
 /// The first input of a module for sound that it listens to.
@@ -422,7 +424,7 @@ pub fn graft_into(
             gestures::remove_module(document, module).map_err(word)?;
         }
     }
-    Ok(Grafted { made, said })
+    Ok(Grafted { made, said, added: here })
 }
 
 /// The outputs the ends give the sound on from, as [`gestures::onward`] has each.

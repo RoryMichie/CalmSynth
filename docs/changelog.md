@@ -4,6 +4,7 @@ What each release brought, for the players who test it. A release's heading is i
 
 ## 1. Since Alpha1
 
+* **Copy, cut, and paste** modules with Ctrl+C, Ctrl+X, and Ctrl+V, within a patch, between instances, or as files to share. Duplicate, which Ctrl+C was, is in the command palette.
 * **DSP code** can be inserted into a path of sound and bypassed: its inputs have a "takes sound" switch, on for x. Patches from before have it on for the first input that can take sound. A patch saved now is format 14, which Alpha1 does not read.
 * **Spectral echo and spectral dispersion** can follow one another: each hears the partials in both halves of the list the other gives.
 * **Fixed:** Replace, swapping, moving, duplicating, Insert Beside, and inserting from a patch connected only a band splitter's first band; every band now goes on, as with Insert Before. A splitter given more bands connects them where its top band goes, and can be given fewer without disconnecting bands that go where the new top does.

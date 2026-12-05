@@ -803,8 +803,10 @@ internal sealed partial class PatchView(
                     else
                         _nudged[key] = sent with { Revision = reply.Revision };
                 }
+        CutPasted(reply);
         if (reply.Error is { } error)
         {
+            _copying = null;
             _landing = null;
             _nudged.Clear();
             _asking = null;
@@ -820,6 +822,9 @@ internal sealed partial class PatchView(
         else if (reply.Id == _saving)
         {
             app.Announce("Saved.");
+        }
+        else if (CopyReplied(reply))
+        {
         }
         else if (_codeSaving is var (codeSaving, codeName) && reply.Id == codeSaving)
         {
@@ -3471,7 +3476,6 @@ internal sealed partial class PatchView(
         {
             Name = "Duplicate",
             Category = "Patch",
-            Binding = KeyCombo.WithCtrl(Key.Char('c')),
             Execute = () =>
             {
                 if (Cursor is not { } node)
@@ -3644,11 +3648,19 @@ internal sealed partial class PatchView(
         });
         commands.Add(new Lightspeed.Core.Command
         {
-            Name = "Paste file",
+            Name = "Paste",
             Category = "Patch",
             Binding = KeyCombo.WithCtrl(Key.Char('v')),
-            Execute = PasteFile,
+            Execute = PasteHere,
         });
+        foreach (var (name, key, cut) in new[] { ("Copy", 'c', false), ("Cut", 'x', true) })
+            commands.Add(new Lightspeed.Core.Command
+            {
+                Name = name,
+                Category = "Patch",
+                Binding = KeyCombo.WithCtrl(Key.Char(key)),
+                Execute = () => CopyHere(cut),
+            });
         commands.Add(new Lightspeed.Core.Command
         {
             Name = "Render patch",

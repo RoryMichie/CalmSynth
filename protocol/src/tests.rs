@@ -1058,6 +1058,21 @@ fn requests() {
         ),
     );
     check(
+        "request-copy-module",
+        request(35, Command::CopyModule { module: 4, path: r"C:\Clips\filter1.calmsynth".into() }),
+    );
+    check(
+        "request-paste",
+        request(
+            36,
+            Command::Paste {
+                path: r"C:\Clips\filter1.calmsynth".into(),
+                place: Place::Between { connection: 2 },
+                remove: Some(4),
+            },
+        ),
+    );
+    check(
         "request-save-code",
         request(23, Command::SaveCode { module: 4, path: "C:\\Users\\Rory\\Code\\saw.ccm".into() }),
     );
