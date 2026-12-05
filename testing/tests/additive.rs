@@ -2563,3 +2563,36 @@ mod live_resynthesis {
         }
     }
 }
+
+#[test]
+fn a_spectral_echo_and_dispersion_in_either_order_hear_both_halves_of_each_other() {
+    use calmsynth_engine::modules::{OtherSpectralDelay, SpectralDelay};
+    // A sine held for 0.1 s, dispersed by 0.2 s and echoed once after 0.3 s: heard at 0.2 and
+    // at 0.5 s, whichever comes first in the chain.
+    for echo_first in [false, true] {
+        let (disperse, echo): (Arc<dyn ModuleSpec>, Arc<dyn ModuleSpec>) =
+            (Arc::new(OtherSpectralDelay::default()), Arc::new(SpectralDelay::default()));
+        let between = if echo_first { vec![echo, disperse] } else { vec![disperse, echo] };
+        let (mut patch, ids) = through(Harmonics::of(HarmonicShape::Sine, 1), between);
+        let (disperse, echo) = if echo_first { (ids[1], ids[0]) } else { (ids[0], ids[1]) };
+        for (port, value) in [(OtherSpectralDelay::TIME, 0.2), (OtherSpectralDelay::SLOPE, 0.0)] {
+            patch.set_rest(disperse.port(port), value).unwrap();
+        }
+        for (port, value) in
+            [(SpectralDelay::TIME, 0.3), (SpectralDelay::TILT, 0.0), (SpectralDelay::FEEDBACK, 0.0), (SpectralDelay::MIX, 1.0)]
+        {
+            patch.set_rest(echo.port(port), value).unwrap();
+        }
+        let played = [pressed(0, 57), Event { at: 4800, played: Played::Released { key: 57 } }];
+        let whole = render(&patch, CONFIG, &[33_600], &played);
+        let at = |from: usize| level(&whole.left[from..from + 2400], 220.0);
+        let (before, delayed, between, echoed) = (at(1200), at(10_800), at(18_000), at(25_200));
+        assert!(
+            before < 1e-3 && (delayed - 1.0).abs() < 0.02 && between < 1e-3 && (echoed - 1.0).abs() < 0.02,
+            "echo first {echo_first}: {before} {delayed} {between} {echoed}"
+        );
+        let [left, _] = render_one_sample_at_a_time(&patch, CONFIG, 33_600, &played);
+        assert_same_bits(&whole.left, &left);
+    }
+}
+

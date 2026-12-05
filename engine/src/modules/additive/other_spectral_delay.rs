@@ -10,7 +10,8 @@
 //! time(f) = max(0, time + slope * bent(log2(f / pivot))),   bent(d) = sign(d) |d|^curve
 //! ```
 //!
-//! held to the longest. Each slot of the first half of the list is kept frame by frame and given
+//! held to the longest. What comes in is taken into half the list's slots, from either half of it
+//! (folded.rs). Each slot of the first half of the list is kept frame by frame and given
 //! again in the second half, slot for slot, from as many frames back as its time is: a partial's
 //! frequency, level, pan, number, and phase as they were. The time is worked out from the
 //! frequency of what the slot gives, smoothed over 10 ms: as a resynthesis steers each bin's
@@ -65,6 +66,8 @@ use crate::document::EditError;
 use crate::module::{Combines, EngineConfig, Input, Module, ModuleSpec, Numbering, Output, Signal, Voicing};
 use crate::partials::{Context, FRAME, List, Partial, Unit, alone, alone_memory};
 use crate::settings::{Setting, SettingChange, SettingValue};
+
+use super::folded::Folded;
 
 /// How far below a partial's level one the gate turns away is held: 180 dB.
 const WHISPER: f32 = 1e-9;
@@ -218,6 +221,8 @@ impl Ring<'_> {
 struct OtherDelayUnit {
     frames: usize,
     half: usize,
+    /// What comes in, taken into half its slots.
+    given: Folded,
     transients: bool,
     echoed: bool,
     dry_at_time: bool,
@@ -329,6 +334,7 @@ impl ModuleSpec for OtherSpectralDelay {
         Some(Box::new(OtherDelayUnit {
             frames,
             half,
+            given: Folded::new(capacity),
             transients: self.transients,
             echoed: self.echoed,
             dry_at_time: self.dry_at_time,
@@ -350,6 +356,7 @@ impl ModuleSpec for OtherSpectralDelay {
     fn partial_unit_memory(&self, config: &EngineConfig, capacity: usize) -> usize {
         let (frames, half) = (self.frames(config.sample_rate), capacity / 2);
         std::mem::size_of::<OtherDelayUnit>()
+            + Folded::memory(capacity)
             + frames * half * std::mem::size_of::<Kept>()
             + 2 * frames * std::mem::size_of::<f32>()
             + 2 * Line::memory(half)
@@ -368,14 +375,13 @@ impl OtherDelayUnit {
 
 impl Unit for OtherDelayUnit {
     fn frame(&mut self, context: &Context<'_>, out: &mut List) {
-        let heard = context.list();
         let [time, pivot, slope, curve, sensitivity, hold, release] =
             [0, 1, 2, 3, 4, 5, 6].map(|at| context.values[at]);
         let seconds = context.seconds;
         let frames_a_second = 1.0 / seconds;
         let longest = (self.frames - 2) as f32;
         // Once the voice is let go and nothing before still holds it, what comes in is not heard.
-        let given = if context.live { heard.len.min(self.half) } else { 0 };
+        let given = self.given.take(context.list(), context.live);
 
         // The gate, by the flux over the last 5 ms against the levels now.
         if self.transients {
@@ -383,7 +389,7 @@ impl Unit for OtherDelayUnit {
             let share = self.heard[(self.at + self.frames - back) % self.frames];
             let (mut risen, mut total) = (0.0f32, 0.0f32);
             for slot in 0..given {
-                let now = heard.amplitude[slot].abs();
+                let now = self.given.get(slot).amplitude.abs();
                 let then = self.kept(back, slot).amplitude.abs() / share.max(WHISPER);
                 risen += (now - then).max(0.0);
                 total += now;
@@ -406,7 +412,7 @@ impl Unit for OtherDelayUnit {
         let row = self.at * self.half;
         let follow = 1.0 - (-seconds / SMOOTHING).exp();
         for slot in 0..self.half {
-            let p = if slot < given { heard.get(slot) } else { Partial::default() };
+            let p = self.given.get(slot);
             gave |= p.amplitude != 0.0;
             let last = self.kept(1, slot).smooth;
             self.kept[row + slot] = if p.amplitude == 0.0 {
@@ -477,7 +483,7 @@ impl Unit for OtherDelayUnit {
                 }
             } else if slot < given && self.transients {
                 dry_top = slot + 1;
-                let mut p = heard.get(slot);
+                let mut p = self.given.get(slot);
                 p.amplitude *= dry.max(WHISPER);
                 p
             } else {
@@ -500,6 +506,7 @@ impl Unit for OtherDelayUnit {
         if first {
             self.kept.fill(Kept::default());
             self.heard.fill(1.0);
+            self.given.clear();
             self.at = 0;
             self.delayed.clear();
             self.dry.clear();

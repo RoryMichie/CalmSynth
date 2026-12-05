@@ -13,6 +13,7 @@ mod envelopes;
 mod excitable;
 mod filter;
 mod flutter;
+mod folded;
 mod follower;
 mod harmonics;
 mod imprint;

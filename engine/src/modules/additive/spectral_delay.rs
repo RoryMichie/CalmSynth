@@ -6,6 +6,7 @@
 //! time(f) = time * 2^(tilt * log2(f / 1000 Hz)),   held from a frame to the longest
 //! ```
 //!
+//! What comes in is taken into half the list's slots, from either half of it (folded.rs).
 //! The partials pass as they came in the first half of the list, and their echoes follow in the
 //! second, slot for slot, each echo at the frequency, level, and number its partial had when it
 //! was heard, times the mix; so the list keeps half its capacity of partials, and an echo of a
@@ -30,10 +31,10 @@ use crate::module::{Combines, EngineConfig, Input, Module, ModuleSpec, Numbering
 use crate::partials::{Context, FRAME, List, Partial, Unit, alone, alone_memory};
 use crate::settings::{Setting, SettingChange, SettingValue};
 
+use super::folded::{Folded, SILENT};
+
 /// Where the time is as set, in hertz.
 const PIVOT: f32 = 1000.0;
-/// The quietest an echo is heard at.
-const SILENT: f32 = 1e-6;
 
 /// Partials echoed, each after a time of its own.
 #[derive(Clone, Copy, Debug, PartialEq)]
@@ -74,6 +75,8 @@ struct Kept {
 struct DelayUnit {
     frames: usize,
     half: usize,
+    /// What comes in, taken into half its slots.
+    given: Folded,
     /// Frame after frame, each `half` slots; and the partials as they came, with dry at the
     /// time, else none.
     kept: Box<[Kept]>,
@@ -155,6 +158,7 @@ impl ModuleSpec for SpectralDelay {
         Some(Box::new(DelayUnit {
             frames,
             half,
+            given: Folded::new(capacity),
             kept: vec![Kept::default(); frames * half].into_boxed_slice(),
             dry: vec![Kept::default(); if self.dry_at_time { frames * half } else { 0 }].into_boxed_slice(),
             last: vec![0.0; half].into_boxed_slice(),
@@ -166,6 +170,7 @@ impl ModuleSpec for SpectralDelay {
 
     fn partial_unit_memory(&self, config: &EngineConfig, capacity: usize) -> usize {
         std::mem::size_of::<DelayUnit>()
+            + Folded::memory(capacity)
             + if self.dry_at_time { 2 } else { 1 }
                 * self.frames(config.sample_rate)
                 * (capacity / 2)
@@ -182,20 +187,19 @@ impl DelayUnit {
 
 impl Unit for DelayUnit {
     fn frame(&mut self, context: &Context<'_>, out: &mut List) {
-        let heard = context.list();
         let [time, tilt, feedback, mix] = [0, 1, 2, 3].map(|at| context.values[at]);
         let (feedback, mix) = (feedback.clamp(0.0, 0.99), mix.clamp(0.0, 1.0));
         let frames_a_second = 1.0 / context.seconds;
         let longest = (self.frames - 2) as f32;
         // Once the voice is let go and nothing before still holds it, what comes in is not heard.
-        let given = if context.live { heard.len.min(self.half) } else { 0 };
+        let given = self.given.take(context.list(), context.live);
         let at_time = time.max(0.0) * frames_a_second;
         let at_time = if self.dry.is_empty() { None } else { Some(at_time.clamp(0.0, longest)) };
         let mut gave = false;
         let mut top = 0;
         let mut dry_top = 0;
         for slot in 0..self.half {
-            let p = if slot < given { heard.get(slot) } else { Partial::default() };
+            let p = self.given.get(slot);
             // Given is heard: a partial at no level, as envelopes leave one, is nothing.
             gave |= p.amplitude.abs() >= SILENT;
             // The time by the partial's frequency, or where it has none, the last it was given:
@@ -287,6 +291,7 @@ impl Unit for DelayUnit {
         if first {
             self.kept.fill(Kept::default());
             self.dry.fill(Kept::default());
+            self.given.clear();
             self.last.fill(0.0);
             self.at = 0;
             self.sounding = false;
