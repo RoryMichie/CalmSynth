@@ -439,9 +439,9 @@ fn onward(document: &Document, ends: &[ModuleId]) -> Vec<End> {
 /// Each of its outputs takes where the same of those left went, or its last, but an end whose
 /// outputs are one sound in parts goes there from every part.
 fn join(document: &mut Document, end: ModuleId, leaving: &[Connection]) {
-    let (outputs, parts) = document.module(end).map_or((1, None), |spec| {
-        (spec.outputs().len().max(1), spec.gives_parts().then(|| gestures::onward(spec)))
-    });
+    let (outputs, parts) = document
+        .module(end)
+        .map_or((1, None), |spec| (spec.outputs().len().max(1), spec.gives_parts().then(|| gestures::onward(spec))));
     for went in leaving {
         let ports = parts.clone().unwrap_or_else(|| vec![went.from.port.min(outputs - 1)]);
         for port in ports {

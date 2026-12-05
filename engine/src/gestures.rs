@@ -431,9 +431,9 @@ pub fn insert(document: &mut Document, how: Insert, new: Arc<dyn ModuleSpec>) ->
         Insert::Before(end) => {
             let signal = spec(document, end.module)?.inputs()[end.port].signal;
             match signal {
-                Signal::Many(_) => Some(
-                    new.outputs().iter().position(|output| output.signal == signal).ok_or(EditError::Copies)?,
-                ),
+                Signal::Many(_) => {
+                    Some(new.outputs().iter().position(|output| output.signal == signal).ok_or(EditError::Copies)?)
+                }
                 _ => None,
             }
         }
