@@ -98,3 +98,26 @@ fn a_splitter_pasted_gives_every_band_on_and_a_core_module_is_not_copied() {
     let free = gestures::insert(&mut patch, Insert::Free, Arc::new(Oscillator::hertz(2.0))).unwrap();
     assert!(copied(&patch, free, None).is_ok());
 }
+
+#[test]
+fn pasted_on_an_output_every_connection_leaving_it_goes_by_way_of_the_copy() {
+    let (mut patch, filter) = moved();
+    let saved = copied(&patch, filter, None).unwrap();
+    let saw = patch.modules().find(|&(id, _)| patch.name(id) == Some("waves1")).unwrap().0;
+    let output = patch.output();
+    patch.connect(saw.port(0), output.port(0)).unwrap();
+    paste(&mut patch, &saved, Insert::Leaving(saw.port(0))).unwrap();
+    assert_eq!(
+        wiring(&patch),
+        [
+            "filter1:0 master:0",
+            "filter2:0 filter1:0",
+            "filter2:0 master:0",
+            "mod1:0 filter1:1",
+            "mod2:0 filter2:1",
+            "waves1:0 filter2:0",
+            "waves2:0 mod1:0",
+            "waves2:0 mod2:0",
+        ]
+    );
+}
