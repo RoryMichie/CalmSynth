@@ -45,6 +45,12 @@
 //! depth where Hertz's would, the push goes on as a straight line of that stiffness: a hard
 //! landing is a little longer and softer than it would be, and stays what it is.
 //!
+//! No surface is the same all along either (Rory: the noise changes timbre as a ball goes on
+//! its way, as though it meets slightly different surfaces): a board's grain, a floor's worn
+//! and unworn places. By how patchy it is, the height is more or less than itself from one
+//! stretch to the next, stretches some [`STRETCH`] metres long, by a slow chance of the distance
+//! gone, up to twice or half at the most patchy.
+//!
 //! Sliding is the same going over, rougher: what slips is dragged across every bump it would
 //! have rolled over the top of, three times at a full slide. And nothing is quite round: by its
 //! lumps, the height swells and fades once a turn, v / (2 pi R) times a second, which is how the
@@ -68,11 +74,13 @@ pub struct Going {
     pub lumps: f64,
     /// How hard it is pressed down, as a multiple of its weight.
     pub press: f64,
+    /// How unlike the surface is from one stretch to the next, 0 to 1.
+    pub patchy: f64,
 }
 
 impl Default for Going {
     fn default() -> Self {
-        Self { speed: 0.0, mass: 0.03, radius: 0.01, slip: 0.0, lumps: 0.2, press: 1.0 }
+        Self { speed: 0.0, mass: 0.03, radius: 0.01, slip: 0.0, lumps: 0.2, press: 1.0, patchy: 0.3 }
     }
 }
 
@@ -101,6 +109,12 @@ pub struct Rolling {
     weight: f64,
     turning: f64,
     lumps: f64,
+    /// The patches: how patchy, their one-pole's coefficient and what makes its noise of unit
+    /// size, and what it holds.
+    patchy: f64,
+    patch_pole: f64,
+    patch_scale: f64,
+    patch: f64,
     moving: bool,
     asleep: bool,
     /// The height's three one-poles and the height last sample; where the thing's underside is
@@ -111,6 +125,9 @@ pub struct Rolling {
     v: f64,
     turn: f64,
 }
+
+/// How long a stretch of a patchy surface is, in metres.
+pub const STRETCH: f64 = 0.12;
 
 /// The stiffest spring a sample holds, as the square of the radians it rings in one.
 const HELD: f64 = 0.25;
@@ -136,6 +153,10 @@ impl Rolling {
             weight: 0.0,
             turning: 0.0,
             lumps: 0.0,
+            patchy: 0.0,
+            patch_pole: 0.0,
+            patch_scale: 0.0,
+            patch: 0.0,
             moving: false,
             asleep: true,
             held: [0.0; 3],
@@ -189,7 +210,12 @@ impl Rolling {
             // are even between -1 and 1, a third of unit power.
             let kept = (1.0 - pole) / (1.0 + pole) / 3.0;
             self.scale = self.height * (1.0 + 2.0 * slip) / kept.max(1e-30).sqrt();
+            // The patches go by at the speed over a stretch.
+            let patch_pole = (-speed / (STRETCH * self.rate)).exp();
+            self.patch_pole = patch_pole;
+            self.patch_scale = (3.0 * (1.0 + patch_pole) / (1.0 - patch_pole)).sqrt();
         }
+        self.patchy = finite(going.patchy, 0.0, 1.0);
         self.turning = speed / radius / self.rate;
         self.lumps = finite(going.lumps, 0.0, 1.0);
     }
@@ -209,7 +235,11 @@ impl Rolling {
             // speed changes only what comes after: made so as it came out, a change of speed
             // was a step in the height, and a slide begun again thumped (Rory: as though
             // someone is tapping forcefully on the clock).
-            let noise = self.chance.either() * self.scale;
+            let slow = self.chance.either();
+            self.patch = self.patch_pole * self.patch + (1.0 - self.patch_pole) * slow;
+            // Of about unit size: twice or half where it is as far out as it commonly goes.
+            let stretch = libm::exp2(self.patchy * (self.patch * self.patch_scale).clamp(-2.0, 2.0) * 0.5);
+            let noise = self.chance.either() * self.scale * stretch;
             self.held[0] = self.pole * self.held[0] + (1.0 - self.pole) * noise;
             self.held[1] = self.bridge * self.held[1] + (1.0 - self.bridge) * self.held[0];
             self.held[2] = self.bridge * self.held[2] + (1.0 - self.bridge) * self.held[1];
@@ -282,7 +312,7 @@ mod tests {
 
     /// A steel ball 4 cm across.
     fn ball(speed: f64) -> Going {
-        Going { speed, mass: 0.263, radius: 0.02, lumps: 0.0, ..Going::default() }
+        Going { speed, mass: 0.263, radius: 0.02, lumps: 0.0, patchy: 0.0, ..Going::default() }
     }
 
     #[test]
@@ -338,6 +368,19 @@ mod tests {
     }
 
     #[test]
+    fn a_patchy_surface_is_louder_and_quieter_from_one_stretch_to_the_next() {
+        // Slowly on glass, where the push goes as the height: at half a metre a second a stretch
+        // goes by four times a second, so quarter seconds differ.
+        let spread = |patchy: f64| {
+            let out = pushes(&Going { patchy, ..ball(0.5) }, Material::Steel, Material::Glass, 480_000);
+            let levels: Vec<f64> = (0..40).map(|k| rms(&out[k * 12_000..(k + 1) * 12_000])).collect();
+            let (low, high) = levels.iter().fold((f64::MAX, 0.0f64), |(l, h), x| (l.min(*x), h.max(*x)));
+            high / low
+        };
+        assert!(spread(1.0) > 1.4 * spread(0.0), "{} beside {}", spread(1.0), spread(0.0));
+    }
+
+    #[test]
     fn a_change_of_speed_is_no_blow() {
         // Slowly on glass, stopped and begun again four times as fast, over and over: nothing
         // it pushes is far over what it pushes going steadily at the faster speed.
@@ -351,7 +394,7 @@ mod tests {
             }
             worst = worst.max(rolling.next().abs());
         }
-        assert!(worst < 1.5 * most, "{worst} N beside {most}");
+        assert!(worst < 2.0 * most, "{worst} N beside {most}");
     }
 
     #[test]

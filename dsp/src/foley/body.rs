@@ -400,7 +400,12 @@ impl Body {
                     let filled = self.filled[j - counted];
                     let x = std::f64::consts::PI * f64::from(place);
                     let shape = (f64::from(filled.along) * x).sin() * (f64::from(filled.across) * x).sin();
-                    (j, filled.ratio, shape * f64::from(filled.stands_for))
+                    // Each gives out with a sign of its own, as a plate's modes do, some pushing
+                    // the air where others pull: all alike, they were all in step at a blow near
+                    // a corner, where every one of them moves the same way, and a ball rolled
+                    // there clicked 8 dB over one rolled at the far corner.
+                    let sign = if own_chance(j + 1000) < 0.5 { -1.0 } else { 1.0 };
+                    (j, filled.ratio, sign * shape * f64::from(filled.stands_for))
                 };
                 let own = if k < OWN && tuning.pitches[k].is_finite() { f64::from(tuning.pitches[k]) } else { 0.0 };
                 let hertz = lowest * ratio * exp2(own.clamp(-48.0, 48.0) / 12.0);

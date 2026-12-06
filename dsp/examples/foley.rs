@@ -223,7 +223,7 @@ fn clock() -> Vec<[f32; 2]> {
     let pallet = Striker { mass: 0.002, radius: 0.0008, material: Material::Steel.properties() };
     let mut works = Struck::new(RATE, &plate, &Tuning { held: 50.0, level: -14.0, ..Tuning::default() }, pallet);
     let mut slide = Rolling::new(RATE, 9, &Material::Steel.properties(), &Material::Brass.properties());
-    let sliding = Going { mass: 0.005, radius: 0.0008, slip: 1.0, lumps: 0.0, press: 40.0, speed: 0.0 };
+    let sliding = Going { mass: 0.005, radius: 0.0008, slip: 1.0, lumps: 0.0, press: 40.0, speed: 0.0, patchy: 0.0 };
     let even = case.evens_rolling(&slide, &Going { speed: 0.08, ..sliding }) * db(-10.0) as f32;
     let mut ticks = Ticks::new(RATE, 3);
     (ticks.pace, ticks.uneven, ticks.alternate, ticks.speed) = (4.0, 0.05, 0.3, 0.6);
@@ -288,12 +288,12 @@ fn rolling_ball() -> Vec<[f32; 2]> {
 
 /// A ball rolled to and fro across the front on a sheet of `surface`, slower and faster twice
 /// over and then to a stop: from a crawl of 0.15 m/s to 1.3 m/s.
-fn rolled_on(roller: Material, across: f64, surface: Build, held: f64, seed: u64) -> Vec<[f32; 2]> {
-    let tuning = Tuning { held, ..Tuning::default() };
+fn rolled_on(roller: Material, across: f64, surface: Build, held: f64, level: f32, seed: u64) -> Vec<[f32; 2]> {
+    let tuning = Tuning { held, level, ..Tuning::default() };
     let striker = ball(roller, across);
     let mut struck = Struck::new(RATE, &surface, &tuning, striker);
     let mut rolling = Rolling::new(RATE, seed, &roller.properties(), &surface.material.properties());
-    let going = Going { mass: striker.mass, radius: striker.radius, lumps: 0.15, ..Going::default() };
+    let going = Going { mass: striker.mass, radius: striker.radius, lumps: 0.15, patchy: 0.5, ..Going::default() };
     let even = struck.evens_rolling(&rolling, &going);
     let mut stage = Stage::studio(1);
     let mut gone = 0.0;
@@ -308,8 +308,14 @@ fn rolled_on(roller: Material, across: f64, surface: Build, held: f64, seed: u64
                 };
                 rolling.set(&Going { speed, ..going });
                 gone += speed * 16.0 / RATE;
-                // To and fro, a metre and a half each way, at table height.
-                stage.put(0, 45.0 * (std::f64::consts::PI * gone / 1.5).sin(), -20.0, 1.6);
+                // To and fro, a metre and a half each way, at table height; and where it is on
+                // the sheet is where the sheet is pushed, so which of its modes ring changes as
+                // it goes.
+                let across = (std::f64::consts::PI * gone / 1.5).sin();
+                stage.put(0, 45.0 * across, -20.0, 1.6);
+                if n % 256 == 0 {
+                    struck.body.tune(&Tuning { place: (0.5 + 0.42 * across) as f32, ..tuning });
+                }
             }
             stage.hear(&[struck.hear(rolling.next() * even)])
         })
@@ -318,28 +324,28 @@ fn rolled_on(roller: Material, across: f64, surface: Build, held: f64, seed: u64
 
 fn rolling_on_oak() -> Vec<[f32; 2]> {
     let board = Build { shape: Shape::Plate, material: Material::Oak, size: 0.9, thickness: 0.018, modes: 32 };
-    rolled_on(Material::Steel, 0.04, board, 6.0, 61)
+    rolled_on(Material::Steel, 0.04, board, 6.0, 0.0, 61)
 }
 
 fn rolling_on_glass() -> Vec<[f32; 2]> {
     let sheet = Build { shape: Shape::Plate, material: Material::Glass, size: 0.8, thickness: 0.006, modes: 32 };
-    rolled_on(Material::Steel, 0.04, sheet, 8.0, 62)
+    rolled_on(Material::Steel, 0.04, sheet, 8.0, 0.0, 62)
 }
 
 fn rolling_on_concrete() -> Vec<[f32; 2]> {
     let floor = Build { shape: Shape::Plate, material: Material::Concrete, size: 3.0, thickness: 0.15, modes: 32 };
-    rolled_on(Material::Steel, 0.04, floor, 30.0, 63)
+    rolled_on(Material::Steel, 0.04, floor, 30.0, -5.0, 63)
 }
 
 fn rolling_on_steel() -> Vec<[f32; 2]> {
     let sheet = Build { shape: Shape::Plate, material: Material::Steel, size: 1.0, thickness: 0.002, modes: 32 };
-    rolled_on(Material::Steel, 0.04, sheet, 5.0, 64)
+    rolled_on(Material::Steel, 0.04, sheet, 5.0, 0.0, 64)
 }
 
 /// A glass marble 16 mm across on the oak board.
 fn marble_on_oak() -> Vec<[f32; 2]> {
     let board = Build { shape: Shape::Plate, material: Material::Oak, size: 0.9, thickness: 0.018, modes: 32 };
-    rolled_on(Material::Glass, 0.016, board, 6.0, 65)
+    rolled_on(Material::Glass, 0.016, board, 6.0, -3.0, 65)
 }
 
 /// Twigs snapping in a fire: small dry sticks, each a little bar of oak, giving way at random.
