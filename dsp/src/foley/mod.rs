@@ -17,15 +17,25 @@
 //! * [`blow`]: one thing meeting another, by Hertz's law: how long, how hard.
 //! * [`events`]: when blows fall: bouncing to rest, ticking at a pace, crackling at random.
 //! * [`roll`]: one thing going along another, by the roughness between them.
+//! * [`rub`]: one thing dragged along another that grips it: creaks, squeaks, and singing.
+//! * [`motor`]: something turning: its poles, its weight off centre, and its rubbing.
+//! * [`liquid`]: water, by its bubbles.
+//! * [`blast`]: air driven outward at once: a muzzle, a charge, a bullet's shock.
+//! * [`wind`]: air moving: hisses, roars, and whistles.
 //!
 //! Everything is worked a sample at a time, every random draw is from a stream of its own in a
 //! fixed order, and nothing allocates once made; so the same samples come whatever the host's
 //! blocks (docs/principles.md, principles 7 and 8).
 
+pub mod blast;
 pub mod blow;
 pub mod body;
 pub mod events;
+pub mod liquid;
+pub mod motor;
 pub mod roll;
+pub mod rub;
+pub mod wind;
 
 use blow::{Pulses, Striker};
 use body::{Body, Build, Tuning};
@@ -154,16 +164,22 @@ impl Struck {
 
     /// What makes `rolling`'s push on this body even: what its push is to be multiplied by so
     /// that going as `reference` says, at a metre a second where it says no speed, it is as loud
-    /// as [`EVEN`]. Found by rolling a copy of it for half a second and hearing what the body
-    /// would give ([`Body::would_give`]), as a thing that hops is not to be summed up otherwise:
-    /// not for the audio thread. Faster and slower are then as much louder and quieter as they
-    /// are.
+    /// as [`EVEN`]. Faster and slower are then as much louder and quieter as they are. Not for
+    /// the audio thread.
     pub fn evens_rolling(&self, rolling: &Rolling, reference: &Going) -> f32 {
         let mut measured = *rolling;
         let speed = if reference.speed > 1e-3 { reference.speed } else { REFERENCE_SPEED };
         measured.set(&Going { speed, ..*reference });
         measured.forget();
-        let force: Vec<f32> = (0..(0.5 * self.rate) as usize).map(|_| measured.next()).collect();
+        self.evens_push(|| measured.next())
+    }
+
+    /// What makes a push that goes on even: what `push`, newtons a sample, is to be multiplied
+    /// by to be as loud as [`EVEN`] on this body. Found by taking half a second of it and
+    /// hearing what the body would give ([`Body::would_give`]), as a thing that hops or buzzes
+    /// is not to be summed up otherwise: not for the audio thread.
+    pub fn evens_push(&self, mut push: impl FnMut() -> f32) -> f32 {
+        let force: Vec<f32> = (0..(0.5 * self.rate) as usize).map(|_| push()).collect();
         let gives = self.body.would_give(&force);
         if gives > 0.0 && gives.is_finite() { (EVEN / gives) as f32 } else { 0.0 }
     }

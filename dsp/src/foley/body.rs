@@ -254,6 +254,7 @@ pub struct Body {
     /// How fast each mode's surface goes where it is pushed for each unit it is heard at, and
     /// how much a newton second there changes that speed: for what rubs it.
     speeds: [[f32; LANES]; BANK],
+    /// How much a newton for a sample changes its surface's speed there.
     gives: f64,
     /// The knock: what dF/dt is multiplied by, the one-pole it goes through, and the last push.
     knock: f32,
@@ -430,7 +431,10 @@ impl Body {
             }
             self.tuned[lane].set(&cycles, &falls, &drive);
         }
-        self.gives = gives;
+        // What a newton for a sample changes the surface's speed by at once, as the bank
+        // gives it; `gives` is the same for a blow of no length.
+        let _ = gives;
+        self.gives = f64::from(modal::yields(&self.tuned, &self.speeds));
         // The knock, through a one-pole at the corner.
         let knock = if tuning.knock.is_finite() { f64::from(tuning.knock.clamp(0.0, 1.0)) } else { 0.0 };
         let knocks = knock * 3.0 / (8.0 * std::f64::consts::PI * SOUND) * (AIR / p.density);
@@ -532,11 +536,20 @@ impl Body {
         heard * self.gain
     }
 
-    /// How fast its surface goes where it is pushed, in metres a second, as it stands; and how
-    /// much a newton second there changes that, at once: for what rubs it, which must know how
-    /// the surface moves under it before it says how hard it pulls (see [`modal::ahead`]).
+    /// How fast its surface will go where it is pushed, in metres a second, after this sample
+    /// if nothing pushes it; and how much faster for each newton that does: for what rubs it,
+    /// which must know how the surface moves under it before it says how hard it pulls (see
+    /// [`modal::ahead`] and [`modal::yields`]).
     pub fn surface(&self) -> (f64, f64) {
         (f64::from(modal::ahead(&self.state, &self.tuned, &self.speeds)), self.gives)
+    }
+
+    /// How loud it sings when its lowest mode's surface goes at `speed` metres a second where
+    /// it is pushed, as the root of its mean square, of full scale and by its level: about what
+    /// rubbing it at that speed brings it up to, for making a rubbing as loud as anything else.
+    pub fn sings_at(&self, speed: f64) -> f64 {
+        let per = self.speeds[0][0];
+        if per == 0.0 { 0.0 } else { speed.abs() / f64::from(per.abs()) * f64::from(self.gain) / 2f64.sqrt() }
     }
 }
 
