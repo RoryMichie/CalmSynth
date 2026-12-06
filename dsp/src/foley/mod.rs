@@ -22,6 +22,11 @@
 //! * [`liquid`]: water, by its bubbles.
 //! * [`blast`]: air driven outward at once: a muzzle, a charge, a bullet's shock.
 //! * [`wind`]: air moving: hisses, roars, and whistles.
+//! * [`housing`]: the case a machine's parts are in: its panels ringing and its walls in the way.
+//! * [`outdoors`]: what comes back from a place with no walls: the echoes of what stands about.
+//!
+//! The room is the object-based kit's own (calmsynth_dsp::air), a studio to begin with: every
+//! part is a body of its, at a place said from the listener ([`towards`]).
 //!
 //! Everything is worked a sample at a time, every random draw is from a stream of its own in a
 //! fixed order, and nothing allocates once made; so the same samples come whatever the host's
@@ -31,8 +36,10 @@ pub mod blast;
 pub mod blow;
 pub mod body;
 pub mod events;
+pub mod housing;
 pub mod liquid;
 pub mod motor;
+pub mod outdoors;
 pub mod roll;
 pub mod rub;
 pub mod wind;
@@ -69,6 +76,41 @@ impl Chance {
     pub fn either(&mut self) -> f64 {
         2.0 * self.unit() - 1.0
     }
+}
+
+/// How a direction from the listener is said.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Bearings {
+    /// As a compass has it: 0 ahead, 90 to the right, 180 behind, 270 to the left.
+    Compass,
+    /// As the unit circle has it: 0 to the right, 90 ahead, 180 to the left, 270 behind.
+    Circle,
+}
+
+/// Where in the room something `distance` metres from a listener at `listener` is, the
+/// listener facing `facing` radians from north toward east: `azimuth` degrees round by
+/// `bearings`, and `elevation` degrees up. At no distance it is where the listener is, whatever
+/// the direction.
+pub fn towards(
+    listener: [f64; 3],
+    facing: f64,
+    bearings: Bearings,
+    azimuth: f64,
+    elevation: f64,
+    distance: f64,
+) -> [f64; 3] {
+    let finite = |x: f64| if x.is_finite() { x } else { 0.0 };
+    // From ahead toward the right, in radians.
+    let round = match bearings {
+        Bearings::Compass => finite(azimuth),
+        Bearings::Circle => 90.0 - finite(azimuth),
+    }
+    .to_radians()
+        + finite(facing);
+    let up = finite(elevation).clamp(-90.0, 90.0).to_radians();
+    let distance = finite(distance).max(0.0);
+    let along = distance * up.cos();
+    [listener[0] + along * round.sin(), listener[1] + along * round.cos(), listener[2] + distance * up.sin()]
 }
 
 /// The speed an even blow is measured at, in metres a second.
@@ -189,5 +231,25 @@ impl Struck {
     pub fn hear(&mut self, force: f32) -> f32 {
         let push = self.pulses.next() + force;
         self.body.hear(push)
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn ninety_degrees_is_to_the_right_by_the_compass_and_ahead_by_the_circle() {
+        let near = |a: [f64; 3], b: [f64; 3]| a.iter().zip(b).all(|(x, y)| (x - y).abs() < 1e-9);
+        let listener = [2.0, 1.0, 1.2];
+        // Facing north: east is to the right.
+        assert!(near(towards(listener, 0.0, Bearings::Compass, 90.0, 0.0, 5.0), [7.0, 1.0, 1.2]));
+        assert!(near(towards(listener, 0.0, Bearings::Circle, 90.0, 0.0, 5.0), [2.0, 6.0, 1.2]));
+        assert!(near(towards(listener, 0.0, Bearings::Circle, 0.0, 0.0, 5.0), [7.0, 1.0, 1.2]));
+        // At no distance, where the listener is, whatever the direction.
+        assert!(near(towards(listener, 0.0, Bearings::Compass, 90.0, 30.0, 0.0), listener));
+        // Straight up, and facing east, where ahead is east.
+        assert!(near(towards(listener, 0.0, Bearings::Compass, 123.0, 90.0, 2.0), [2.0, 1.0, 3.2]));
+        assert!(near(towards(listener, std::f64::consts::FRAC_PI_2, Bearings::Compass, 0.0, 0.0, 1.0), [3.0, 1.0, 1.2]));
     }
 }
