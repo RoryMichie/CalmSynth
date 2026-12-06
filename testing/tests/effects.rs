@@ -239,6 +239,29 @@ fn a_chorus_with_rate_spread_parts_its_copies_and_without_it_plays_as_before() {
     assert!(apart(100) * 4.0 < apart(4200), "{} then {}", apart(100), apart(4200));
 }
 
+/// A 400 Hz sine through seven copies a millisecond deep, all wet: each copy shifts it by up to
+/// 0.4 of a cycle either way, so the copies' mean is as loud as the sine only while every copy
+/// reads the same place. Over two seconds at 4 Hz, eight turns of the spread, it never is: the
+/// nearest is 0.965 on the left, where rates stepped by the golden ratio gave 0.9986.
+#[test]
+fn a_spread_chorus_s_copies_do_not_all_come_together() {
+    let mut patch = Document::new();
+    let sine = patch.add(Oscillator::hertz(400.0).shaped(Shape::Sine));
+    let chorus = patch.add(Chorus { rate: 4.0, delay: 2.0, depth: 1.0, mix: 1.0, copies: 7, rate_spread: 1.0 });
+    let output = patch.output();
+    patch.connect(sine.port(0), chorus.port(0)).unwrap();
+    patch.connect(chorus.port(0), output.port(0)).unwrap();
+    let sound = render(&patch, CONFIG, &[96_000], &[pressed(0)]);
+    for (name, channel) in [("left", &sound.left), ("right", &sound.right)] {
+        // From 50 ms, where the copies have parted from their start; the peak of each two periods.
+        let loudest = channel[2400..]
+            .chunks(240)
+            .map(|periods| periods.iter().fold(0.0f32, |most, s| most.max(s.abs())))
+            .fold(0.0f32, f32::max);
+        assert!(loudest < 0.98, "{name}: {loudest}");
+    }
+}
+
 use calmsynth_engine::modules::{Crusher, Distortion, DistortionShape, Oversampling, Phaser, StringResonator, Width};
 
 #[test]

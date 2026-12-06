@@ -5,6 +5,7 @@ What each release brought, for the players who test it. A release's heading is i
 ## 1. Since Alpha1
 
 * **Fixed:** inserting an oscillator, from the list or from a patch, or moving one, before a connected input for sound was refused. A bow or breath so inserted no longer takes the sound there into itself.
+* **Fixed:** a chorus with rate spread had moments where all its copies came together and it sounded like one late copy of the sound. Each copy's rate is now unrelated to the others', so four or more copies rarely or never do. A patch using rate spread sounds as it did in character, but not sample for sample.
 * **An autostack says its chain** after its mode: what its stack comes to as it is played.
 * **Copy, cut, and paste** modules with Ctrl+C, Ctrl+X, and Ctrl+V, within a patch, between instances, or as files to share. Duplicate, which Ctrl+C was, is in the command palette.
 * **DSP code** can be inserted into a path of sound and bypassed: its inputs have a "takes sound" switch, on for x. Patches from before have it on for the first input that can take sound. A patch saved now is format 14, which Alpha1 does not read.

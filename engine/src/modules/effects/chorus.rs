@@ -12,7 +12,8 @@
 //!
 //! Tested in testing/tests/effects.rs: `a_chorus_or_flanger_mixed_to_nothing_is_the_sound`, to the
 //! bit; `a_chorus_with_no_depth_is_its_delay_late`; `a_chorus_has_up_to_sixteen_copies`; and
-//! `a_chorus_with_rate_spread_parts_its_copies_and_without_it_plays_as_before`.
+//! `a_chorus_with_rate_spread_parts_its_copies_and_without_it_plays_as_before`. Also
+//! `a_spread_chorus_s_copies_do_not_all_come_together`.
 //!
 //! Open: Hyper's rate and detune in units, whether its copies' swings are sines, and whether a
 //! smoothed random swing would come nearer, are not known.
@@ -32,9 +33,10 @@ use crate::settings::{Setting, SettingChange, SettingValue};
 /// right channel's a quarter of a cycle behind the left's, which is what widens it. The rate is in
 /// hertz, the delay and depth in milliseconds: each copy is delayed from delay - depth to delay +
 /// depth, held from 0 to 50 ms. The copies, 1 to 16, are a setting. The rate spread, from 0 to
-/// 1, gives each copy a rate of its own, `rate * (1 + spread * g)`, g from -1 to 1 by the golden
-/// ratio's steps, so that the copies drift through one another irregularly, as Serum's Hyper's
-/// do, where at 0 they swing in step and the pattern repeats at the rate.
+/// 1, gives each copy a rate of its own, `rate * (1 + spread * g)`, g from -1 to 1 by the
+/// square root of a prime of its own, so that the copies drift through one another irregularly
+/// and do not all come together, as Serum's Hyper's do, where at 0 they swing in step and the
+/// pattern repeats at the rate.
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct Chorus {
     pub rate: f32,
