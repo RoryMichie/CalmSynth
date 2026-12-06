@@ -103,7 +103,7 @@ The setting is for every instance, and the controller remembers it.
 
 Press Alt+Space on a module or a parameter to hear its description. Press Alt+Shift+Space to open it in a text box instead, where you can read it line by line.
 
-Press Enter on a parameter to type an exact value. On a setting with a list of choices, Enter opens the list. An on/off switch flips as soon as you press Enter.
+Press Enter on a parameter to type an exact value. Anywhere you type a number, you can also type a fraction, such as 1/7, or a note, such as C4 or F#2. A note becomes a value in the parameter's own units. In hertz it is the note's frequency, so C4 is about 261.63. In seconds or milliseconds it is the length of one cycle of that note, which tunes a delay or a comb to it. In anything else it is the note's distance in semitones from the A above middle C, so C4 is -9. On a setting with a list of choices, Enter opens the list. An on/off switch flips as soon as you press Enter.
 
 Ctrl+Up and Ctrl+Down nudge a parameter up or down. On a whole-number setting, they step it by one.
 
@@ -132,7 +132,7 @@ If a module has only one audio input, you can drop the connection on the module'
 
 A sound connection is made straight away, and the input's count of connections goes up by one.
 
-A connection to a parameter is a modulation. When you make one, a dialog opens to set its depth. You set the minimum and maximum, the lowest and highest values the modulation reaches, in the parameter's own units. You also choose whether the modulation adds to the parameter or multiplies it. The last two boxes, modulator lowest and modulator highest, say where the modulator is when the minimum and the maximum are reached. They start at the ends of the modulator's range, and you can leave them alone most of the time. Change them to tie two values to two points. For example, connect the note's key to a gain's dB. The key counts semitones from the A above middle C, so E2 is -29 and C3 is -21. With a modulator lowest of -29, a modulator highest of -21, a minimum of 12 and a maximum of 6, the gain is 12 dB at E2 and 6 dB at C3. The line carries on past both keys. To open this dialog again later, press Enter on the connection.
+A connection to a parameter is a modulation. When you make one, a dialog opens to set its depth. You set the minimum and maximum, the lowest and highest values the modulation reaches, in the parameter's own units. You also choose whether the modulation adds to the parameter or multiplies it. The last two boxes, modulator lowest and modulator highest, say where the modulator is when the minimum and the maximum are reached. They start at the ends of the modulator's range, and you can leave them alone most of the time. Change them to tie two values to two points. For example, connect the note's key to a gain's dB. The key counts semitones from the A above middle C, so E2 is -29 and C3 is -21. You can type the notes instead, as E2 and C3. With a modulator lowest of E2, a modulator highest of C3, a minimum of 12 and a maximum of 6, the gain is 12 dB at E2 and 6 dB at C3. The line carries on past both keys. To open this dialog again later, press Enter on the connection.
 
 ### 2.2.4. Feedback loops
 

@@ -155,8 +155,8 @@ internal sealed partial class PatchView
         return (value - reach, value + reach);
     }
 
-    private static bool Parse(string text, out double value) =>
-        double.TryParse(text.Trim(), NumberStyles.Float, CultureInfo.InvariantCulture, out value);
+    private static bool Parse(string text, out double value, string unit = "") =>
+        Values.TryParse(text, unit, out value);
 
     /// <summary>A number's options: lowest, highest, expected, confidence;
     /// and Leave out where it is chosen already.</summary>
@@ -174,7 +174,7 @@ internal sealed partial class PatchView
         var ok = new Button(dialog, "Fit it");
         ok.Activated += () =>
         {
-            if (!Parse(lowest.Text, out var l) || !Parse(highest.Text, out var h) || !Parse(expected.Text, out var e))
+            if (!Parse(lowest.Text, out var l, unit) || !Parse(highest.Text, out var h, unit) || !Parse(expected.Text, out var e, unit))
             {
                 App.Announce("Not a number.");
                 return;

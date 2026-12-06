@@ -1748,8 +1748,9 @@ public sealed partial class PatchTreeTests
         ui.Press("tab");
         ui.Press("tab");
         ui.Expect("modulator lowest edit selected -69");
+        // A note typed is its key as the note module counts it.
         ui.Press("ctrl+a");
-        ui.Type("-29");
+        ui.Type("e2");
         ui.Press("tab");
         ui.Expect("modulator highest edit selected 58");
         ui.Press("tab");

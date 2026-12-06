@@ -2293,7 +2293,7 @@ internal sealed partial class PatchView(
                 {
                     SendAndGo(new SetRest(module.Id, node.Port, (float)value));
                     return true;
-                });
+                }, input.Unit);
                 break;
             case Part.Setting when module.Face is { Kind: FaceKind.Wavetable } && node.Setting == "chosen"
                                    && module.Settings.FirstOrDefault(s => s.Name == "chosen")?.Value is ChoiceValue table:
@@ -2340,7 +2340,7 @@ internal sealed partial class PatchView(
                 {
                     Change(new NumberChange(value));
                     return true;
-                });
+                }, number.Unit);
                 break;
             case WholeValue whole:
                 AskNumber(whole.Value, value =>
@@ -2836,14 +2836,16 @@ internal sealed partial class PatchView(
             : $"Step {factor}.");
     }
 
-    private void AskNumber(double current, Func<double, bool> done)
+    /// <summary>A number, typed as <see cref="Values.Parse"/> reads one: a
+    /// note is a value by the <paramref name="unit"/> of what is asked for.</summary>
+    private void AskNumber(double current, Func<double, bool> done, string unit = "")
     {
         var dialog = app.OpenDialog();
         var box = new EditBox(dialog, null, Number(current));
         var ok = new Button(dialog, "OK");
         ok.Activated += () =>
         {
-            if (!double.TryParse(box.Text.Trim(), NumberStyles.Float, CultureInfo.InvariantCulture, out var value))
+            if (!Values.TryParse(box.Text, unit, out var value))
                 app.Announce("Not a number.");
             else if (done(value))
             {
@@ -3091,10 +3093,16 @@ internal sealed partial class PatchView(
         ok.Activated += () =>
         {
             var at = new double[ends.Count];
-            if (!double.TryParse(minimum.Text.Trim(), NumberStyles.Float, CultureInfo.InvariantCulture, out var low)
-                || !double.TryParse(maximum.Text.Trim(), NumberStyles.Float, CultureInfo.InvariantCulture, out var high)
-                || ends.Where((end, i) => !double.TryParse(end.Box.Text.Trim(), NumberStyles.Float,
-                    CultureInfo.InvariantCulture, out at[i]) || !double.IsFinite(at[i])).Any())
+            // A note typed is a value in the units of the input moved, where the
+            // modulation adds: a multiplier is a plain number, as is a modulator's end.
+            var unit = operators.SelectedIndex == 0
+                       && _patch?.Modules.FirstOrDefault(m => m.Id == link.To.Module) is { } moved
+                       && link.To.Port < moved.Inputs.Count
+                ? moved.Inputs[(int)link.To.Port].Unit
+                : "";
+            if (!Values.TryParse(minimum.Text, unit, out var low)
+                || !Values.TryParse(maximum.Text, unit, out var high)
+                || ends.Where((end, i) => !Values.TryParse(end.Box.Text, "", out at[i])).Any())
             {
                 app.Announce("Not a number.");
                 return;
@@ -4450,7 +4458,7 @@ internal sealed partial class PatchView(
                 app.Announce("Note: a note and octave, such as C 3 or F sharp 2, or a MIDI number.");
                 return;
             }
-            if (!double.TryParse(seconds.Text.Trim(), NumberStyles.Float, CultureInfo.InvariantCulture, out var held)
+            if (!Values.TryParse(seconds.Text, "seconds", out var held)
                 || !(held > 0 && held <= MostRendered))
             {
                 app.Announce($"Seconds: a number above 0, {Number(MostRendered)} at most.");

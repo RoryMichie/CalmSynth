@@ -428,10 +428,9 @@ internal sealed class WavetableEditor
         return null;
     }
 
-    private double? Number(EditBox box)
+    private double? Number(EditBox box, string unit = "")
     {
-        if (double.TryParse(box.Text.Trim(), NumberStyles.Float, CultureInfo.InvariantCulture, out var value)
-            && double.IsFinite(value))
+        if (Values.Parse(box.Text, unit) is { } value)
             return value;
         _app.Announce($"{box.Name}: not a number.");
         return null;
@@ -650,8 +649,7 @@ internal sealed class WavetableEditor
         if (text.Length == 0)
             return (0, false);
         static double? Seconds(string part) =>
-            double.TryParse(part.Trim(), NumberStyles.Float, CultureInfo.InvariantCulture, out var value)
-            && double.IsFinite(value) && value >= 0 && value <= 60 ? value : null;
+            Values.Parse(part, "seconds") is { } value && value >= 0 && value <= 60 ? value : null;
         var dash = text.IndexOf('-', 1);
         if (dash < 0)
             return Seconds(text) is { } exact ? (exact, false) : null;
@@ -978,7 +976,7 @@ internal sealed class WavetableEditor
             double? pitch = null;
             if (hertz.Text.Trim().Length > 0)
             {
-                if (Number(hertz) is not { } said)
+                if (Number(hertz, "Hz") is not { } said)
                     return;
                 pitch = said;
             }
@@ -1132,7 +1130,7 @@ internal sealed class WavetableEditor
             double? pitch = null;
             if (way == Slicing.Pitch && hertz.Text.Trim().Length > 0)
             {
-                if (Number(hertz) is not { } said)
+                if (Number(hertz, "Hz") is not { } said)
                     return;
                 pitch = said;
             }
