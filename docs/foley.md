@@ -65,7 +65,7 @@ roll.rs. The object-based kit's rolling (its section 3.12), with all motion left
 
 damped as much as stops it ringing, as so slow a blow gives back nothing. Where the surface falls away faster than it can fall, it leaves it and lands: the chatter of a thing rolled fast, with nothing added. Over any while it pushes what it weighs and no more. Sliding is three times as rough. Its lumps swell the height once a turn.
 
-Three things went wrong on the way, each now held and said in the file: a push held to no less than its weight, with no motion, rumbled 50 dB too loud; a height made as high as the surface after the patch had smoothed it had a steel ball on glass in the air nine tenths of the time; and a contact damped lightly rang on itself and was as loud at every speed.
+Four things went wrong on the way, each now held and said in the file: a height made as high as the surface as it came out of its filters, and not as it went in, stepped whenever the speed changed, and a slide begun again thumped at random (Rory: as though someone is tapping forcefully on the clock); a push held to no less than its weight, with no motion, rumbled 50 dB too loud; a height made as high as the surface after the patch had smoothed it had a steel ball on glass in the air nine tenths of the time; and a contact damped lightly rang on itself and was as loud at every speed.
 
 ### 3.4. Rubbing
 

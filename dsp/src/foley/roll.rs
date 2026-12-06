@@ -205,7 +205,11 @@ impl Rolling {
     pub fn next(&mut self) -> f32 {
         if self.moving {
             self.asleep = false;
-            let noise = self.chance.either();
+            // Made the height as it goes in, so that what is held is in metres and a change of
+            // speed changes only what comes after: made so as it came out, a change of speed
+            // was a step in the height, and a slide begun again thumped (Rory: as though
+            // someone is tapping forcefully on the clock).
+            let noise = self.chance.either() * self.scale;
             self.held[0] = self.pole * self.held[0] + (1.0 - self.pole) * noise;
             self.held[1] = self.bridge * self.held[1] + (1.0 - self.bridge) * self.held[0];
             self.held[2] = self.bridge * self.held[2] + (1.0 - self.bridge) * self.held[1];
@@ -217,7 +221,7 @@ impl Rolling {
             return 0.0;
         }
         let swell = 1.0 + self.lumps * (0.7 * libm::sin(self.turn) + 0.3 * libm::sin(2.0 * self.turn + 1.0));
-        let height = self.held[2] * self.scale * swell;
+        let height = self.held[2] * swell;
         let rising = (height - self.was) * self.rate;
         self.was = height;
         let dt = 1.0 / self.rate;
@@ -331,6 +335,23 @@ mod tests {
         assert_eq!(least(&loud), least(&again), "{loud:?} {again:?}");
         let (low, high) = loud.iter().fold((f64::MAX, 0.0f64), |(l, h), x| (l.min(*x), h.max(*x)));
         assert!(high > 2.0 * low);
+    }
+
+    #[test]
+    fn a_change_of_speed_is_no_blow() {
+        // Slowly on glass, stopped and begun again four times as fast, over and over: nothing
+        // it pushes is far over what it pushes going steadily at the faster speed.
+        let mut rolling = Rolling::new(RATE, 5, &Material::Steel.properties(), &Material::Glass.properties());
+        let steady = pushes(&ball(0.2), Material::Steel, Material::Glass, 48_000);
+        let most = steady.iter().fold(0.0f32, |m, x| m.max(x.abs()));
+        let mut worst = 0.0f32;
+        for n in 0..96_000 {
+            if n % 2400 == 0 {
+                rolling.set(&ball([0.05, 0.0, 0.2, 0.0][(n / 2400) % 4]));
+            }
+            worst = worst.max(rolling.next().abs());
+        }
+        assert!(worst < 1.5 * most, "{worst} N beside {most}");
     }
 
     #[test]
