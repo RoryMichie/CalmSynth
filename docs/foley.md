@@ -117,7 +117,7 @@ Outside (outdoors.rs) there are no walls. What stands about, so many to the hect
 
 ## 8. The scenes
 
-`cargo run --release -p calmsynth-dsp --example foley -- <folder> [name]` writes each as a stereo WAV: a ball on a board, a casing, a ratchet, a clock, a rolling ball, crackling, water, wind, a creak, a singing bowl, a drill, and a pistol.
+`cargo run --release -p calmsynth-dsp --example foley -- <folder> [name]` writes each as a stereo WAV: a ball on a board, a casing, a ratchet, a clock, a rolling ball, crackling, water, wind, a creak, a singing bowl, a drill, and a pistol. And five of rolling to and fro, slower and faster twice over, from 0.15 to 1.3 m/s: a steel ball of 4 cm on oak, glass, concrete, and a steel sheet, and a glass marble on oak.
 
 The clock's beat is an escapement's (Rory: a real clock has a kind of sliding thunk as it ticks): a tooth slides along the pallet's face for 25 ms, quickening, then the next lands with the train's weight behind it, on the case and, more quietly, on the brass plates of the works.
 
