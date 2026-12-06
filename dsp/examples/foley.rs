@@ -289,12 +289,13 @@ fn rolling_ball() -> Vec<[f32; 2]> {
 /// A ball rolled to and fro across the front on a sheet of `surface`, slower and faster twice
 /// over and then to a stop: from a crawl of 0.15 m/s to 1.3 m/s.
 fn rolled_on(roller: Material, across: f64, surface: Build, held: f64, level: f32, seed: u64) -> Vec<[f32; 2]> {
-    let tuning = Tuning { held, level, ..Tuning::default() };
+    let tuning = Tuning { held, ..Tuning::default() };
     let striker = ball(roller, across);
     let mut struck = Struck::new(RATE, &surface, &tuning, striker);
     let mut rolling = Rolling::new(RATE, seed, &roller.properties(), &surface.material.properties());
     let going = Going { mass: striker.mass, radius: striker.radius, lumps: 0.15, patchy: 0.5, ..Going::default() };
-    let even = struck.evens_rolling(&rolling, &going);
+    // Even, and then so many dB from it: what hops all the way is all peaks.
+    let even = struck.evens_rolling(&rolling, &going) * db(f64::from(level)) as f32;
     let mut stage = Stage::studio(1);
     let mut gone = 0.0;
     (0..samples(12.0))
