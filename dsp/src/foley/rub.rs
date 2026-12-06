@@ -33,9 +33,14 @@
 //! fast enough to lose its grip, and trembles on its spring at the spring's own pitch instead,
 //! whatever the speed.) That is a creak: slower drawn, the jolts come
 //! apart into separate ticks; faster, they run into a groan and then a squeal as their pace
-//! comes up to one of the body's modes, which then takes it over. With no spring, a stiffness
+//! comes up to one of the body's modes, which then takes it over. And no surface grips alike
+//! all along: by its unevenness, each time it catches it grips a little more or less than the
+//! last, by chance, so the jolts are never quite evenly apart nor alike. Evenly apart, they are
+//! a pulse wave, every overtone of their pace standing out in a row, and a creak sounded as
+//! through a comb (Rory). With no spring, a stiffness
 //! of 0, it is held rigidly, as a bow is, and only the body's own modes say what it sings.
 
+use super::Chance;
 use super::body::Body;
 
 /// How a thing is rubbed.
@@ -55,11 +60,13 @@ pub struct Rubbed {
     /// rubs, in kilograms.
     pub stiffness: f64,
     pub mass: f64,
+    /// How unlike its grip is from one catch to the next, 0 to 1.
+    pub uneven: f64,
 }
 
 impl Default for Rubbed {
     fn default() -> Self {
-        Self { speed: 0.0, press: 5.0, grip: 0.5, sliding: 0.4, falls_over: 0.25, stiffness: 0.0, mass: 0.05 }
+        Self { speed: 0.0, press: 5.0, grip: 0.5, sliding: 0.4, falls_over: 0.25, stiffness: 0.0, mass: 0.05, uneven: 0.3 }
     }
 }
 
@@ -67,7 +74,10 @@ impl Default for Rubbed {
 #[derive(Clone, Copy, Debug)]
 pub struct Rubbing {
     rate: f64,
+    chance: Chance,
     rubbed: Rubbed,
+    /// Its grip this time, as a multiple of what it is set to.
+    grips: f64,
     /// How far its spring is wound, in metres, and how fast the mass that rubs goes.
     wound: f64,
     going: f64,
@@ -75,8 +85,8 @@ pub struct Rubbing {
 }
 
 impl Rubbing {
-    pub fn new(rate: f64) -> Self {
-        Self { rate, rubbed: Rubbed::default(), wound: 0.0, going: 0.0, stuck: true }
+    pub fn new(rate: f64, seed: u64) -> Self {
+        Self { rate, chance: Chance::new(seed), rubbed: Rubbed::default(), grips: 1.0, wound: 0.0, going: 0.0, stuck: true }
     }
 
     /// How it is rubbed, from now.
@@ -92,6 +102,7 @@ impl Rubbing {
             falls_over: finite(rubbed.falls_over, 1e-4, 100.0, 0.25),
             stiffness: finite(rubbed.stiffness, 0.0, 1e9, 0.0),
             mass: finite(rubbed.mass, 1e-5, 1e4, 0.05),
+            uneven: finite(rubbed.uneven, 0.0, 1.0, 0.0),
         };
     }
 
@@ -118,7 +129,7 @@ impl Rubbing {
         if moved <= 0.0 {
             return body.hear(force);
         }
-        let most = r.grip * r.press;
+        let most = r.grip * self.grips * r.press;
         let rigid = r.stiffness <= 0.0;
         // The spring's pull on the mass that rubs, damped a little so that it does not ring on
         // by itself.
@@ -135,6 +146,11 @@ impl Rubbing {
             (self.going - surface, (self.going - surface + pull * lightness) / (moved + lightness))
         };
         let push = if stick.abs() <= most {
+            if !self.stuck && !rigid {
+                // Caught again, somewhere that grips a little otherwise. What is held rigidly
+                // catches every cycle of what it sings, and would only be made to hiss.
+                self.grips = 1.0 + 0.3 * r.uneven * self.chance.either();
+            }
             self.stuck = true;
             stick
         } else {
@@ -169,7 +185,7 @@ mod tests {
     }
 
     fn rubbed(body: &mut Body, rubbed: &Rubbed, samples: usize) -> Vec<f32> {
-        let mut rubbing = Rubbing::new(RATE);
+        let mut rubbing = Rubbing::new(RATE, 1);
         rubbing.set(rubbed);
         (0..samples).map(|_| rubbing.next(body, 0.0)).collect()
     }
@@ -201,7 +217,7 @@ mod tests {
         let jolts = |speed: f64| {
             let build = Build { shape: Shape::Plate, material: Material::Oak, size: 0.5, thickness: 0.02, modes: 16 };
             let mut body = Body::new(RATE, &build, &Tuning { held: 20.0, ..Tuning::default() });
-            let mut rubbing = Rubbing::new(RATE);
+            let mut rubbing = Rubbing::new(RATE, 1);
             let hinge = Rubbed { speed, press: 20.0, stiffness: 20_000.0, mass: 0.05, grip: 0.6, falls_over: 0.002, ..Rubbed::default() };
             rubbing.set(&hinge);
             // A letting go after 5 ms or more stuck: not the chatter within a slip.

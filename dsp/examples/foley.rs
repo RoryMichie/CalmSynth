@@ -206,22 +206,53 @@ fn ratchet() -> Vec<[f32; 2]> {
         .collect()
 }
 
-/// A clock: a brass escapement in a wooden case, tick and tock, four a second.
+/// A clock in a wooden case, tick and tock, four a second. Each beat is what an escapement
+/// does (Rory: a real clock has a kind of sliding thunk as it ticks): a tooth of the escape
+/// wheel slides along the pallet's face, pushing the pendulum, for some 25 ms; then it drops
+/// off, and the next tooth lands on the other pallet with the whole train's weight behind it,
+/// the tick; and the brass plates the works are held between ring a little with it.
 fn clock() -> Vec<[f32; 2]> {
-    let build = Build { shape: Shape::Box, material: Material::Oak, size: 0.25, thickness: 0.008, modes: 24 };
+    let build = Build { shape: Shape::Box, material: Material::Oak, size: 0.3, thickness: 0.01, modes: 32 };
     let tuning = Tuning { held: 10.0, ..Tuning::default() };
-    let pallet = Striker { mass: 0.002, radius: 0.0008, material: Material::Brass.properties() };
-    let mut struck = Struck::new(RATE, &build, &tuning, pallet);
+    // The train behind the tooth: far heavier than the tooth, so the blow is long and low.
+    let tooth = Striker { mass: 0.03, radius: 0.003, material: Material::Brass.properties() };
+    let mut case = Struck::new(RATE, &build, &tuning, tooth);
+    let plate = Build { shape: Shape::Plate, material: Material::Brass, size: 0.09, thickness: 0.002, modes: 16 };
+    let pallet = Striker { mass: 0.002, radius: 0.0008, material: Material::Steel.properties() };
+    let mut works = Struck::new(RATE, &plate, &Tuning { held: 50.0, level: -14.0, ..Tuning::default() }, pallet);
+    let mut slide = Rolling::new(RATE, 9, &Material::Steel.properties(), &Material::Brass.properties());
+    let sliding = Going { mass: 0.005, radius: 0.0008, slip: 1.0, lumps: 0.0, press: 40.0, speed: 0.0 };
+    let even = case.evens_rolling(&slide, &Going { speed: 0.08, ..sliding }) * db(-10.0) as f32;
     let mut ticks = Ticks::new(RATE, 3);
-    (ticks.pace, ticks.uneven, ticks.alternate, ticks.speed) = (4.0, 0.05, 0.35, 1.0);
-    let mut stage = Stage::studio(1);
+    (ticks.pace, ticks.uneven, ticks.alternate, ticks.speed) = (4.0, 0.05, 0.3, 0.6);
+    let mut stage = Stage::studio(2);
     stage.put(0, 40.0, 10.0, 2.0);
+    stage.put(1, 40.0, 10.0, 2.0);
+    let length = samples(0.025);
+    // The beat under way: how far through its slide, and the hit that ends it.
+    let mut beat: Option<(usize, Hit)> = None;
     (0..samples(4.0))
         .map(|_| {
             if let Some(hit) = ticks.next() {
-                struck.hit(&hit, 1.0);
+                beat = Some((0, hit));
             }
-            stage.hear(&[struck.hear(0.0)])
+            if let Some((at, hit)) = beat {
+                if at % 16 == 0 {
+                    // The tooth quickens along the pallet's face until it drops off.
+                    let through = at as f64 / length as f64;
+                    slide.set(&Going { speed: 0.02 + 0.06 * through * hit.speed / 0.6, ..sliding });
+                }
+                if at == length {
+                    slide.set(&sliding);
+                    case.hit(&hit, 1.0);
+                    works.hit(&hit, 1.0);
+                    beat = None;
+                } else {
+                    beat = Some((at + 1, hit));
+                }
+            }
+            let push = slide.next() * even;
+            stage.hear(&[case.hear(push), works.hear(push)])
         })
         .collect()
 }
@@ -341,8 +372,8 @@ fn creak() -> Vec<[f32; 2]> {
     let build = Build { shape: Shape::Plate, material: Material::Oak, size: 0.9, thickness: 0.035, modes: 32 };
     let tuning = Tuning { held: 12.0, place: 0.07, ..Tuning::default() };
     let mut struck = Struck::new(RATE, &build, &tuning, ball(Material::Steel, 0.01));
-    let mut rubbing = Rubbing::new(RATE);
-    let hinge = Rubbed { speed: 0.0, press: 40.0, grip: 0.6, sliding: 0.5, falls_over: 0.002, stiffness: 60_000.0, mass: 0.02 };
+    let mut rubbing = Rubbing::new(RATE, 51);
+    let hinge = Rubbed { speed: 0.0, press: 40.0, grip: 0.6, sliding: 0.5, falls_over: 0.002, stiffness: 60_000.0, mass: 0.02, uneven: 0.6 };
     // As loud as a blow of what one letting go gives: its spring's pull, for as long as it slips.
     let even = (EVEN / (struck.body.loudness(0.002) * 0.6 * 40.0 * 0.002)) as f32;
     let mut stage = Stage::studio(1);
@@ -372,7 +403,7 @@ fn singing_bowl() -> Vec<[f32; 2]> {
     let tuning = Tuning { flaw: 0.25, place: 0.11, ..Tuning::default() };
     let mallet = Striker { mass: 0.04, radius: 0.012, material: Material::Felt.properties() };
     let mut struck = Struck::new(RATE, &build, &tuning, mallet);
-    let mut rubbing = Rubbing::new(RATE);
+    let mut rubbing = Rubbing::new(RATE, 52);
     let stick = Rubbed { speed: 0.0, press: 10.0, grip: 0.5, ..Rubbed::default() };
     let even = (EVEN / struck.body.sings_at(0.15)) as f32;
     let mut stage = Stage::studio(1);

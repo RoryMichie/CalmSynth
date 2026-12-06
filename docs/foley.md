@@ -73,7 +73,7 @@ rub.rs. The object-based kit's rubbing hand (its section 4.6): Karnopp's frictio
 
     pace = stiffness * speed / (2 (grip - sliding grip) * press),   about
 
-A creak, whose pace follows the push; faster, a groan, and then a squeal as the pace comes up to one of the body's modes. With no spring it is held rigidly, as a bow, and the body sings at its own pitch: a brass bowl rubbed at 0.1 m/s comes up over a second or two. Friction must fall over a few millimetres a second for a creak and over a quarter of a metre a second for singing.
+A creak, whose pace follows the push; faster, a groan, and then a squeal as the pace comes up to one of the body's modes. With no spring it is held rigidly, as a bow, and the body sings at its own pitch: a brass bowl rubbed at 0.1 m/s comes up over a second or two. Friction must fall over a few millimetres a second for a creak and over a quarter of a metre a second for singing. On a spring, each catch grips a little more or less than the last, by its unevenness: evenly apart and alike, the jolts were a pulse wave, every overtone of their pace in a row, and the creak sounded as through a comb (Rory).
 
 ### 3.5. A motor
 
@@ -119,6 +119,8 @@ Outside (outdoors.rs) there are no walls. What stands about, so many to the hect
 
 `cargo run --release -p calmsynth-dsp --example foley -- <folder> [name]` writes each as a stereo WAV: a ball on a board, a casing, a ratchet, a clock, a rolling ball, crackling, water, wind, a creak, a singing bowl, a drill, and a pistol.
 
+The clock's beat is an escapement's (Rory: a real clock has a kind of sliding thunk as it ticks): a tooth slides along the pallet's face for 25 ms, quickening, then the next lands with the train's weight behind it, on the case and, more quietly, on the brass plates of the works.
+
 The pistol is the measure of the idea: a hammer on a steel frame; 4 ms on, the muzzle's blast, 0.6 ms long; the gases after it, air at the speed of sound slowing over 40 ms; the slide stopped at the back and home again, two blows on the frame; and its casing thrown out, landing a metre down and bouncing. Seven events, in a wood, each a line of what happened. All twelve, a minute of sound, render in about a second.
 
 ## 9. Not built
@@ -134,5 +136,4 @@ The pistol is the measure of the idea: a hammer on a steel frame; 4 ms on, the m
 ## 10. Open
 
 * Whether a hard ball on a rough floor should hop as much as it does. By the materials' roughness a steel ball on oak leaves the board from about 0.3 m/s, and above that is nearly as loud at every speed. The arithmetic is checked; the roughness numbers are the object-based kit's and were never tuned by ear for this.
-* Whether a creak is too bright. Each letting go is sharp and rings the whole board.
 * Whether even should be by the first 5 ms, or by something nearer how loud a sound is heard to be over its length: a bell and a thud that begin alike are not heard alike.
