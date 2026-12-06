@@ -1,41 +1,122 @@
 //! Renders the foley parts' sounds (dsp/src/foley) to WAV files, to be listened to and looked
 //! at while they are worked on: `cargo run --release -p calmsynth-dsp --example foley -- <folder>
-//! [name]`, every sound or the one named. Each is one channel of 32-bit floats at 48 kHz, as
-//! loud as it came out.
+//! [name]`, every sound or the one named. Each is two channels of 32-bit floats at 48 kHz, as
+//! loud as it came out, heard by a pair of microphones in the kit's studio or outside in a wood.
 
-use calmsynth_dsp::foley::Struck;
+use calmsynth_dsp::air::{Air, Listener, Room, Technique};
+use calmsynth_dsp::foley::blast::{Blast, Wave};
 use calmsynth_dsp::foley::blow::Striker;
-use calmsynth_dsp::foley::body::{Build, Tuning};
-use calmsynth_dsp::foley::events::{Bounce, Crackle, Ticks};
+use calmsynth_dsp::foley::body::{BEGINNING, Build, Tuning};
+use calmsynth_dsp::foley::events::{Bounce, Crackle, Hit, Ticks};
+use calmsynth_dsp::foley::housing::{Housed, Housing};
+use calmsynth_dsp::foley::liquid::{Flowing, Liquid};
+use calmsynth_dsp::foley::motor::{Motor, Turning};
+use calmsynth_dsp::foley::outdoors::{Outdoors, Standing};
 use calmsynth_dsp::foley::roll::{Going, Rolling};
+use calmsynth_dsp::foley::rub::{Rubbed, Rubbing};
+use calmsynth_dsp::foley::wind::{Blowing, Wind};
+use calmsynth_dsp::foley::{Bearings, EVEN, Struck, towards};
 use calmsynth_dsp::material::Material;
 use calmsynth_dsp::shape::Shape;
 
 const RATE: f64 = 48_000.0;
 
-fn write(folder: &str, name: &str, sound: &[f32]) {
-    let bytes = (sound.len() * 4) as u32;
-    let mut file = Vec::with_capacity(44 + sound.len() * 4);
+fn write(folder: &str, name: &str, sound: &[[f32; 2]]) {
+    let bytes = (sound.len() * 8) as u32;
+    let mut file = Vec::with_capacity(44 + sound.len() * 8);
     file.extend_from_slice(b"RIFF");
     file.extend_from_slice(&(36 + bytes).to_le_bytes());
     file.extend_from_slice(b"WAVEfmt ");
     file.extend_from_slice(&16u32.to_le_bytes());
     file.extend_from_slice(&3u16.to_le_bytes());
-    file.extend_from_slice(&1u16.to_le_bytes());
+    file.extend_from_slice(&2u16.to_le_bytes());
     file.extend_from_slice(&(RATE as u32).to_le_bytes());
-    file.extend_from_slice(&(RATE as u32 * 4).to_le_bytes());
-    file.extend_from_slice(&4u16.to_le_bytes());
+    file.extend_from_slice(&(RATE as u32 * 8).to_le_bytes());
+    file.extend_from_slice(&8u16.to_le_bytes());
     file.extend_from_slice(&32u16.to_le_bytes());
     file.extend_from_slice(b"data");
     file.extend_from_slice(&bytes.to_le_bytes());
-    for x in sound {
-        file.extend_from_slice(&x.to_le_bytes());
+    for frame in sound {
+        file.extend_from_slice(&frame[0].to_le_bytes());
+        file.extend_from_slice(&frame[1].to_le_bytes());
     }
     let path = std::path::Path::new(folder).join(format!("{name}.wav"));
     std::fs::write(&path, file).expect("the file could not be written");
-    let peak = sound.iter().fold(0.0f32, |p, x| p.max(x.abs()));
-    let rms = (sound.iter().map(|x| f64::from(*x).powi(2)).sum::<f64>() / sound.len() as f64).sqrt();
-    println!("{name}: {:.1} s, peak {:.1} dB, rms {:.1} dB", sound.len() as f64 / RATE, 20.0 * peak.log10(), 20.0 * rms.log10());
+    let peak = sound.iter().fold(0.0f32, |p, x| p.max(x[0].abs()).max(x[1].abs()));
+    let power = sound.iter().map(|x| f64::from(x[0]).powi(2) + f64::from(x[1]).powi(2)).sum::<f64>();
+    let rms = (power / (2 * sound.len()) as f64).sqrt();
+    println!(
+        "{name}: {:.1} s, peak {:.1} dB, rms {:.1} dB",
+        sound.len() as f64 / RATE,
+        20.0 * peak.log10(),
+        20.0 * rms.log10()
+    );
+}
+
+/// Where things are heard: the kit's air, a studio or the open, with whatever stands about
+/// outside; each thing at a place said from the listener by the compass.
+struct Stage {
+    air: Air,
+    room: Room,
+    listener: Listener,
+    places: Vec<[f64; 3]>,
+    outdoors: Option<Outdoors>,
+    count: u64,
+}
+
+impl Stage {
+    /// The studio: an oak floor under walls and a ceiling of acoustic panels, 5 by 4 by 3
+    /// metres, a pair of cardioids a little back from its middle.
+    fn studio(things: usize) -> Self {
+        let listener = Listener { place: [2.5, 1.2, 1.3], technique: Technique::Ortf, ..Listener::default() };
+        Self::new(things, Room::default(), listener, None)
+    }
+
+    /// A wood: soft ground, no walls, and trees from 12 m off as far as can be heard.
+    fn wood(things: usize) -> Self {
+        let mut surfaces = [None; 6];
+        surfaces[0] = Some(Material::Carpet);
+        let room = Room { size: [30.0, 30.0, 30.0], surfaces };
+        let listener = Listener { place: [15.0, 15.0, 1.6], technique: Technique::Ortf, ..Listener::default() };
+        let mut outdoors = Outdoors::new(RATE);
+        outdoors.set(&Standing { near: 12.0, far: 165.0, density: 600.0, ..Standing::default() }, 0.0, 11);
+        Self::new(things, room, listener, Some(outdoors))
+    }
+
+    fn new(things: usize, room: Room, listener: Listener, outdoors: Option<Outdoors>) -> Self {
+        let mut air = Air::new(RATE, things);
+        air.set_room(&room);
+        air.set_listener(listener);
+        Self { air, room, listener, places: vec![listener.place; things], outdoors, count: 0 }
+    }
+
+    /// Puts thing `index` so many degrees round by the compass, so many up, and so many metres
+    /// off.
+    fn put(&mut self, index: usize, azimuth: f64, elevation: f64, distance: f64) {
+        self.places[index] =
+            towards(self.listener.place, self.listener.facing, Bearings::Compass, azimuth, elevation, distance);
+    }
+
+    /// What the microphones hear this sample, each thing giving what `given` says.
+    fn hear(&mut self, given: &[f32]) -> [f32; 2] {
+        if self.count % 16 == 0 {
+            for (index, place) in self.places.iter().enumerate() {
+                self.air.place(index, *place, true, &self.room);
+            }
+        }
+        self.count += 1;
+        let mut all = 0.0;
+        for (index, x) in given.iter().enumerate() {
+            self.air.give(index, *x);
+            all += *x;
+        }
+        let mut heard = self.air.hear();
+        if let Some(outdoors) = &mut self.outdoors {
+            let back = outdoors.hear(all);
+            heard = [heard[0] + back[0], heard[1] + back[1]];
+        }
+        heard
+    }
 }
 
 fn ball(material: Material, across: f64) -> Striker {
@@ -48,54 +129,69 @@ fn samples(seconds: f64) -> usize {
     (seconds * RATE) as usize
 }
 
+fn db(db: f64) -> f64 {
+    10f64.powf(db / 20.0)
+}
+
 /// A steel ball 16 mm across let fall 30 cm onto an oak board lying on a table.
-fn ball_on_board() -> Vec<f32> {
+fn ball_on_board() -> Vec<[f32; 2]> {
     let build = Build { shape: Shape::Plate, material: Material::Oak, size: 0.4, thickness: 0.018, modes: 32 };
     let tuning = Tuning { held: 6.0, ..Tuning::default() };
     let mut struck = Struck::new(RATE, &build, &tuning, ball(Material::Steel, 0.016));
     let mut bounce = Bounce::new(RATE, 1);
     bounce.restitution = 0.55;
     bounce.drop(0.3);
+    let mut stage = Stage::studio(1);
+    stage.put(0, 20.0, -25.0, 1.5);
     (0..samples(3.0))
         .map(|_| {
             if let Some(hit) = bounce.next() {
                 struck.hit(&hit, 1.0);
             }
-            struck.hear(0.0)
+            stage.hear(&[struck.hear(0.0)])
         })
         .collect()
 }
 
-/// The empty casing of a 9 mm round let fall a metre onto concrete: the casing is the body, a
-/// brass tube a centimetre across, and what strikes it is the floor, by the casing's own mass
-/// on its rim.
-fn casing() -> Vec<f32> {
+/// The casing of a 9 mm round: a brass tube a centimetre across, struck by the floor with its
+/// own mass on its rim.
+fn casing_struck() -> (Struck, Bounce) {
     let build = Build { shape: Shape::Tube, material: Material::Brass, size: 0.0099, thickness: 0.0003, modes: 8 };
-    let tuning = Tuning { knock: 1.0, ..Tuning::default() };
+    let tuning = Tuning { knock: 1.0, flaw: 0.6, ..Tuning::default() };
     let floor = Striker { mass: 0.004, radius: 0.0005, material: Material::Concrete.properties() };
-    let mut struck = Struck::new(RATE, &build, &tuning, floor);
+    let struck = Struck::new(RATE, &build, &tuning, floor);
     let mut bounce = Bounce::new(RATE, 4);
     (bounce.restitution, bounce.tumble, bounce.length) = (0.62, 0.5, 0.019);
+    (struck, bounce)
+}
+
+/// The empty casing of a 9 mm round let fall a metre onto concrete.
+fn casing() -> Vec<[f32; 2]> {
+    let (mut struck, mut bounce) = casing_struck();
     bounce.drop(1.0);
+    let mut stage = Stage::studio(1);
+    stage.put(0, -30.0, -40.0, 1.8);
     (0..samples(3.0))
         .map(|_| {
             if let Some(hit) = bounce.next() {
                 struck.hit(&hit, 1.0);
             }
-            struck.hear(0.0)
+            stage.hear(&[struck.hear(0.0)])
         })
         .collect()
 }
 
 /// A ratchet: a steel pawl falling off each tooth onto the next, in a small steel frame held in
 /// the hand, turned faster and then slower.
-fn ratchet() -> Vec<f32> {
+fn ratchet() -> Vec<[f32; 2]> {
     let build = Build { shape: Shape::Plate, material: Material::Steel, size: 0.07, thickness: 0.003, modes: 16 };
-    let tuning = Tuning { held: 40.0, ..Tuning::default() };
+    let tuning = Tuning { held: 40.0, level: -6.0, ..Tuning::default() };
     let pawl = Striker { mass: 0.003, radius: 0.001, material: Material::Steel.properties() };
     let mut struck = Struck::new(RATE, &build, &tuning, pawl);
     let mut ticks = Ticks::new(RATE, 2);
     (ticks.teeth, ticks.eccentric, ticks.uneven, ticks.speed) = (24, 0.15, 0.25, 1.5);
+    let mut stage = Stage::studio(1);
+    stage.put(0, 0.0, 0.0, 1.0);
     let total = samples(3.0);
     (0..total)
         .map(|n| {
@@ -105,65 +201,284 @@ fn ratchet() -> Vec<f32> {
             if let Some(hit) = ticks.next() {
                 struck.hit(&hit, 1.0);
             }
-            struck.hear(0.0)
+            stage.hear(&[struck.hear(0.0)])
         })
         .collect()
 }
 
 /// A clock: a brass escapement in a wooden case, tick and tock, four a second.
-fn clock() -> Vec<f32> {
+fn clock() -> Vec<[f32; 2]> {
     let build = Build { shape: Shape::Box, material: Material::Oak, size: 0.25, thickness: 0.008, modes: 24 };
     let tuning = Tuning { held: 10.0, ..Tuning::default() };
     let pallet = Striker { mass: 0.002, radius: 0.0008, material: Material::Brass.properties() };
     let mut struck = Struck::new(RATE, &build, &tuning, pallet);
     let mut ticks = Ticks::new(RATE, 3);
-    (ticks.pace, ticks.uneven, ticks.alternate, ticks.speed) = (4.0, 0.05, 0.35, 0.4);
+    (ticks.pace, ticks.uneven, ticks.alternate, ticks.speed) = (4.0, 0.05, 0.35, 1.0);
+    let mut stage = Stage::studio(1);
+    stage.put(0, 40.0, 10.0, 2.0);
     (0..samples(4.0))
         .map(|_| {
             if let Some(hit) = ticks.next() {
                 struck.hit(&hit, 1.0);
             }
-            struck.hear(0.0)
+            stage.hear(&[struck.hear(0.0)])
         })
         .collect()
 }
 
-/// A steel ball 4 cm across rolled along an oak board, set going, slowing, and stopping.
-fn rolling_ball() -> Vec<f32> {
+/// A steel ball 4 cm across rolled along an oak board from the left to the right, set going,
+/// slowing, and stopping.
+fn rolling_ball() -> Vec<[f32; 2]> {
     let build = Build { shape: Shape::Plate, material: Material::Oak, size: 0.9, thickness: 0.018, modes: 32 };
     let tuning = Tuning { held: 6.0, ..Tuning::default() };
     let mut struck = Struck::new(RATE, &build, &tuning, ball(Material::Steel, 0.04));
     let mut rolling = Rolling::new(RATE, 6, &Material::Steel.properties(), &Material::Oak.properties());
     let going = Going { mass: 0.263, radius: 0.02, lumps: 0.15, ..Going::default() };
     let even = struck.evens_rolling(&rolling, &going);
+    let mut stage = Stage::studio(1);
     let total = samples(5.0);
+    let mut gone = 0.0;
     (0..total)
         .map(|n| {
             if n % 16 == 0 {
                 let t = n as f64 / RATE;
                 let speed = if t < 0.2 { 1.2 * t / 0.2 } else { (1.2 * (1.0 - (t - 0.2) / 4.3)).max(0.0) };
                 rolling.set(&Going { speed, ..going });
+                gone += speed * 16.0 / RATE;
+                // Three metres of travel across the front, at table height.
+                stage.put(0, -50.0 + 100.0 * gone / 2.7, -20.0, 1.6);
             }
-            struck.hear(rolling.next() * even)
+            stage.hear(&[struck.hear(rolling.next() * even)])
         })
         .collect()
 }
 
 /// Twigs snapping in a fire: small dry sticks, each a little bar of oak, giving way at random.
-fn crackling() -> Vec<f32> {
+fn crackling() -> Vec<[f32; 2]> {
     let build = Build { shape: Shape::Bar, material: Material::Oak, size: 0.06, thickness: 0.004, modes: 10 };
-    let tuning = Tuning { held: 30.0, knock: 1.0, ..Tuning::default() };
+    let tuning = Tuning { held: 30.0, knock: 1.0, level: -6.0, ..Tuning::default() };
     let snap = Striker { mass: 0.0005, radius: 0.0005, material: Material::Oak.properties() };
     let mut struck = Struck::new(RATE, &build, &tuning, snap);
     struck.wander = 0.5;
+    struck.follows = 0.6;
     let mut crackle = Crackle::new(RATE, 8);
     (crackle.density, crackle.least, crackle.most, crackle.exponent) = (14.0, 0.05, 6.0, 1.2);
+    let mut stage = Stage::studio(1);
+    stage.put(0, 0.0, -30.0, 2.0);
     (0..samples(5.0))
         .map(|_| {
             if let Some(hit) = crackle.next() {
                 struck.hit(&hit, 1.0);
             }
-            struck.hear(0.0)
+            stage.hear(&[struck.hear(0.0)])
+        })
+        .collect()
+}
+
+/// A tap dripping into a full sink, and then turned on to a trickle and a stream.
+fn water() -> Vec<[f32; 2]> {
+    let mut liquid = Liquid::new(RATE, 12);
+    let drip = Flowing { density: 0.0, least: 1.5, most: 4.0, exponent: 1.0, rise: 0.8, depth: 0.3 };
+    let stream = Flowing { density: 500.0, least: 0.3, most: 7.0, exponent: 2.0, rise: 0.4, depth: 0.8 };
+    liquid.set(&drip);
+    let drips = liquid.evens(EVEN, BEGINNING);
+    liquid.set(&stream);
+    let streams = liquid.evens(EVEN, BEGINNING);
+    liquid.set(&drip);
+    let mut stage = Stage::studio(1);
+    stage.put(0, 15.0, -30.0, 1.2);
+    let mut gain = drips;
+    (0..samples(8.0))
+        .map(|n| {
+            let t = n as f64 / RATE;
+            if t < 3.0 {
+                // A drip every 0.7 s: one bubble of a few millimetres, and a small one after it.
+                let since = n % samples(0.7);
+                if since == samples(0.1) {
+                    liquid.bubble(0.0028, 1.0);
+                } else if since == samples(0.13) {
+                    liquid.bubble(0.0012, 0.7);
+                }
+            } else if n % 16 == 0 {
+                // Opened over two seconds: more and larger bubbles, and louder by the root of how many.
+                let open = ((t - 3.0) / 2.0).clamp(0.0, 1.0);
+                liquid.set(&Flowing { density: 20.0 + 480.0 * open * open, most: 3.0 + 4.0 * open, ..stream });
+                gain = drips + (streams * (0.2 + 0.8 * open as f32) - drips) * (0.3 + 0.7 * open as f32);
+            }
+            stage.hear(&[liquid.next() * gain])
+        })
+        .collect()
+}
+
+/// Wind in the wires outside a window, gusting, over a low roar round the house's corner.
+fn wind() -> Vec<[f32; 2]> {
+    let mut wire = Wind::new(RATE, 21);
+    let mut thin = Wind::new(RATE, 22);
+    let mut corner = Wind::new(RATE, 23);
+    let whistle = Blowing { across: 4.0, tone: 0.75, gusts: 0.5, gust_pace: 0.6, steepness: 0.6, reference: 12.0, speed: 0.0 };
+    let mut stage = Stage::wood(3);
+    stage.put(0, -40.0, 30.0, 6.0);
+    stage.put(1, 60.0, 35.0, 8.0);
+    stage.put(2, 180.0, 0.0, 4.0);
+    (0..samples(10.0))
+        .map(|n| {
+            if n % 16 == 0 {
+                // The wind itself: up to a gale and back, over ten seconds.
+                let t = n as f64 / RATE;
+                let speed = 6.0 + 9.0 * (std::f64::consts::PI * t / 10.0).sin().powi(2);
+                wire.set(&Blowing { speed, ..whistle });
+                thin.set(&Blowing { speed: 0.9 * speed, across: 2.5, ..whistle });
+                corner.set(&Blowing { speed, across: 300.0, tone: 0.0, gusts: 0.6, gust_pace: 0.4, steepness: 0.5, reference: 12.0 });
+            }
+            let even = EVEN as f32;
+            stage.hear(&[wire.next() * even * 0.5, thin.next() * even * 0.35, corner.next() * even * 2.0])
+        })
+        .collect()
+}
+
+/// A wooden door on a dry hinge, pushed slowly open: a creak whose pace follows the push.
+fn creak() -> Vec<[f32; 2]> {
+    let build = Build { shape: Shape::Plate, material: Material::Oak, size: 0.9, thickness: 0.035, modes: 32 };
+    let tuning = Tuning { held: 12.0, place: 0.07, ..Tuning::default() };
+    let mut struck = Struck::new(RATE, &build, &tuning, ball(Material::Steel, 0.01));
+    let mut rubbing = Rubbing::new(RATE);
+    let hinge = Rubbed { speed: 0.0, press: 40.0, grip: 0.6, sliding: 0.5, falls_over: 0.002, stiffness: 60_000.0, mass: 0.02 };
+    // As loud as a blow of what one letting go gives: its spring's pull, for as long as it slips.
+    let even = (EVEN / (struck.body.loudness(0.002) * 0.6 * 40.0 * 0.002)) as f32;
+    let mut stage = Stage::studio(1);
+    stage.put(0, -35.0, 0.0, 2.2);
+    (0..samples(5.0))
+        .map(|n| {
+            if n % 16 == 0 {
+                // Pushed, slowing, pushed again a little faster, and let go.
+                let t = n as f64 / RATE;
+                let speed = match t {
+                    t if t < 0.3 => 0.0,
+                    t if t < 2.2 => 0.012 * (std::f64::consts::PI * (t - 0.3) / 1.9).sin().powf(0.6),
+                    t if t < 2.7 => 0.0,
+                    t if t < 4.3 => 0.03 * (std::f64::consts::PI * (t - 2.7) / 1.6).sin().powf(0.6),
+                    _ => 0.0,
+                };
+                rubbing.set(&Rubbed { speed, ..hinge });
+            }
+            stage.hear(&[rubbing.next(&mut struck.body, 0.0) * even])
+        })
+        .collect()
+}
+
+/// A brass singing bowl, struck softly and then rubbed round its rim until it sings.
+fn singing_bowl() -> Vec<[f32; 2]> {
+    let build = Build { shape: Shape::Bowl, material: Material::Brass, size: 0.16, thickness: 0.002, modes: 8 };
+    let tuning = Tuning { flaw: 0.25, place: 0.11, ..Tuning::default() };
+    let mallet = Striker { mass: 0.04, radius: 0.012, material: Material::Felt.properties() };
+    let mut struck = Struck::new(RATE, &build, &tuning, mallet);
+    let mut rubbing = Rubbing::new(RATE);
+    let stick = Rubbed { speed: 0.0, press: 10.0, grip: 0.5, ..Rubbed::default() };
+    let even = (EVEN / struck.body.sings_at(0.15)) as f32;
+    let mut stage = Stage::studio(1);
+    stage.put(0, 0.0, -20.0, 1.2);
+    (0..samples(9.0))
+        .map(|n| {
+            if n == samples(0.2) {
+                // What the body gives is made even for the rubbing after, so the blow, even
+                // already, is given that much less.
+                struck.hit(&Hit { speed: 1.5, late: 0.0, place: 0.0, other: false }, 1.0 / f64::from(even));
+            }
+            if n % 16 == 0 {
+                let t = n as f64 / RATE;
+                rubbing.set(&Rubbed { speed: if (2.5..7.0).contains(&t) { 0.15 } else { 0.0 }, ..stick });
+            }
+            let blow = struck.pulses.next();
+            stage.hear(&[rubbing.next(&mut struck.body, blow) * even])
+        })
+        .collect()
+}
+
+/// An electric drill: a motor in a plastic case, started, run, and let run down.
+fn drill() -> Vec<[f32; 2]> {
+    let can = Build { shape: Shape::Tube, material: Material::Steel, size: 0.04, thickness: 0.001, modes: 12 };
+    let mut struck = Struck::new(RATE, &can, &Tuning { held: 80.0, ..Tuning::default() }, ball(Material::Steel, 0.01));
+    let case = Build { shape: Shape::Box, material: Material::Plastic, size: 0.22, thickness: 0.003, modes: 24 };
+    let mut housing = Housing::new(RATE, &case, &Tuning { held: 30.0, ..Tuning::default() });
+    housing.set(&Housed { open: 0.15, mount: 0.6, boxy: 0.6 });
+    let mut motor = Motor::new(RATE, 31);
+    let turning = Turning { turns: 0.0, poles: 12, width: 0.3, uneven: 0.25, off_centre: 0.5, shudders_at: 180.0, rub: 0.5 };
+    // Measured at its working speed, through its can.
+    let mut measured = motor;
+    measured.set(&Turning { turns: 160.0, ..turning });
+    let even = struck.evens_push(|| measured.next());
+    let mut stage = Stage::studio(1);
+    stage.put(0, 25.0, 0.0, 1.5);
+    let mut turns = 0.0;
+    (0..samples(6.0))
+        .map(|n| {
+            if n % 16 == 0 {
+                // The trigger held from 0.3 to 3.5 s: it comes up as it nears its speed, and
+                // runs down more slowly.
+                let t = n as f64 / RATE;
+                let (toward, over) = if (0.3..3.5).contains(&t) { (160.0, 0.25) } else { (0.0, 0.7) };
+                turns += (toward - turns) * (1.0 - (-16.0 / (over * RATE)).exp());
+                motor.set(&Turning { turns: if turns < 0.5 { 0.0 } else { turns }, ..turning });
+            }
+            let push = motor.next() * even;
+            let inside = struck.hear(push);
+            stage.hear(&[housing.hear(push, inside)])
+        })
+        .collect()
+}
+
+/// A 9 mm pistol fired twice in a wood, 7 m off to the left: its hammer, its muzzle's blast and
+/// the gases after it, its slide going back and home, and its casing landing on a path.
+fn pistol() -> Vec<[f32; 2]> {
+    // The frame and slide, in the hand.
+    let frame = Build { shape: Shape::Plate, material: Material::Steel, size: 0.18, thickness: 0.004, modes: 24 };
+    let hammer = Striker { mass: 0.02, radius: 0.002, material: Material::Steel.properties() };
+    let mut gun = Struck::new(RATE, &frame, &Tuning { held: 60.0, ..Tuning::default() }, hammer);
+    let (mut brass, mut bounce) = casing_struck();
+    let mut blast = Blast::new(RATE);
+    let wave = Wave::Blast { falls: 1.0 };
+    let length = 0.0006;
+    let peak = EVEN / Blast::loudness(RATE, wave, length, BEGINNING);
+    let mut gases = Wind::new(RATE, 41);
+    let jet = Blowing { speed: 0.0, across: 9.0, tone: 0.0, gusts: 0.3, gust_pace: 30.0, steepness: 0.5, reference: 300.0 };
+    let mut stage = Stage::wood(3);
+    stage.put(0, -60.0, 0.0, 7.0);
+    stage.put(1, -58.0, 0.0, 7.3);
+    stage.put(2, -52.0, -12.0, 7.5);
+    let shots = [0.5, 1.4];
+    let hit = |speed: f64| Hit { speed, late: 0.0, place: 0.3, other: false };
+    (0..samples(5.0))
+        .map(|n| {
+            let t = n as f64 / RATE;
+            let mut gas = 0.0;
+            for shot in shots {
+                let since = n as i64 - samples(shot) as i64;
+                match since {
+                    0 => gun.hit(&hit(3.0), db(-14.0)),
+                    // The powder takes a few milliseconds to burn and the bullet to leave.
+                    192 => blast.fire(wave, peak * db(14.0), length, 0.0),
+                    // The slide stopped at the back, and home again.
+                    1100 => gun.hit(&hit(4.0), db(-6.0)),
+                    2900 => gun.hit(&hit(3.0), db(-8.0)),
+                    // The casing thrown out, to land when it has fallen a metre and a bit.
+                    1200 => bounce.drop(1.2),
+                    _ => {}
+                }
+                // The gases: out at the speed of sound and slowing over some 40 ms.
+                if since >= 192 && n % 16 == 0 {
+                    let after = (since - 192) as f64 / RATE;
+                    gas = 340.0 * (-after / 0.012).exp();
+                }
+            }
+            if n % 16 == 0 {
+                gases.set(&Blowing { speed: if gas > 1.0 { gas } else { 0.0 }, ..jet });
+            }
+            if let Some(landing) = bounce.next() {
+                brass.hit(&landing, db(-10.0));
+            }
+            let _ = t;
+            let muzzle = blast.next() + gases.next() * (EVEN * db(8.0)) as f32;
+            stage.hear(&[gun.hear(0.0), muzzle, brass.hear(0.0)])
         })
         .collect()
 }
@@ -172,13 +487,19 @@ fn main() {
     let mut args = std::env::args().skip(1);
     let folder = args.next().expect("a folder to write to");
     let only = args.next();
-    let sounds: [(&str, fn() -> Vec<f32>); 6] = [
+    let sounds: [(&str, fn() -> Vec<[f32; 2]>); 12] = [
         ("ball on board", ball_on_board),
         ("casing", casing),
         ("ratchet", ratchet),
         ("clock", clock),
         ("rolling ball", rolling_ball),
         ("crackling", crackling),
+        ("water", water),
+        ("wind", wind),
+        ("creak", creak),
+        ("singing bowl", singing_bowl),
+        ("drill", drill),
+        ("pistol", pistol),
     ];
     for (name, make) in sounds {
         if only.as_deref().is_none_or(|wanted| wanted == name) {

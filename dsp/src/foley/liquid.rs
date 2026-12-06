@@ -164,6 +164,18 @@ impl Liquid {
         (self.flowing.density * held).sqrt()
     }
 
+    /// What makes it even: what it gives is to be multiplied by this to be as loud as `even`.
+    /// Where its bubbles run together, by its loudness; where they come one at a time, a drip,
+    /// by how loud a bubble of its middling size begins, over `beginning` seconds.
+    pub fn evens(&self, even: f64, beginning: f64) -> f32 {
+        let radius = self.radius(0.5);
+        let (_, dies) = bubble(radius);
+        let spent = 2.0 * dies * beginning;
+        let one = (radius / 0.003).powf(1.5) * (0.5 * (1.0 - (-spent).exp()) / spent).sqrt();
+        let loud = self.loudness().max(one);
+        if loud > 0.0 { (even / loud) as f32 } else { 0.0 }
+    }
+
     /// Whether any bubble rings.
     pub fn live(&self) -> bool {
         self.live > 0

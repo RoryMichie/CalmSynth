@@ -1,0 +1,138 @@
+# The foley parts
+
+Sounds of things happening, each made as what happens says and none by a world working it out (Rory and Claude, 7 December 2026). "Foley" is a working name for the code, not the kit's: the kit and its interface are not built (section 9).
+
+The object-based kit (docs/object-based-kit.md) is a room of things that move, meet, and break, and its sounds are whatever follows. That is true to life and hard to direct: the sound wanted is not easily said as sizes, places, and throws, and how loud it comes out is whatever the physics makes it. Here it is the other way round (Rory: a kit more like a director). What happens is said, when, and how; each kind of happening is a small model of its own; and what it sounds like is the thing it happens in. Nothing collides, moves, or breaks unless it is said to. So a sound is the same every time it is asked for, costs what its own modes cost, and cannot run away.
+
+Built: the sound, in calmsynth_dsp::foley (dsp/src/foley/, a file for each part), tested there, and twelve scenes that play it (dsp/examples/foley.rs). Not built: anything a player can reach.
+
+## 1. Three bodies and a place
+
+A sound passes through up to three things on its way out (Rory: a body for the sound, one for the larger body all the sound is going on in, and then the room):
+
+* **The part's own body** (section 2): what rings where the thing happens. A ratchet's frame, a casing, a board a ball rolls on. Every part that pushes has one, as without it a ratchet is only clicks. Rubbing works its body from within, so it can have no other.
+* **The housing** (section 6): the case a machine's parts are in. Its panels ring by what is bolted to them, and its walls muffle what is given out inside. One for a group of parts, and often none.
+* **The room** (section 7): the object-based kit's own air, a studio to begin with, or the open, with what stands about answering.
+
+The last two only take sound in and give it out, so they could as well be modules of their own.
+
+## 2. The body
+
+body.rs. The object-based kit's body with its world taken away: a shape, a size, a thickness, and a material (calmsynth_dsp::shape and material, the kit's ten shapes and fifteen materials), which does not move, meets nothing, and cannot break. Newtons go in and the pressure a metre off comes out. Its lowest mode is where the shape's law puts it for its size and material, the others at the shape's ratios, and each dies as the material loses it, 60 dB in 2.2 / (loss * f) seconds.
+
+Most of what a thing is made of is heard in how its modes die; its size, in where they are; its shape, in how they are spaced. The settings follow that:
+
+* **Pitch,** in semitones on every mode; **ring,** a multiplier on how long they last; **decay,** the lowest mode's seconds, 0 for the material's own.
+* **Held,** how many times a second every mode falls 60 dB beside its own losses: 0 hanging free, 25 in a hand.
+* **Place,** where it is pushed, 0 to 1 along it, which says which modes ring.
+* **Knock,** 0 to 1: how much of its sudden stop as a whole is heard, for a thing that is itself dropped. A steel ball rings far above hearing and is heard by its knock alone.
+* **Flaw,** 0 to 1 (section 2.2).
+* **Level,** in dB; and the first eight modes' own levels and pitches.
+
+### 2.1. More modes than can be counted
+
+A shape's modes are counted out up to 32, which is all there is to hear of a bar or a small tube. A board has thousands: a table top's first 32 end near a kilohertz. Left at that, whatever rolls or rattles on it sounds as if heard through a wall (the rolling ball's first render had nothing above 1.2 kHz). But the ear does not count them either: past a few to each of its own bands it hears only how much is there and how long it lasts. So above the counted modes a plate or a box is filled in: its true modes are listed to 18 kHz, and in each of the ear's bands (Glasberg and Moore's) that holds more than three, three are kept, each louder by the root of how many it stands for. They are real modes of the plate with their real shapes, so the place still matters. A body rings by 128 modes at most.
+
+### 2.2. Pairs
+
+Every mode of a thing round about an axis, a tube, a bowl, a shell, is two, the same wave round it a quarter of a wave apart. In a perfect thing they are one pitch. Nothing is perfect, and by its flaw each pair is up to a percent apart and beats: the shimmer of a struck bowl, the warble of a dropped casing. Where it is struck says how much of each rings, so the same thing struck elsewhere beats otherwise.
+
+## 3. What pushes a body
+
+### 3.1. A blow
+
+blow.rs. Two things meeting, by Hertz's law, the push going as the overlap to the power 1.5, or steeper for what hardens as it is pressed, felt's 2.5. What strikes has a mass, a radius where it touches, and a material, and from those and the speed the blow's length follows:
+
+    deepest = ((p + 1) m v^2 / (2 K))^(1 / (p + 1)),   K = (4/3) E* sqrt(R)
+    contact = c(p) * deepest / v,   c(1.5) = 2.94
+    impulse = (1 + e) m v
+
+Twice as fast is a contact 0.87 times as long; four times as heavy, 1.74 times. A steel ball of 12.7 mm on oak from a metre up is in touch for some 80 microseconds, as the object-based kit has it. The push is a half sine to that power, each sample its mean over the sample, so a blow shorter than a sample is its whole impulse in the sample or two it falls in. The body does not push back: a blow is said once, as it begins.
+
+### 3.2. When blows fall
+
+events.rs. The pattern in time says what is happening more than any one blow does.
+
+* **Bouncing.** Let fall from a height, a thing lands at sqrt(2 g h), leaves with what the pair give back of that, less as it slows, and is in the air 2 v / g: the bounces come closer, softer, and duller, and end. What is not round tumbles, by its tumble, 0 to 1: its other end may land after the first, what it leaves with is less by chance, and where it is struck moves. A casing or a spoon is told from a ball by this alone.
+* **Ticking.** Hits at a pace, in hertz, which may be moved at any time: a ratchet, a gear, a clock. Each tick's time and strength wander by its unevenness; a wheel off centre swells and fades once a turn, by its teeth and its eccentricity; and every other tick may be weaker, a tick and a tock.
+* **Crackling.** Hits at random, so many a second, their energies by a power law between a least and a most: many small and few large, as what is crushed, torn, or burning gives way.
+
+### 3.3. Rolling and sliding
+
+roll.rs. The object-based kit's rolling (its section 3.12), with all motion left out but the roller's rise and fall. The surface is a random height in the distance gone, by the two materials' roughness; at a speed v its bumps go by at v / length hertz, so faster is brighter; and what is finer than the contact's patch is bridged. The roller rides it on the spring of its contact, as a mass:
+
+    m y'' = F - m g,   F = K d^1.5 + c d' where that is above 0,   d = height - y
+
+damped as much as stops it ringing, as so slow a blow gives back nothing. Where the surface falls away faster than it can fall, it leaves it and lands: the chatter of a thing rolled fast, with nothing added. Over any while it pushes what it weighs and no more. Sliding is three times as rough. Its lumps swell the height once a turn.
+
+Three things went wrong on the way, each now held and said in the file: a push held to no less than its weight, with no motion, rumbled 50 dB too loud; a height made as high as the surface after the patch had smoothed it had a steel ball on glass in the air nine tenths of the time; and a contact damped lightly rang on itself and was as loud at every speed.
+
+### 3.4. Rubbing
+
+rub.rs. The object-based kit's rubbing hand (its section 4.6): Karnopp's friction, stuck while the push that takes is within static friction and slipping past it, friction falling with the slip. It is the one part that works a body from within, sample by sample, as what the push is depends on how the surface is moving under it. What rubs is a mass on a spring, drawn along at a speed. Stuck, the spring winds up until it pulls harder than friction holds, the mass lets go, catches, and winds up again:
+
+    pace = stiffness * speed / (2 (grip - sliding grip) * press),   about
+
+A creak, whose pace follows the push; faster, a groan, and then a squeal as the pace comes up to one of the body's modes. With no spring it is held rigidly, as a bow, and the body sings at its own pitch: a brass bowl rubbed at 0.1 m/s comes up over a second or two. Friction must fall over a few millimetres a second for a creak and over a quarter of a metre a second for singing.
+
+### 3.5. A motor
+
+motor.rs. A push for a body, by what its turning does over and over: its poles, a short push each, so many a turn, the whine; no two poles alike, the buzz at the turns themselves; its weight off centre, pulling once a turn as the square of the speed; and its rubbing, noise louder as each pole passes. Its speed is the caller's to move.
+
+## 4. What gives sound of itself
+
+These are in the air already and go to no body.
+
+* **Liquid** (liquid.rs): its bubbles, as van den Doel has them. A bubble of radius r rings at 3 / r hertz, r in metres, 1 kHz at 3 mm, and dies as e^(-d t), d = 0.13 / r + 0.0072 r^(-3/2); near the surface its pitch rises as it dies, the plink of a drip. Liquid is how many a second, how large by a power law, and how deep. Up to 48 ring at once.
+* **A blast** (blast.rs): Friedlander's wave, peak * (1 - t / T) * e^(-b t / T), T the size of the thing, half a millisecond for a pistol's muzzle and tens for a great charge; and a shock's N, for what goes faster than sound. Each sample is the wave's mean over it, from its integral.
+* **Air moving** (wind.rs): noise through a band at 0.2 * speed / size hertz, from a roar two octaves wide to a whistle, louder with the speed as steeply as asked, up to a jet's fourth power in amplitude; its speed wanders by its gusts.
+
+## 5. Loudness
+
+Physics puts a struck bar and a dropped bead tens of decibels apart, and a blast far over both. Here a thing can be even: made as loud as any other, so that what it is says how it sounds and no longer how loud it is, and a scene is balanced by its levels alone. Even is -24 dB, as the root of the mean square.
+
+* **A blow** is measured with what strikes it: this striker's blow on this body at a metre a second is made to begin at -24 dB, over its first 5 ms. Over 5 ms a bare click is weighed far below a ring of its height, as the ear weighs it, so a click's peak comes out a few dB under full scale and a ringing thing's some 12. How much louder a faster blow then is, is by `follows`: 1 as a real blow's, 0 not at all, speed then being how hard it sounds and the level how loud.
+* **A push that goes on,** rolling or a motor, is measured by taking half a second of it and hearing what the body would give, as a thing that hops is not to be summed up otherwise.
+* **Liquid, a blast, and air** each say how loud they are.
+
+A first rule measured every body by one blow half a millisecond long. A casing's first mode is far above what that rings, so it was measured as nearly silent and came out 30 dB over full scale.
+
+Nothing here limits. What keeps a scene in bounds is that each part is even and that the scene is the same every time, so one gain for the whole of it can be found before it is played. That gain is not built.
+
+## 6. The housing
+
+housing.rs. A box of a size, a wall, and a material.
+
+* **Its panels** are a body, pushed by its parts' pushes times their mount, 0 to 1.
+* **Its walls** let through what is given out inside by their mass alone, 6 dB less every octave from 224 / (density * thickness) hertz, which is below hearing for anything but paper: a muffle. The air inside rings at a box's eight lowest pitches, dying as fast as the walls take it.
+* **Open,** from 0, all through the wall, to 1, the lid off.
+
+2 mm of steel loses 37 dB at a kilohertz, which would leave nothing to balance, so what comes through is made up to be as loud at 300 Hz as it went in.
+
+## 7. The place
+
+The room is calmsynth_dsp::air unchanged: each part a body of its, straight to a pair of microphones and off each surface, with the tail. Its default is the kit's studio, an oak floor under acoustic panels. `towards` puts a part by its direction, elevation, and distance from the listener, the direction by the compass, 90 to the right, or by the unit circle, 90 ahead; at no distance it is where the listener is.
+
+Outside (outdoors.rs) there are no walls. What stands about, so many to the hectare between a near and a far distance, sends back a little each, late by twice its distance. The nearest are few and apart, they come thicker with distance, and their power falls as the inverse cube of the time, not as a room's e^(-t): fast at first and then hanging, a long thin tail under a dry sound. It is one delay line read at up to 96 places, each an echo of its own direction; where there are more trees than echoes each stands for its share; and the far ones are duller, by four filters and not one an echo.
+
+## 8. The scenes
+
+`cargo run --release -p calmsynth-dsp --example foley -- <folder> [name]` writes each as a stereo WAV: a ball on a board, a casing, a ratchet, a clock, a rolling ball, crackling, water, wind, a creak, a singing bowl, a drill, and a pistol.
+
+The pistol is the measure of the idea: a hammer on a steel frame; 4 ms on, the muzzle's blast, 0.6 ms long; the gases after it, air at the speed of sound slowing over 40 ms; the slide stopped at the back and home again, two blows on the frame; and its casing thrown out, landing a metre down and bouncing. Seven events, in a wood, each a line of what happened. All twelve, a minute of sound, render in about a second.
+
+## 9. Not built
+
+* **The kit:** an engine module, its inputs, the script of what happens when, its curves, and the blueprints that set several parts at once. A second project (Rory).
+* **One gain for a scene** (section 5).
+* **In the body:** a tube's second family of modes, some tenth above each ring mode; modes a caller gives by formula; metal yielding under a hard blow; and the body pushing back on what strikes it, so nothing chatters.
+* **Parts:** a combustion engine, its cylinders firing into an exhaust; pouring into a vessel, whose air sounds higher as it fills; footsteps; breaking as such.
+* **Rubbing's loudness** is said only roughly, by how loud the body sings when its surface goes as fast as what rubs it.
+* **Outside:** what stands about is taken as round the listener; echoes of echoes; and ground of soil or grass, the wood's being carpet.
+* **A measure of the cost** in render/benches.
+
+## 10. Open
+
+* Whether a hard ball on a rough floor should hop as much as it does. By the materials' roughness a steel ball on oak leaves the board from about 0.3 m/s, and above that is nearly as loud at every speed. The arithmetic is checked; the roughness numbers are the object-based kit's and were never tuned by ear for this.
+* Whether a creak is too bright. Each letting go is sharp and rings the whole board.
+* Whether even should be by the first 5 ms, or by something nearer how loud a sound is heard to be over its length: a bell and a thud that begin alike are not heard alike.
