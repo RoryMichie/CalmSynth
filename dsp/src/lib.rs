@@ -38,6 +38,7 @@ pub mod feedback_comb;
 pub mod fft;
 pub mod files;
 pub mod filter_table;
+pub mod foley;
 pub mod formant;
 pub mod grains;
 pub mod hall;
