@@ -213,7 +213,9 @@ fn ratchet() -> Vec<[f32; 2]> {
 /// the tick; and the brass plates the works are held between ring a little with it.
 fn clock() -> Vec<[f32; 2]> {
     let build = Build { shape: Shape::Box, material: Material::Oak, size: 0.3, thickness: 0.01, modes: 32 };
-    let tuning = Tuning { held: 10.0, level: 6.0, ..Tuning::default() };
+    // Two thirds as long a ring as oak hanging free in a hand's hold would have (Rory): its
+    // own losses and what holds it both half as much again.
+    let tuning = Tuning { held: 15.0, ring: 2.0 / 3.0, level: 6.0, ..Tuning::default() };
     // The train behind the tooth: far heavier than the tooth, so the blow is long and low.
     let tooth = Striker { mass: 0.03, radius: 0.003, material: Material::Brass.properties() };
     let mut case = Struck::new(RATE, &build, &tuning, tooth);
