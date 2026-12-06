@@ -15,7 +15,7 @@ use calmsynth_dsp::foley::outdoors::{Outdoors, Standing};
 use calmsynth_dsp::foley::roll::{Going, Rolling};
 use calmsynth_dsp::foley::rub::{Rubbed, Rubbing};
 use calmsynth_dsp::foley::wind::{Blowing, Wind};
-use calmsynth_dsp::foley::{Bearings, EVEN, Struck, towards};
+use calmsynth_dsp::foley::{Bearings, Chance, EVEN, Struck, towards};
 use calmsynth_dsp::material::Material;
 use calmsynth_dsp::shape::Shape;
 
@@ -289,6 +289,13 @@ fn rolling_ball() -> Vec<[f32; 2]> {
 /// A ball rolled to and fro across the front on a sheet of `surface`, slower and faster twice
 /// over and then to a stop: from a crawl of 0.15 m/s to 1.3 m/s.
 fn rolled_on(roller: Material, across: f64, surface: Build, held: f64, level: f32, seed: u64) -> Vec<[f32; 2]> {
+    rolled(roller, across, surface, held, level, seed, 0.0)
+}
+
+/// As [`rolled_on`], the ball with a flaw in it, a flat or a seam, that comes round to the
+/// surface on `flawed` of its turns, by chance, as a ball's axis wanders: half the time it taps,
+/// landing on the flat's far edge, and half it rubs, skidding for a few hundredths of a second.
+fn rolled(roller: Material, across: f64, surface: Build, held: f64, level: f32, seed: u64, flawed: f64) -> Vec<[f32; 2]> {
     let tuning = Tuning { held, ..Tuning::default() };
     let striker = ball(roller, across);
     let mut struck = Struck::new(RATE, &surface, &tuning, striker);
@@ -298,6 +305,8 @@ fn rolled_on(roller: Material, across: f64, surface: Build, held: f64, level: f3
     let even = struck.evens_rolling(&rolling, &going) * db(f64::from(level)) as f32;
     let mut stage = Stage::studio(1);
     let mut gone = 0.0;
+    let mut chance = Chance::new(seed + 100);
+    let (mut turns, mut rubs) = (0u64, 0usize);
     (0..samples(12.0))
         .map(|n| {
             if n % 16 == 0 {
@@ -307,8 +316,25 @@ fn rolled_on(roller: Material, across: f64, surface: Build, held: f64, level: f3
                     t if t < 8.3 => 0.15 + 1.15 * (std::f64::consts::PI * (t - 0.3) / 4.0).sin().powi(2),
                     t => (0.15 * (1.0 - (t - 8.3) / 2.0)).max(0.0),
                 };
-                rolling.set(&Going { speed, ..going });
                 gone += speed * 16.0 / RATE;
+                // Each whole turn, its flaw may come round.
+                let turned = (gone / (std::f64::consts::TAU * striker.radius)) as u64;
+                if turned > turns {
+                    turns = turned;
+                    if chance.unit() < flawed {
+                        if chance.unit() < 0.5 {
+                            // It drops the height of the flat, a few hundredths of a millimetre
+                            // and more the faster it goes.
+                            let landing = 0.05 + 0.12 * speed * (0.5 + chance.unit());
+                            struck.hit(&Hit { speed: landing, late: 0.0, place: 0.0, other: false }, 1.0);
+                        } else {
+                            rubs = (RATE * (0.02 + 0.03 * chance.unit())) as usize / 16;
+                        }
+                    }
+                }
+                let slip = if rubs > 0 { 0.7 } else { 0.0 };
+                rubs = rubs.saturating_sub(1);
+                rolling.set(&Going { speed, slip, ..going });
                 // To and fro, a metre and a half each way, at table height; and where it is on
                 // the sheet is where the sheet is pushed, so which of its modes ring changes as
                 // it goes.
@@ -347,6 +373,25 @@ fn rolling_on_steel() -> Vec<[f32; 2]> {
 fn marble_on_oak() -> Vec<[f32; 2]> {
     let board = Build { shape: Shape::Plate, material: Material::Oak, size: 0.9, thickness: 0.018, modes: 32 };
     rolled_on(Material::Glass, 0.016, board, 6.0, -3.0, 65)
+}
+
+/// A billiard ball, 57 mm of hard plastic, on the sheet of glass: softer than steel and far
+/// lighter for its size, it stays down and rumbles; and it has a flaw.
+fn billiard_ball_on_glass() -> Vec<[f32; 2]> {
+    let sheet = Build { shape: Shape::Plate, material: Material::Glass, size: 0.8, thickness: 0.006, modes: 32 };
+    rolled(Material::Plastic, 0.057, sheet, 8.0, -4.0, 66, 0.3)
+}
+
+/// A wooden ball 6 cm across on the oak board, with a flaw.
+fn wooden_ball_on_oak() -> Vec<[f32; 2]> {
+    let board = Build { shape: Shape::Plate, material: Material::Oak, size: 0.9, thickness: 0.018, modes: 32 };
+    rolled(Material::Oak, 0.06, board, 6.0, -4.0, 67, 0.3)
+}
+
+/// A rubber ball 6 cm across on the oak board, with a flaw.
+fn rubber_ball_on_oak() -> Vec<[f32; 2]> {
+    let board = Build { shape: Shape::Plate, material: Material::Oak, size: 0.9, thickness: 0.018, modes: 32 };
+    rolled(Material::Rubber, 0.06, board, 6.0, -8.0, 68, 0.3)
 }
 
 /// Twigs snapping in a fire: small dry sticks, each a little bar of oak, giving way at random.
@@ -583,7 +628,7 @@ fn main() {
     let mut args = std::env::args().skip(1);
     let folder = args.next().expect("a folder to write to");
     let only = args.next();
-    let sounds: [(&str, fn() -> Vec<[f32; 2]>); 17] = [
+    let sounds: [(&str, fn() -> Vec<[f32; 2]>); 20] = [
         ("ball on board", ball_on_board),
         ("casing", casing),
         ("ratchet", ratchet),
@@ -601,6 +646,9 @@ fn main() {
         ("rolling on concrete", rolling_on_concrete),
         ("rolling on steel", rolling_on_steel),
         ("marble on oak", marble_on_oak),
+        ("billiard ball on glass", billiard_ball_on_glass),
+        ("wooden ball on oak", wooden_ball_on_oak),
+        ("rubber ball on oak", rubber_ball_on_oak),
     ];
     for (name, make) in sounds {
         if only.as_deref().is_none_or(|wanted| wanted == name) {

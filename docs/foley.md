@@ -117,7 +117,7 @@ Outside (outdoors.rs) there are no walls. What stands about, so many to the hect
 
 ## 8. The scenes
 
-`cargo run --release -p calmsynth-dsp --example foley -- <folder> [name]` writes each as a stereo WAV: a ball on a board, a casing, a ratchet, a clock, a rolling ball, crackling, water, wind, a creak, a singing bowl, a drill, and a pistol. And five of rolling to and fro, slower and faster twice over, from 0.15 to 1.3 m/s: a steel ball of 4 cm on oak, glass, concrete, and a steel sheet, and a glass marble on oak.
+`cargo run --release -p calmsynth-dsp --example foley -- <folder> [name]` writes each as a stereo WAV: a ball on a board, a casing, a ratchet, a clock, a rolling ball, crackling, water, wind, a creak, a singing bowl, a drill, and a pistol. And five of rolling to and fro, slower and faster twice over, from 0.15 to 1.3 m/s: a steel ball of 4 cm on oak, glass, concrete, and a steel sheet, and a glass marble on oak. And three of softer balls, which stay down and rumble (Rory: a tamer, quieter sound, like a rumble, with the occasional tap or rub from friction if the ball wasn't perfectly round): a billiard ball on glass, a wooden ball on oak, and a rubber ball on oak, each with a flaw that comes round to the surface on three turns in ten, by chance, and taps or rubs. The rubber ball's sound is centred near 380 Hz where the steel ball's on glass is near 2.6 kHz. They are turned down 4 to 8 dB from even by guess: even hides that a rumble is quieter than a clatter.
 
 The clock's beat is an escapement's (Rory: a real clock has a kind of sliding thunk as it ticks): a tooth slides along the pallet's face for 25 ms, quickening, then the next lands with the train's weight behind it, on the case and, more quietly, on the brass plates of the works.
 
