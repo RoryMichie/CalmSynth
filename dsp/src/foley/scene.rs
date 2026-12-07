@@ -34,16 +34,17 @@
 
 use super::blast::{Blast, Wave};
 use super::blow::Striker;
-use super::body::{BEGINNING, Build, Made, Tuning};
+use super::body::{BEGINNING, Body, Build, Made, Tuning};
+use super::combustion::{Engine, Running};
 use super::events::{Bounce, Crackle, Hit, Ticks};
 use super::housing::{Housed, Housing};
 use super::liquid::{Flowing, Liquid};
-use super::motor::{Motor, Turning};
+use super::motor::{Loudness, Motor, Turning};
 use super::outdoors::{Outdoors, Standing};
 use super::roll::{Going, Rolling};
 use super::rub::{Rubbed, Rubbing};
 use super::wind::{Blowing, Wind};
-use super::{Bearings, EVEN, Struck, towards};
+use super::{Bearings, EVEN, REFERENCE_SPEED, Struck, towards};
 use crate::air::{Air, Listener, Room};
 use crate::material::Material;
 use std::sync::Arc;
@@ -96,10 +97,12 @@ pub enum Kind {
     Blast,
     /// Air moving.
     Wind,
+    /// An engine that burns, heard by its exhaust.
+    Engine,
 }
 
 impl Kind {
-    pub const ALL: [Kind; 10] = [
+    pub const ALL: [Kind; 11] = [
         Kind::Struck,
         Kind::Dropped,
         Kind::Ticking,
@@ -110,6 +113,7 @@ impl Kind {
         Kind::Liquid,
         Kind::Blast,
         Kind::Wind,
+        Kind::Engine,
     ];
 
     pub fn name(self) -> &'static str {
@@ -124,17 +128,18 @@ impl Kind {
             Kind::Liquid => "liquid",
             Kind::Blast => "blast",
             Kind::Wind => "wind",
+            Kind::Engine => "engine",
         }
     }
 
     /// Whether it happens in a body.
     pub fn has_body(self) -> bool {
-        !matches!(self, Kind::Liquid | Kind::Blast | Kind::Wind)
+        !matches!(self, Kind::Liquid | Kind::Blast | Kind::Wind | Kind::Engine)
     }
 
     /// Whether firing it does anything.
     pub fn fires(self) -> bool {
-        !matches!(self, Kind::Crackling | Kind::Rolling | Kind::Motor | Kind::Wind)
+        !matches!(self, Kind::Crackling | Kind::Rolling | Kind::Motor | Kind::Wind | Kind::Engine)
     }
 
     /// Whether it goes on by its values with nothing fired: its first value of its own is then
@@ -179,13 +184,15 @@ impl Kind {
                 Value { name: "contact point", unit: "", rest: 0.37, least: 0.0, most: 1.0 },
             ],
             Kind::Rubbing => &[
-                Value { name: "speed", unit: "metres a second", rest: 0.1, least: 0.0, most: 100.0 },
-                Value { name: "press", unit: "newtons", rest: 10.0, least: 0.0, most: 10_000.0 },
-                Value { name: "stiffness", unit: "newtons a metre", rest: 0.0, least: 0.0, most: 10_000_000.0 },
-                Value { name: "mass", unit: "grams", rest: 50.0, least: 0.01, most: 100_000.0 },
-                Value { name: "grip", unit: "", rest: 0.5, least: 0.0, most: 10.0 },
-                Value { name: "slip range", unit: "metres a second", rest: 0.25, least: 0.0001, most: 100.0 },
-                Value { name: "variation", unit: "", rest: 0.3, least: 0.0, most: 1.0 },
+                // As it rests it creaks, which any body does; held rigidly, at no stiffness,
+                // only what rings for long sings, and on a board it was silent.
+                Value { name: "speed", unit: "metres a second", rest: 0.02, least: 0.0, most: 100.0 },
+                Value { name: "press", unit: "newtons", rest: 40.0, least: 0.0, most: 10_000.0 },
+                Value { name: "stiffness", unit: "newtons a metre", rest: 60_000.0, least: 0.0, most: 10_000_000.0 },
+                Value { name: "mass", unit: "grams", rest: 20.0, least: 0.01, most: 100_000.0 },
+                Value { name: "grip", unit: "", rest: 0.6, least: 0.0, most: 10.0 },
+                Value { name: "slip range", unit: "metres a second", rest: 0.002, least: 0.0001, most: 100.0 },
+                Value { name: "variation", unit: "", rest: 0.6, least: 0.0, most: 1.0 },
                 Value { name: "contact point", unit: "", rest: 0.11, least: 0.0, most: 1.0 },
             ],
             Kind::Motor => &[
@@ -195,6 +202,8 @@ impl Kind {
                 Value { name: "off centre", unit: "", rest: 0.2, least: 0.0, most: 1.0 },
                 Value { name: "wobble speed", unit: "a second", rest: 50.0, least: 0.1, most: 10_000.0 },
                 Value { name: "rub", unit: "", rest: 0.2, least: 0.0, most: 1.0 },
+                Value { name: "flutter", unit: "", rest: 0.3, least: 0.0, most: 1.0 },
+                Value { name: "loudness growth", unit: "", rest: 0.3, least: 0.0, most: 1.0 },
             ],
             Kind::Liquid => &[
                 Value { name: "rate", unit: "a second", rest: 50.0, least: 0.0, most: 5000.0 },
@@ -219,13 +228,23 @@ impl Kind {
                 Value { name: "loudness growth", unit: "", rest: 0.3, least: 0.0, most: 1.0 },
                 Value { name: "reference speed", unit: "metres a second", rest: 10.0, least: 0.01, most: 1000.0 },
             ],
+            Kind::Engine => &[
+                Value { name: "rotation speed", unit: "a second", rest: 15.0, least: 0.0, most: 400.0 },
+                Value { name: "throttle", unit: "", rest: 0.3, least: 0.0, most: 1.0 },
+                Value { name: "pipe length", unit: "centimetres", rest: 150.0, least: 5.0, most: 2000.0 },
+                Value { name: "muffling", unit: "", rest: 0.5, least: 0.0, most: 1.0 },
+                Value { name: "variation", unit: "", rest: 0.3, least: 0.0, most: 1.0 },
+                Value { name: "uneven firing", unit: "", rest: 0.2, least: 0.0, most: 1.0 },
+                Value { name: "mechanical noise", unit: "", rest: 0.3, least: 0.0, most: 1.0 },
+                Value { name: "loudness growth", unit: "", rest: 0.3, least: 0.0, most: 1.0 },
+            ],
         }
     }
 
     /// Value `value` of it, the four every part has among them; nothing for one it has not.
     pub fn value(self, value: usize) -> Option<Value> {
         match value {
-            LEVEL => Some(Value { name: "level", unit: "dB", rest: 0.0, least: -120.0, most: 40.0 }),
+            LEVEL => Some(Value { name: "level", unit: "dB", rest: 0.0, least: -120.0, most: 60.0 }),
             AZIMUTH => Some(Value { name: "direction", unit: "degrees", rest: 0.0, least: -360.0, most: 360.0 }),
             ELEVATION => Some(Value { name: "elevation", unit: "degrees", rest: 0.0, least: -90.0, most: 90.0 }),
             DISTANCE => Some(Value { name: "distance", unit: "metres", rest: 2.0, least: 0.0, most: 100.0 }),
@@ -371,8 +390,9 @@ pub struct PartSpec {
     pub follows: f64,
     /// Whether it is in the scene's housing.
     pub housed: bool,
-    /// For a motor, how many pushes a turn.
+    /// For a motor, how many pushes a turn; and for an engine, how many cylinders.
     pub poles: u32,
+    pub cylinders: u32,
     pub seed: u64,
     /// Its values where no point has set them.
     pub values: [f64; VALUES],
@@ -394,6 +414,7 @@ impl PartSpec {
             follows: 1.0,
             housed: false,
             poles: 12,
+            cylinders: 4,
             seed: 1,
             values: kind.rests(),
             row: Vec::new(),
@@ -468,6 +489,7 @@ enum Maker {
     Liquid(Liquid),
     Blast(Blast),
     Wind(Wind),
+    Engine(Engine),
 }
 
 /// A part as it is got ready: what its body is made of, what meets it, and what makes it even.
@@ -475,7 +497,35 @@ struct Ready {
     made: Option<Arc<Made>>,
     striker: Striker,
     evens: f32,
+    /// For a motor made even, how loud it is through its body at every speed.
+    loud: Option<Loudness>,
+    /// The fastest its script has it go: the speed a motor or an engine is as loud as its
+    /// level at.
+    pivot: f64,
+    /// What its push on its body is multiplied by for the housing's panels, where it is in
+    /// one: so much that the panels give as much as its own body does.
+    panel: f32,
 }
+
+/// The most a part's script has value `value` of it be: where it rests or where a point sets
+/// it, whichever is most; and where that is nothing, as its kind rests.
+fn most(spec: &PartSpec, value: usize) -> f64 {
+    let most = most_said(spec, value);
+    if most > 0.0 { most } else { spec.kind.rests()[value] }
+}
+
+/// As [`most`], and nothing where its script has it nothing throughout.
+fn most_said(spec: &PartSpec, value: usize) -> f64 {
+    let set = spec.row.iter().filter_map(|point| match point.does {
+        Does::Sets { value: sets, to, .. } if sets == value && to.is_finite() => Some(to),
+        _ => None,
+    });
+    set.fold(if spec.values[value].is_finite() { spec.values[value] } else { 0.0 }, f64::max)
+}
+
+/// The slowest a motor is made even at, as a share of the fastest its script has it go:
+/// slower than that it is no louder made, and dies away as it runs down, as a motor does.
+const EVEN_FROM: f64 = 0.25;
 
 /// A scene got ready to be played: everything about it that is found once and is the same for
 /// every voice that plays it, its bodies' modes and what makes each part even. Made off the
@@ -491,7 +541,10 @@ pub struct Prepared {
 
 impl Prepared {
     pub fn new(rate: f64, spec: &SceneSpec) -> Arc<Self> {
-        let parts = spec.parts.iter().map(|part| Self::ready(rate, part)).collect();
+        // The housing's panels, for making what is in it as loud through them as it is itself.
+        let panels = spec.housing.map(|(build, tuning, _)| Body::of(rate, Housing::made(&build), &tuning));
+        let parts =
+            spec.parts.iter().map(|part| Self::ready(rate, part, panels.as_ref().filter(|_| part.housed))).collect();
         let last = spec
             .parts
             .iter()
@@ -507,7 +560,7 @@ impl Prepared {
         &self.spec
     }
 
-    fn ready(rate: f64, spec: &PartSpec) -> Ready {
+    fn ready(rate: f64, spec: &PartSpec, panels: Option<&Body>) -> Ready {
         let meets = spec.meets.properties();
         let striker = Striker { mass: spec.mass, radius: spec.radius, material: meets };
         let made = spec.kind.has_body().then(|| Made::new(&spec.build));
@@ -517,40 +570,95 @@ impl Prepared {
             struck
         });
         let v = &spec.values;
+        let pivot = most(spec, OWN);
+        let mut loud = None;
+        // How much of what its own body gives the panels would give for the same push; 1 where
+        // either gives nothing.
+        let beside = |own: f64, panels: f64| if own > 0.0 && panels > 0.0 { (own / panels) as f32 } else { 1.0 };
+        let mut panel = 1.0;
         let evens = match (spec.kind, &body) {
             (Kind::Rolling, Some(body)) => {
-                let rolling = Rolling::new(rate, spec.seed, &meets, &spec.build.material.properties());
-                // Measured at a metre a second, with no flaw.
-                body.evens_rolling(&rolling, &Going { speed: 0.0, flaw: 0.0, ..going(v, spec) })
+                let mut rolling = Rolling::new(rate, spec.seed, &meets, &spec.build.material.properties());
+                // Measured at a metre a second, with no flaw: half a second of it.
+                rolling.set(&Going { speed: REFERENCE_SPEED, flaw: 0.0, ..going(v, spec) });
+                rolling.forget();
+                let force: Vec<f32> = (0..(0.5 * rate) as usize).map(|_| rolling.next()).collect();
+                let gives = body.body.would_give(&force);
+                if let Some(panels) = panels {
+                    panel = beside(gives, panels.would_give(&force));
+                }
+                if gives > 0.0 && gives.is_finite() { (EVEN / gives) as f32 } else { 0.0 }
             }
             (Kind::Rubbing, Some(body)) => {
                 let rubbed = rubbed(v);
-                let loud = if rubbed.stiffness > 0.0 {
-                    // Each letting go is a blow of what its spring pulled with, some 2 ms long.
+                // About how loud: each letting go is a blow of what its spring pulled with,
+                // some 2 ms long; held rigidly, the body sings as fast as it is rubbed.
+                let about = if rubbed.stiffness > 0.0 {
                     body.body.loudness(0.002) * rubbed.grip * rubbed.press * 0.002
                 } else {
                     body.body.sings_at(0.15)
                 };
+                // And how loud it is: three seconds of it on a body of its own, as it is made
+                // or at a tenth of a metre a second where it is made still, and the loudest
+                // half second of that, as a creak's jolts or a bowl coming up to its note are
+                // not to be summed up otherwise. What gives a hundredth of what was looked for
+                // neither creaks nor sings, and is left as quiet as it is.
+                let mut own = Struck::of(rate, Arc::clone(made.as_ref().expect("it has a body")), &spec.tuning, striker);
+                own.body.push_at(v[OWN + 7] as f32);
+                let mut rubbing = Rubbing::new(rate, spec.seed);
+                rubbing.set(&Rubbed { speed: if rubbed.speed != 0.0 { rubbed.speed } else { 0.1 }, ..rubbed });
+                let half = (0.5 * rate) as usize;
+                let played = (0..6)
+                    .map(|_| (0..half).map(|_| f64::from(rubbing.next(&mut own.body, 0.0)).powi(2)).sum::<f64>())
+                    .fold(0.0, f64::max);
+                let played = (played / half as f64).sqrt();
+                let loud = if played.is_finite() && played > 0.01 * about { played } else { about };
                 if loud > 0.0 { (EVEN / loud) as f32 } else { 0.0 }
             }
             (Kind::Motor, Some(body)) => {
-                let mut measured = Motor::new(rate, spec.seed);
-                // Measured at a hundred turns a second, or faster where it is made faster.
-                measured.set(&Turning { turns: v[OWN].max(100.0), ..turning(v, spec) });
-                body.evens_push(|| measured.next())
+                // How loud it is through its body at every speed, for it to be made even by as
+                // it goes ([`Part::read`]); here, at the fastest its script has it.
+                let through = Loudness::of(rate, &turning(v, spec), &body.body.answers());
+                if let Some(panels) = panels {
+                    let panels = Loudness::of(rate, &turning(v, spec), &panels.answers());
+                    panel = beside(through.at(pivot), panels.at(pivot));
+                }
+                let evens = through.evens(EVEN, pivot, pivot, 0.0);
+                loud = Some(through);
+                evens
             }
             (Kind::Liquid, _) => {
                 let mut liquid = Liquid::new(rate, spec.seed);
-                // Measured as it is made, or as a trickle where it is made still.
+                // Measured at the most its script has of it, bubbles a second and their size:
+                // a boil that comes up by its points is as loud as its level at its height,
+                // where measured as it began it was 20 dB over it. A trickle, where its script
+                // has it still throughout.
                 let flowing = flowing(v);
-                liquid
-                    .set(&Flowing { density: if flowing.density > 0.0 { flowing.density } else { 100.0 }, ..flowing });
+                let said = most_said(spec, OWN);
+                let density = if said > 0.0 { said } else { 100.0 };
+                liquid.set(&Flowing { density, most: most_said(spec, OWN + 2).max(flowing.most), ..flowing });
                 liquid.evens(EVEN, BEGINNING)
             }
             (Kind::Wind, _) => EVEN as f32,
+            (Kind::Engine, _) => {
+                let mut engine = Engine::new(rate, spec.seed);
+                engine.set(&running(v, spec, pivot));
+                engine.evens(EVEN)
+            }
+            (_, Some(body)) => {
+                // A blow: the panels are struck by it as its own body is.
+                if let Some(panels) = panels {
+                    let blow = striker.blow(&spec.build.material.properties(), REFERENCE_SPEED);
+                    panel = beside(body.body.loudness(blow.contact), panels.loudness(blow.contact));
+                }
+                1.0
+            }
             _ => 1.0,
         };
-        Ready { made, striker, evens: if spec.even { evens } else { 1.0 } }
+        if !spec.even {
+            return Ready { made, striker, evens: 1.0, loud: None, pivot, panel: 1.0 };
+        }
+        Ready { made, striker, evens, loud, pivot, panel }
     }
 }
 
@@ -577,6 +685,10 @@ struct Part {
     made: Maker,
     body: Option<Struck>,
     evens: f32,
+    panel: f32,
+    /// How hard each of its blows is beside one alone, for blows that come so thick that they
+    /// run together.
+    thick: f64,
     /// Its row.
     points: Vec<Live>,
     /// Its values where no point has set them, and as they stand.
@@ -614,6 +726,7 @@ impl Part {
             Kind::Liquid => Maker::Liquid(Liquid::new(rate, spec.seed)),
             Kind::Blast => Maker::Blast(Blast::new(rate)),
             Kind::Wind => Maker::Wind(Wind::new(rate, spec.seed)),
+            Kind::Engine => Maker::Engine(Engine::new(rate, spec.seed)),
         };
         let mut points = Vec::with_capacity(spec.row.len());
         for point in &spec.row {
@@ -629,6 +742,8 @@ impl Part {
             made: maker,
             body,
             evens: ready.evens,
+            panel: ready.panel,
+            thick: 1.0,
             points,
             base: spec.values,
             values: spec.values,
@@ -690,6 +805,7 @@ impl Part {
             (Maker::Motor(now), Maker::Motor(made)) => now.chance = made.chance,
             (Maker::Liquid(now), Maker::Liquid(made)) => now.chance = made.chance,
             (Maker::Wind(now), Maker::Wind(made)) => now.chance = made.chance,
+            (Maker::Engine(now), Maker::Engine(made)) => now.chance = made.chance,
             _ => {}
         }
     }
@@ -710,7 +826,6 @@ impl Part {
                     self.same_again();
                 }
             }
-            let last = (pass.until - pass.begin) as f64 / rate;
             for point in &mut self.points {
                 if point.value < VALUES || point.fired || self.dues >= DUE {
                     continue;
@@ -728,7 +843,11 @@ impl Part {
                     }
                     pass.begin + (pass.span - at)
                 } else {
-                    if time >= last {
+                    // By its sample, as it is due by its sample. By its time, one a hair
+                    // under a reading's end, 0.01 s as a single-precision number is, was
+                    // taken up a reading early, due at the first sample of the next, and
+                    // forgotten as that reading began: it never fired.
+                    if at >= pass.until - pass.begin {
                         continue;
                     }
                     pass.begin + at
@@ -763,7 +882,7 @@ impl Part {
             };
         }
         let mut v = self.values;
-        self.gain = 10f64.powf(v[LEVEL].clamp(-120.0, 40.0) / 20.0) as f32;
+        self.gain = 10f64.powf(v[LEVEL].clamp(-120.0, 60.0) / 20.0) as f32;
         let spec = &prepared.spec.parts[self.index];
         // The script over, what drives a part that goes on comes down to nothing, and its body
         // rings on; moving air has no body, and is turned down.
@@ -797,10 +916,26 @@ impl Part {
             Maker::Crackling(crackle) => {
                 (crackle.density, crackle.least, crackle.most, crackle.exponent) =
                     (v[OWN], v[OWN + 1], v[OWN + 2], v[OWN + 3]);
+                // A blow is even by its first five milliseconds. So many a second that they
+                // run together within that are as loud together as the root of how many, and
+                // each is made that much less: a hiss of five thousand a second was 14 dB over
+                // a crackle of thirty.
+                self.thick = if spec.even { 1.0 / (1.0 + v[OWN].clamp(0.0, 5000.0) * BEGINNING).sqrt() } else { 1.0 };
             }
             Maker::Rolling(rolling) => rolling.set(&going(&v, spec)),
             Maker::Rubbing(rubbing) => rubbing.set(&rubbed(&v)),
-            Maker::Motor(motor) => motor.set(&turning(&v, spec)),
+            Maker::Motor(motor) => {
+                motor.set(&turning(&v, spec));
+                // Even at whatever speed it goes, and louder as it goes faster as it is told.
+                let ready = &prepared.parts[self.index];
+                if let Some(loud) = &ready.loud {
+                    // By its speed as its script has it, and not as it is brought to nothing
+                    // when the script is over.
+                    let turns = self.values[OWN].max(EVEN_FROM * ready.pivot);
+                    self.evens = loud.evens(EVEN, turns, ready.pivot, v[OWN + 7]);
+                }
+            }
+            Maker::Engine(engine) => engine.set(&running(&v, spec, prepared.parts[self.index].pivot)),
             Maker::Liquid(liquid) => liquid.set(&flowing(&v)),
             Maker::Wind(wind) => wind.set(&Blowing {
                 speed: v[OWN],
@@ -840,7 +975,7 @@ impl Part {
                 };
                 blast.fire(wave, peak, seconds, 0.0);
             }
-            Maker::Crackling(_) | Maker::Rolling(..) | Maker::Motor(..) | Maker::Wind(_) => {}
+            Maker::Crackling(_) | Maker::Rolling(..) | Maker::Motor(..) | Maker::Wind(_) | Maker::Engine(_) => {}
         }
     }
 
@@ -863,7 +998,8 @@ impl Part {
             }
     }
 
-    /// What it gives this sample, and what pushed its body.
+    /// What it gives this sample, and what pushed its body, as the housing's panels are to be
+    /// pushed by it.
     #[inline]
     fn next(&mut self, prepared: &Prepared, sample: u64) -> (f32, f32) {
         if self.dues > 0 {
@@ -895,7 +1031,7 @@ impl Part {
             }
             (Maker::Crackling(crackle), Some(body)) => {
                 if let Some(hit) = crackle.next() {
-                    body.hit(&hit, 1.0);
+                    body.hit(&hit, self.thick);
                 }
                 body.hear_with(0.0)
             }
@@ -914,9 +1050,10 @@ impl Part {
             (Maker::Liquid(liquid), _) => (liquid.next() * evens, 0.0),
             (Maker::Blast(blast), _) => (blast.next(), 0.0),
             (Maker::Wind(wind), _) => (wind.next() * evens, 0.0),
+            (Maker::Engine(engine), _) => (engine.next() * evens, 0.0),
             _ => (0.0, 0.0),
         };
-        (given * self.gain, push * self.gain)
+        (given * self.gain, push * self.gain * self.panel)
     }
 }
 
@@ -955,6 +1092,22 @@ fn turning(v: &[f64; VALUES], spec: &PartSpec) -> Turning {
         off_centre: v[OWN + 3],
         shudders_at: v[OWN + 4],
         rub: v[OWN + 5],
+        flutter: v[OWN + 6],
+    }
+}
+
+fn running(v: &[f64; VALUES], spec: &PartSpec, reference: f64) -> Running {
+    Running {
+        turns: v[OWN],
+        cylinders: spec.cylinders,
+        throttle: v[OWN + 1],
+        pipe: v[OWN + 2] * 0.01,
+        muffling: v[OWN + 3],
+        uneven: v[OWN + 4],
+        offbeat: v[OWN + 5],
+        mechanical: v[OWN + 6],
+        growth: v[OWN + 7],
+        reference,
     }
 }
 
@@ -1450,6 +1603,18 @@ mod tests {
         // The second is struck at 3 m/s where the first was at 1: louder.
         assert!(second > 1.5 * first, "{first} then {second}");
         assert_eq!(scene.length(), 1.0);
+    }
+
+    #[test]
+    fn a_point_a_hair_under_a_reading_s_end_still_fires() {
+        // 0.01 s is 480 samples, the first of a reading; as a single-precision number, which is
+        // how the kit has it, it is a little under that.
+        for time in [f64::from(0.01f32), 0.01, f64::from(0.76f32), 479.6 / RATE, 480.4 / RATE] {
+            let mut spec = knocks();
+            spec.parts[0].row = vec![Point::fires(time)];
+            let out = play(&mut Scene::new(RATE, &spec), 1.0);
+            assert!(rms(&out) > 1e-4, "a knock at {time} s is not heard");
+        }
     }
 
     #[test]

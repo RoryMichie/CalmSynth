@@ -61,7 +61,8 @@ pub fn module_rolls(spec: &dyn ModuleSpec) -> bool {
 pub fn setting_rolls(setting: &Setting) -> bool {
     // Nor a preset, the object-based kit's "object # preset", which sets at once what the
     // settings and inputs a roll rolls one by one, and is no choice of its own.
-    if NEVER.contains(&setting.name) || setting.name.ends_with("preset") {
+    // Nor the sound script kit's blueprint, which writes its whole script.
+    if NEVER.contains(&setting.name) || setting.name.ends_with("preset") || setting.name == "blueprint" {
         return false;
     }
     // Nor a granular module's custom semitones, a scale of the player's that a hundred coins

@@ -4,11 +4,12 @@
 //! DX7-style FM synthesizer, free or under the DX7's own laws; the object-based kit, objects
 //! in a room, struck, thrown, and breaking; the hologram kit, a glitch texture read out of
 //! music that is never rendered; and the sound script kit, sounds of things happening, each
-//! said as what happens and when.
+//! said as what happens and when, with its blueprints, scripts written already (blueprints.rs).
 //!
 //! Shared within: dx7.rs, the DX7's laws, which the classic FM kit plays under its DX7 laws and the
 //! DX7 LFO (engine/src/modules/modulators/dx7_lfo.rs) steps by.
 
+pub mod blueprints;
 mod classic_fm;
 pub mod dx7;
 mod hologram;

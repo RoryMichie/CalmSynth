@@ -6,10 +6,13 @@
 
 use std::sync::Arc;
 
-use calmsynth_dsp::foley::scene::{Curve, Kind, OWN, Scene};
+use calmsynth_dsp::foley::scene::{
+    AZIMUTH, Curve, DISTANCE, Does, ELEVATION, Kind, OWN, PartSpec, Place, Scene, SceneSpec,
+};
+use calmsynth_dsp::foley::towards;
 use calmsynth_dsp::material::Material;
 use calmsynth_dsp::shape::Shape;
-use calmsynth_engine::modules::{ScriptPart, ScriptPoint, SoundScript};
+use calmsynth_engine::modules::{ScriptPart, ScriptPoint, SoundScript, blueprints};
 use calmsynth_engine::settings::{Reshape, SettingChange};
 use calmsynth_engine::{Document, EditError, EngineConfig, Event, ModuleId, ModuleSpec, Played, gestures};
 use calmsynth_render::render;
@@ -240,7 +243,7 @@ fn a_script_loops_while_its_key_is_held_and_ends_as_its_setting_says() {
 
 #[test]
 fn a_part_that_goes_on_sounds_as_it_is_chosen_and_stops_at_the_script_s_length() {
-    for kind in [2usize, 3, 4, 5, 6, 7, 9] {
+    for kind in [2usize, 3, 4, 5, 6, 7, 9, 10] {
         let (mut patch, module) = alone(SoundScript::new());
         set(&mut patch, module, "part 1 kind", SettingChange::Choice(kind)).unwrap();
         set(&mut patch, module, "part 1 points", SettingChange::Whole(0)).unwrap();
@@ -300,4 +303,164 @@ fn a_part_is_named_and_its_name_is_saved_and_nothing_else_of_it_is_called_otherw
     let loaded = calmsynth_patchfile::load(&calmsynth_patchfile::from_text(&text).unwrap()).unwrap();
     assert_eq!(calmsynth_patchfile::to_text(&calmsynth_patchfile::save(&loaded, None)), text);
     assert!(text.contains("casing"));
+}
+
+/// Where a blueprint's part is at `time`, by its direction, elevation, and distance as its
+/// points leave them then.
+fn placed(spec: &SceneSpec, part: &PartSpec, time: f64) -> [f64; 3] {
+    let at = |value: usize| {
+        let mut latest: Option<(f64, f64)> = None;
+        for point in &part.row {
+            if let Does::Sets { value: sets, to, .. } = point.does {
+                if sets == value && point.time <= time && latest.is_none_or(|(when, _)| point.time >= when) {
+                    latest = Some((point.time, to));
+                }
+            }
+        }
+        latest.map_or(part.values[value], |(_, to)| to)
+    };
+    let listener = match spec.place {
+        Place::Room { listener, .. } => listener.place,
+        Place::Open { .. } => [15.0, 15.0, 1.6],
+    };
+    towards(listener, 0.0, spec.bearings, at(AZIMUTH), at(ELEVATION), at(DISTANCE))
+}
+
+#[test]
+fn every_blueprint_is_a_script_in_its_surroundings_and_plays_as_loud_as_the_others() {
+    let names = blueprints::NAMES;
+    assert!(names.len() > 80 && names[0] == "none");
+    assert!((0..names.len()).all(|k| !names[..k].contains(&names[k])), "two blueprints are called the same");
+    for (chosen, name) in names.iter().enumerate().skip(1) {
+        let kit = blueprints::make(chosen);
+        assert_eq!(kit.blueprint, chosen);
+        assert!((1..=16).contains(&kit.parts.len()), "{name}");
+        for part in &kit.parts {
+            assert!(!part.name.is_empty() && part.points.len() <= 256, "{name}");
+            // Every value where it rests, and where a point sets it, is one the part's kind has
+            // and is within what it may be.
+            for (value, rest) in part.values.iter().enumerate() {
+                if let Some(known) = part.kind.value(value) {
+                    let within = (known.least..=known.most).contains(&f64::from(*rest));
+                    assert!(within, "{name}, {}: {} rests at {rest}", part.name, known.name);
+                }
+            }
+            for point in &part.points {
+                // A point may set a value at the script's end, for its curve to head there;
+                // one that triggers is before it.
+                let before = if point.sets.is_some() { point.time <= kit.length } else { point.time < kit.length };
+                assert!(point.time >= 0.0 && before, "{name}, {}: a point at {} s", part.name, point.time);
+                match point.sets {
+                    Some(value) => {
+                        let known = part.kind.value(value).unwrap_or_else(|| panic!("{name}, {}", part.name));
+                        let within = (known.least..=known.most).contains(&f64::from(point.to));
+                        assert!(within, "{name}, {}: {} set to {}", part.name, known.name, point.to);
+                    }
+                    None => assert!(part.kind.fires(), "{name}, {}", part.name),
+                }
+            }
+        }
+        // No part is beyond a wall of the studio or under the ground, where it is all but
+        // silent.
+        let spec = kit.scene();
+        for (part, written) in spec.parts.iter().zip(&kit.parts) {
+            let times = std::iter::once(0.0).chain(part.row.iter().map(|point| point.time));
+            for time in times {
+                let place = placed(&spec, part, time);
+                let inside = match spec.place {
+                    Place::Room { room, .. } => (0..3).all(|axis| (0.0..=room.size[axis]).contains(&place[axis])),
+                    Place::Open { .. } => place[2] >= 0.0,
+                };
+                assert!(inside, "{name}, {}: at {place:?} at {time} s", written.name);
+            }
+        }
+        // Held for three seconds where it goes round, or played to its end, and a second on.
+        let mut scene = Scene::new(CONFIG.sample_rate, &spec);
+        let held = if kit.looping == 0 { f64::from(kit.length) } else { 3.0 };
+        let release = (held * CONFIG.sample_rate) as usize;
+        let mut peak = 0.0f32;
+        for n in 0..release + 48_000 {
+            if n == release {
+                scene.release();
+            }
+            let heard = scene.next();
+            assert!(heard[0].is_finite() && heard[1].is_finite(), "{name}");
+            peak = peak.max(heard[0].abs()).max(heard[1].abs());
+        }
+        let db = 20.0 * f64::from(peak).log10();
+        assert!((-24.0..-3.0).contains(&db), "{name} peaks at {db} dB");
+    }
+}
+
+#[test]
+fn a_blueprint_writes_the_whole_script_and_is_saved_and_loaded() {
+    let (mut patch, module) = alone(knock_and_casing());
+    patch.set_rest(module.port(SoundScript::value(0, OWN)), 3.0).unwrap();
+    patch.set_rest(module.port(SoundScript::PITCH), 7.0).unwrap();
+    let chosen = blueprints::NAMES.iter().position(|name| *name == "pneumatic valve").unwrap();
+    set(&mut patch, module, "blueprint", SettingChange::Choice(chosen)).unwrap();
+    let spec = patch.spec(module).unwrap();
+    let written = blueprints::make(chosen);
+    let setting = |name: &str| format!("{:?}", spec.settings().into_iter().find(|setting| setting.name == name).unwrap().value);
+    assert!(setting("part 1 name").contains("\"valve\"") && setting("part 2 kind").contains("chosen: 9"));
+    assert_eq!(spec.own_inputs().len(), SoundScript::time(0) + 2 * written.parts.iter().map(|part| part.points.len()).sum::<usize>());
+    // Every input rests where the blueprint has it, the old script's rests forgotten.
+    for (port, input) in spec.own_inputs().iter().enumerate() {
+        assert_eq!(patch.rest(module.port(port)), Some(input.rest), "{}", input.name);
+    }
+    assert_eq!(patch.rest(module.port(SoundScript::value(0, OWN))), Some(written.parts[0].values[OWN]));
+    // It is the blueprint played alone.
+    let mut scene = Scene::new(CONFIG.sample_rate, &written.scene());
+    let alone_left: Vec<f32> = (0..48_000).map(|_| scene.next()[0]).collect();
+    let out = render(&patch, CONFIG, &[48_000], &[pressed(60, 0)]);
+    assert_same_bits(&out.left, &alone_left);
+    // Changed after, saved, and loaded, it is the same patch: the blueprint is set first, and
+    // what was changed of it after.
+    set(&mut patch, module, "part 2 points", SettingChange::Whole(2)).unwrap();
+    patch.set_rest(module.port(SoundScript::value(1, OWN + 1)), 6.5).unwrap();
+    let text = calmsynth_patchfile::to_text(&calmsynth_patchfile::save(&patch, None));
+    assert!(text.contains("pneumatic valve"));
+    let loaded = calmsynth_patchfile::load(&calmsynth_patchfile::from_text(&text).unwrap()).unwrap();
+    assert_eq!(calmsynth_patchfile::to_text(&calmsynth_patchfile::save(&loaded, None)), text);
+    // None leaves it as it is.
+    set(&mut patch, module, "blueprint", SettingChange::Choice(0)).unwrap();
+    let kept = patch.spec(module).unwrap();
+    let points = written.parts.iter().map(|part| part.points.len()).sum::<usize>() - written.parts[1].points.len() + 2;
+    assert_eq!(kept.own_inputs().len(), SoundScript::time(0) + 2 * points);
+    assert_eq!(patch.rest(module.port(SoundScript::value(1, OWN + 1))), Some(6.5));
+}
+
+#[test]
+fn a_motor_is_no_louder_than_the_rest_at_any_speed_alone_or_in_a_housing() {
+    // It was made even at one speed, and at the others was whatever its body's modes made of
+    // it: on an oak board, 45 dB under full scale to over it (Rory: the motor will randomly
+    // get much louder than everything else, which makes it peak over full scale).
+    for (shape, material, size, thickness) in
+        [(Shape::Plate, Material::Oak, 40.0, 18.0), (Shape::Plate, Material::Steel, 30.0, 2.0), (Shape::Tube, Material::Steel, 4.0, 1.0)]
+    {
+        for housed in [false, true] {
+            let mut motor = ScriptPart::new(Kind::Motor);
+            (motor.shape, motor.material, motor.size, motor.thickness, motor.housed) = (shape, material, size, thickness, housed);
+            // From 20 to 400 turns a second and back in eight seconds.
+            motor.points = vec![
+                ScriptPoint { time: 0.0, to: 20.0, sets: Some(OWN), curve: Curve::Ratio },
+                ScriptPoint { time: 4.0, to: 400.0, sets: Some(OWN), curve: Curve::Ratio },
+                ScriptPoint { time: 7.9, to: 20.0, sets: Some(OWN), curve: Curve::Held },
+            ];
+            let mut kit = SoundScript::new().with_parts(vec![motor]);
+            (kit.length, kit.housing) = (8.0, housed);
+            let mut scene = Scene::new(CONFIG.sample_rate, &kit.scene());
+            let out: Vec<f32> = (0..9 * 48_000).map(|_| scene.next()[0]).collect();
+            let peak = out.iter().fold(0.0f32, |m, x| m.max(x.abs()));
+            assert!(peak < 0.4, "{material:?} {shape:?}, housed {housed}: it peaks at {peak}");
+            // And it is heard throughout: no tenth of a second of its last seven is 30 dB
+            // under its loudest.
+            let levels: Vec<f64> = out[48_000..384_000]
+                .chunks(4800)
+                .map(|piece| (piece.iter().map(|x| f64::from(*x).powi(2)).sum::<f64>() / 4800.0).sqrt())
+                .collect();
+            let (low, high) = levels.iter().fold((f64::MAX, 0.0f64), |(l, h), x| (l.min(*x), h.max(*x)));
+            assert!(high < 32.0 * low, "{material:?} {shape:?}, housed {housed}: from {low} to {high}");
+        }
+    }
 }

@@ -27,6 +27,11 @@
 //! spec for every voice and every build after: so a build takes the memory it declares and
 //! frees nothing, and what a change to the script costs is paid as the patch is planned.
 //!
+//! A blueprint is a script written already: a campfire, a valve, a car's engine (Rory, 8
+//! December 2026; blueprints.rs). Choosing one writes the whole script, its parts, their
+//! points, and its surroundings, and anything of it may be changed after, as the instrument
+//! kit's preset has it.
+//!
 //! The ports. The pitch, the length, and how long it loops; then twelve values for each of the most parts there may be, whether
 //! there are so many or not, so that a part's values keep their numbers whatever the others
 //! are; then two for each point, its time and its value, part by part. A part given more or
@@ -51,6 +56,8 @@ use crate::module::{
     Voicing, lasting, lasting_options,
 };
 use crate::settings::{Reshape, Setting, SettingChange, SettingValue};
+
+use super::blueprints;
 
 /// The most parts a script has, and the most points a part has.
 pub const MOST_PARTS: usize = 16;
@@ -140,6 +147,8 @@ pub struct ScriptPart {
     pub follows: f64,
     pub housed: bool,
     pub poles: u32,
+    /// For an engine, how many cylinders.
+    pub cylinders: u32,
     pub seed: u64,
     /// Where each of its values rests.
     pub values: [f32; VALUES],
@@ -169,6 +178,7 @@ impl ScriptPart {
             follows: 1.0,
             housed: false,
             poles: 12,
+            cylinders: 4,
             seed: 1,
             values: kind.rests().map(|value| value as f32),
             points: Vec::new(),
@@ -218,6 +228,7 @@ impl ScriptPart {
             follows: self.follows,
             housed: self.housed && has_housing,
             poles: self.poles,
+            cylinders: self.cylinders,
             seed: self.seed,
             values: self.values.map(f64::from),
             row: self
@@ -261,6 +272,8 @@ impl PartialEq for Found {
 /// The sound script kit.
 #[derive(Clone, Debug, PartialEq)]
 pub struct SoundScript {
+    /// The blueprint it was last written from, of [`blueprints::NAMES`]; 0 for none.
+    pub blueprint: usize,
     pub parts: Vec<ScriptPart>,
     /// How long the script is, in seconds, where it rests: it ends there, or loops.
     pub length: f32,
@@ -330,6 +343,7 @@ impl SoundScript {
         let mut board = ScriptPart::new(Kind::Struck);
         board.points.push(ScriptPoint { time: 0.0, to: 0.0, sets: None, curve: Curve::Held });
         Self {
+            blueprint: 0,
             parts: vec![board],
             length: 2.0,
             looping: 0,
@@ -494,6 +508,11 @@ impl SoundScript {
         let materials = material_names();
         let within = |low: f64, high: f64| Ok::<f64, EditError>(change.number()?.clamp(low, high));
         match name {
+            // A blueprint writes the whole script; none leaves it as it is.
+            "blueprint" => match change.choice(blueprints::NAMES)? {
+                0 => self.blueprint = 0,
+                chosen => *self = blueprints::make(chosen),
+            },
             "parts" => {
                 let count = change.whole(1, MOST_PARTS as i64)? as usize;
                 self.parts.truncate(count);
@@ -576,6 +595,7 @@ impl SoundScript {
                     "speed to loudness" => part.follows = within(0.0, 1.0)?,
                     "in housing" => part.housed = change.switch()?,
                     "poles" => part.poles = change.whole(1, 1000)? as u32,
+                    "cylinders" => part.cylinders = change.whole(1, 16)? as u32,
                     "seed" => part.seed = change.whole(0, 999_999)? as u64,
                     "points" => {
                         let count = change.whole(0, MOST_POINTS as i64)? as usize;
@@ -640,6 +660,9 @@ impl ModuleSpec for SoundScript {
         let choice = |chosen: usize, options: &'static [&'static str]| SettingValue::Choice { chosen, options };
         let material = |m: Material| choice(Material::ALL.iter().position(|a| *a == m).unwrap_or(0), materials);
         let mut settings = vec![
+            // First, as a patch's settings are set in this order, and a blueprint writes the
+            // rest.
+            top("blueprint", choice(self.blueprint.min(blueprints::NAMES.len() - 1), blueprints::NAMES)),
             top("parts", SettingValue::Whole { value: self.parts.len() as i64, least: 1, most: MOST_PARTS as i64 }),
             top("loop", choice(self.looping.min(LOOP_NAMES.len() - 1), LOOP_NAMES)),
             top("loop ends", choice(self.ends.min(ENDS_NAMES.len() - 1), ENDS_NAMES)),
@@ -690,6 +713,7 @@ impl ModuleSpec for SoundScript {
                 of("speed to loudness", number(part.follows, "")),
                 of("in housing", SettingValue::Switch(part.housed)),
                 of("poles", SettingValue::Whole { value: i64::from(part.poles), least: 1, most: 1000 }),
+                of("cylinders", SettingValue::Whole { value: i64::from(part.cylinders), least: 1, most: 16 }),
                 of("seed", SettingValue::Whole { value: part.seed as i64, least: 0, most: 999_999 }),
                 of("points", SettingValue::Whole { value: part.points.len() as i64, least: 0, most: MOST_POINTS as i64 }),
             ]);
@@ -766,6 +790,9 @@ impl ModuleSpec for SoundScript {
             if part.kind != Kind::Motor {
                 hide("poles");
             }
+            if part.kind != Kind::Engine {
+                hide("cylinders");
+            }
             if !self.housing {
                 hide("in housing");
             }
@@ -794,7 +821,17 @@ impl ModuleSpec for SoundScript {
         change: &SettingChange,
         rests: &[f32],
     ) -> Option<Result<(Arc<dyn ModuleSpec>, Vec<Option<usize>>), EditError>> {
-        // Only a part's count of points, or the count of parts, moves any input.
+        // A blueprint writes every part and point anew: only the pitch is what it was, and
+        // whatever moved anything else is let go.
+        if name == "blueprint" {
+            let mut changed = self.resting(rests);
+            return Some(changed.set(name, change).map(|()| {
+                let kept = changed.blueprint == 0;
+                let moved = (0..self.own_inputs().len()).map(|port| (kept || port == Self::PITCH).then_some(port)).collect();
+                (Arc::new(changed) as Arc<dyn ModuleSpec>, moved)
+            }));
+        }
+        // Only a part's count of points, or the count of parts, moves any other input.
         let moves = name == "parts" || Self::parse(name).is_some_and(|(_, what)| what == "points");
         if !moves {
             return None;

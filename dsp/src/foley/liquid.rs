@@ -56,14 +56,18 @@ impl Default for Flowing {
 
 #[derive(Clone, Copy, Debug, Default, PartialEq)]
 struct Bubble {
-    /// Its ring, a complex number turned each sample by (c, s) and shrunk.
-    re: f32,
-    im: f32,
-    c: f32,
-    s: f32,
+    /// Its ring, a complex number turned each sample by (c, s) and shrunk. In double
+    /// precision: the turn is itself turned every sample, and in single what rounding added to
+    /// its size each time came, over a large bubble's long ring, to more than the bubble lost,
+    /// so that a bubble of a few centimetres grew without end, 100 dB over full scale in
+    /// seconds.
+    re: f64,
+    im: f64,
+    c: f64,
+    s: f64,
     /// How much further it is turned each sample than the last: the turn's own turn.
-    rise_c: f32,
-    rise_s: f32,
+    rise_c: f64,
+    rise_s: f64,
 }
 
 /// A liquid's bubbles.
@@ -143,11 +147,11 @@ impl Liquid {
         let amplitude = level * (radius / 0.003).powf(1.5);
         self.bubbles[slot] = Bubble {
             re: 0.0,
-            im: -amplitude as f32,
-            c: (kept * turn.cos()) as f32,
-            s: (kept * turn.sin()) as f32,
-            rise_c: grows.cos() as f32,
-            rise_s: grows.sin() as f32,
+            im: -amplitude,
+            c: kept * turn.cos(),
+            s: kept * turn.sin(),
+            rise_c: grows.cos(),
+            rise_s: grows.sin(),
         };
         self.live = self.bubbles.iter().filter(|b| b.re != 0.0 || b.im != 0.0).count();
     }
@@ -201,7 +205,7 @@ impl Liquid {
         if self.live == 0 {
             return 0.0;
         }
-        let mut out = 0.0f32;
+        let mut out = 0.0f64;
         let mut live = 0;
         for bubble in self.bubbles.iter_mut() {
             if bubble.re == 0.0 && bubble.im == 0.0 {
@@ -222,7 +226,7 @@ impl Liquid {
             }
         }
         self.live = live;
-        out
+        out as f32
     }
 }
 
@@ -239,6 +243,19 @@ mod tests {
     /// How many times `piece` crosses nothing going up.
     fn crossings(piece: &[f32]) -> usize {
         piece.windows(2).filter(|pair| pair[0] <= 0.0 && pair[1] > 0.0).count()
+    }
+
+    #[test]
+    fn a_large_bubble_dies_as_it_should_and_does_not_grow() {
+        // Four centimetres, rising: 75 Hz, dying as e^(-4.15 t), so 36 dB down in a second.
+        let mut liquid = Liquid::new(RATE, 1);
+        liquid.set(&Flowing { rise: 1.0, ..Flowing::default() });
+        liquid.bubble(0.04, 1.0);
+        let out: Vec<f32> = (0..192_000).map(|_| liquid.next()).collect();
+        let (early, late) = (rms(&out[2400..12_000]), rms(&out[50_400..60_000]));
+        let db = 20.0 * (late / early).log10();
+        assert!((db + 36.0).abs() < 3.0, "{db} dB in a second");
+        assert!(out.iter().all(|x| x.abs() < 60.0));
     }
 
     #[test]

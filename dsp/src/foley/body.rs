@@ -570,6 +570,19 @@ impl Body {
         if count == 0 { 0.0 } else { (sum / count as f64).sqrt() * f64::from(self.gain) }
     }
 
+    /// What each of its modes answers a push that goes on with: its pitch, in hertz, and the
+    /// mean square of what it gives, of full scale and by its level, for each newton squared a
+    /// hertz put in at that pitch. A mode that rings at r for each newton second and dies as
+    /// e^(-d t) gives r^2 / (4 d). For saying how loud a push of a known spectrum is through it
+    /// without playing it ([`Loudness`](super::motor::Loudness)). It allocates.
+    pub fn answers(&self) -> Vec<(f64, f64)> {
+        let gain = f64::from(self.gain);
+        (0..MOST_MODES)
+            .filter(|k| self.hertz[*k] > 0.0 && self.hertz[*k] < modal::MOST_CYCLES * self.rate && self.dies[*k] > 0.0)
+            .map(|k| (self.hertz[k], (self.rings[k] * gain).powi(2) / (4.0 * self.dies[k])))
+            .collect()
+    }
+
     /// Stops its ringing.
     pub fn forget(&mut self) {
         self.state = [Lane::default(); BANK];

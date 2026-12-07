@@ -22,6 +22,7 @@
 //! * [`liquid`]: water, by its bubbles.
 //! * [`blast`]: air driven outward at once: a muzzle, a charge, a bullet's shock.
 //! * [`wind`]: air moving: hisses, roars, and whistles.
+//! * [`combustion`]: an engine that burns: its cylinders firing into its pipe.
 //! * [`housing`]: the case a machine's parts are in: its panels ringing and its walls in the way.
 //! * [`outdoors`]: what comes back from a place with no walls: the echoes of what stands about.
 //! * [`scene`]: parts, each with a row of points that say what it does and when, played from the
@@ -37,6 +38,7 @@
 pub mod blast;
 pub mod blow;
 pub mod body;
+pub mod combustion;
 pub mod events;
 pub mod housing;
 pub mod liquid;

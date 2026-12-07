@@ -4,7 +4,7 @@ Sounds of things happening, each made as what happens says and none by a world w
 
 The object-based kit (docs/object-based-kit.md) is a room of things that move, meet, and break, and its sounds are whatever follows. That is true to life and hard to direct: the sound wanted is not easily said as sizes, places, and throws, and how loud it comes out is whatever the physics makes it. Here it is the other way round (Rory: a kit more like a director). What happens is said, when, and how; each kind of happening is a small model of its own; and what it sounds like is the thing it happens in. Nothing collides, moves, or breaks unless it is said to. So a sound is the same every time it is asked for, costs what its own modes cost, and cannot run away.
 
-Built: the sound, in calmsynth_dsp::foley (dsp/src/foley/, a file for each part), tested there; scenes that play it (dsp/examples/foley.rs); and the kit, an engine module (engine/src/modules/kits/sound_script.rs). Not built: an editor of its own in the controller, and blueprints.
+Built: the sound, in calmsynth_dsp::foley (dsp/src/foley/, a file for each part), tested there; scenes that play it (dsp/examples/foley.rs); the kit, an engine module (engine/src/modules/kits/sound_script.rs); and its blueprints, scripts written already (engine/src/modules/kits/blueprints.rs, section 11). Not built: an editor of its own in the controller.
 
 ## 1. Three bodies and a place
 
@@ -77,7 +77,7 @@ A creak, whose pace follows the push; faster, a groan, and then a squeal as the 
 
 ### 3.5. A motor
 
-motor.rs. A push for a body, by what its turning does over and over: its poles, a short push each, so many a turn, the whine; no two poles alike, the buzz at the turns themselves; its weight off centre, pulling once a turn as the square of the speed; and its rubbing, noise louder as each pole passes. Its speed is the caller's to move.
+motor.rs. A push for a body, by what its turning does over and over: its poles, a short push each, so many a turn, the whine; no two poles alike, the buzz at the turns themselves; its weight off centre, pulling once a turn as the square of the speed; its rubbing, noise louder as each pole passes; and its flutter, its speed wandering by a part in a hundred or less, a few times a second. Its speed is the caller's to move. How loud it is, is section 5.1.
 
 ## 4. What gives sound of itself
 
@@ -86,16 +86,38 @@ These are in the air already and go to no body.
 * **Liquid** (liquid.rs): its bubbles, as van den Doel has them. A bubble of radius r rings at 3 / r hertz, r in metres, 1 kHz at 3 mm, and dies as e^(-d t), d = 0.13 / r + 0.0072 r^(-3/2); near the surface its pitch rises as it dies, the plink of a drip. Liquid is how many a second, how large by a power law, and how deep. Up to 48 ring at once.
 * **A blast** (blast.rs): Friedlander's wave, peak * (1 - t / T) * e^(-b t / T), T the size of the thing, half a millisecond for a pistol's muzzle and tens for a great charge; and a shock's N, for what goes faster than sound. Each sample is the wave's mean over it, from its integral.
 * **Air moving** (wind.rs): noise through a band at 0.2 * speed / size hertz, from a roar two octaves wide to a whistle, louder with the speed as steeply as asked, up to a jet's fourth power in amplitude; its speed wanders by its gusts.
+* **An engine** (combustion.rs): one that burns, heard by its exhaust. Each cylinder fires once in two turns, so its note is its cylinders times half its turns a second, 30 Hz for a four at 900 turns a minute. A firing is the cylinder's gas let go into the pipe, a flow up in a fraction of a millisecond and away over a few, and what is heard is that flow's rate of change: a blast in small. No two cylinders are alike, nor two firings, which is the lumpiness under the note; they may fire unevenly round the cycle, a V-twin's burble. The pipe is closed at the valve and open at its end, and rings at the odd quarter waves of its length in gas where sound goes 500 m/s, 83 Hz and its odd multiples for a metre and a half; a silencer takes the top off and stops the ringing. Under that, its valve gear and intake, noise swelling with each firing. Its speed and its throttle are the caller's to move.
 
 ## 5. Loudness
 
 Physics puts a struck bar and a dropped bead tens of decibels apart, and a blast far over both. Here a thing can be even: made as loud as any other, so that what it is says how it sounds and no longer how loud it is, and a scene is balanced by its levels alone. Even is -24 dB, as the root of the mean square.
 
 * **A blow** is measured with what strikes it: this striker's blow on this body at a metre a second is made to begin at -24 dB, over its first 5 ms. Over 5 ms a bare click is weighed far below a ring of its height, as the ear weighs it, so a click's peak comes out a few dB under full scale and a ringing thing's some 12. How much louder a faster blow then is, is by `follows`: 1 as a real blow's, 0 not at all, speed then being how hard it sounds and the level how loud.
-* **A push that goes on,** rolling or a motor, is measured by taking half a second of it and hearing what the body would give, as a thing that hops is not to be summed up otherwise.
-* **Liquid, a blast, and air** each say how loud they are.
+* **A push that goes on,** rolling, is measured by taking half a second of it and hearing what the body would give, as a thing that hops is not to be summed up otherwise. Rubbing is played for three seconds on a body of its own and measured by its loudest half second, where what it gives is within 40 dB of what was looked for; a board that neither creaks nor sings is left as quiet as it is.
+* **A motor** is even at every speed (section 5.1).
+* **Blows that run together,** crackling so thick that many fall within one another's first 5 ms, are as loud together as the root of how many, and each is made that much less: five thousand a second was 14 dB over thirty.
+* **Liquid, a blast, air, and an engine** each say how loud they are. A liquid is measured at the most its script has of it, in bubbles a second and in their size, and an engine at the fastest its script has it go, so each is as loud as its level at its height.
 
 A first rule measured every body by one blow half a millisecond long. A casing's first mode is far above what that rings, so it was measured as nearly silent and came out 30 dB over full scale.
+
+### 5.1. A motor, speed by speed
+
+Rory, 8 December 2026: the motor will randomly get much louder than everything else, which makes it peak over full scale. A motor was measured at one speed, a hundred turns a second or its own where faster. Its push is all but a row of pure tones, at its turns a second and their multiples, and a body answers a pure tone by where it falls among its modes, on one many times louder than between two; and its pull off centre grows as the square of its speed. So at any other speed it was whatever chance made it. Measured: on the kit's oak board, from 45 dB under full scale to full scale between 20 and 400 turns a second, 4 dB over at 318 where the pull met the board's lowest mode; on a steel plate 36 dB from quietest to loudest; in a plastic case 34 dB.
+
+Now `motor::Loudness` says how loud a motor is through its body at every speed, 12 steps to the octave from 2 to 1024 turns a second, broadly: what the body would give were each of its modes a twelfth of an octave wide, which keeps how much is there and lets go of where exactly. It is worked out and not played. A mode that rings at r for each newton second and dies as e^(-d t) gives r^2 / (4 d) for each newton squared a hertz put in at its pitch (`Body::answers`), and the tones of a motor's turn are known from its poles, their width, and their unlikeness (the top of motor.rs has the sum). It is held to what playing finds, taken over many speeds together, within 5 dB.
+
+A motor is then made even by that at whatever speed it goes (`Part::read`), and its level is how loud it is at the fastest its script has it go. How much louder it is as it goes faster is its loudness growth, 0 not at all to 1 as it is, 0.3 as it rests. Below a quarter of its fastest it is made no louder, so it dies away as it runs down. After: the same three bodies swept from 20 to 400 turns a second peak under -8 dB and are heard throughout (testing/tests/sound_script.rs).
+
+What is left is true to the body: a tone on a mode is louder than one between two, by more the longer the body rings. Flutter and damping are what a real motor has against that.
+
+### 5.2. What else was uneven
+
+Found while the blueprints were measured, the same day:
+
+* **A point that triggers a hair under a reading's end never fired.** Values are read every 16 samples. A point whose time was just under a reading's end, as 0.01 s is as a single-precision number, which is how the kit has it, was taken up a reading early by its time, due at the first sample of the next, and forgotten as that reading began. It is taken up by its sample now.
+* **A large bubble grew without end.** A bubble's turn is itself turned every sample as it rises, and in single precision what rounding added to its size each time came, over a bubble of centimetres' long ring, to more than the bubble lost: 100 dB over full scale in seconds. It is in double precision.
+* **A housing's panels** were pushed as hard as each part's own body, though a part made even is even through its own body and the panels are another: now each part's push on them is such that the panels give as much as its own body does, and its coupling, 0 to 1, is a share of that.
+* **A part beyond the studio's wall or under its floor is all but silent,** which is as the air has it and is easy to do: the studio is 5 by 4 by 3 m, the listener 1.2 m from the wall behind and 1.3 m up, and a distance may be 100 m. The kit's help says so; nothing stops it.
 
 Nothing here limits. What keeps a scene in bounds is that each part is even and that the scene is the same every time, so one gain for the whole of it can be found before it is played. `Scene::loudest` finds it (section 8).
 
@@ -124,23 +146,23 @@ scene.rs. What the kit will play: parts, each with a row of points that say what
 A scene may have a length, in seconds (`SceneSpec::length`). With none it is as it was first built: as long as its last point, and nothing ends it. With a length:
 
 * **It ends there.** A firing at or after the length does not happen. A point that sets a value after the length is still where its curve heads.
-* **What goes on stops.** Seven kinds go on by their values with nothing fired (`Kind::goes_on`): ticking, crackling, rolling, rubbing, a motor, liquid, and wind. The first of each one's own values is what drives it, a rate or a speed. When the script is over, that value is brought to 0 over 50 ms, so the excitation stops and the body rings out. Wind has no body, so its gain is brought down as well.
+* **What goes on stops.** Eight kinds go on by their values with nothing fired (`Kind::goes_on`): ticking, crackling, rolling, rubbing, a motor, liquid, wind, and an engine. The first of each one's own values is what drives it, a rate or a speed. When the script is over, that value is brought to 0 over 50 ms, so the excitation stops and the body rings out. Wind has no body, so its gain is brought down as well.
 * **It can loop** (`Looping`): forward, backward, or back and forth. Only the script's clock goes back. The bodies, the housing and the air keep ringing through the loop point. Going backward, values are read at the mirrored time and a firing happens as the clock passes its time, so the firings come in reverse order. The script's start is not fired twice at a turn.
 * **A loop ends** (`Ends`) at the end of the pass the key is released in, which is the default; as the key is released; after a number of passes, each direction of back and forth counting as one; or after a time, wherever in a pass that is.
 * **Each pass's chances** are new, going on from the last pass's, or the first pass's again (`Looping::same`): every maker's random stream is put back to its seed at the turn and nothing else of it is touched. Either way a scene is the same every time it is played.
 
 A pass is exactly as many samples as its length, whatever the readings: where a pass ends inside a reading of 16 samples, the reading is split in two stretches (`Pass`), and firings of the new pass are found from the sample it begins at. A pass is never shorter than two readings. The length is read at the start of each pass, so moving it is heard from the next.
 
-Each kind that goes on is made sounding: ticking at 8 Hz, crackling at 30 a second, rolling at 0.5 m/s, rubbing at 0.1 m/s, a motor at 60 turns a second, liquid at 50 bubbles a second, and wind at 12 m/s. They were made still, so a part changed to one of them was silent until its value was found; with a length to end them, they need not be.
+Each kind that goes on is made sounding: ticking at 8 Hz, crackling at 30 a second, rolling at 0.5 m/s, rubbing at 0.02 m/s on a spring, a creak, a motor at 60 turns a second, liquid at 50 bubbles a second, wind at 12 m/s, and an engine at 15 turns a second. (Rubbing rested held rigidly, which sings only on what rings for long: on the kit's board it was silent.) They were made still, so a part changed to one of them was silent until its value was found; with a length to end them, they need not be.
 
 ### 8.2. Parts and points
 
-A part is one of ten kinds: struck, dropped, ticking, crackling, rolling, rubbing, a motor, liquid, a blast, or wind. The first seven happen in a body of the part's own. It is made with what does not change as it plays: its body's build and tuning, what meets the body (a material, a mass, a radius), whether it is even, whether it is in the housing, and its seed. And it has up to twelve values, each a number with a name and a unit: its level in dB, its direction, elevation, and distance, and its kind's own, a ball's speed and slip, a ratchet's pace, a wind's speed (`Kind::values` names them).
+A part is one of eleven kinds: struck, dropped, ticking, crackling, rolling, rubbing, a motor, liquid, a blast, wind, or an engine. The first seven happen in a body of the part's own. It is made with what does not change as it plays: its body's build and tuning, what meets the body (a material, a mass, a radius), whether it is even, whether it is in the housing, and its seed. And it has up to twelve values, each a number with a name and a unit: its level in dB, its direction, elevation, and distance, and its kind's own, a ball's speed and slip, a ratchet's pace, a wind's speed (`Kind::values` names them).
 
 A point does one of two things at its time:
 
 * **Sets** one of the part's values, with a curve: how the value goes from there to the next point that sets the same value. Before its first point a value is what the part was made with; after its last, where that left it. A ball rolled and let run down is three points on its speed, 0 at 0 s, 1.2 at 0.2 s, 0 at 4.5 s, and moving one moves nothing else.
-* **Fires** the part: what of it happens at a moment, by its values as they stand then. A struck body is hit; a dropped one let fall; ticking begins its count again; rubbing lets go; liquid makes one bubble; a blast goes off. Firing does nothing to crackling, rolling, a motor, or wind, which go on by their values.
+* **Fires** the part: what of it happens at a moment, by its values as they stand then. A struck body is hit; a dropped one let fall; ticking begins its count again; rubbing lets go; liquid makes one bubble; a blast goes off. Firing does nothing to crackling, rolling, a motor, wind, or an engine, which go on by their values.
 
 The curves: held; straight; even in ratio, as a pace or a pitch is heard to go evenly; and eased, slow away and slow to arrive.
 
@@ -166,7 +188,8 @@ engine/src/modules/kits/sound_script.rs. The module a player inserts: "sound scr
 
 Rory: you select the number of parts and each row appears; each part has a box for its number of points.
 
-* **Parts,** a setting, 1 to 16. Each part is a category, "part 2", with its settings: its kind; its body's shape, material, size in centimetres, thickness in millimetres, modes, ring, decay, damping, knock, and beating; the striker's material, mass in grams, and radius in millimetres; normalize, speed to loudness, in housing, a motor's poles, and its seed. What its kind does not use is not shown.
+* **Blueprint,** a setting: a script written already (section 11).
+* **Parts,** a setting, 1 to 16. Each part is a category, "part 2", with its settings: its kind; its body's shape, material, size in centimetres, thickness in millimetres, modes, ring, decay, damping, knock, and beating; the striker's material, mass in grams, and radius in millimetres; normalize, speed to loudness, in housing, a motor's poles, an engine's cylinders, and its seed. What its kind does not use is not shown.
 * **Name,** a setting of each part, words of the player's or nothing (Rory: parts could have names, set from a parameter inside). The controller's tree says a named part's category by its name, "boom" for "part 2"; the rule there is any category's, by its setting "<category> name" (`PatchView.cs`, `Under`). The part's inputs and settings are named by its number all the same, which is how a patch and the command line know them.
 * **Points,** a setting of each part, 0 to 256 (Rory: 32 seemed an unnecessarily low cap). Each point is a category, "part 2 point 3", with two settings, its action (trigger, or one of the part's values by name) and its curve (hold, linear, exponential, smooth), and two inputs, its time in seconds and the value it sets its value to.
 * **Length,** an input, in seconds, 2 to begin with; **loop time,** an input, in seconds; and the loop settings: loop (off, forward, backward, back and forth), loop ends, loop count, and loop randomness (section 8.1).
@@ -199,16 +222,49 @@ The values and the points' inputs are read where the scene reads its values, eve
 
 Tested in testing/tests/sound_script.rs: a note is the scene played alone, to the bit, and so is the next; a voice held while its casing is in the air; a point's rest moved; points counted, split, and taken out with the others' rests kept; and a part made another kind. And by what every kind is held to (docs/testing.md, section 2).
 
-## 11. Not built
+## 11. Blueprints
 
-* **In the kit:** an editor of its own in the controller, as the object-based kit's room has, for a script's rows; the blueprints that make several parts and their points at once; a room of the player's own sizes and surfaces; the body's tuning as inputs, which are settings now; and the one gain for a script (`Scene::loudest`), which the kit does not yet use.
+engine/src/modules/kits/blueprints.rs. Rory, 8 December 2026: fire, air, hisses and puffs, from a machine as well so with valves opening, explosions, engines, anything for which the physics is well understood; it does not matter if they are only combinations of smaller ones.
+
+A blueprint is a script written already, and "blueprint" is the kit's first setting, a choice of 86 and none. Choosing one writes the whole script: its parts, each named, their points, its length, how it loops, its surroundings, and its housing. Anything of it may be changed after, as the instrument kit's preset has it; the setting goes on saying which it was written from. None leaves the script as it is. Whatever moved the old script's values and points is let go, as they are no longer the same things; what moves the pitch is kept (`with_setting_moving`). A patch's settings are set in the order the kit lists them, so a loaded patch writes its blueprint first and then what was changed of it.
+
+* **What goes on loops while its key is held** and stops as it is released: a fire, an engine at idle, rain, a fan.
+* **What happens plays once:** a shot, a door, an engine started and stopped, a kettle coming to the boil.
+* **Each is as loud as the others.** Every blueprint has a trim, in dB, on all its parts' levels, found by playing it: so much that its peak is at -6 dB or its loudest 400 ms at -20 dB, whichever asks for less. `cargo run --release -p calmsynth-testing --example blueprints -- <folder>` plays every one to a WAV and says both measures and the trim; with `trims` for the folder it prints the table the file keeps. Most of a trim is distance: a helicopter 35 m off is 30 dB under one at a metre.
+* **They are places to begin.** Each is said in sizes, materials, and speeds as handbooks have them, and none was tuned by ear before it was first heard.
+
+They are made of smaller pieces, each a function: a flame, whose roar puffs at 1.5 / sqrt(its width in metres) times a second (Cetegen and Ahmed's law for a pool of fire); gas hissing out of what burns; wood snapping; a jet from a nozzle; a valve's plunger on its seat; a blast and the gases behind it; debris coming down; a casing; an engine; a motor in its can; a fan; a floor.
+
+The blueprints:
+
+* **Fire:** campfire, fireplace, torch, blowtorch, match.
+* **Air:** steam hiss, air puff, pneumatic valve, air brake, spray can, tyre deflating, steam locomotive, kettle, wind in wires, gale.
+* **Blasts:** firecracker, grenade, explosion, firework, thunder, balloon pop, whip crack, cork pop, sparks.
+* **Guns:** pistol, rifle, shotgun, machine gun.
+* **Engines:** car idling, car starting, car passing, race car, muscle car, motorcycle, lorry, tractor, lawnmower, chainsaw, outboard motor, propeller plane, helicopter, jet engine.
+* **Electric machines:** drill, electric fan, vacuum cleaner, hair dryer, blender, transformer hum, servo, dentist's drill.
+* **Mechanisms:** clock, ratchet, wind-up toy, typewriter, geiger counter.
+* **Doors, floors, and tools:** door, knock at the door, squeaky hinge, creaking floorboard, footsteps on wood, on concrete, and on gravel, hammering, sawing.
+* **Things struck, dropped, and rolled:** ball bouncing, ping-pong ball, coin, casing, glass breaking, bell, gong, wind chimes, anvil, sword, marble rolling, bowling.
+* **Things rubbed:** singing bowl, wine glass.
+* **Water:** dripping tap, stream, pouring, rain, rain on a roof, boiling, frying, underwater.
+
+Some are said by a part that is not what they are, where the part's law is the thing's: a helicopter's blades and a propeller are engines, each blade a slap of air as a firing is; a transformer's core is a motor of two poles at the mains' 50 turns a second; a glass filling is a whistle whose pitch rises.
+
+What a blueprint cannot do: one speed for several parts. An engine and its fan are two parts, each with its own speed's points, and revving one does not rev the other; from outside the kit one modulator may move both, each value being an input.
+
+Tested in testing/tests/sound_script.rs: every blueprint's values and points are ones its parts' kinds have and within what they may be; no part is beyond the studio's walls or under the ground; each plays as numbers and peaks between -24 and -3 dB; and one chosen is the blueprint played alone, to the bit, every input resting where it has it, and saved and loaded is the same patch.
+
+## 12. Not built
+
+* **In the kit:** an editor of its own in the controller, as the object-based kit's room has, for a script's rows; several parts' values following one, an engine's fan its engine; a room of the player's own sizes and surfaces; the body's tuning as inputs, which are settings now; and the one gain for a script (`Scene::loudest`), which the kit does not yet use.
 * **In the body:** a tube's second family of modes, some tenth above each ring mode; modes a caller gives by formula; metal yielding under a hard blow; and the body pushing back on what strikes it, so nothing chatters.
-* **Parts:** a combustion engine, its cylinders firing into an exhaust; pouring into a vessel, whose air sounds higher as it fills; footsteps; breaking as such.
-* **Rubbing's loudness** is said only roughly, by how loud the body sings when its surface goes as fast as what rubs it.
+* **Parts:** an engine's pipe as a tube with its own reflections, where it is eight modes; a two-stroke, which is said now as a four-stroke at twice the turns; pouring into a vessel, whose air sounds higher as it fills, said now by a whistle; breaking as such.
+* **A plate's filled-in modes under a tone.** Three to each of the ear's bands stand for all of a plate's, which is right for a blow and for noise. A tone finds them few and far apart where a real plate's modes overlap, so a motor on a board swells and dips more with its speed than a real one does.
 * **Outside:** what stands about is taken as round the listener; echoes of echoes; and ground of soil or grass, the wood's being carpet.
 * **A measure of the cost** in render/benches.
 
-## 12. Open
+## 13. Open
 
 * Whether a hard ball on a rough floor should hop as much as it does. By the materials' roughness a steel ball on oak leaves the board from about 0.3 m/s, and above that is nearly as loud at every speed. The arithmetic is checked; the roughness numbers are the object-based kit's and were never tuned by ear for this.
 * Whether even should be by the first 5 ms, or by something nearer how loud a sound is heard to be over its length: a bell and a thud that begin alike are not heard alike.

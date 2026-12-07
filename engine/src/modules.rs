@@ -57,7 +57,7 @@ pub use granular::{GrainRests, Quantize};
 pub use kits::{
     Destination, Exciter, FmKit, FmWave, HologramKit, Instrument, InstrumentKit, KitBody, LaunchMode, LauncherSettings,
     MOST_SCRIPT_PARTS, MOST_SCRIPT_POINTS, ObjectKit, Operator, Part, PianoKit, ScriptPart, ScriptPoint, SoundScript,
-    dx7, objects, presets,
+    blueprints, dx7, objects, presets,
 };
 pub use logic::{
     CodeModule, CodeReset, CodeSource, CodeUnit, Comparator, Counter, FUNCTION_PLACES, FlipFlop, Function,

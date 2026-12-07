@@ -572,7 +572,7 @@ fn drill() -> Vec<[f32; 2]> {
     housing.set(&Housed { open: 0.15, mount: 0.6, boxy: 0.6 });
     let mut motor = Motor::new(RATE, 31);
     let turning =
-        Turning { turns: 0.0, poles: 12, width: 0.3, uneven: 0.25, off_centre: 0.5, shudders_at: 180.0, rub: 0.5 };
+        Turning { turns: 0.0, poles: 12, width: 0.3, uneven: 0.25, off_centre: 0.5, shudders_at: 180.0, rub: 0.5, flutter: 0.3 };
     // Measured at its working speed, through its can.
     let mut measured = motor;
     measured.set(&Turning { turns: 160.0, ..turning });
