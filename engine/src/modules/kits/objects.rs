@@ -146,6 +146,9 @@ pub enum LaunchMode {
 /// One object's settings.
 #[derive(Clone)]
 pub struct ObjectSettings {
+    /// What the player calls it, or nothing: the controller says the object's category by it,
+    /// as a sound script's part's (Rory, 8 December 2026).
+    pub name: String,
     pub role: Role,
     pub shape: Shape,
     pub material: Material,
@@ -179,6 +182,7 @@ impl ObjectSettings {
     fn new(role: Role, shape: Shape, material: Material, modes: usize, tuned: bool) -> Self {
         let modes = modes.clamp(1, MOST_MODES);
         Self {
+            name: String::new(),
             role,
             shape,
             material,
@@ -676,6 +680,11 @@ impl ModuleSpec for ObjectKit {
                 formula.as_ref().map_or_else(|| otherwise.to_string(), |(text, _)| text.to_string())
             };
             settings.push(choice(category, category, role_index(object.role), ROLES));
+            settings.push(Setting {
+                category,
+                name: Self::object_name(k, "name"),
+                value: SettingValue::Text { text: object.name.clone() },
+            });
             // Before all it sets, so that a patch loading, which sets them in this order, keeps
             // what was changed after it was chosen.
             settings.push(choice(category, Self::object_name(k, "preset"), object.preset, &PRESET_NAMES));
@@ -806,6 +815,7 @@ impl ModuleSpec for ObjectKit {
             if object.role == Role::Off {
                 unused.push(Self::object_name(k, "presence"));
                 unused.push(Self::object_name(k, "preset"));
+                unused.push(Self::object_name(k, "name"));
             }
         }
         for (j, launcher) in self.launchers.iter().enumerate() {
@@ -889,6 +899,7 @@ impl ModuleSpec for ObjectKit {
             let object = kit.objects[k].clone();
             kit.objects[k] = match part {
                 "" => ObjectSettings { role: ROLE_KINDS[change.choice(ROLES)?], ..object },
+                "name" => ObjectSettings { name: super::sound_script::named(change.text()?), ..object },
                 "shape" => ObjectSettings { shape: Shape::ALL[change.choice(SHAPES)?], ..object }.reshaped(),
                 "material" => ObjectSettings { material: material_of(change.choice(MATERIALS)?), ..object },
                 "modes" => ObjectSettings { modes: change.whole(1, MOST_MODES as i64)? as usize, ..object }.reshaped(),

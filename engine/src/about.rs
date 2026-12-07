@@ -7631,6 +7631,7 @@ static ABOUT: &[About] = &[
             ("housing openness", "From 0, sealed, to 1, the lid off. Sealed, the sound inside loses 6 dB per octave."),
             ("housing coupling", "How firmly the parts inside are attached to the housing, from 0 to 1. Higher makes its panels ring more."),
             ("housing resonance", "How much the air inside the housing resonates, from 0 to 1."),
+            ("part # name", "A name of your own for the part, such as boom or casing. The part's category is then listed by this name instead of its number. Leave it empty to list it as part 1, part 2 and so on. Its inputs and settings keep their numbered names in patch files and on the command line."),
             ("part # kind", "The kind of sound source the part is. Struck: a body hit once at each trigger. Dropped: a body that falls at a trigger and bounces until it rests. Ticking: a body hit at a steady rate. Crackling: a body hit at random times. Rolling: an object rolling or sliding along a body. Rubbing: an object dragged along a body, which creaks or sings. Motor: a motor inside a body. Liquid: bubbles. Blast: a blast or a shock wave at each trigger. Wind: moving air. Changing the kind resets the part's own values to the new kind's defaults."),
             ("part # shape", "The shape of the part's body. It sets how the body's modes are spaced."),
             ("part # material", "The material of the part's body. You hear it mostly in how long the body rings: steel for seconds, oak for a fraction of a second."),
@@ -8186,6 +8187,10 @@ static ABOUT: &[About] = &[
             (
                 "object #",
                 "What the object is to the room. Off is nothing. Placed puts it in the room once, fixed in place. Loose puts it there once too, but free: it hangs where it is placed, as if on an invisible shelf, until something strikes it. Then it flies, bounces, and rolls away, and returns home as its returns setting says. One for each key gives every key its own object, each positioned by the spacing and struck by the launchers that strike it. Launched only is not in the room until a launcher throws it, or strikes with it. Inside an object puts several of it, set by its count, inside another object, a shell or a ball: beads in an egg shaker, scattered inside, which fall, rattle, and settle as it is moved. Inside a placed object, they are there from the start. Inside a launched-only object, they are created with it each time it is thrown or used as a striker, and travel with it: a rattle thrown around the room. If they are too big for that many to fit, they are made smaller until they fit, and the controller says how big.",
+            ),
+            (
+                "object # name",
+                "A name of your own for the object, such as bowl or stick. The object's category is then listed by this name instead of its number. Leave it empty to list it as object 1, object 2 and so on. Its inputs and settings keep their numbered names in patch files and on the command line.",
             ),
             (
                 "object # shape",

@@ -3624,7 +3624,7 @@ public sealed partial class PatchTreeTests
 
     /// <summary>A sound script of one part with two points: one that
     /// triggers at once, and one that sets the speed.</summary>
-    private static Module Script() => new(9, "Script", "sound script", "", false, false, Voicing.PerVoice, false,
+    private static Module Script(string name = "") => new(9, "Script", "sound script", "", false, false, Voicing.PerVoice, false,
         [
             Parameter("part 1 level", 0, "dB") with { Category = "part 1" },
             Parameter("part 1 point 1 time", 0, "seconds") with { Category = "part 1 point 1" },
@@ -3634,6 +3634,7 @@ public sealed partial class PatchTreeTests
         ],
         [Out("audio")],
         [
+            new Setting("part 1 name", new TextValue(name)) with { Category = "part 1" },
             new Setting("part 1 point 1 action", new ChoiceValue(0, ["trigger", "speed"])) with { Category = "part 1 point 1" },
             new Setting("part 1 point 1 curve", new ChoiceValue(1, ["hold", "linear"])) with { Category = "part 1 point 1", Unused = true },
             new Setting("part 1 point 2 action", new ChoiceValue(1, ["trigger", "speed"])) with { Category = "part 1 point 2" },
@@ -3649,12 +3650,27 @@ public sealed partial class PatchTreeTests
         ui.Press("right");
         ui.Press("end");
         ui.Press("up");
-        ui.Expect("part 1 (3)");
+        ui.Expect("part 1 (4)");
         ui.Press("right");
         ui.Press("end");
         ui.Expect("point 2, 0.2 seconds, speed 1.2 metres a second, linear (4)");
         ui.Press("up");
         ui.Expect("point 1, 0 seconds, trigger (2)");
+    }
+
+    [Fact]
+    public void ASoundScriptsPartIsSaidByTheNameItIsGiven()
+    {
+        var (ui, _) = Start(Script("boom"));
+        using var _ui = ui;
+        ui.Type("S");
+        ui.Press("right");
+        ui.Press("end");
+        ui.Press("up");
+        ui.Expect("boom (4)");
+        ui.Press("right");
+        ui.Press("end");
+        ui.Expect("point 2, 0.2 seconds, speed 1.2 metres a second, linear (4)");
     }
 
     /// <summary>A superfilter of two filters at two snapshots, named Sift:

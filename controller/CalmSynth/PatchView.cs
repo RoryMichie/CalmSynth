@@ -1285,8 +1285,13 @@ internal sealed partial class PatchView(
                     // 2 point 3" is "point 3" there, as a flow's category within a category is
                     // said by its own name. The node is known by its key, which has all of it.
                     var point = module.Kind == "sound script" ? category.IndexOf(" point ", StringComparison.Ordinal) : -1;
+                    // A category the player has named is said by its name: a sound script's
+                    // part, an object-based kit's object, by its setting "part 2 name" (Rory, 8
+                    // December 2026). Its key, and what is inside it, go by its number still.
+                    var called = module.Settings.FirstOrDefault(s => s.Name == category + " name")?.Value
+                        is TextValue { Text.Length: > 0 } name ? name.Text : category;
                     branch = Node($"m{module.Id}g{category}", Part.Category, module.Id,
-                        point < 0 ? category : category[(point + 1)..] + ScriptPoint(module, category));
+                        point < 0 ? called : category[(point + 1)..] + ScriptPoint(module, category));
                     named[category] = branch;
                     categories.Add(branch);
                 }

@@ -286,3 +286,18 @@ fn a_patch_saved_under_the_kit_s_first_names_loads() {
     let loaded = calmsynth_patchfile::load(&calmsynth_patchfile::from_text(&before).unwrap()).unwrap();
     assert_eq!(calmsynth_patchfile::to_text(&calmsynth_patchfile::save(&loaded, None)), text);
 }
+
+#[test]
+fn a_part_is_named_and_its_name_is_saved_and_nothing_else_of_it_is_called_otherwise() {
+    let (mut patch, module) = alone(knock_and_casing());
+    set(&mut patch, module, "part 2 name", SettingChange::Text("  casing ".into())).unwrap();
+    let kit = patch.spec(module).unwrap();
+    let name = kit.settings().into_iter().find(|setting| setting.name == "part 2 name").unwrap();
+    assert!(format!("{:?}", name.value).contains("\"casing\""), "{:?}", name.value);
+    assert_eq!(name.category, "part 2");
+    assert_eq!(kit.inputs()[SoundScript::value(1, OWN)].name, "part 2 height");
+    let text = calmsynth_patchfile::to_text(&calmsynth_patchfile::save(&patch, None));
+    let loaded = calmsynth_patchfile::load(&calmsynth_patchfile::from_text(&text).unwrap()).unwrap();
+    assert_eq!(calmsynth_patchfile::to_text(&calmsynth_patchfile::save(&loaded, None)), text);
+    assert!(text.contains("casing"));
+}

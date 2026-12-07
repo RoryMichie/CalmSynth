@@ -116,6 +116,10 @@ pub struct ScriptPoint {
 /// One part of a script.
 #[derive(Clone, Debug, PartialEq)]
 pub struct ScriptPart {
+    /// What the player calls it, or nothing: the controller says the part's category by it
+    /// (Rory, 8 December 2026). Its inputs and settings are named by its number all the same,
+    /// which is how a patch and the command line know them.
+    pub name: String,
     pub kind: Kind,
     pub shape: Shape,
     pub material: Material,
@@ -146,6 +150,7 @@ impl ScriptPart {
     /// A board struck: oak, 40 cm by 18 mm, by 20 g of steel, with no points.
     pub fn new(kind: Kind) -> Self {
         Self {
+            name: String::new(),
             kind,
             shape: Shape::Plate,
             material: Material::Oak,
@@ -532,6 +537,7 @@ impl SoundScript {
                     return Ok(());
                 }
                 match what {
+                    "name" => part.name = named(change.text()?),
                     "kind" => {
                         let kind = Kind::ALL[change.choice(kind_names())?];
                         if kind != part.kind {
@@ -609,6 +615,11 @@ fn nudge(unit: &str, rest: f32) -> f32 {
     }
 }
 
+/// A name as it is kept: without the space around it, and 64 characters at the most.
+pub(crate) fn named(text: &str) -> String {
+    text.trim().chars().take(64).collect()
+}
+
 /// Whether a value of this unit is a size and not a time, and so stays where it is set when
 /// the kit follows the host's tempo: a blast's duration, in milliseconds, is how large the
 /// thing that went off is. (`Input::pitched` is the engine's word for an input tempo sync
@@ -660,6 +671,7 @@ impl ModuleSpec for SoundScript {
                 value,
             };
             settings.extend([
+                of("name", SettingValue::Text { text: part.name.clone() }),
                 of("kind", choice(Kind::ALL.iter().position(|k| *k == part.kind).unwrap_or(0), kind_names())),
                 of("shape", choice(SHAPES.iter().position(|s| *s == part.shape).unwrap_or(7), SHAPE_NAMES)),
                 of("material", material(part.material)),
