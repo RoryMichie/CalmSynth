@@ -224,8 +224,14 @@ fn a_script_loops_while_its_key_is_held_and_ends_as_its_setting_says() {
     // By the clock.
     set(&mut patch, module, "loop", SettingChange::Choice(1)).unwrap();
     set(&mut patch, module, "loop ends", SettingChange::Choice(3)).unwrap();
-    set(&mut patch, module, "loop time", SettingChange::Number(1.5)).unwrap();
+    patch.set_rest(module.port(SoundScript::LOOP_TIME), 1.5).unwrap();
     assert_eq!(knocks(&render(&patch, CONFIG, &[144_000], &early).left), [0.1, 0.6, 1.1]);
+    // Synced to a tempo twice the 120 that changes nothing, every time is half as long: the
+    // script, its point, and how long it loops.
+    patch.set_tempo_synced(module, true).unwrap();
+    let fast = [Event { at: 0, played: Played::Tempo { bpm: 240.0 } }, pressed(60, 0), released(60, 50_400)];
+    assert_eq!(knocks(&render(&patch, CONFIG, &[144_000], &fast).left), [0.05, 0.3, 0.55]);
+    patch.set_tempo_synced(module, false).unwrap();
     // And the same whatever the host's blocks.
     let whole = render(&patch, CONFIG, &[144_000], &early);
     let split = render(&patch, CONFIG, &[100; 1440], &early);

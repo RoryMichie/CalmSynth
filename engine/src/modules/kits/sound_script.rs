@@ -27,7 +27,7 @@
 //! spec for every voice and every build after: so a build takes the memory it declares and
 //! frees nothing, and what a change to the script costs is paid as the patch is planned.
 //!
-//! The ports. The pitch and the length; then twelve values for each of the most parts there may be, whether
+//! The ports. The pitch, the length, and how long it loops; then twelve values for each of the most parts there may be, whether
 //! there are so many or not, so that a part's values keep their numbers whatever the others
 //! are; then two for each point, its time and its value, part by part. A part given more or
 //! fewer points moves the points of the parts after it, and says where to
@@ -265,7 +265,7 @@ pub struct SoundScript {
     pub looping: usize,
     pub ends: usize,
     pub loop_count: u32,
-    pub loop_time: f64,
+    pub loop_time: f32,
     pub same: bool,
     /// Where it is heard: the studio, the open, or a wood.
     pub place: usize,
@@ -301,16 +301,18 @@ impl SoundScript {
     /// Every body's pitch, and the script's length.
     pub const PITCH: usize = 0;
     pub const LENGTH: usize = 1;
+    /// How long it loops, where its loop ends after a time.
+    pub const LOOP_TIME: usize = 2;
     pub const AUDIO: usize = 0;
 
     /// The input of part `part`'s value `value`.
     pub const fn value(part: usize, value: usize) -> usize {
-        2 + part * VALUES + value
+        3 + part * VALUES + value
     }
 
     /// The input of the time of point `point`, counted through every part's row in turn.
     pub const fn time(point: usize) -> usize {
-        2 + MOST_PARTS * VALUES + 2 * point
+        3 + MOST_PARTS * VALUES + 2 * point
     }
 
     /// The input of what point `point` sets its value to.
@@ -391,7 +393,7 @@ impl SoundScript {
                     0 => Ends::PassReleased,
                     1 => Ends::Released,
                     2 => Ends::Passes(self.loop_count),
-                    _ => Ends::Time(self.loop_time),
+                    _ => Ends::Time(f64::from(self.loop_time)),
                 },
                 same: self.same,
             },
@@ -440,6 +442,7 @@ impl SoundScript {
         let mut rested = self.clone();
         let rest = |port: usize, otherwise: f32| rests.get(port).copied().unwrap_or(otherwise);
         rested.length = rest(Self::LENGTH, rested.length);
+        rested.loop_time = rest(Self::LOOP_TIME, rested.loop_time);
         let mut point = 0;
         for (p, part) in rested.parts.iter_mut().enumerate() {
             for value in 0..part.values_used() {
@@ -496,7 +499,6 @@ impl SoundScript {
             "loop" => self.looping = change.choice(LOOP_NAMES)?,
             "loop ends" => self.ends = change.choice(ENDS_NAMES)?,
             "loop count" => self.loop_count = change.whole(1, 100_000)? as u32,
-            "loop time" => self.loop_time = within(0.0, 86_400.0)?,
             "loop randomness" => self.same = change.choice(RANDOMNESS)? == 1,
             SURROUNDINGS | SURROUNDINGS_BEFORE => self.place = change.choice(PLACES)?,
             "echoes" => self.echoes = within(-40.0, 60.0)?,
@@ -607,6 +609,14 @@ fn nudge(unit: &str, rest: f32) -> f32 {
     }
 }
 
+/// Whether a value of this unit is a size and not a time, and so stays where it is set when
+/// the kit follows the host's tempo: a blast's duration, in milliseconds, is how large the
+/// thing that went off is. (`Input::pitched` is the engine's word for an input tempo sync
+/// leaves alone.)
+fn sized(unit: &str) -> bool {
+    unit == "milliseconds"
+}
+
 impl ModuleSpec for SoundScript {
     fn name(&self) -> &'static str {
         "sound script"
@@ -623,7 +633,6 @@ impl ModuleSpec for SoundScript {
             top("loop", choice(self.looping.min(LOOP_NAMES.len() - 1), LOOP_NAMES)),
             top("loop ends", choice(self.ends.min(ENDS_NAMES.len() - 1), ENDS_NAMES)),
             top("loop count", SettingValue::Whole { value: i64::from(self.loop_count), least: 1, most: 100_000 }),
-            top("loop time", number(self.loop_time, "seconds")),
             top("loop randomness", choice(usize::from(self.same), RANDOMNESS)),
             top(SURROUNDINGS, choice(self.place, PLACES)),
             top("ground", material(self.ground)),
@@ -700,9 +709,6 @@ impl ModuleSpec for SoundScript {
         }
         if self.looping == 0 || self.ends != 2 {
             unused.push("loop count");
-        }
-        if self.looping == 0 || self.ends != 3 {
-            unused.push("loop time");
         }
         if self.place == 0 {
             unused.push("ground");
@@ -857,6 +863,16 @@ impl ModuleSpec for SoundScript {
                 .depth(0.0, 0.5)
                 .nudged_by(0.1),
         );
+        // Both are seconds, so both follow the host's tempo where tempo sync is on, as every
+        // point's time does.
+        inputs.push(
+            Input::parameter("loop time", self.loop_time.clamp(0.0, 86_400.0), Combines::Adds)
+                .unit("seconds")
+                .range(0.0, 86_400.0)
+                .depth(0.0, 1.0)
+                .nudged_by(0.5)
+                .used(self.looping != 0 && self.ends == 3),
+        );
         for p in 0..MOST_PARTS {
             let part = self.parts.get(p);
             let category = lasting(&format!("part {}", p + 1));
@@ -866,11 +882,12 @@ impl ModuleSpec for SoundScript {
                     Some((known, rest)) => {
                         let rest = rest.clamp(known.least as f32, known.most as f32);
                         let step = nudge(known.unit, rest);
-                        Input::parameter(lasting(&format!("part {} {}", p + 1, known.name)), rest, Combines::Adds)
+                        let input = Input::parameter(lasting(&format!("part {} {}", p + 1, known.name)), rest, Combines::Adds)
                             .unit(known.unit)
                             .range(known.least as f32, known.most as f32)
                             .depth(0.0, step * 5.0)
-                            .nudged_by(step)
+                            .nudged_by(step);
+                        if sized(known.unit) { input.pitched() } else { input }
                     }
                     // A place kept for a value this part's kind has not, or for a part there is
                     // not.
@@ -897,12 +914,13 @@ impl ModuleSpec for SoundScript {
                     Some(known) => {
                         let rest = point.to.clamp(known.least as f32, known.most as f32);
                         let step = nudge(known.unit, rest);
-                        Input::parameter(name("value"), rest, Combines::Adds)
+                        let input = Input::parameter(name("value"), rest, Combines::Adds)
                             .unit(known.unit)
                             .range(known.least as f32, known.most as f32)
                             .depth(0.0, step * 5.0)
                             .nudged_by(step)
-                            .in_category(category)
+                            .in_category(category);
+                        if sized(known.unit) { input.pitched() } else { input }
                     }
                     None => Input::parameter(name("value"), 0.0, Combines::Adds).in_category(category).used(false),
                 });
@@ -957,6 +975,7 @@ impl Voice for ScriptVoice {
         let [left, right] = outputs.stereo(SoundScript::AUDIO);
         let pitch = inputs.mono(SoundScript::PITCH);
         let length = inputs.mono(SoundScript::LENGTH);
+        let loop_time = inputs.mono(SoundScript::LOOP_TIME);
         // The key up ends a script that loops until then, from the start of this span.
         if !note.gate && !self.released {
             self.released = true;
@@ -969,6 +988,7 @@ impl Voice for ScriptVoice {
             if self.scene.reads() {
                 self.scene.set_pitch(f64::from(pitch[n]));
                 self.scene.set_length(f64::from(length[n].clamp(SHORTEST, LONGEST)));
+                self.scene.set_loop_time(f64::from(loop_time[n]));
                 let mut point = 0;
                 for (p, part) in parts.iter().enumerate() {
                     for value in 0..OWN + part.kind.values().len() {

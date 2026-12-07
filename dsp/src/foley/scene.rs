@@ -1010,6 +1010,8 @@ pub struct Scene {
     released: bool,
     ended: Option<u64>,
     stopped: f64,
+    /// For a script that goes round for a time, the seconds, as they stand.
+    loop_time: f64,
 }
 
 impl Scene {
@@ -1096,6 +1098,10 @@ impl Scene {
             released: false,
             ended: None,
             stopped: 0.0,
+            loop_time: match spec.looping.ends {
+                Ends::Time(seconds) => seconds,
+                _ => 0.0,
+            },
         }
         .rewound()
     }
@@ -1176,7 +1182,7 @@ impl Scene {
         if self.ended.is_none() && self.mode() != Loop::Off {
             let over = match self.prepared.spec.looping.ends {
                 Ends::Released => self.released,
-                Ends::Time(seconds) => sample as f64 >= seconds * rate,
+                Ends::Time(_) => sample as f64 >= self.loop_time * rate,
                 _ => false,
             };
             if over {
@@ -1213,6 +1219,14 @@ impl Scene {
     pub fn set_length(&mut self, seconds: f64) {
         if self.length.is_some() && seconds.is_finite() {
             self.length = Some(seconds);
+        }
+    }
+
+    /// How long a script that goes round for a time does, in seconds, from now.
+    #[inline]
+    pub fn set_loop_time(&mut self, seconds: f64) {
+        if seconds.is_finite() {
+            self.loop_time = seconds;
         }
     }
 

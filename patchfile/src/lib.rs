@@ -1612,6 +1612,9 @@ const MULTIBAND_SHARED: &[&str] = &["ratio", "upward ratio", "attack", "release"
 /// rests. An envelope's times and sustain were settings until 30 September 2026, and a
 /// sampler's points until later that day.
 const SETTINGS_NOW_INPUTS: &[(&str, &str)] = &[
+    // A sound script's loop time, a setting for an hour on 8 December 2026: an input, so that
+    // it follows the host's tempo with the script's length.
+    ("sound script", "loop time"),
     ("envelope", "attack"),
     ("envelope", "decay"),
     ("envelope", "sustain"),

@@ -168,7 +168,8 @@ Rory: you select the number of parts and each row appears; each part has a box f
 
 * **Parts,** a setting, 1 to 16. Each part is a category, "part 2", with its settings: its kind; its body's shape, material, size in centimetres, thickness in millimetres, modes, ring, decay, damping, knock, and beating; the striker's material, mass in grams, and radius in millimetres; normalize, speed to loudness, in housing, a motor's poles, and its seed. What its kind does not use is not shown.
 * **Points,** a setting of each part, 0 to 256 (Rory: 32 seemed an unnecessarily low cap). Each point is a category, "part 2 point 3", with two settings, its action (trigger, or one of the part's values by name) and its curve (hold, linear, exponential, smooth), and two inputs, its time in seconds and the value it sets its value to.
-* **Length,** an input, in seconds, 2 to begin with; and the loop settings: loop (off, forward, backward, back and forth), loop ends, loop count, loop time, and loop randomness (section 8.1).
+* **Length,** an input, in seconds, 2 to begin with; **loop time,** an input, in seconds; and the loop settings: loop (off, forward, backward, back and forth), loop ends, loop count, and loop randomness (section 8.1).
+* **Tempo sync** (docs/engine/tempo.md) is offered as to any module with an input in seconds (Rory: no points in beats, just tempo sync, as everywhere else). On, the length, the loop time, every point's time, and a ticking part's rate follow the host's tempo: at 120 beats a minute half a second is a beat. A blast's duration, in milliseconds, is a size and not a time, and stays as set (`sized`).
 * **Every value of a part is an input** as well, "part 2 speed": what the value is before any point has set it. So an envelope may drive a ball's speed with no points at all, and a point's time or value may be modulated alone.
 * **Pitch,** one input, in semitones on every body.
 * **The surroundings:** studio, open, or wood, with the ground's material, a wood's trees, and how loud its echoes are, in dB beside what trunks really send back, 30 to begin with; the angle convention, compass or unit circle; and the housing, a switch, with its material, size, wall, openness, coupling, and resonance.
@@ -191,7 +192,7 @@ Velocity and the key do nothing of themselves: a part's level is an input, and s
 
 ### 10.3. The engine's side
 
-The inputs are the pitch and the length; then twelve for each of the sixteen parts there may be, whether there are so many or not, so that a part's values keep their numbers whatever the others are; then two for each point. What is found once for a script, its bodies' modes and what makes each part even, is found the first time a module of the spec is built, at that rate, and kept by the spec; so a build takes the memory it declares, a scene's for each voice, and frees nothing. A setting changed is a new spec, which finds its own.
+The inputs are the pitch, the length, and the loop time; then twelve for each of the sixteen parts there may be, whether there are so many or not, so that a part's values keep their numbers whatever the others are; then two for each point. What is found once for a script, its bodies' modes and what makes each part even, is found the first time a module of the spec is built, at that rate, and kept by the spec; so a build takes the memory it declares, a scene's for each voice, and frees nothing. A setting changed is a new spec, which finds its own.
 
 The values and the points' inputs are read where the scene reads its values, every 16 samples of its own count, so a note is the same in any blocks.
 
