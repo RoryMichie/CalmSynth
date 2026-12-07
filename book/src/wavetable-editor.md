@@ -97,5 +97,5 @@ The dialog remembers your choices until you close the controller.
 
 ## 6.5. Files
 
-* Open (Ctrl+O) and Save (Ctrl+S) work with WAV files that other synthesizers can read. Open also reads Surge's .wt files.
+* Open (Ctrl+O) and Save (Ctrl+S) work with WAV files that other synthesizers can read. Open also reads Surge's .wt files, and a WAV that is one cycle of a wave, of any length, which becomes a table of one frame.
 * Cut a recording into frames, in the command palette, makes a table from a recording. Choose a file, then type its pitch, or leave the pitch blank to detect it. Then type the most frames to make. Whatever repeats at a steady rate in the recording becomes a table. It is played at that rate, with key tracking off.

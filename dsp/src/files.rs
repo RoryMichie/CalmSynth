@@ -18,7 +18,13 @@
 //! and a `uhWT` chunk, as u-he's Hive writes it, stands for 2048 as a `clm ` does. With none of
 //! them, the length is what the caller says or, if it says nothing, 2048 wherever the file is a
 //! whole number of those, as Serum takes a plain WAV. The length must be a power of two from 2
-//! to 4096. Samples may be 16, 24, or 32-bit whole numbers, or 32 or 64-bit floats, in any number
+//! to 4096.
+//!
+//! A file that cannot be cut so, the length found being no such power of two or more than the
+//! file holds, is read as a single cycle, one frame: its `smpl` chunk's first loop where it has
+//! one, and all of it where it has none. So the single cycles of the Adventure Kid collection
+//! read, 600 samples under a loop, and a plain WAV of 337. A cycle may be of any length from 2
+//! to 65536 samples ([`LONGEST_CYCLE`]); it has no pitch, so the file's rate is not read. Samples may be 16, 24, or 32-bit whole numbers, or 32 or 64-bit floats, in any number
 //! of channels, of which the first is read, as Surge does; Surge itself reads only 16-bit whole
 //! numbers and 32-bit floats.
 //!
@@ -38,6 +44,9 @@ use crate::wavetable::{BINS, FRAME, Wavetable};
 /// The most frames a wavetable read from a file may have.
 pub const MOST_FRAMES: usize = 1024;
 
+/// The most samples a file read as a single cycle may have.
+pub const LONGEST_CYCLE: usize = 65536;
+
 /// Why a file could not be read as a wavetable.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum LoadError {
@@ -49,7 +58,8 @@ pub enum LoadError {
     UnreadableFormat { format: u16, bits: u16 },
     /// It has no samples.
     Empty,
-    /// Its frames are of a length that is not a power of two from 2 to 4096.
+    /// Its frames are of a length that is not a power of two from 2 to 4096, and it is too long
+    /// or too short to be a single cycle.
     FrameLength(usize),
     /// It has more frames than [`MOST_FRAMES`].
     TooManyFrames(usize),
@@ -67,7 +77,11 @@ impl fmt::Display for LoadError {
             }
             Self::Empty => write!(f, "the file has no samples"),
             Self::FrameLength(length) => {
-                write!(f, "its frames are {length} samples, where a power of two from 2 to 4096 is wanted")
+                write!(
+                    f,
+                    "its frames are {length} samples, where a power of two from 2 to 4096 is wanted, \
+                     or a single cycle of 2 to {LONGEST_CYCLE}"
+                )
             }
             Self::TooManyFrames(frames) => {
                 write!(f, "it has {frames} frames, more than {MOST_FRAMES}")
@@ -118,6 +132,7 @@ impl Wavetable {
         let mut format = None;
         let mut data = None;
         let (mut clm, mut cue, mut srge, mut smpl) = (None, None, None, None);
+        let mut looped = None;
         let mut at = 12;
         while at + 8 <= bytes.len() {
             let id: [u8; 4] = read.take(at)?;
@@ -152,7 +167,10 @@ impl Wavetable {
                     }
                 }
                 b"cue " => cue = regular_cues(chunk),
-                b"smpl" => smpl = loop_length(chunk),
+                b"smpl" => {
+                    smpl = loop_length(chunk);
+                    looped = first_loop(chunk);
+                }
                 _ => {}
             }
             // Chunks are padded to an even length.
@@ -165,7 +183,61 @@ impl Wavetable {
             return Err(LoadError::Empty);
         }
         let length = clm.or(cue).or(srge).or(smpl).or(frame_if_absent).unwrap_or(FRAME);
-        Self::from_run(&samples, length)
+        if check_length(length).is_ok() && samples.len() >= length {
+            return Self::from_run(&samples, length);
+        }
+        // Not frames, so a single cycle: the loop where there is one inside the file.
+        let cycle = match looped {
+            Some((start, end)) if end <= samples.len() => &samples[start..end],
+            _ => &samples[..],
+        };
+        Self::from_cycle(cycle)
+    }
+
+    /// A wavetable of one frame from one cycle of a wave, of any length from 2 to
+    /// [`LONGEST_CYCLE`] samples. The cycle is brought to [`FRAME`] through its spectrum, as
+    /// [`Self::from_run`] brings a frame, which is the wave through its samples that has no
+    /// harmonics above half their number; of a longer cycle than [`FRAME`], the harmonics above
+    /// [`FRAME`]'s half are left out. The table keeps no source length, the cycle's not being a
+    /// power of two.
+    pub fn from_cycle(cycle: &[f32]) -> Result<Self, LoadError> {
+        let length = cycle.len();
+        if !(2..=LONGEST_CYCLE).contains(&length) {
+            return Err(if length == 0 { LoadError::Empty } else { LoadError::FrameLength(length) });
+        }
+        // The turns of a circle of `length` steps; harmonic h at sample j is turn h j mod length.
+        let turns: Vec<(f64, f64)> = (0..length)
+            .map(|step| {
+                let angle = std::f64::consts::TAU * step as f64 / length as f64;
+                (libm::cos(angle), libm::sin(angle))
+            })
+            .collect();
+        let scale = FRAME as f64 / length as f64;
+        let top = (length / 2).min(BINS - 1);
+        let mut ours = vec![Complex::ZERO; BINS];
+        for (harmonic, bin) in ours.iter_mut().enumerate().take(top + 1) {
+            let (mut re, mut im, mut turn) = (0.0f64, 0.0f64, 0usize);
+            for &sample in cycle {
+                let (cos, sin) = turns[turn];
+                re += f64::from(sample) * cos;
+                im -= f64::from(sample) * sin;
+                turn += harmonic;
+                if turn >= length {
+                    turn -= length;
+                }
+            }
+            // A harmonic at half of either length has only its cosine, counted once, where
+            // every other is counted twice: half as much from the cycle's own half, and twice
+            // as much into ours.
+            let cycles_half = 2 * harmonic == length;
+            let our_half = harmonic == BINS - 1;
+            *bin = match (cycles_half, our_half) {
+                (true, false) => Complex::new((re * scale / 2.0) as f32, 0.0),
+                (false, true) => Complex::new((re * scale * 2.0) as f32, 0.0),
+                _ => Complex::new((re * scale) as f32, (im * scale) as f32),
+            };
+        }
+        Ok(Self::from_spectra(&[ours]))
     }
 
     /// Reads a wavetable from the bytes of a Surge .wt file.
@@ -276,6 +348,18 @@ fn loop_length(chunk: &[u8]) -> Option<usize> {
     let end = read.u32(36 + 12).ok()?;
     let length = end.checked_sub(start)? as usize + 1;
     Some(if length == 1 { 2048 } else { length })
+}
+
+/// A `smpl` chunk's first loop, from its first sample to the sample after its last, where it has
+/// one that is not empty.
+fn first_loop(chunk: &[u8]) -> Option<(usize, usize)> {
+    let read = Bytes { bytes: chunk };
+    if read.u32(28).ok()? == 0 {
+        return None;
+    }
+    let start = read.u32(36 + 8).ok()? as usize;
+    let end = read.u32(36 + 12).ok()? as usize + 1;
+    (start + 1 < end).then_some((start, end))
 }
 
 /// The first channel of a WAV's samples, as floats.
@@ -555,12 +639,73 @@ mod tests {
         check_sines(&table, 3, 1e-5);
     }
 
+    /// One cycle of so many samples: harmonic 1 at 0.5, harmonic 3 at 0.25 a tenth of a cycle
+    /// on, and 0.1 under them.
+    fn cycle(length: usize) -> Vec<f32> {
+        (0..length).map(|n| cycle_at(n as f64 / length as f64)).collect()
+    }
+
+    fn cycle_at(u: f64) -> f32 {
+        (0.1 + 0.5 * libm::sin(TAU * u) + 0.25 * libm::sin(TAU * (3.0 * u + 0.1))) as f32
+    }
+
+    fn check_cycle(table: &Wavetable, tolerance: f32) {
+        assert_eq!(table.frames(), 1);
+        for n in 0..40 {
+            let u = n as f64 / 40.0 + 0.003;
+            let got = played(table, 0.0, u);
+            assert!((got - cycle_at(u)).abs() < tolerance, "at {u}: {got} and {}", cycle_at(u));
+        }
+    }
+
     #[test]
-    fn a_frame_length_not_a_power_of_two_is_refused() {
+    fn a_plain_wav_shorter_than_a_frame_is_a_single_cycle() {
+        for length in [337, 600, 1024, 7] {
+            let table = Wavetable::from_file_bytes(&wav(&cycle(length), true, &[]), None).unwrap();
+            check_cycle(&table, 2e-5);
+            assert_eq!(table.source_frame(), None);
+        }
+    }
+
+    #[test]
+    fn a_loop_not_a_power_of_two_is_a_single_cycle() {
+        // As the Adventure Kid cycles are: 600 samples of 16 bits under a loop of them all.
+        let file = wav(&cycle(600), false, &[(b"smpl", smpl(60, 0, 599))]);
+        check_cycle(&Wavetable::from_wav(&file, None).unwrap(), 1e-4);
+        // The loop is the cycle, whatever is about it.
+        let mut samples = vec![0.9; 50];
+        samples.extend(cycle(675));
+        samples.extend([-0.9; 30]);
+        let file = wav(&samples, true, &[(b"smpl", smpl(60, 50, 724))]);
+        check_cycle(&Wavetable::from_wav(&file, None).unwrap(), 2e-5);
+        // A `smpl` chunk without a loop: all of the file.
+        let mut no_loop = smpl(60, 0, 0);
+        no_loop[28..32].copy_from_slice(&0u32.to_le_bytes());
+        let file = wav(&cycle(600), true, &[(b"smpl", no_loop)]);
+        check_cycle(&Wavetable::from_wav(&file, None).unwrap(), 2e-5);
+    }
+
+    #[test]
+    fn a_cycle_longer_than_a_frame_keeps_what_a_frame_holds() {
+        check_cycle(&Wavetable::from_cycle(&cycle(3000)).unwrap(), 2e-5);
+        // The 1024th harmonic of a longer cycle, a cosine, comes through at its level.
+        let samples: Vec<f32> = (0..4096).map(|n| (0.5 * libm::cos(TAU * 1024.0 * n as f64 / 4096.0)) as f32).collect();
+        let table = Wavetable::from_cycle(&samples).unwrap();
+        assert!((played(&table, 0.0, 0.0) - 0.5).abs() < 1e-4);
+        // An even cycle's own half-way harmonic too.
+        let samples: Vec<f32> = (0..600).map(|n| if n % 2 == 0 { 0.5 } else { -0.5 }).collect();
+        let table = Wavetable::from_cycle(&samples).unwrap();
+        assert!((played(&table, 0.0, 0.0) - 0.5).abs() < 1e-4);
+        // Between our samples, where the read is a cubic's and a little under.
+        assert!((played(&table, 0.0, 1.0 / 600.0) + 0.5).abs() < 0.02);
+    }
+
+    #[test]
+    fn frames_not_a_power_of_two_in_a_file_too_long_for_a_cycle_are_refused() {
         let mut srge = 1u32.to_le_bytes().to_vec();
         srge.extend(600u32.to_le_bytes());
-        let file = wav(&sines(2, 600), true, &[(b"srge", srge)]);
-        assert_eq!(Wavetable::from_wav(&file, None).err(), Some(LoadError::FrameLength(600)));
+        let file = wav(&vec![0.25; LONGEST_CYCLE + 1], true, &[(b"srge", srge)]);
+        assert_eq!(Wavetable::from_wav(&file, None).err(), Some(LoadError::FrameLength(LONGEST_CYCLE + 1)));
     }
 
     /// A Surge .wt file of so many frames of `length`, as floats, or as 16-bit whole numbers

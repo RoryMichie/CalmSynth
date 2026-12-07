@@ -57,7 +57,7 @@ After an edit, what changed: the lines that were, then the lines that are now, c
 * `name <name>`: the patch's (the instance's) name. `author "<in full>" [--tag <tag>]`: sets both, either left out cleared, so `author` alone credits no one. `description "<line>"...`: the patch's description, a line to each argument; `description` alone clears it.
 * Polyphony, the note's settings in the category "polyphony" (docs/ideas.md, section 2.6), which `setting note <name> <value>` sets as well; these set them in their own words: `voices <n>`, `mono glide|retrigger`, `glide time|rate <amount>`, `glide halfway <0 to 1>` (0.5 straight), `glide always on|off`, `held <n|all>`, `release-hold <seconds>`, `old-notes ring-out|fade-out`, `spares <n>` (1 to 32, 8 unless set), `fade-time <seconds>` (0.0001 to 0.05, 0.003 unless set), `smart-glide off|retarget|nearest|from-last [--window <seconds>]`.
 * `velocity-add <n>`, live only: what the instance adds to the velocity of every note its host plays, -127 to 127 (docs/plugin/clap.md, section 7).
-* `wavetable <module> <file>`: a table from a WAV or .wt file, as Serum or Surge writes them. `sample <module> <file>`: a sample into a sampler from a WAV file, its root key and loop from the file.
+* `wavetable <module> <file>`: a table from a WAV or .wt file, as Serum or Surge writes them, or a WAV of a single cycle. `sample <module> <file>`: a sample into a sampler from a WAV file, its root key and loop from the file.
 * `save <file>`: the patch to a file, wavetables and all. `load <file>`: the patch from a file; the instance keeps its name.
 
 Numbers may be negative where an argument is a number.

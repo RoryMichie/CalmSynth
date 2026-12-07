@@ -316,7 +316,18 @@ An edit that plays the patch or reads a file (resample, slice, import, load; `is
 
 ## 5. A table as a file
 
-wav.rs, `to_wav`: one channel of 32-bit floats, frame after frame, each 2048 samples, at a nominal 44.1 kHz, with the `clm ` chunk Serum writes, "<!>2048 10000000 wavetable (calmsynth)". dsp's reader reads it back, as it reads Serum's and Surge's .wav and .wt files (engine/src/modules/oscillators/wavetable.rs). The protocol's `save_table` writes it.
+wav.rs, `to_wav`: one channel of 32-bit floats, frame after frame, each 2048 samples, at a nominal 44.1 kHz, with the `clm ` chunk Serum writes, "<!>2048 10000000 wavetable (calmsynth)". dsp's reader (dsp/src/files.rs) reads it back, as it reads Serum's and Surge's .wav and .wt files (engine/src/modules/oscillators/wavetable.rs).
+
+### 5.1. Single cycles
+
+A WAV that cannot be cut into frames is read as one cycle of a wave, a table of one frame (`Wavetable::from_cycle`; Rory, 8 December 2026, for the Adventure Kid cycles of 600 samples). That is where the frame length the file's metadata gives, or 2048 with none, is not a power of two from 2 to 4096 or is more than the file holds. The cycle is the `smpl` chunk's first loop where there is one inside the file, and the whole file otherwise; the first channel, as for any table. It may be 2 to 65536 samples.
+
+    for h from 0 to min(n / 2, 1024), n the cycle's length:
+        bin[h] = (2048 / n) * sum over j of x[j] * e^(-i tau h j / n)
+    a harmonic at exactly n / 2 is halved, and the 1024th of a longer cycle doubled,
+    each being a cosine alone (section 1)
+
+This is the one wave through the samples with no harmonic above half their number, so nothing is lost or added: a cycle of 600 samples has 300 harmonics and keeps them all. A cycle has no pitch, and the file's rate and root key are not read. A cycle longer than 2048 loses its harmonics past the 1024th. Of 4,614 files in Rory's collection (4,561 of 600 samples, the rest 161 to 1,350), all read but a noise sample of 226,800. The protocol's `save_table` writes it.
 
 ## 6. Tests
 
