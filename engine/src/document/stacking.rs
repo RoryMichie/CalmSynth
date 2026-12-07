@@ -86,6 +86,15 @@ impl Document {
             }
         }
         let mut hearing = governed.clone();
+        // A mid side processor working on both parts says the part at its output: a modulation
+        // copied with its stack that hears it hears the copy's own.
+        for (_, _, c) in &played {
+            if owner.get(&c.to.module) == Some(&c.from.module)
+                && self.modules[&c.from.module].spec.governs() == Some(crate::module::Governs::Parts)
+            {
+                hearing.insert(c.to.module);
+            }
+        }
         loop {
             let before = hearing.len();
             for (_, _, c) in &played {

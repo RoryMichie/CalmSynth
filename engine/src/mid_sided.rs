@@ -22,6 +22,13 @@
 //!   back at its first output of sound alone, so that a band splitter's bands still add up; as
 //!   many samples late as the module says it is, so the two parts stay together. A module with
 //!   no input for sound, an oscillator, has none: its sound is all mid, or all side.
+//!
+//! Both parts at once (Rory, 8 December 2026: "double mid side mode. It makes two instances,
+//! split, mid to one and side to the other, join"): the processor is then a stack of two side by
+//! side ([`crate::grouped`]), the modules themselves working on the mid and a copy of each on
+//! the side, their sound added. Each copy is wrapped as above, but alone: the other part is not
+//! put back, the other copy giving it. The processor's output, "side", is 0 for what moves the
+//! mid's copy and 1 for what moves the side's.
 
 use std::sync::Arc;
 
@@ -35,13 +42,15 @@ use crate::{Document, ModuleId};
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct Shape {
     pub side: bool,
+    /// Whether the other part is left out, another copy of the module giving it.
+    pub alone: bool,
 }
 
 impl Shape {
     /// A number that differs where the shape does, for the planner to know a module to build
     /// anew; never 0, which is a module not so processed.
     pub fn stamp(&self) -> u32 {
-        if self.side { 0x4D53_0003 } else { 0x4D53_0001 }
+        0x4D53_0001 + 2 * u32::from(self.side) + 4 * u32::from(self.alone)
     }
 }
 
@@ -51,14 +60,16 @@ pub fn may_process(spec: &dyn ModuleSpec) -> bool {
 }
 
 /// How module `id` of `document` is processed, by the first mid side processor made of those
-/// that apply to it, or nothing where none does.
+/// that apply to it, or nothing where none does. One working on both parts has the module
+/// itself work on the mid and its copy on the side, in the patch as played, where it is stacked.
 pub fn shape(document: &Document, id: ModuleId) -> Option<Shape> {
     if !may_process(document.module(id)?) {
         return None;
     }
     document.governings().filter(|(_, governing)| governing.to == id).find_map(|(_, governing)| {
         match document.module(governing.from)?.governs()? {
-            Governs::Part { side } => Some(Shape { side }),
+            Governs::Part { side } => Some(Shape { side, alone: false }),
+            Governs::Parts if document.in_stack(id) => Some(Shape { side: id.copy() == 1, alone: true }),
             _ => None,
         }
     })
@@ -98,7 +109,8 @@ impl MidSided {
         let mut gives: Vec<bool> =
             ports.outputs.iter().map(|output| output.audio && output.signal.channels() == 2).collect();
         let from = ports.inputs.iter().zip(&hears).position(|(input, &hears)| hears && input.used);
-        let back = gives.iter().position(|&gives| gives);
+        let from = from.filter(|_| !self.shape.alone);
+        let back = gives.iter().position(|&gives| gives).filter(|_| !self.shape.alone);
         hears.push(false);
         gives.push(false);
         Ports { ins, outs, hears, gives, from, back }

@@ -56,7 +56,7 @@ pub fn connect(document: &mut Document, from: End, to: End) -> Result<(), EditEr
 pub fn connect_side(document: &mut Document, from: End, to: End, side: Side) -> Result<(), EditError> {
     let output = *spec(document, from.module)?.outputs().get(from.port).ok_or(EditError::NoSuchPort)?;
     let input = *spec(document, to.module)?.inputs().get(to.port).ok_or(EditError::NoSuchPort)?;
-    if spec(document, from.module)?.as_stacker().is_some() {
+    if spec(document, from.module)?.governs() == Some(crate::module::Governs::Stack) {
         // An autostack's function multiplies what the input hears, for each copy: straight.
         let made = document.connect_side(from, to, side)?;
         document.set_combines(made.id, crate::Combines::Multiplies)

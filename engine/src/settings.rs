@@ -366,7 +366,7 @@ pub(crate) mod options {
     pub const RESPONSES: &[&str] =
         &["low pass", "band pass", "high pass", "notch", "peak", "low pass 6 dB", "high pass 6 dB"];
     /// The part a mid side processor has its modules work on.
-    pub const MID_SIDE: &[&str] = &["mid", "side"];
+    pub const MID_SIDE: &[&str] = &["mid", "side", "both"];
     /// How steep a band reject's edges are: the poles of the low pass it is made from.
     pub const BAND_REJECT_SLOPES: &[&str] = &["6 dB", "12 dB", "24 dB"];
     pub const CHAMBERLIN_RESPONSES: &[&str] = &[

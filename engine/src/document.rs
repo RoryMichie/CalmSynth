@@ -1439,8 +1439,16 @@ impl Document {
         let stacks = |governing: &Governing| {
             matches!(self.modules.get(&governing.from).and_then(|placed| placed.spec.governs()), Some(Governs::Stack))
         };
-        made.governings.retain(|_, governing| !stacks(governing));
-        for (&id, governing) in self.governings.iter().filter(|(_, governing)| !stacks(governing)) {
+        // A mid side processor working on both parts governs the copies it makes, each to work
+        // on its part, and nothing it does not stack.
+        let parts = |governing: &Governing| {
+            matches!(self.modules.get(&governing.from).and_then(|placed| placed.spec.governs()), Some(Governs::Parts))
+        };
+        let kept = |governing: &Governing| {
+            !stacks(governing) && (!parts(governing) || owner.get(&governing.to) == Some(&governing.from))
+        };
+        made.governings.retain(|_, governing| kept(governing));
+        for (&id, governing) in self.governings.iter().filter(|(_, governing)| kept(governing)) {
             if owner.contains_key(&governing.to) {
                 for k in 1..count_of(governing.to) {
                     made.governings.insert(id.copied(k), Governing { to: governing.to.copied(k), ..*governing });
@@ -1603,7 +1611,9 @@ impl Document {
         }
         // Each autostack that has a function heard, as it is played.
         for (stack, values) in factors {
-            let spec = Factors { functions: stacker(stack).functions.len(), values };
+            let governs = self.modules[&stack].spec.governs().unwrap_or(Governs::Stack);
+            let unheard = if governs == Governs::Parts { 0.0 } else { 1.0 };
+            let spec = Factors { functions: stacker(stack).functions.len(), values, governs, unheard };
             let placed = made.modules.get_mut(&stack).expect("the document's own module");
             placed.generation = (placed.generation ^ spec.stamp()).wrapping_mul(0x0100_0193);
             placed.spec = Arc::new(spec);
@@ -1621,6 +1631,12 @@ impl Document {
             reaches.entry(governing.from).or_default().push(governing.to);
         }
         reaches
+    }
+
+    /// Whether a module of the patch as played is a stack's ([`Document::with_stacks`]): one
+    /// stacked, or a hidden copy of one.
+    pub fn in_stack(&self, id: ModuleId) -> bool {
+        id.copy() > 0 || self.stacks.contains_key(&id)
     }
 
     /// The hidden copies of each module stacked ([`Document::with_stacks`]), each with the
@@ -2544,6 +2560,7 @@ impl Document {
             Governs::Slower { .. } => crate::slowed::may_slow(spec),
             Governs::Compand { .. } => crate::companded::may_compand(spec),
             Governs::Part { .. } => crate::mid_sided::may_process(spec),
+            Governs::Parts => crate::mid_sided::may_process(spec) && crate::grouped::may_stack(spec),
             Governs::Stack => crate::grouped::may_stack(spec),
         }
     }
@@ -2589,6 +2606,7 @@ impl Document {
                 | Governs::Slower { .. }
                 | Governs::Compand { .. }
                 | Governs::Part { .. }
+                | Governs::Parts
                 | Governs::Stack,
             )
             | None => Vec::new(),

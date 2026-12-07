@@ -1808,10 +1808,16 @@ static ABOUT: &[About] = &[
     },
     About {
         name: "mid side processor",
-        text: "Makes the modules it applies to work on only the mid of the sound, or only the side, and passes the other part through untouched.\n\nThe mid is what the left and right channels share: the centre of the stereo image. The side is the difference between them: the width. Apply this to a compressor to compress only the centre, to a high pass to clear the low end out of the sides, or to a distortion to dirty the width while the centre stays clean.\n\nYou don't need a split before the modules or a join after them, and the untouched part stays in time with the processed part even when a module adds latency. Each module hears the chosen part on both channels and its output is taken as that part again, so an effect that widens the sound, like a chorus, is narrowed to one channel. An oscillator it applies to plays entirely in the mid or entirely in the side.",
+        text: "Makes the modules it applies to work on only the mid of the sound, or only the side, and passes the other part through untouched.\n\nThe mid is what the left and right channels share: the centre of the stereo image. The side is the difference between them: the width. Apply this to a compressor to compress only the centre, to a high pass to clear the low end out of the sides, or to a distortion to dirty the width while the centre stays clean.\n\nYou don't need a split before the modules or a join after them, and the untouched part stays in time with the processed part even when a module adds latency. Each module hears the chosen part on both channels and its output is taken as that part again, so an effect that widens the sound, like a chorus, is narrowed to one channel. An oscillator it applies to plays entirely in the mid or entirely in the side.\n\nSet process to both and it makes a copy of every module it applies to. The originals work on the mid, the copies work on the side, and the two are added back together. The copies share the originals' settings and inputs, so there is still one set of modules to edit. In this mode it also has an output, side, which tells the two apart. Connect it to a parameter of one of the modules, and the modulation's minimum is the value the mid gets and its maximum is the value the side gets. That is how you compress the mid and the side by different amounts, or filter the side higher than the mid, with one module.",
         inputs: &[],
-        outputs: &[],
-        settings: &[("process", "Which part the modules work on: mid or side.")],
+        outputs: &[(
+            "side",
+            "Appears when process is both. It is 0 for the copy that works on the mid and 1 for the copy that works on the side. Connected to a parameter of a module this applies to, it gives the mid the modulation's minimum and the side its maximum. Anything else it is connected to gets 0.",
+        )],
+        settings: &[(
+            "process",
+            "Which part the modules work on: mid, side, or both. With both, each module is copied, the original works on the mid and the copy works on the side.",
+        )],
     },
     About {
         name: "compander",

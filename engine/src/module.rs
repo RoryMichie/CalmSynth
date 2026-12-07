@@ -241,6 +241,10 @@ pub enum Governs {
     /// A part of their sound alone worked on, the mid, or the side where `side`, the other going
     /// by untouched (engine/src/mid_sided.rs).
     Part { side: bool },
+    /// Both parts of their sound worked on, each by a copy of them: the mid by the modules
+    /// themselves and the side by a copy of each, the two added (engine/src/mid_sided.rs). The
+    /// copies are a stack's, as the mid side processor itself says ([`ModuleSpec::as_stacker`]).
+    Parts,
     /// How many of them are played, and how joined (engine/src/grouped.rs), as the autostack
     /// metamodule itself says ([`ModuleSpec::as_stacker`]).
     Stack,

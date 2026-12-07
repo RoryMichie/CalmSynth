@@ -686,7 +686,7 @@ fn mid_sided_chain(chain: Vec<std::sync::Arc<dyn ModuleSpec>>, side: bool) -> (D
     let sine = patch.add(Oscillator::hertz(1000.0));
     let pan = patch.add(Pan { pan: -1.0 });
     patch.connect(sine.port(0), pan.port(Pan::AUDIO)).unwrap();
-    let processor = patch.add(MidSideProcessor { side });
+    let processor = patch.add(MidSideProcessor { side, both: false });
     let (mut last, mut modules) = (pan, Vec::new());
     for spec in chain {
         let name = patch.first_free_name(spec.short_name());
@@ -771,9 +771,54 @@ fn the_part_gone_by_is_as_late_as_the_module_and_put_back_once() {
 }
 
 #[test]
+fn a_mid_side_processor_on_both_parts_has_a_copy_work_on_each() {
+    let near = |got: &[f32], want: &[f32], scale: f32| {
+        for (k, (&got, &want)) in got.iter().zip(want).enumerate().skip(100) {
+            assert!((got - want * scale).abs() < 1e-5, "sample {k}: {got} for {}", want * scale);
+        }
+    };
+    let (plain, ..) = mid_sided_chain(Vec::new(), false);
+    let dry = render(&plain, CONFIG, &[4800], &[]);
+    // A gain of 1 on both parts changes nothing, and two gains at a half in a row leave a
+    // quarter of each: the sound, on the left alone.
+    let (mut patch, _, processor) = mid_sided_chain(vec![gain(1.0)], false);
+    choose(&mut patch, processor, "process", "both");
+    assert_eq!(patch.spec(processor).unwrap().governs(), Some(Governs::Parts));
+    let out = render(&patch, CONFIG, &[4800], &[]);
+    near(&out.left, &dry.left, 1.0);
+    near(&out.right, &dry.left, 0.0);
+    let (mut patch, modules, processor) = mid_sided_chain(vec![gain(0.5), gain(0.5)], false);
+    choose(&mut patch, processor, "process", "both");
+    let out = render(&patch, CONFIG, &[4800], &[]);
+    near(&out.left, &dry.left, 0.25);
+    near(&out.right, &dry.left, 0.0);
+    // Its output says the part: a modulation of the first gain's amplitude from it, from 4 to
+    // 0, is 4 in the mid's copy and 0 in the side's. The mid whole and no side: half on both.
+    let side = patch.spec(processor).unwrap().outputs().iter().position(|output| output.name == "side").unwrap();
+    let made = patch.modulate(processor.port(side), modules[0].port(Gain::AMPLITUDE), 4.0, 0.0).unwrap();
+    let out = render(&patch, CONFIG, &[4800], &[]);
+    near(&out.left, &dry.left, 0.5);
+    near(&out.right, &dry.left, 0.5);
+    // The other way round, from 0 to 4: the side whole and no mid.
+    patch.set_rest(made.modulation.port(1), 0.0).unwrap();
+    patch.set_rest(made.modulation.port(2), 4.0).unwrap();
+    let out = render(&patch, CONFIG, &[4800], &[]);
+    near(&out.left, &dry.left, 0.5);
+    near(&out.right, &dry.left, -0.5);
+    // Saved and loaded, and however played.
+    let loaded = calmsynth_patchfile::load(&calmsynth_patchfile::save(&patch, None)).unwrap();
+    assert_same_bits(&render(&loaded, CONFIG, &[4800], &[]).both(), &out.both());
+    the_same_however_played(&patch, &[], 3000);
+    // One part alone has no output, so it is refused while the output is connected.
+    let alone = patch.spec(processor).unwrap().with_setting("process", &SettingChange::Choice(1)).unwrap();
+    assert!(alone.outputs().is_empty());
+    assert_eq!(patch.replace(processor, alone).map(drop), Err(EditError::DifferentPorts));
+}
+
+#[test]
 fn a_mid_sided_patch_however_played_and_saved() {
     let (mut patch, [_, clip, _, gain]) = clipped();
-    let processor = patch.add(MidSideProcessor { side: true });
+    let processor = patch.add(MidSideProcessor { side: true, both: false });
     patch.govern(processor, clip).unwrap();
     patch.govern(processor, gain).unwrap();
     assert_eq!(patch.spec(processor).unwrap().governs(), Some(Governs::Part { side: true }));

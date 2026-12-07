@@ -207,7 +207,7 @@ fn message(
                     calmsynth_engine::Governs::Faster(_) => "oversampling".to_string(),
                     calmsynth_engine::Governs::Slower { .. } => "undersampling".to_string(),
                     calmsynth_engine::Governs::Compand { .. } => "companding".to_string(),
-                    calmsynth_engine::Governs::Part { .. } => "mid side".to_string(),
+                    calmsynth_engine::Governs::Part { .. } | calmsynth_engine::Governs::Parts => "mid side".to_string(),
                     calmsynth_engine::Governs::Stack => "stacking".to_string(),
                 }),
                 chain: document.stack_chain(id),

@@ -182,6 +182,12 @@ pub struct Factors {
     /// How many functions the autostack has.
     pub functions: usize,
     pub values: Vec<f32>,
+    /// What the metamodule it stands for governs by: an autostack, or a mid side processor
+    /// working on both parts, which is found by it still.
+    pub governs: crate::module::Governs,
+    /// What a function's own output gives: 1 for an autostack's, which multiplies, and 0 for a
+    /// mid side processor's, which says the part.
+    pub unheard: f32,
 }
 
 impl Factors {
@@ -190,6 +196,7 @@ impl Factors {
         let mut hash: u32 = 0x811C_9DC5;
         let mut mix = |value: u32| hash = (hash ^ value).wrapping_mul(0x0100_0193);
         mix(self.functions as u32);
+        mix(self.unheard.to_bits());
         self.values.iter().for_each(|value| mix(value.to_bits()));
         hash
     }
@@ -201,7 +208,7 @@ impl ModuleSpec for Factors {
     }
 
     fn governs(&self) -> Option<crate::module::Governs> {
-        Some(crate::module::Governs::Stack)
+        Some(self.governs)
     }
 
     fn own_inputs(&self) -> Vec<Input> {
@@ -234,7 +241,7 @@ impl ModuleSpec for Factors {
     }
 
     fn build(&self, _: &EngineConfig, _: Numbering) -> Box<dyn Module> {
-        let ones = std::iter::repeat_n(1.0, self.functions);
+        let ones = std::iter::repeat_n(self.unheard, self.functions);
         Box::new(Constants { values: ones.chain(self.values.iter().copied()).collect() })
     }
 }
