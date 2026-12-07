@@ -5,7 +5,7 @@ use calmsynth_dsp::foley::Bearings;
 use calmsynth_dsp::foley::body::{Build, Tuning};
 use calmsynth_dsp::foley::housing::Housed;
 use calmsynth_dsp::foley::outdoors::Standing;
-use calmsynth_dsp::foley::scene::{Curve, Kind, LEVEL, OWN, PartSpec, Place, Point, Scene, SceneSpec};
+use calmsynth_dsp::foley::scene::{Curve, Kind, LEVEL, OWN, PartSpec, Place, Point, Prepared, Scene, SceneSpec};
 use calmsynth_dsp::material::Material;
 use calmsynth_testing::allocation::measure;
 
@@ -87,4 +87,37 @@ fn a_scene_begun_again_is_the_scene_as_it_was_made_to_the_bit() {
         assert_eq!(first, play(&mut scene, 30_000), "housed {housed}, open {open}, begun again early");
         assert_eq!(first, play(&mut Scene::new(RATE, &spec), 30_000));
     }
+}
+
+#[test]
+fn a_scene_of_what_is_got_ready_takes_the_memory_it_says_and_frees_nothing() {
+    for (housed, open) in [(false, false), (true, false), (false, true), (true, true)] {
+        let prepared = Prepared::new(RATE, &everything(housed, open));
+        let (_scene, counted) = measure(|| Scene::of(&prepared));
+        assert_eq!(counted.bytes, Scene::memory(&prepared), "housed {housed}, open {open}");
+        assert_eq!(counted.frees, 0, "housed {housed}, open {open}");
+    }
+    let empty = Prepared::new(RATE, &SceneSpec::default());
+    let (_scene, counted) = measure(|| Scene::of(&empty));
+    assert_eq!((counted.bytes, counted.frees), (Scene::memory(&empty), 0));
+}
+
+#[test]
+fn a_point_moved_is_heard_where_it_is_moved_to_and_asks_nothing_of_the_allocator() {
+    // A board struck once at half a second; the point moved to a quarter, and its speed with it.
+    let mut board = PartSpec::new(Kind::Struck);
+    board.row = vec![Point::fires(0.5), Point::sets(0.0, OWN, 1.0, Curve::Held)];
+    let spec = SceneSpec { parts: vec![board], ..SceneSpec::default() };
+    let first_sound = |scene: &mut Scene| play(scene, 48_000).iter().position(|x| x[0] != 0.0).unwrap();
+    let mut scene = Scene::new(RATE, &spec);
+    let as_made = first_sound(&mut scene);
+    scene.restart();
+    let ((), counted) = measure(|| {
+        scene.set_point(0, 0, 0.25, 0.0);
+        scene.set_point(0, 1, 0.0, 3.0);
+        scene.set_value(0, LEVEL, -6.0);
+    });
+    assert_eq!((counted.allocations, counted.frees), (0, 0));
+    let moved = first_sound(&mut scene);
+    assert_eq!(as_made - moved, 12_000, "{as_made} then {moved}");
 }

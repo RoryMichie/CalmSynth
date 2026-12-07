@@ -34,7 +34,7 @@
 
 use super::blast::{Blast, Wave};
 use super::blow::Striker;
-use super::body::{BEGINNING, Build, Tuning};
+use super::body::{BEGINNING, Build, Made, Tuning};
 use super::events::{Bounce, Crackle, Hit, Ticks};
 use super::housing::{Housed, Housing};
 use super::liquid::{Flowing, Liquid};
@@ -46,6 +46,7 @@ use super::wind::{Blowing, Wind};
 use super::{Bearings, EVEN, Struck, towards};
 use crate::air::{Air, Listener, Room};
 use crate::material::Material;
+use std::sync::Arc;
 
 /// How many samples a part's values are read every.
 pub const EVERY: u64 = 16;
@@ -346,176 +347,269 @@ impl Default for SceneSpec {
     }
 }
 
-/// What makes a part's sound, with what makes it even where that is measured. Each is plain
-/// numbers, so a part keeps the one it was made with and is begun again by taking it back.
+/// What makes a part's sound. Each is plain numbers, so a part keeps the one it was made with
+/// and is begun again by taking it back.
 #[derive(Clone, Copy)]
 enum Maker {
     Struck,
     Dropped(Bounce),
     Ticking(Ticks),
     Crackling(Crackle),
-    Rolling(Rolling, f32),
-    Rubbing(Rubbing, f32),
-    Motor(Motor, f32),
-    Liquid(Liquid, f32),
+    Rolling(Rolling),
+    Rubbing(Rubbing),
+    Motor(Motor),
+    Liquid(Liquid),
     Blast(Blast),
     Wind(Wind),
 }
 
-/// One point's place among those that set a value: when, to what, and how it goes on.
+/// A part as it is got ready: what its body is made of, what meets it, and what makes it even.
+struct Ready {
+    made: Option<Arc<Made>>,
+    striker: Striker,
+    evens: f32,
+}
+
+/// A scene got ready to be played: everything about it that is found once and is the same for
+/// every voice that plays it, its bodies' modes and what makes each part even. Made off the
+/// audio thread, where it allocates and measures; a [`Scene`] of it then takes only the memory
+/// [`Scene::memory`] says.
+pub struct Prepared {
+    rate: f64,
+    spec: SceneSpec,
+    parts: Vec<Ready>,
+    housing: Option<Arc<Made>>,
+    length: f64,
+}
+
+impl Prepared {
+    pub fn new(rate: f64, spec: &SceneSpec) -> Arc<Self> {
+        let parts = spec.parts.iter().map(|part| Self::ready(rate, part)).collect();
+        let length = spec
+            .parts
+            .iter()
+            .flat_map(|part| part.row.iter().map(|point| point.time))
+            .filter(|time| time.is_finite())
+            .fold(0.0, f64::max);
+        let housing = spec.housing.map(|(build, ..)| Housing::made(&build));
+        Arc::new(Self { rate, spec: spec.clone(), parts, housing, length })
+    }
+
+    pub fn spec(&self) -> &SceneSpec {
+        &self.spec
+    }
+
+    fn ready(rate: f64, spec: &PartSpec) -> Ready {
+        let meets = spec.meets.properties();
+        let striker = Striker { mass: spec.mass, radius: spec.radius, material: meets };
+        let made = spec.kind.has_body().then(|| Made::new(&spec.build));
+        let body = made.as_ref().map(|made| {
+            let mut struck = Struck::of(rate, Arc::clone(made), &spec.tuning, striker);
+            struck.set(&spec.tuning, striker, spec.even);
+            struck
+        });
+        let v = &spec.values;
+        let evens = match (spec.kind, &body) {
+            (Kind::Rolling, Some(body)) => {
+                let rolling = Rolling::new(rate, spec.seed, &meets, &spec.build.material.properties());
+                // Measured at a metre a second, with no flaw.
+                body.evens_rolling(&rolling, &Going { speed: 0.0, flaw: 0.0, ..going(v, spec) })
+            }
+            (Kind::Rubbing, Some(body)) => {
+                let rubbed = rubbed(v);
+                let loud = if rubbed.stiffness > 0.0 {
+                    // Each letting go is a blow of what its spring pulled with, some 2 ms long.
+                    body.body.loudness(0.002) * rubbed.grip * rubbed.press * 0.002
+                } else {
+                    body.body.sings_at(0.15)
+                };
+                if loud > 0.0 { (EVEN / loud) as f32 } else { 0.0 }
+            }
+            (Kind::Motor, Some(body)) => {
+                let mut measured = Motor::new(rate, spec.seed);
+                // Measured at a hundred turns a second, or faster where it is made faster.
+                measured.set(&Turning { turns: v[OWN].max(100.0), ..turning(v, spec) });
+                body.evens_push(|| measured.next())
+            }
+            (Kind::Liquid, _) => {
+                let mut liquid = Liquid::new(rate, spec.seed);
+                // Measured as it is made, or as a trickle where it is made still.
+                let flowing = flowing(v);
+                liquid.set(&Flowing { density: if flowing.density > 0.0 { flowing.density } else { 100.0 }, ..flowing });
+                liquid.evens(EVEN, BEGINNING)
+            }
+            (Kind::Wind, _) => EVEN as f32,
+            _ => 1.0,
+        };
+        Ready { made, striker, evens: if spec.even { evens } else { 1.0 } }
+    }
+}
+
+/// A point as it plays: when, what it does, and whether it has fired.
 #[derive(Clone, Copy, Debug)]
-struct Set {
+struct Live {
     time: f64,
     to: f64,
+    /// The value it sets, or [`VALUES`] where it fires.
+    value: usize,
     curve: Curve,
+    fired: bool,
 }
+
+/// How many firings of one part may fall within one reading of its values; more wait for the
+/// next.
+const DUE: usize = 8;
 
 /// A part as it plays.
 struct Part {
-    spec: PartSpec,
+    index: usize,
     maker: Maker,
     /// As it was made.
     made: Maker,
     body: Option<Struck>,
-    /// The points that set each value, in time's order; where each value's row has got to;
-    /// and the firings, in time's order, in samples, and where they have got to.
-    sets: [Vec<Set>; VALUES],
-    at: [usize; VALUES],
-    fires: Vec<u64>,
-    fired: usize,
+    evens: f32,
+    /// Its row.
+    points: Vec<Live>,
+    /// Its values where no point has set them, and as they stand.
+    base: [f64; VALUES],
     values: [f64; VALUES],
+    /// The samples at which it is to fire, before the next reading.
+    due: [u64; DUE],
+    dues: usize,
     gain: f32,
     placed: f32,
+    pitch: f64,
 }
 
 impl Part {
-    fn new(rate: f64, spec: &PartSpec) -> Self {
+    /// It allocates its row, and nothing else.
+    fn new(prepared: &Prepared, index: usize) -> Self {
+        let rate = prepared.rate;
+        let spec = &prepared.spec.parts[index];
+        let ready = &prepared.parts[index];
         let meets = spec.meets.properties();
-        let striker = Striker { mass: spec.mass, radius: spec.radius, material: meets };
-        let mut body = spec.kind.has_body().then(|| {
-            let mut struck = Struck::new(rate, &spec.build, &spec.tuning, striker);
-            struck.set(&spec.tuning, striker, spec.even);
+        let body = ready.made.as_ref().map(|made| {
+            let mut struck = Struck::of(rate, Arc::clone(made), &spec.tuning, ready.striker);
+            struck.set(&spec.tuning, ready.striker, spec.even);
             struck.follows = spec.follows;
             struck
         });
-        let v = &spec.values;
-        let even = |measured: f32| if spec.even { measured } else { 1.0 };
         let maker = match spec.kind {
             Kind::Struck => Maker::Struck,
             Kind::Dropped => Maker::Dropped(Bounce::new(rate, spec.seed)),
             Kind::Ticking => Maker::Ticking(Ticks::new(rate, spec.seed)),
             Kind::Crackling => Maker::Crackling(Crackle::new(rate, spec.seed)),
             Kind::Rolling => {
-                let rolling = Rolling::new(rate, spec.seed, &meets, &spec.build.material.properties());
-                // Measured at a metre a second, with no flaw.
-                let reference = Going { speed: 0.0, flaw: 0.0, ..going(v, spec) };
-                let evens = body.as_ref().map_or(1.0, |b| b.evens_rolling(&rolling, &reference));
-                Maker::Rolling(rolling, even(evens))
+                Maker::Rolling(Rolling::new(rate, spec.seed, &meets, &spec.build.material.properties()))
             }
-            Kind::Rubbing => {
-                let evens = body.as_ref().map_or(1.0, |b| {
-                    let rubbed = rubbed(v);
-                    let loud = if rubbed.stiffness > 0.0 {
-                        // Each letting go is a blow of what its spring pulled with, some 2 ms long.
-                        b.body.loudness(0.002) * rubbed.grip * rubbed.press * 0.002
-                    } else {
-                        b.body.sings_at(0.15)
-                    };
-                    if loud > 0.0 { (EVEN / loud) as f32 } else { 0.0 }
-                });
-                Maker::Rubbing(Rubbing::new(rate, spec.seed), even(evens))
-            }
-            Kind::Motor => {
-                let motor = Motor::new(rate, spec.seed);
-                let mut measured = motor;
-                // Measured at a hundred turns a second, or faster where it is made faster.
-                measured.set(&Turning { turns: v[OWN].max(100.0), ..turning(v, spec) });
-                let evens = body.as_ref().map_or(1.0, |b| b.evens_push(|| measured.next()));
-                Maker::Motor(motor, even(evens))
-            }
-            Kind::Liquid => {
-                let mut liquid = Liquid::new(rate, spec.seed);
-                // Measured as it is made, or as a trickle where it is made still.
-                let flowing = flowing(v);
-                liquid.set(&Flowing { density: if flowing.density > 0.0 { flowing.density } else { 100.0 }, ..flowing });
-                let evens = liquid.evens(EVEN, BEGINNING);
-                liquid.set(&flowing);
-                Maker::Liquid(liquid, even(evens))
-            }
+            Kind::Rubbing => Maker::Rubbing(Rubbing::new(rate, spec.seed)),
+            Kind::Motor => Maker::Motor(Motor::new(rate, spec.seed)),
+            Kind::Liquid => Maker::Liquid(Liquid::new(rate, spec.seed)),
             Kind::Blast => Maker::Blast(Blast::new(rate)),
             Kind::Wind => Maker::Wind(Wind::new(rate, spec.seed)),
         };
-        if let (Some(body), Maker::Rubbing(..)) = (&mut body, &maker) {
-            body.body.push_at(v[OWN + 7] as f32);
-        }
-        let mut sets: [Vec<Set>; VALUES] = std::array::from_fn(|_| Vec::new());
-        let mut fires = Vec::new();
+        let mut points = Vec::with_capacity(spec.row.len());
         for point in &spec.row {
-            let time = if point.time.is_finite() { point.time.max(0.0) } else { 0.0 };
-            match point.does {
-                Does::Sets { value, to, curve } if value < VALUES && to.is_finite() => {
-                    sets[value].push(Set { time, to, curve });
-                }
-                Does::Fires => fires.push((time * rate).round() as u64),
-                _ => {}
-            }
+            let (value, to, curve) = match point.does {
+                Does::Sets { value, to, curve } => (value.min(VALUES - 1), to, curve),
+                Does::Fires => (VALUES, 0.0, Curve::Held),
+            };
+            points.push(Live { time: point.time, to, value, curve, fired: false });
         }
-        for row in &mut sets {
-            row.sort_by(|a, b| a.time.total_cmp(&b.time));
-        }
-        fires.sort_unstable();
-        Self {
-            spec: spec.clone(),
+        let mut part = Self {
+            index,
             maker,
             made: maker,
             body,
-            sets,
-            at: [0; VALUES],
-            fires,
-            fired: 0,
+            evens: ready.evens,
+            points,
+            base: spec.values,
             values: spec.values,
+            due: [0; DUE],
+            dues: 0,
             gain: 1.0,
             placed: f32::NAN,
-        }
+            pitch: 0.0,
+        };
+        part.restart(prepared);
+        part
     }
 
     /// Puts it as it was made, at the start of its row. It allocates nothing.
-    fn restart(&mut self) {
+    fn restart(&mut self, prepared: &Prepared) {
+        let spec = &prepared.spec.parts[self.index];
         self.maker = self.made;
         if let Some(body) = &mut self.body {
             body.reset();
             if let Maker::Rubbing(..) = self.maker {
-                body.body.push_at(self.spec.values[OWN + 7] as f32);
+                body.body.push_at(self.base[OWN + 7] as f32);
             }
         }
-        (self.at, self.fired, self.values) = ([0; VALUES], 0, self.spec.values);
-        (self.gain, self.placed) = (1.0, f32::NAN);
+        for point in &mut self.points {
+            point.fired = false;
+        }
+        self.values = self.base;
+        (self.dues, self.gain, self.placed) = (0, 1.0, f32::NAN);
+        if self.pitch != 0.0 {
+            if let Some(body) = &mut self.body {
+                body.body.tune(&Tuning { pitch: spec.tuning.pitch + self.pitch, ..spec.tuning });
+                body.body.forget();
+            }
+        }
     }
 
-    /// Reads its values as they are at `seconds`, and sets what makes its sound by them.
-    fn read(&mut self, seconds: f64) {
+    /// Every body's pitch, in semitones beside its tuning's, from now.
+    fn set_pitch(&mut self, prepared: &Prepared, semitones: f64) {
+        if semitones == self.pitch || !semitones.is_finite() {
+            return;
+        }
+        self.pitch = semitones;
+        let spec = &prepared.spec.parts[self.index];
+        if let Some(body) = &mut self.body {
+            let place = if self.placed.is_nan() { spec.tuning.place } else { self.placed };
+            body.body.tune(&Tuning { pitch: spec.tuning.pitch + semitones, place, ..spec.tuning });
+        }
+    }
+
+    /// Reads its values as they are at `sample`, sets what makes its sound by them, and finds
+    /// what fires before `until`.
+    fn read(&mut self, prepared: &Prepared, sample: u64, until: u64) {
+        let rate = prepared.rate;
+        let seconds = sample as f64 / rate;
+        let last = until as f64 / rate;
+        // For each value, the latest point at or before now that sets it and the earliest after.
+        let mut before: [Option<(f64, f64, Curve)>; VALUES] = [None; VALUES];
+        let mut after: [Option<(f64, f64)>; VALUES] = [None; VALUES];
+        self.dues = 0;
+        for point in &mut self.points {
+            let time = if point.time.is_finite() { point.time.max(0.0) } else { 0.0 };
+            if point.value >= VALUES {
+                if !point.fired && time < last && self.dues < DUE {
+                    point.fired = true;
+                    self.due[self.dues] = ((time * rate).round() as u64).max(sample);
+                    self.dues += 1;
+                }
+            } else if time <= seconds {
+                if before[point.value].is_none_or(|(at, ..)| time >= at) {
+                    before[point.value] = Some((time, point.to, point.curve));
+                }
+            } else if after[point.value].is_none_or(|(at, _)| time < at) {
+                after[point.value] = Some((time, point.to));
+            }
+        }
         for value in 0..VALUES {
-            let row = &self.sets[value];
-            if row.is_empty() {
-                continue;
-            }
-            while self.at[value] < row.len() && row[self.at[value]].time <= seconds {
-                self.at[value] += 1;
-            }
-            let next = self.at[value];
-            self.values[value] = if next == 0 {
-                self.spec.values[value]
-            } else if next == row.len() {
-                row[next - 1].to
-            } else {
-                let (from, to) = (row[next - 1], row[next]);
-                let span = to.time - from.time;
-                from.curve.at(from.to, to.to, if span > 0.0 { (seconds - from.time) / span } else { 1.0 })
+            self.values[value] = match (before[value], after[value]) {
+                (None, _) => self.base[value],
+                (Some((_, to, _)), None) => to,
+                (Some((from_time, from, curve)), Some((to_time, to))) => {
+                    let span = to_time - from_time;
+                    curve.at(from, to, if span > 0.0 { (seconds - from_time) / span } else { 1.0 })
+                }
             };
         }
         let v = self.values;
         self.gain = 10f64.powf(v[LEVEL].clamp(-120.0, 40.0) / 20.0) as f32;
-        let spec = &self.spec;
+        let spec = &prepared.spec.parts[self.index];
         // Where a thing going along its body is, the body is pushed.
         let place = match self.maker {
             Maker::Rolling(..) => Some(v[OWN + 6] as f32),
@@ -541,10 +635,10 @@ impl Part {
                 (crackle.density, crackle.least, crackle.most, crackle.exponent) =
                     (v[OWN], v[OWN + 1], v[OWN + 2], v[OWN + 3]);
             }
-            Maker::Rolling(rolling, _) => rolling.set(&going(&v, spec)),
-            Maker::Rubbing(rubbing, _) => rubbing.set(&rubbed(&v)),
-            Maker::Motor(motor, _) => motor.set(&turning(&v, spec)),
-            Maker::Liquid(liquid, _) => liquid.set(&flowing(&v)),
+            Maker::Rolling(rolling) => rolling.set(&going(&v, spec)),
+            Maker::Rubbing(rubbing) => rubbing.set(&rubbed(&v)),
+            Maker::Motor(motor) => motor.set(&turning(&v, spec)),
+            Maker::Liquid(liquid) => liquid.set(&flowing(&v)),
             Maker::Wind(wind) => wind.set(&Blowing {
                 speed: v[OWN],
                 across: v[OWN + 1],
@@ -557,25 +651,26 @@ impl Part {
         }
     }
 
-    fn fire(&mut self, rate: f64) {
+    fn fire(&mut self, prepared: &Prepared) {
         let v = self.values;
+        let spec = &prepared.spec.parts[self.index];
         match &mut self.maker {
             Maker::Struck => {
                 if let Some(body) = &mut self.body {
-                    let place = v[OWN + 1] as f32 - self.spec.tuning.place;
+                    let place = v[OWN + 1] as f32 - spec.tuning.place;
                     let wander = body.wander.max(1e-6);
                     body.hit(&Hit { speed: v[OWN], late: 0.0, place: place / wander, other: false }, 1.0);
                 }
             }
             Maker::Dropped(bounce) => bounce.drop(v[OWN]),
             Maker::Ticking(ticks) => ticks.restart(),
-            Maker::Rubbing(rubbing, _) => rubbing.forget(),
-            Maker::Liquid(liquid, _) => liquid.bubble(v[OWN + 6] * 1e-3, 1.0),
+            Maker::Rubbing(rubbing) => rubbing.forget(),
+            Maker::Liquid(liquid) => liquid.bubble(v[OWN + 6] * 1e-3, 1.0),
             Maker::Blast(blast) => {
                 let wave = if v[OWN + 2] >= 0.5 { Wave::Shock } else { Wave::Blast { falls: v[OWN + 1] } };
                 let seconds = v[OWN] * 1e-3;
-                let peak = if self.spec.even {
-                    let begins = Blast::loudness(rate, wave, seconds, BEGINNING);
+                let peak = if spec.even {
+                    let begins = Blast::loudness(prepared.rate, wave, seconds, BEGINNING);
                     if begins > 0.0 { EVEN / begins } else { 0.0 }
                 } else {
                     1.0
@@ -588,11 +683,20 @@ impl Part {
 
     /// What it gives this sample, and what pushed its body.
     #[inline]
-    fn next(&mut self, sample: u64, rate: f64) -> (f32, f32) {
-        while self.fired < self.fires.len() && self.fires[self.fired] <= sample {
-            self.fired += 1;
-            self.fire(rate);
+    fn next(&mut self, prepared: &Prepared, sample: u64) -> (f32, f32) {
+        if self.dues > 0 {
+            let mut k = 0;
+            while k < self.dues {
+                if self.due[k] <= sample {
+                    self.dues -= 1;
+                    self.due[k] = self.due[self.dues];
+                    self.fire(prepared);
+                } else {
+                    k += 1;
+                }
+            }
         }
+        let evens = self.evens;
         let (given, push) = match (&mut self.maker, &mut self.body) {
             (Maker::Struck, Some(body)) => body.hear_with(0.0),
             (Maker::Dropped(bounce), Some(body)) => {
@@ -613,21 +717,21 @@ impl Part {
                 }
                 body.hear_with(0.0)
             }
-            (Maker::Rolling(rolling, even), Some(body)) => {
-                let push = rolling.next() * *even;
+            (Maker::Rolling(rolling), Some(body)) => {
+                let push = rolling.next() * evens;
                 if let Some(speed) = rolling.tapped() {
                     body.hit(&Hit { speed, late: 0.0, place: 0.0, other: false }, 1.0);
                 }
                 body.hear_with(push)
             }
-            (Maker::Rubbing(rubbing, even), Some(body)) => {
+            (Maker::Rubbing(rubbing), Some(body)) => {
                 let blow = body.pulses.next();
-                (rubbing.next(&mut body.body, blow) * *even, 0.0)
+                (rubbing.next(&mut body.body, blow) * evens, 0.0)
             }
-            (Maker::Motor(motor, even), Some(body)) => body.hear_with(motor.next() * *even),
-            (Maker::Liquid(liquid, even), _) => (liquid.next() * *even, 0.0),
+            (Maker::Motor(motor), Some(body)) => body.hear_with(motor.next() * evens),
+            (Maker::Liquid(liquid), _) => (liquid.next() * evens, 0.0),
             (Maker::Blast(blast), _) => (blast.next(), 0.0),
-            (Maker::Wind(wind), _) => (wind.next() * EVEN as f32, 0.0),
+            (Maker::Wind(wind), _) => (wind.next() * evens, 0.0),
             _ => (0.0, 0.0),
         };
         (given * self.gain, push * self.gain)
@@ -683,77 +787,101 @@ fn flowing(v: &[f64; VALUES]) -> Flowing {
     }
 }
 
+/// The room, the listener, and what stands about outside, for a place.
+fn placed(rate: f64, place: &Place) -> (Room, Listener, Option<Standing>) {
+    let _ = rate;
+    match *place {
+        Place::Room { room, listener } => (room, listener, None),
+        Place::Open { ground, standing } => {
+            let mut surfaces = [None; 6];
+            surfaces[0] = ground;
+            let listener =
+                Listener { place: [15.0, 15.0, 1.6], technique: crate::air::Technique::Ortf, ..Listener::default() };
+            (Room { size: [30.0; 3], surfaces }, listener, standing)
+        }
+    }
+}
+
 /// A scene as it plays.
 pub struct Scene {
-    rate: f64,
-    spec: SceneSpec,
+    prepared: Arc<Prepared>,
     parts: Vec<Part>,
     housing: Option<Housing>,
     air: Air,
     room: Room,
     listener: Listener,
     outdoors: Option<Outdoors>,
-    /// Which of the air's bodies each part is; the housing's is the last.
+    /// Which of the air's bodies each part is; one in the housing is the housing's.
     bodies: Vec<usize>,
     housed: usize,
     sample: u64,
-    /// The longest any of its rows goes on, in seconds.
-    length: f64,
 }
 
 impl Scene {
-    /// It allocates, and measures what is to be made even: not for the audio thread.
+    /// A scene of `spec`, got ready and made: it allocates and measures, not for the audio
+    /// thread.
     pub fn new(rate: f64, spec: &SceneSpec) -> Self {
-        let (room, listener, outdoors) = match spec.place {
-            Place::Room { room, listener } => (room, listener, None),
-            Place::Open { ground, standing } => {
-                let mut surfaces = [None; 6];
-                surfaces[0] = ground;
-                let listener = Listener {
-                    place: [15.0, 15.0, 1.6],
-                    technique: crate::air::Technique::Ortf,
-                    ..Listener::default()
-                };
-                let outdoors = standing.map(|standing| {
-                    let mut outdoors = Outdoors::new(rate);
-                    outdoors.set(&standing, listener.facing, 11);
-                    outdoors
-                });
-                (Room { size: [30.0; 3], surfaces }, listener, outdoors)
-            }
-        };
+        Self::of(&Prepared::new(rate, spec))
+    }
+
+    /// How many of the air's bodies a scene has, the housing's among them.
+    fn count(spec: &SceneSpec) -> usize {
+        let apart = spec.parts.iter().filter(|part| !(part.housed && spec.housing.is_some())).count();
+        apart + 1
+    }
+
+    /// The bytes [`Scene::of`] allocates.
+    pub fn memory(prepared: &Prepared) -> usize {
+        let spec = &prepared.spec;
+        let (_, _, standing) = placed(prepared.rate, &spec.place);
+        spec.parts.len() * (size_of::<Part>() + size_of::<usize>())
+            + spec.parts.iter().map(|part| part.row.len() * size_of::<Live>()).sum::<usize>()
+            + Air::memory(prepared.rate, Self::count(spec))
+            + if standing.is_some() { Outdoors::memory(prepared.rate) } else { 0 }
+    }
+
+    /// A scene of what is got ready already: it takes the memory [`Scene::memory`] says and
+    /// frees nothing.
+    pub fn of(prepared: &Arc<Prepared>) -> Self {
+        let rate = prepared.rate;
+        let spec = &prepared.spec;
+        let (room, listener, standing) = placed(rate, &spec.place);
+        let outdoors = standing.map(|standing| {
+            let mut outdoors = Outdoors::new(rate);
+            outdoors.set(&standing, listener.facing, 11);
+            outdoors
+        });
         let has_housing = spec.housing.is_some();
+        let housed = Self::count(spec) - 1;
         // A body of the air's for each part not in the housing, and one after them for the
         // housing.
         let mut bodies = Vec::with_capacity(spec.parts.len());
+        let mut parts = Vec::with_capacity(spec.parts.len());
         let mut count = 0;
-        for part in &spec.parts {
-            if !(part.housed && has_housing) {
+        for (index, part) in spec.parts.iter().enumerate() {
+            if part.housed && has_housing {
+                bodies.push(housed);
+            } else {
                 bodies.push(count);
                 count += 1;
-            } else {
-                bodies.push(usize::MAX);
             }
+            parts.push(Part::new(prepared, index));
         }
-        let housed = count;
-        let mut air = Air::new(rate, count + 1);
+        let mut air = Air::new(rate, housed + 1);
         air.set_room(&room);
         air.set_listener(listener);
-        let length = spec
-            .parts
-            .iter()
-            .flat_map(|part| part.row.iter().map(|point| point.time))
-            .filter(|time| time.is_finite())
-            .fold(0.0, f64::max);
+        let housing = match (&spec.housing, &prepared.housing) {
+            (Some((_, tuning, housed)), Some(made)) => {
+                let mut housing = Housing::of(rate, Arc::clone(made), tuning);
+                housing.set(housed);
+                Some(housing)
+            }
+            _ => None,
+        };
         Self {
-            rate,
-            spec: spec.clone(),
-            parts: spec.parts.iter().map(|part| Part::new(rate, part)).collect(),
-            housing: spec.housing.map(|(build, tuning, housed)| {
-                let mut housing = Housing::new(rate, &build, &tuning);
-                housing.set(&housed);
-                housing
-            }),
+            prepared: Arc::clone(prepared),
+            parts,
+            housing,
             air,
             room,
             listener,
@@ -761,20 +889,58 @@ impl Scene {
             bodies,
             housed,
             sample: 0,
-            length,
         }
     }
 
-    /// How long its rows go on, in seconds: when its last point is.
+    /// How long its rows go on as it was made, in seconds: when its last point is.
     pub fn length(&self) -> f64 {
-        self.length
+        self.prepared.length
     }
 
-    /// Begins it again from its start, everything in it as it was made: the same sound again.
-    /// It allocates nothing, so a note may begin it on the audio thread.
+    /// Part `part`'s value `value` where no point has set it, from the next reading.
+    #[inline]
+    pub fn set_value(&mut self, part: usize, value: usize, to: f64) {
+        if let Some(part) = self.parts.get_mut(part) {
+            if value < VALUES && to.is_finite() {
+                part.base[value] = to;
+            }
+        }
+    }
+
+    /// Moves point `point` of part `part`'s row: when it is, in seconds, and what it sets its
+    /// value to, from the next reading. A point that has fired does not fire again for being
+    /// moved.
+    #[inline]
+    pub fn set_point(&mut self, part: usize, point: usize, time: f64, to: f64) {
+        if let Some(point) = self.parts.get_mut(part).and_then(|part| part.points.get_mut(point)) {
+            if time.is_finite() {
+                point.time = time;
+            }
+            if to.is_finite() {
+                point.to = to;
+            }
+        }
+    }
+
+    /// Every body's pitch, in semitones beside its own tuning, from now.
+    pub fn set_pitch(&mut self, semitones: f64) {
+        for part in &mut self.parts {
+            part.set_pitch(&self.prepared, semitones);
+        }
+    }
+
+    /// Whether this sample is one its values are read at: what moves them is heard from here.
+    #[inline]
+    pub fn reads(&self) -> bool {
+        self.sample % EVERY == 0
+    }
+
+    /// Begins it again from its start, everything in it as it was made but what has been set
+    /// since: the same sound again. It allocates nothing, so a note may begin it on the audio
+    /// thread.
     pub fn restart(&mut self) {
         for part in &mut self.parts {
-            part.restart();
+            part.restart(&self.prepared);
         }
         if let Some(housing) = &mut self.housing {
             housing.forget();
@@ -789,22 +955,22 @@ impl Scene {
     /// What the microphones hear this sample, left and right.
     #[inline]
     pub fn next(&mut self) -> [f32; 2] {
-        let in_housing = |part: &Part, housing: &Option<Housing>| part.spec.housed && housing.is_some();
+        let prepared = &*self.prepared;
+        let has_housing = self.housing.is_some();
         if self.sample % EVERY == 0 {
-            let seconds = self.sample as f64 / self.rate;
             let mut housing_at = None;
             for (part, body) in self.parts.iter_mut().zip(&self.bodies) {
-                part.read(seconds);
+                part.read(prepared, self.sample, self.sample + EVERY);
                 let v = &part.values;
                 let place = towards(
                     self.listener.place,
                     self.listener.facing,
-                    self.spec.bearings,
+                    prepared.spec.bearings,
                     v[AZIMUTH],
                     v[ELEVATION],
                     v[DISTANCE],
                 );
-                if in_housing(part, &self.housing) {
+                if has_housing && *body == self.housed {
                     // The housing is where the first part in it is.
                     housing_at.get_or_insert(place);
                 } else {
@@ -817,8 +983,8 @@ impl Scene {
         }
         let (mut pushed, mut inside, mut all) = (0.0f32, 0.0f32, 0.0f32);
         for (part, body) in self.parts.iter_mut().zip(&self.bodies) {
-            let (given, push) = part.next(self.sample, self.rate);
-            if in_housing(part, &self.housing) {
+            let (given, push) = part.next(prepared, self.sample);
+            if has_housing && *body == self.housed {
                 pushed += push;
                 inside += given;
             } else {
@@ -846,7 +1012,7 @@ impl Scene {
     pub fn loudest(&mut self, after: f64) -> f32 {
         self.restart();
         let after = if after.is_finite() { after.clamp(0.0, 60.0) } else { 0.0 };
-        let samples = ((self.length + after) * self.rate) as u64;
+        let samples = ((self.prepared.length + after) * self.prepared.rate) as u64;
         let mut loudest = 0.0f32;
         for _ in 0..samples {
             let heard = self.next();

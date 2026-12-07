@@ -74,6 +74,7 @@ use crate::material::Material;
 use crate::modal::{self, LANES, Lane, Tuned};
 use crate::pitch::exp2;
 use crate::shape::{self, Shape, Shaped};
+use std::sync::Arc;
 
 /// The speed of sound, in metres a second, and the air's density, in kilograms a cubic metre.
 pub const SOUND: f64 = 343.0;
@@ -235,12 +236,31 @@ impl Default for Tuning {
     }
 }
 
-/// A body.
-pub struct Body {
-    rate: f64,
+/// What a build's modes are: its shape's, counted out, and what a plate or a box is filled in
+/// with above them. Found once, off the audio thread, and shared by every body of the build, as
+/// each voice's is, so that making a body of it allocates nothing.
+pub struct Made {
     build: Build,
     shaped: Shaped,
     filled: Box<[Filled]>,
+}
+
+impl Made {
+    /// It allocates: not for the audio thread.
+    pub fn new(build: &Build) -> Arc<Self> {
+        let build = sound(build);
+        Arc::new(Self { build, shaped: Shaped::new(build.shape, build.modes, None), filled: Body::fill_of(&build) })
+    }
+
+    pub fn build(&self) -> &Build {
+        &self.build
+    }
+}
+
+/// A body.
+pub struct Body {
+    rate: f64,
+    made: Arc<Made>,
     state: [Lane; BANK],
     tuned: [Tuned; BANK],
     heard: [[f32; LANES]; BANK],
@@ -278,12 +298,14 @@ impl Body {
     /// A body at `rate`, built and tuned as `build` and `tuning` say. It allocates: not for the
     /// audio thread.
     pub fn new(rate: f64, build: &Build, tuning: &Tuning) -> Self {
-        let build = sound(build);
+        Self::of(rate, Made::new(build), tuning)
+    }
+
+    /// A body of what is `made` already, tuned as `tuning` says. It allocates nothing.
+    pub fn of(rate: f64, made: Arc<Made>, tuning: &Tuning) -> Self {
         let mut body = Self {
             rate,
-            build,
-            shaped: Shaped::new(build.shape, build.modes, None),
-            filled: Self::fill_of(&build),
+            made,
             state: [Lane::default(); BANK],
             tuned: [Tuned::default(); BANK],
             heard: [[0.0; LANES]; BANK],
@@ -311,17 +333,15 @@ impl Body {
     }
 
     /// Builds it again, keeping nothing of its ringing where its shape or its count of modes has
-    /// changed. It allocates then: not for the audio thread.
+    /// changed. It allocates: not for the audio thread.
     pub fn build(&mut self, build: &Build, tuning: &Tuning) {
         let build = sound(build);
-        if (build.shape, build.modes) != (self.build.shape, self.build.modes) {
-            self.shaped = Shaped::new(build.shape, build.modes, None);
+        if (build.shape, build.modes) != (self.made.build.shape, self.made.build.modes) {
             self.state = [Lane::default(); BANK];
         }
-        if build != self.build {
-            self.filled = Self::fill_of(&build);
+        if build != self.made.build {
+            self.made = Made::new(&build);
         }
-        self.build = build;
         self.tune(tuning);
     }
 
@@ -338,7 +358,7 @@ impl Body {
 
     /// Whether its modes come in pairs: what is round about an axis.
     fn paired(&self) -> bool {
-        matches!(self.build.shape, Shape::Tube | Shape::Bowl | Shape::Shell)
+        matches!(self.made.build.shape, Shape::Tube | Shape::Bowl | Shape::Shell)
     }
 
     /// How many modes it rings by as it is tuned.
@@ -347,7 +367,7 @@ impl Body {
     }
 
     pub fn build_of(&self) -> &Build {
-        &self.build
+        &self.made.build
     }
 
     /// Where mode `k` is as it is tuned, in hertz; 0 for one it has not.
@@ -357,13 +377,13 @@ impl Body {
 
     /// Its mass, in kilograms.
     pub fn mass(&self) -> f64 {
-        self.build.shape.mass(self.build.size, self.build.thickness, &self.build.material.properties())
+        self.made.build.shape.mass(self.made.build.size, self.made.build.thickness, &self.made.build.material.properties())
     }
 
     /// Tunes it as it stands: its modes keep ringing, each from where it was. It allocates
     /// nothing and may be called as often as wanted.
     pub fn tune(&mut self, tuning: &Tuning) {
-        let Build { shape, material, size, thickness, modes } = self.build;
+        let Build { shape, material, size, thickness, modes } = self.made.build;
         let p = material.properties();
         let finite = |x: f64, otherwise: f64| if x.is_finite() { x } else { otherwise };
         let pitch = finite(tuning.pitch, 0.0).clamp(-96.0, 96.0);
@@ -375,12 +395,12 @@ impl Body {
         let area = shape.area(size, thickness) / 4.0;
         let corner = SOUND / (std::f64::consts::TAU * shape.compact(size, thickness));
         let dt = 1.0 / self.rate;
-        let counted = modes.min(self.shaped.count()).min(shape::MOST_MODES);
+        let counted = modes.min(self.made.shaped.count()).min(shape::MOST_MODES);
         let flaw = finite(tuning.flaw, 0.0).clamp(0.0, 1.0);
         let pairs = self.paired() && flaw > 0.0;
         (self.pairs, self.counted) = (pairs, counted);
         let place = if tuning.place.is_finite() { tuning.place.clamp(0.0, 1.0) } else { 0.5 };
-        let total = if pairs { 2 * counted } else { counted + self.filled.len() }.min(MOST_MODES);
+        let total = if pairs { 2 * counted } else { counted + self.made.filled.len() }.min(MOST_MODES);
         let mut gives = 0.0;
         for lane in 0..BANK {
             let mut cycles = [0.6f64; LANES];
@@ -404,11 +424,11 @@ impl Body {
                 let (k, ratio) = if pairs {
                     let k = j / 2;
                     let apart = 0.01 * flaw * (0.3 + 0.7 * own_chance(k));
-                    (k, self.shaped.ratio(k) * if j % 2 == 0 { 1.0 - 0.5 * apart } else { 1.0 + 0.5 * apart })
+                    (k, self.made.shaped.ratio(k) * if j % 2 == 0 { 1.0 - 0.5 * apart } else { 1.0 + 0.5 * apart })
                 } else if j < counted {
-                    (j, self.shaped.ratio(j))
+                    (j, self.made.shaped.ratio(j))
                 } else {
-                    (j, self.filled[j - counted].ratio)
+                    (j, self.made.filled[j - counted].ratio)
                 };
                 let own = if k < OWN && tuning.pitches[k].is_finite() { f64::from(tuning.pitches[k]) } else { 0.0 };
                 let hertz = lowest * ratio * exp2(own.clamp(-48.0, 48.0) / 12.0);
@@ -463,9 +483,9 @@ impl Body {
             let waves = (j / 2 + 2) as f64 * std::f64::consts::PI * f64::from(place);
             if j % 2 == 0 { waves.cos() } else { waves.sin() }
         } else if j < self.counted {
-            f64::from(self.shaped.at(j, place))
+            f64::from(self.made.shaped.at(j, place))
         } else {
-            let Some(filled) = self.filled.get(j - self.counted) else { return 0.0 };
+            let Some(filled) = self.made.filled.get(j - self.counted) else { return 0.0 };
             let x = std::f64::consts::PI * f64::from(place);
             let shape = (f64::from(filled.along) * x).sin() * (f64::from(filled.across) * x).sin();
             // Each gives out with a sign of its own, as a plate's modes do, some pushing the

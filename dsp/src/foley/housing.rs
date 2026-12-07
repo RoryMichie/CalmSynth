@@ -78,10 +78,20 @@ impl Housing {
     /// A housing of `build`, which is taken as a box whatever shape it says, its panels tuned
     /// as `tuning` says. It allocates: not for the audio thread.
     pub fn new(rate: f64, build: &Build, tuning: &Tuning) -> Self {
-        let build = Build { shape: Shape::Box, ..*build };
+        Self::of(rate, Self::made(build), tuning)
+    }
+
+    /// What a housing of `build` is made of: a box, whatever shape the build says. It allocates:
+    /// not for the audio thread.
+    pub fn made(build: &Build) -> std::sync::Arc<super::body::Made> {
+        super::body::Made::new(&Build { shape: Shape::Box, ..*build })
+    }
+
+    /// A housing of what is made already ([`Housing::made`]). It allocates nothing.
+    pub fn of(rate: f64, made: std::sync::Arc<super::body::Made>, tuning: &Tuning) -> Self {
         let mut housing = Self {
             rate,
-            panels: Body::new(rate, &build, tuning),
+            panels: Body::of(rate, made, tuning),
             housed: Housed::default(),
             state: [Lane::default(); BANK],
             tuned: [Tuned::default(); BANK],

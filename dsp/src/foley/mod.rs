@@ -153,9 +153,14 @@ pub struct Struck {
 impl Struck {
     /// It allocates: not for the audio thread.
     pub fn new(rate: f64, build: &Build, tuning: &Tuning, striker: Striker) -> Self {
+        Self::of(rate, body::Made::new(build), tuning, striker)
+    }
+
+    /// A body of what is made already, and what strikes it. It allocates nothing.
+    pub fn of(rate: f64, made: std::sync::Arc<body::Made>, tuning: &Tuning, striker: Striker) -> Self {
         let mut struck = Self {
             rate,
-            body: Body::new(rate, build, tuning),
+            body: Body::of(rate, made, tuning),
             pulses: Pulses::new(rate),
             striker,
             tuning: *tuning,

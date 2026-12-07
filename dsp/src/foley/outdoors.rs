@@ -87,6 +87,11 @@ pub struct Outdoors {
 }
 
 impl Outdoors {
+    /// The bytes [`Outdoors::new`] allocates.
+    pub fn memory(rate: f64) -> usize {
+        ((2.0 * FURTHEST / SOUND * rate).ceil() as usize + 2) * size_of::<f32>()
+    }
+
     /// It allocates: not for the audio thread.
     pub fn new(rate: f64) -> Self {
         let length = (2.0 * FURTHEST / SOUND * rate).ceil() as usize + 2;
