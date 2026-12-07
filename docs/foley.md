@@ -156,7 +156,7 @@ Rory: you select the number of parts and each row appears; each part has a box f
 * **Pitch,** one input, in semitones on every body.
 * **The surroundings:** studio, open, or wood, with the ground's material, a wood's trees, and how loud its echoes are, in dB beside what trunks really send back, 30 to begin with; the directions, by the compass or the unit circle; and the housing, a switch, with its material, size, wall, and how open, mounted, and boxy it is.
 
-In the controller's tree a part's points are inside the part, after its values and settings (Rory: the points should go inside their parts; `PatchView.cs`, where a module's categories are added).
+In the controller's tree a part's points are inside the part, after its values and settings (Rory: the points should go inside their parts; `PatchView.cs`, where a module's categories are added). A point's line says "point 3" there and not "part 2 point 3", as a flow's category within a category is said by its own name; the node is known by its key, which has all of it (`CategoryOf`).
 
 Two things were both called "place" on the kit's first day, where the script is heard and where along its body a part is pushed, and Rory could not tell what the option did. The first is the surroundings; the second a struck part's strike point, and a rolling or rubbed part's contact point. A patch saved before loads (patchfile/src/lib.rs). And a wood was not to be told from open ground: what trunks send back of a knock is some 40 dB under anything else heard, which is true to trunks and of no use, so the echoes are 30 dB over that unless set otherwise.
 

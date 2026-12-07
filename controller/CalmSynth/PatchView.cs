@@ -1250,6 +1250,7 @@ internal sealed partial class PatchView(
             // (Rory, 1 October 2026, for kits with many ports); inside it, a
             // name that begins with the category is spoken without it.
             var categories = new List<PatchNode>();
+            var named = new Dictionary<string, PatchNode>();
             // Shown the other way round, a port goes under its across where it has one: a
             // superfilter by snapshot, where it is otherwise by filter (Rory, 19 October 2026,
             // to take out or hear a whole snapshot as readily as a whole filter).
@@ -1258,10 +1259,14 @@ internal sealed partial class PatchView(
             {
                 if (category.Length == 0)
                     return root.Children;
-                var branch = categories.FirstOrDefault(c => c.Value == category);
-                if (branch is null)
+                if (!named.TryGetValue(category, out var branch))
                 {
-                    branch = Node($"m{module.Id}g{category}", Part.Category, module.Id, category);
+                    // A sound script's point is inside its part, and is said without it: "part
+                    // 2 point 3" is "point 3" there, as a flow's category within a category is
+                    // said by its own name. The node is known by its key, which has all of it.
+                    var point = module.Kind == "sound script" ? category.IndexOf(" point ", StringComparison.Ordinal) : -1;
+                    branch = Node($"m{module.Id}g{category}", Part.Category, module.Id, point < 0 ? category : category[(point + 1)..]);
+                    named[category] = branch;
                     categories.Add(branch);
                 }
                 return branch.Children;
@@ -1399,10 +1404,9 @@ internal sealed partial class PatchView(
             // A sound script's points go inside their parts (Rory, 7 December 2026): "part 2
             // point 3" is under "part 2", after the part's own values and settings.
             if (module.Kind == "sound script")
-                foreach (var point in categories.Where(c => c.Value.Contains(" point ", StringComparison.Ordinal)).ToList())
+                foreach (var (category, point) in named.Where(c => c.Key.Contains(" point ", StringComparison.Ordinal)).ToList())
                 {
-                    var part = point.Value[..point.Value.IndexOf(" point ", StringComparison.Ordinal)];
-                    if (categories.FirstOrDefault(c => c.Value == part) is not { } within)
+                    if (!named.TryGetValue(category[..category.IndexOf(" point ", StringComparison.Ordinal)], out var within))
                         continue;
                     within.Children.Add(point);
                     categories.Remove(point);
@@ -2236,6 +2240,17 @@ internal sealed partial class PatchView(
     /// category of its module, with its start, length, and curve inside it,
     /// "point 3" of an MSEG or "remap point 3" of a wavetable oscillator's
     /// remap curve.</summary>
+    /// <summary>The category a category's node is, as its module names it:
+    /// what its key ends with, where its line may say less of it, as a sound
+    /// script's point says "point 3" of "part 2 point 3".</summary>
+    private static string? CategoryOf(PatchNode? category)
+    {
+        if (category is not { Part: Part.Category })
+            return null;
+        var prefix = $"m{category.Module}g";
+        return category.Key.StartsWith(prefix, StringComparison.Ordinal) ? category.Key[prefix.Length..] : category.Value;
+    }
+
     private (Module Module, uint Point)? PointOf(PatchNode node) =>
         PointAndPrefixOf(node) is var (module, point, _, _, _) ? (module, point) : null;
 
@@ -2248,7 +2263,7 @@ internal sealed partial class PatchView(
     private (Module Module, string Octave)? OctaveOf(PatchNode node)
     {
         var category = node.Part == Part.Category ? node : node.Parent is { Part: Part.Category } parent ? parent : null;
-        if (category?.Value is not { } named || ModuleOf(category) is not { } module)
+        if (CategoryOf(category) is not { } named || ModuleOf(category!) is not { } module)
             return null;
         return named.StartsWith("octave ", StringComparison.Ordinal) && module.Settings.Any(s => s.Category == named)
             ? (module, named)
@@ -2258,7 +2273,7 @@ internal sealed partial class PatchView(
     private (Module Module, uint Point, string Prefix, bool Across, uint Index)? PointAndPrefixOf(PatchNode node)
     {
         var category = node.Part == Part.Category ? node : node.Parent is { Part: Part.Category } parent ? parent : null;
-        if (category?.Value is not { } named || ModuleOf(category) is not { } module)
+        if (CategoryOf(category) is not { } named || ModuleOf(category!) is not { } module)
             return null;
         // A sound script's points are its parts' rows, "part 2 point 3": the point is the
         // third of its part, and the plugin counts it through every part's row in turn, so
