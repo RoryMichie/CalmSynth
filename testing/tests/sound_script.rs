@@ -147,3 +147,27 @@ fn a_part_made_another_kind_has_that_kind_s_values_and_its_points_set_what_it_ha
     assert!(format!("{:?}", sets.value).contains("chosen: 0") && format!("{:?}", sets.value).contains("\"level\""));
     let _: Arc<dyn ModuleSpec> = kit;
 }
+
+#[test]
+fn a_patch_saved_when_the_surroundings_and_a_part_s_point_were_both_its_place_loads() {
+    // As the kit was saved on its first day: the setting "place", and each part's "place".
+    let mut kit = knock_and_casing();
+    kit.place = 2;
+    let mut rolling = ScriptPart::new(Kind::Rolling);
+    rolling.values[OWN + 6] = 0.8;
+    kit.parts.push(rolling);
+    let (mut patch, module) = alone(kit);
+    patch.set_rest(module.port(SoundScript::value(0, OWN + 1)), 0.6).unwrap();
+    let text = calmsynth_patchfile::to_text(&calmsynth_patchfile::save(&patch, None));
+    assert!(text.contains("\"surroundings\"") && text.contains("part 1 strike point") && text.contains("part 3 contact point"));
+    let before = text
+        .replace("\"surroundings\"", "\"place\"")
+        .replace("part 1 strike point", "part 1 place")
+        .replace("part 3 contact point", "part 3 place");
+    let loaded = calmsynth_patchfile::load(&calmsynth_patchfile::from_text(&before).unwrap()).unwrap();
+    let (id, spec) = loaded.modules().find(|(_, spec)| spec.name() == "sound script").unwrap();
+    let surroundings = spec.settings().into_iter().find(|setting| setting.name == "surroundings").unwrap();
+    assert!(format!("{:?}", surroundings.value).contains("chosen: 2"));
+    assert_eq!(loaded.rest(id.port(SoundScript::value(0, OWN + 1))), Some(0.6));
+    assert_eq!(loaded.rest(id.port(SoundScript::value(2, OWN + 6))), Some(0.8));
+}

@@ -1396,6 +1396,17 @@ internal sealed partial class PatchView(
                 if (setting.Name == "mode" && module.Chain is { } chain)
                     Under(setting.Category).Add(Node($"m{module.Id}chain", Part.Chain, module.Id, $"chain {chain}"));
             }
+            // A sound script's points go inside their parts (Rory, 7 December 2026): "part 2
+            // point 3" is under "part 2", after the part's own values and settings.
+            if (module.Kind == "sound script")
+                foreach (var point in categories.Where(c => c.Value.Contains(" point ", StringComparison.Ordinal)).ToList())
+                {
+                    var part = point.Value[..point.Value.IndexOf(" point ", StringComparison.Ordinal)];
+                    if (categories.FirstOrDefault(c => c.Value == part) is not { } within)
+                        continue;
+                    within.Children.Add(point);
+                    categories.Remove(point);
+                }
             root.Children.AddRange(categories);
             // The meta ports are last, after the minimixer (Rory, 29 November
             // 2026). Every module a metamodule might govern has a meta in,

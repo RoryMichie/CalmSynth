@@ -142,7 +142,7 @@ impl Kind {
         match self {
             Kind::Struck => &[
                 Value { name: "speed", unit: "metres a second", rest: 1.0, least: 0.0, most: 100.0 },
-                Value { name: "place", unit: "", rest: 0.37, least: 0.0, most: 1.0 },
+                Value { name: "strike point", unit: "", rest: 0.37, least: 0.0, most: 1.0 },
             ],
             Kind::Dropped => &[
                 Value { name: "height", unit: "metres", rest: 1.0, least: 0.0, most: 100.0 },
@@ -170,7 +170,7 @@ impl Kind {
                 Value { name: "patchy", unit: "", rest: 0.3, least: 0.0, most: 1.0 },
                 Value { name: "flaw", unit: "", rest: 0.0, least: 0.0, most: 1.0 },
                 Value { name: "press", unit: "times", rest: 1.0, least: 0.0, most: 1000.0 },
-                Value { name: "place", unit: "", rest: 0.37, least: 0.0, most: 1.0 },
+                Value { name: "contact point", unit: "", rest: 0.37, least: 0.0, most: 1.0 },
             ],
             Kind::Rubbing => &[
                 Value { name: "speed", unit: "metres a second", rest: 0.0, least: 0.0, most: 100.0 },
@@ -180,7 +180,7 @@ impl Kind {
                 Value { name: "grip", unit: "", rest: 0.5, least: 0.0, most: 10.0 },
                 Value { name: "friction falls over", unit: "metres a second", rest: 0.25, least: 0.0001, most: 100.0 },
                 Value { name: "uneven", unit: "", rest: 0.3, least: 0.0, most: 1.0 },
-                Value { name: "place", unit: "", rest: 0.11, least: 0.0, most: 1.0 },
+                Value { name: "contact point", unit: "", rest: 0.11, least: 0.0, most: 1.0 },
             ],
             Kind::Motor => &[
                 Value { name: "turns", unit: "a second", rest: 0.0, least: 0.0, most: 1000.0 },

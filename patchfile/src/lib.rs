@@ -1067,6 +1067,21 @@ fn upgraded(module: &SavedModule) -> Map<String, Value> {
             rests.insert("start point".into(), Value::from(start + offset));
         }
     }
+    // A sound script's part's "place", where along its body it is pushed, became its strike
+    // point where it is struck and its contact point where something goes along it, on 7
+    // December 2026, with the setting above.
+    if module.kind == "sound script" {
+        let places: Vec<String> =
+            rests.keys().filter(|name| name.starts_with("part ") && name.ends_with(" place")).cloned().collect();
+        for was in places {
+            let part = &was[..was.len() - " place".len()];
+            let kind = module.settings.get(&format!("{part} kind")).and_then(Value::as_str);
+            let is = format!("{part} {}", if kind.is_none_or(|kind| kind == "struck") { "strike point" } else { "contact point" });
+            if let Some(value) = rests.remove(&was) {
+                rests.entry(is).or_insert(value);
+            }
+        }
+    }
     // An input renamed since the patch was saved rests where it did under its old name.
     for &(kind, was, is) in RENAMED_PORTS {
         if kind == module.kind && !rests.contains_key(is) {
@@ -1099,6 +1114,12 @@ fn renamed(kind: &str, name: &str, value: &Value) -> (String, Value) {
             other => other,
         };
         return (now.to_string(), value.clone());
+    }
+    // The sound script kit's "place", where it is heard, became "surroundings" on 7 December
+    // 2026, the day it was made: a part's place along its body was called the same, and Rory
+    // could not tell what the setting did.
+    if kind == "sound script" && name == "place" {
+        return ("surroundings".to_string(), value.clone());
     }
     // The wavetable oscillator's warp choices became "warp mode" and "spectral warp mode" on 5
     // October 2026, at Rory's asking, when each went beside its amount in a category of its own:

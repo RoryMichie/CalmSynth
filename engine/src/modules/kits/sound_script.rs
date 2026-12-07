@@ -69,6 +69,11 @@ const SHAPE_NAMES: &[&str] = &["ball", "shell", "tube", "bowl", "bar", "tine", "
 const CURVES: [Curve; 4] = [Curve::Held, Curve::Straight, Curve::Ratio, Curve::Eased];
 const CURVE_NAMES: &[&str] = &["held", "straight", "even in ratio", "eased"];
 const PLACES: &[&str] = &["studio", "open", "wood"];
+
+/// What the setting that chooses where a script is heard is called; and what it was called
+/// first, which a patch saved then still says.
+const SURROUNDINGS: &str = "surroundings";
+const SURROUNDINGS_BEFORE: &str = "place";
 const DIRECTIONS: &[&str] = &["compass", "unit circle"];
 
 fn kind_names() -> &'static [&'static str] {
@@ -242,6 +247,10 @@ pub struct SoundScript {
     pub nearest: f64,
     pub furthest: f64,
     pub density: f64,
+    /// How loud a wood's echoes are, in dB beside what trunks so thick would send back: 30 to
+    /// begin with, as what they send back of a knock is 40 dB under anything else heard, and a
+    /// wood was not to be told from open ground (Rory could not tell what the setting did).
+    pub echoes: f64,
     pub bearings: Bearings,
     /// The housing, where there is one: its material, its size in centimetres, its wall in
     /// millimetres, and how it is set.
@@ -292,6 +301,7 @@ impl SoundScript {
             nearest: 12.0,
             furthest: 165.0,
             density: 600.0,
+            echoes: 30.0,
             bearings: Bearings::Compass,
             housing: false,
             housing_material: Material::Plastic,
@@ -320,6 +330,7 @@ impl SoundScript {
                     near: self.nearest,
                     far: self.furthest,
                     density: self.density,
+                    level: 10f64.powf(self.echoes / 20.0),
                     ..Standing::default()
                 }),
             },
@@ -436,7 +447,8 @@ impl SoundScript {
                     self.parts.push(ScriptPart::new(Kind::Struck));
                 }
             }
-            "place" => self.place = change.choice(PLACES)?,
+            SURROUNDINGS | SURROUNDINGS_BEFORE => self.place = change.choice(PLACES)?,
+            "echoes" => self.echoes = within(-40.0, 60.0)?,
             "ground" => self.ground = Material::ALL[change.choice(materials)?],
             "trees nearest" => self.nearest = within(2.0, 160.0)?,
             "trees furthest" => self.furthest = within(3.0, 170.0)?,
@@ -557,11 +569,12 @@ impl ModuleSpec for SoundScript {
         let material = |m: Material| choice(Material::ALL.iter().position(|a| *a == m).unwrap_or(0), materials);
         let mut settings = vec![
             top("parts", SettingValue::Whole { value: self.parts.len() as i64, least: 1, most: MOST_PARTS as i64 }),
-            top("place", choice(self.place, PLACES)),
+            top(SURROUNDINGS, choice(self.place, PLACES)),
             top("ground", material(self.ground)),
             top("trees nearest", number(self.nearest, "metres")),
             top("trees furthest", number(self.furthest, "metres")),
             top("trees to the hectare", number(self.density, "")),
+            top("echoes", number(self.echoes, "dB")),
             top("directions", choice(usize::from(self.bearings == Bearings::Circle), DIRECTIONS)),
             top("housing", SettingValue::Switch(self.housing)),
         ];
@@ -630,7 +643,7 @@ impl ModuleSpec for SoundScript {
             unused.push("ground");
         }
         if self.place != 2 {
-            unused.extend(["trees nearest", "trees furthest", "trees to the hectare"]);
+            unused.extend(["trees nearest", "trees furthest", "trees to the hectare", "echoes"]);
         }
         if !self.housing {
             unused.extend([

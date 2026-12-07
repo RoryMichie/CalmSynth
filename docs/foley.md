@@ -154,7 +154,11 @@ Rory: you select the number of parts and each row appears; each part has a box f
 * **Points,** a setting of each part, 0 to 256 (Rory: 32 seemed an unnecessarily low cap). Each point is a category, "part 2 point 3", with two settings, what it sets (fires, or one of the part's values by name) and its curve, and two inputs, its time in seconds and the value it sets its value to.
 * **Every value of a part is an input** as well, "part 2 speed": what the value is before any point has set it. So an envelope may drive a ball's speed with no points at all, and a point's time or value may be modulated alone.
 * **Pitch,** one input, in semitones on every body.
-* **The place:** studio, open, or wood, with the ground's material and a wood's trees; the directions, by the compass or the unit circle; and the housing, a switch, with its material, size, wall, and how open, mounted, and boxy it is.
+* **The surroundings:** studio, open, or wood, with the ground's material, a wood's trees, and how loud its echoes are, in dB beside what trunks really send back, 30 to begin with; the directions, by the compass or the unit circle; and the housing, a switch, with its material, size, wall, and how open, mounted, and boxy it is.
+
+In the controller's tree a part's points are inside the part, after its values and settings (Rory: the points should go inside their parts; `PatchView.cs`, where a module's categories are added).
+
+Two things were both called "place" on the kit's first day, where the script is heard and where along its body a part is pushed, and Rory could not tell what the option did. The first is the surroundings; the second a struck part's strike point, and a rolling or rubbed part's contact point. A patch saved before loads (patchfile/src/lib.rs). And a wood was not to be told from open ground: what trunks send back of a knock is some 40 dB under anything else heard, which is true to trunks and of no use, so the echoes are 30 dB over that unless set otherwise.
 
 A new kit is one part, a board struck, with one point that fires it at once: a key gives a knock.
 
