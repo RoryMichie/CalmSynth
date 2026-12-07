@@ -14,6 +14,7 @@ use calmsynth_dsp::foley::motor::{Motor, Turning};
 use calmsynth_dsp::foley::outdoors::{Outdoors, Standing};
 use calmsynth_dsp::foley::roll::{Going, Rolling};
 use calmsynth_dsp::foley::rub::{Rubbed, Rubbing};
+use calmsynth_dsp::foley::scene::{self, Curve, Kind, PartSpec, Place, Point, Scene, SceneSpec};
 use calmsynth_dsp::foley::wind::{Blowing, Wind};
 use calmsynth_dsp::foley::{Bearings, Chance, EVEN, Struck, towards};
 use calmsynth_dsp::material::Material;
@@ -223,7 +224,7 @@ fn clock() -> Vec<[f32; 2]> {
     let pallet = Striker { mass: 0.002, radius: 0.0008, material: Material::Steel.properties() };
     let mut works = Struck::new(RATE, &plate, &Tuning { held: 50.0, level: -14.0, ..Tuning::default() }, pallet);
     let mut slide = Rolling::new(RATE, 9, &Material::Steel.properties(), &Material::Brass.properties());
-    let sliding = Going { mass: 0.005, radius: 0.0008, slip: 1.0, lumps: 0.0, press: 40.0, speed: 0.0, patchy: 0.0 };
+    let sliding = Going { mass: 0.005, radius: 0.0008, slip: 1.0, lumps: 0.0, press: 40.0, speed: 0.0, patchy: 0.0, flaw: 0.0 };
     let even = case.evens_rolling(&slide, &Going { speed: 0.08, ..sliding }) * db(-10.0) as f32;
     let mut ticks = Ticks::new(RATE, 3);
     (ticks.pace, ticks.uneven, ticks.alternate, ticks.speed) = (4.0, 0.05, 0.3, 0.6);
@@ -624,11 +625,69 @@ fn pistol() -> Vec<[f32; 2]> {
         .collect()
 }
 
+/// The pistol again, said as a scene (dsp/src/foley/scene.rs): four parts, each with a row of
+/// points, and nothing wired by hand. Played under the one gain that puts its loudest at -3 dB.
+fn pistol_as_a_scene() -> Vec<[f32; 2]> {
+    use scene::{AZIMUTH, DISTANCE, ELEVATION, LEVEL, OWN};
+    let at = |part: &mut PartSpec, azimuth: f64, elevation: f64, distance: f64| {
+        (part.values[AZIMUTH], part.values[ELEVATION], part.values[DISTANCE]) = (azimuth, elevation, distance);
+    };
+    let shots = [0.5, 1.4];
+    // The frame and slide, in the hand: the hammer, and the slide stopped at the back and home.
+    let mut gun = PartSpec::new(Kind::Struck);
+    gun.build = Build { shape: Shape::Plate, material: Material::Steel, size: 0.18, thickness: 0.004, modes: 24 };
+    gun.tuning = Tuning { held: 60.0, place: 0.46, ..Tuning::default() };
+    (gun.mass, gun.radius) = (0.02, 0.002);
+    at(&mut gun, -60.0, 0.0, 7.0);
+    for shot in shots {
+        for (after, speed, level) in [(0.0, 3.0, -14.0), (0.0229, 4.0, -6.0), (0.0604, 3.0, -8.0)] {
+            gun.row.push(Point::sets(shot + after - 0.001, OWN, speed, Curve::Held));
+            gun.row.push(Point::sets(shot + after - 0.001, LEVEL, level, Curve::Held));
+            gun.row.push(Point::fires(shot + after));
+        }
+    }
+    // The muzzle's blast, 0.6 ms long, 4 ms after the hammer.
+    let mut muzzle = PartSpec::new(Kind::Blast);
+    muzzle.values[OWN] = 0.6;
+    muzzle.values[LEVEL] = 14.0;
+    at(&mut muzzle, -58.0, 0.0, 7.3);
+    // The gases after it: out at the speed of sound and slowing over some 40 ms.
+    let mut gases = PartSpec::new(Kind::Wind);
+    gases.seed = 41;
+    gases.values[LEVEL] = 8.0;
+    (gases.values[OWN + 1], gases.values[OWN + 3], gases.values[OWN + 4]) = (9.0, 0.3, 30.0);
+    (gases.values[OWN + 5], gases.values[OWN + 6]) = (0.5, 300.0);
+    at(&mut gases, -58.0, 0.0, 7.3);
+    // The casing, thrown out to land a metre and a bit down.
+    let mut brass = PartSpec::new(Kind::Dropped);
+    brass.build = Build { shape: Shape::Tube, material: Material::Brass, size: 0.0099, thickness: 0.0003, modes: 8 };
+    brass.tuning = Tuning { knock: 1.0, flaw: 0.6, ..Tuning::default() };
+    (brass.meets, brass.mass, brass.radius, brass.seed) = (Material::Concrete, 0.004, 0.0005, 4);
+    brass.values[LEVEL] = -10.0;
+    (brass.values[OWN], brass.values[OWN + 1], brass.values[OWN + 2], brass.values[OWN + 3]) = (1.2, 0.62, 0.5, 1.9);
+    at(&mut brass, -52.0, -12.0, 7.5);
+    for shot in shots {
+        muzzle.row.push(Point::fires(shot + 0.004));
+        gases.row.push(Point::sets(shot + 0.004, OWN, 340.0, Curve::Ratio));
+        gases.row.push(Point::sets(shot + 0.044, OWN, 12.0, Curve::Held));
+        gases.row.push(Point::sets(shot + 0.045, OWN, 0.0, Curve::Held));
+        brass.row.push(Point::fires(shot + 0.025));
+    }
+    let wood = Place::Open {
+        ground: Some(Material::Carpet),
+        standing: Some(Standing { near: 12.0, far: 165.0, density: 600.0, ..Standing::default() }),
+    };
+    let spec = SceneSpec { parts: vec![gun, muzzle, gases, brass], place: wood, ..SceneSpec::default() };
+    let mut scene = Scene::new(RATE, &spec);
+    let gain = db(-3.0) as f32 / scene.loudest(3.0);
+    (0..samples(5.0)).map(|_| scene.next().map(|x| x * gain)).collect()
+}
+
 fn main() {
     let mut args = std::env::args().skip(1);
     let folder = args.next().expect("a folder to write to");
     let only = args.next();
-    let sounds: [(&str, fn() -> Vec<[f32; 2]>); 20] = [
+    let sounds: [(&str, fn() -> Vec<[f32; 2]>); 21] = [
         ("ball on board", ball_on_board),
         ("casing", casing),
         ("ratchet", ratchet),
@@ -649,6 +708,7 @@ fn main() {
         ("billiard ball on glass", billiard_ball_on_glass),
         ("wooden ball on oak", wooden_ball_on_oak),
         ("rubber ball on oak", rubber_ball_on_oak),
+        ("pistol as a scene", pistol_as_a_scene),
     ];
     for (name, make) in sounds {
         if only.as_deref().is_none_or(|wanted| wanted == name) {

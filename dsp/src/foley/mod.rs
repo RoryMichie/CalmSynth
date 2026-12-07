@@ -24,6 +24,8 @@
 //! * [`wind`]: air moving: hisses, roars, and whistles.
 //! * [`housing`]: the case a machine's parts are in: its panels ringing and its walls in the way.
 //! * [`outdoors`]: what comes back from a place with no walls: the echoes of what stands about.
+//! * [`scene`]: parts, each with a row of points that say what it does and when, played from the
+//!   start.
 //!
 //! The room is the object-based kit's own (calmsynth_dsp::air), a studio to begin with: every
 //! part is a body of its, at a place said from the listener ([`towards`]).
@@ -42,6 +44,7 @@ pub mod motor;
 pub mod outdoors;
 pub mod roll;
 pub mod rub;
+pub mod scene;
 pub mod wind;
 
 use blow::{Pulses, Striker};
@@ -231,6 +234,14 @@ impl Struck {
     pub fn hear(&mut self, force: f32) -> f32 {
         let push = self.pulses.next() + force;
         self.body.hear(push)
+    }
+
+    /// As [`Struck::hear`], with all that pushed the body this sample, in newtons, beside what
+    /// it gave: for a housing, whose panels are pushed as hard.
+    #[inline]
+    pub fn hear_with(&mut self, force: f32) -> (f32, f32) {
+        let push = self.pulses.next() + force;
+        (self.body.hear(push), push)
     }
 }
 

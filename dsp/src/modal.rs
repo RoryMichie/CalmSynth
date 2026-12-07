@@ -470,6 +470,21 @@ impl Tuned {
     }
 }
 
+impl Tuned {
+    /// Drives the four by `drive` from now, their tuning as it was: for a blow or a push that
+    /// moves along a part, which changes how hard each mode is driven and nothing else, at a
+    /// fraction of what tuning them again costs.
+    #[inline]
+    pub fn redrive(&mut self, drive: &[f32; LANES]) {
+        for l in 0..LANES {
+            let (along, across) = (self.s[l], 1.0 - self.c[l]);
+            let size = (along * along + across * across).sqrt();
+            let driven = if size > 1e-12 && (self.c[l] != 0.0 || self.s[l] != 0.0) { drive[l] / size } else { 0.0 };
+            (self.ar[l], self.ai[l]) = (driven * along, driven * across);
+        }
+    }
+}
+
 /// Rings the modes with `input` and writes what is heard of them, each by its share in `heard`,
 /// to `output`: one sample out for each in, none late. Sound that is not a number goes in as
 /// silence, and sound beyond a million as a million, so that the modes stay numbers.

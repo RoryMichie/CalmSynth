@@ -1,6 +1,6 @@
 # The foley parts
 
-Sounds of things happening, each made as what happens says and none by a world working it out (Rory and Claude, 7 December 2026). "Foley" is a working name for the code, not the kit's: the kit and its interface are not built (section 9).
+Sounds of things happening, each made as what happens says and none by a world working it out (Rory and Claude, 7 December 2026). "Foley" is a working name for the code, not the kit's: the kit and its interface are not built (section 10).
 
 The object-based kit (docs/object-based-kit.md) is a room of things that move, meet, and break, and its sounds are whatever follows. That is true to life and hard to direct: the sound wanted is not easily said as sizes, places, and throws, and how loud it comes out is whatever the physics makes it. Here it is the other way round (Rory: a kit more like a director). What happens is said, when, and how; each kind of happening is a small model of its own; and what it sounds like is the thing it happens in. Nothing collides, moves, or breaks unless it is said to. So a sound is the same every time it is asked for, costs what its own modes cost, and cannot run away.
 
@@ -97,7 +97,7 @@ Physics puts a struck bar and a dropped bead tens of decibels apart, and a blast
 
 A first rule measured every body by one blow half a millisecond long. A casing's first mode is far above what that rings, so it was measured as nearly silent and came out 30 dB over full scale.
 
-Nothing here limits. What keeps a scene in bounds is that each part is even and that the scene is the same every time, so one gain for the whole of it can be found before it is played. That gain is not built.
+Nothing here limits. What keeps a scene in bounds is that each part is even and that the scene is the same every time, so one gain for the whole of it can be found before it is played. `Scene::loudest` finds it (section 8).
 
 ## 6. The housing
 
@@ -115,25 +115,43 @@ The room is calmsynth_dsp::air unchanged: each part a body of its, straight to a
 
 Outside (outdoors.rs) there are no walls. What stands about, so many to the hectare between a near and a far distance, sends back a little each, late by twice its distance. The nearest are few and apart, they come thicker with distance, and their power falls as the inverse cube of the time, not as a room's e^(-t): fast at first and then hanging, a long thin tail under a dry sound. It is one delay line read at up to 96 places, each an echo of its own direction; where there are more trees than echoes each stands for its share; and the far ones are duller, by four filters and not one an echo.
 
-## 8. The scenes
+## 8. The scene
+
+scene.rs. What the kit will play: parts, each with a row of points that say what it does and when, played from the start (Rory: set up like an MSEG, but where an MSEG's points each have a length, a point here has a time, from the beginning, in seconds; and a row to each part, not points that name their parts).
+
+A part is one of ten kinds: struck, dropped, ticking, crackling, rolling, rubbing, a motor, liquid, a blast, or wind. The first seven happen in a body of the part's own. It is made with what does not change as it plays: its body's build and tuning, what meets the body (a material, a mass, a radius), whether it is even, whether it is in the housing, and its seed. And it has up to twelve values, each a number with a name and a unit: its level in dB, its direction, elevation, and distance, and its kind's own, a ball's speed and slip, a ratchet's pace, a wind's speed (`Kind::values` names them).
+
+A point does one of two things at its time:
+
+* **Sets** one of the part's values, with a curve: how the value goes from there to the next point that sets the same value. Before its first point a value is what the part was made with; after its last, where that left it. A ball rolled and let run down is three points on its speed, 0 at 0 s, 1.2 at 0.2 s, 0 at 4.5 s, and moving one moves nothing else.
+* **Fires** the part: what of it happens at a moment, by its values as they stand then. A struck body is hit; a dropped one let fall; ticking begins its count again; rubbing lets go; liquid makes one bubble; a blast goes off. Firing does nothing to crackling, rolling, a motor, or wind, which go on by their values.
+
+The curves: held; straight; even in ratio, as a pace or a pitch is heard to go evenly; and eased, slow away and slow to arrive.
+
+Values are read every 16 samples, counted from the scene's start, and a firing falls on its own sample, so a scene is the same samples whatever the host's blocks; and every part's chances are from its own seed, so it is the same every time. That is what lets `Scene::loudest` play it through once before it is heard and say how high it goes, for the one gain that keeps it under a ceiling with nothing limiting it as it goes.
+
+A rolling or rubbed part's place along its body is one of its values, and moving it moves where the body is pushed (`Body::push_at`, a tenth of the cost of tuning the body again). A rolling part's flaw is another: the share of its turns on which a flat or a seam comes round, to tap or to skid.
+
+A scene is made off the audio thread, and beginning it again makes its parts again. Played by a voice it is that voice's own, as the voicing setting has it (Rory: unlike the object-based kit, whose objects are meant to meet across voices). Its air is the object-based kit's, a 100 m line to each part, some 57 KB each at 48 kHz, so a scene of four parts is about half a megabyte a voice.
+
+## 9. The scenes played
 
 `cargo run --release -p calmsynth-dsp --example foley -- <folder> [name]` writes each as a stereo WAV: a ball on a board, a casing, a ratchet, a clock, a rolling ball, crackling, water, wind, a creak, a singing bowl, a drill, and a pistol. And five of rolling to and fro, slower and faster twice over, from 0.15 to 1.3 m/s: a steel ball of 4 cm on oak, glass, concrete, and a steel sheet, and a glass marble on oak. And three of softer balls, which stay down and rumble (Rory: a tamer, quieter sound, like a rumble, with the occasional tap or rub from friction if the ball wasn't perfectly round): a billiard ball on glass, a wooden ball on oak, and a rubber ball on oak, each with a flaw that comes round to the surface on three turns in ten, by chance, and taps or rubs. The rubber ball's sound is centred near 380 Hz where the steel ball's on glass is near 2.6 kHz. They are turned down 4 to 8 dB from even by guess: even hides that a rumble is quieter than a clatter.
 
 The clock's beat is an escapement's (Rory: a real clock has a kind of sliding thunk as it ticks): a tooth slides along the pallet's face for 25 ms, quickening, then the next lands with the train's weight behind it, on the case and, more quietly, on the brass plates of the works.
 
-The pistol is the measure of the idea: a hammer on a steel frame; 4 ms on, the muzzle's blast, 0.6 ms long; the gases after it, air at the speed of sound slowing over 40 ms; the slide stopped at the back and home again, two blows on the frame; and its casing thrown out, landing a metre down and bouncing. Seven events, in a wood, each a line of what happened. All twelve, a minute of sound, render in about a second.
+The pistol is the measure of the idea: a hammer on a steel frame; 4 ms on, the muzzle's blast, 0.6 ms long; the gases after it, air at the speed of sound slowing over 40 ms; the slide stopped at the back and home again, two blows on the frame; and its casing thrown out, landing a metre down and bouncing. Seven events, in a wood, each a line of what happened. It is there twice: wired by hand, and as a scene of four parts and their rows, which is the same sound under the one gain that puts its loudest at -3 dB. All twelve, a minute of sound, render in about a second.
 
-## 9. Not built
+## 10. Not built
 
-* **The kit:** an engine module, its inputs, the script of what happens when, its curves, and the blueprints that set several parts at once. A second project (Rory).
-* **One gain for a scene** (section 5).
+* **The kit:** an engine module that holds a scene for each voice, begins it at each note, and saves it in the patch; the controller's editor for its rows; and the blueprints that make several parts and their points at once. A second project (Rory). A scene allocates when it is begun again, which the module must do off the audio thread or have changed.
 * **In the body:** a tube's second family of modes, some tenth above each ring mode; modes a caller gives by formula; metal yielding under a hard blow; and the body pushing back on what strikes it, so nothing chatters.
 * **Parts:** a combustion engine, its cylinders firing into an exhaust; pouring into a vessel, whose air sounds higher as it fills; footsteps; breaking as such.
 * **Rubbing's loudness** is said only roughly, by how loud the body sings when its surface goes as fast as what rubs it.
 * **Outside:** what stands about is taken as round the listener; echoes of echoes; and ground of soil or grass, the wood's being carpet.
 * **A measure of the cost** in render/benches.
 
-## 10. Open
+## 11. Open
 
 * Whether a hard ball on a rough floor should hop as much as it does. By the materials' roughness a steel ball on oak leaves the board from about 0.3 m/s, and above that is nearly as loud at every speed. The arithmetic is checked; the roughness numbers are the object-based kit's and were never tuned by ear for this.
 * Whether even should be by the first 5 ms, or by something nearer how loud a sound is heard to be over its length: a bell and a thud that begin alike are not heard alike.

@@ -51,6 +51,13 @@
 //! stretch to the next, stretches some [`STRETCH`] metres long, by a slow chance of the distance
 //! gone, up to twice or half at the most patchy.
 //!
+//! And a ball with a flaw in it, a flat or a seam, is heard to have one (Rory: the occasional
+//! tap or rub from friction if the ball wasn't perfectly round). Its axis wanders, so the flaw
+//! comes round to the surface only on some of its turns, a share of them by chance: half the
+//! time it lands on the flat's far edge, a tap, harder the faster it goes, which is told to
+//! whoever holds the body ([`Rolling::tapped`]); and half it skids for a few hundredths of a
+//! second, as rough as sliding.
+//!
 //! Sliding is the same going over, rougher: what slips is dragged across every bump it would
 //! have rolled over the top of, three times at a full slide. And nothing is quite round: by its
 //! lumps, the height swells and fades once a turn, v / (2 pi R) times a second, which is how the
@@ -76,11 +83,13 @@ pub struct Going {
     pub press: f64,
     /// How unlike the surface is from one stretch to the next, 0 to 1.
     pub patchy: f64,
+    /// The share of its turns on which a flaw in it comes round to the surface, 0 to 1.
+    pub flaw: f64,
 }
 
 impl Default for Going {
     fn default() -> Self {
-        Self { speed: 0.0, mass: 0.03, radius: 0.01, slip: 0.0, lumps: 0.2, press: 1.0, patchy: 0.3 }
+        Self { speed: 0.0, mass: 0.03, radius: 0.01, slip: 0.0, lumps: 0.2, press: 1.0, patchy: 0.3, flaw: 0.0 }
     }
 }
 
@@ -115,6 +124,13 @@ pub struct Rolling {
     patch_pole: f64,
     patch_scale: f64,
     patch: f64,
+    /// The flaw: how often, the speed it goes at, how many samples of a skid are left, and
+    /// the tap that has fallen and not been taken.
+    flaw: f64,
+    speed: f64,
+    skids: f64,
+    skid: u32,
+    tap: Option<f64>,
     moving: bool,
     asleep: bool,
     /// The height's three one-poles and the height last sample; where the thing's underside is
@@ -157,6 +173,11 @@ impl Rolling {
             patch_pole: 0.0,
             patch_scale: 0.0,
             patch: 0.0,
+            flaw: 0.0,
+            speed: 0.0,
+            skids: 1.0,
+            skid: 0,
+            tap: None,
             moving: false,
             asleep: true,
             held: [0.0; 3],
@@ -216,6 +237,10 @@ impl Rolling {
             self.patch_scale = (3.0 * (1.0 + patch_pole) / (1.0 - patch_pole)).sqrt();
         }
         self.patchy = finite(going.patchy, 0.0, 1.0);
+        self.flaw = finite(going.flaw, 0.0, 1.0);
+        self.speed = speed;
+        // A skid is as rough as a slide beside what it is set to.
+        self.skids = (1.0 + 2.0 * 0.7) / (1.0 + 2.0 * slip);
         self.turning = speed / radius / self.rate;
         self.lumps = finite(going.lumps, 0.0, 1.0);
     }
@@ -224,6 +249,12 @@ impl Rolling {
     pub fn forget(&mut self) {
         let depth = (self.weight / self.hertz).powf(2.0 / 3.0);
         (self.held, self.was, self.y, self.v, self.asleep) = ([0.0; 3], 0.0, -depth, 0.0, true);
+    }
+
+    /// The tap its flaw made this sample, if it made one: the speed it landed at, in metres a
+    /// second, for whoever holds the body to strike it by. Taken once.
+    pub fn tapped(&mut self) -> Option<f64> {
+        self.tap.take()
     }
 
     /// The push this sample, in newtons, beside its weight.
@@ -239,13 +270,23 @@ impl Rolling {
             self.patch = self.patch_pole * self.patch + (1.0 - self.patch_pole) * slow;
             // Of about unit size: twice or half where it is as far out as it commonly goes.
             let stretch = libm::exp2(self.patchy * (self.patch * self.patch_scale).clamp(-2.0, 2.0) * 0.5);
-            let noise = self.chance.either() * self.scale * stretch;
+            let skids = if self.skid > 0 { self.skids } else { 1.0 };
+            self.skid = self.skid.saturating_sub(1);
+            let noise = self.chance.either() * self.scale * stretch * skids;
             self.held[0] = self.pole * self.held[0] + (1.0 - self.pole) * noise;
             self.held[1] = self.bridge * self.held[1] + (1.0 - self.bridge) * self.held[0];
             self.held[2] = self.bridge * self.held[2] + (1.0 - self.bridge) * self.held[1];
             self.turn += self.turning;
             if self.turn > std::f64::consts::TAU {
                 self.turn -= std::f64::consts::TAU;
+                // A turn done: its flaw may have come round. Nothing is drawn where it has none.
+                if self.flaw > 0.0 && self.chance.unit() < self.flaw {
+                    if self.chance.unit() < 0.5 {
+                        self.tap = Some(0.05 + 0.12 * self.speed * (0.5 + self.chance.unit()));
+                    } else {
+                        self.skid = (self.rate * (0.02 + 0.03 * self.chance.unit())) as u32;
+                    }
+                }
             }
         } else if self.asleep {
             return 0.0;
@@ -378,6 +419,26 @@ mod tests {
             high / low
         };
         assert!(spread(1.0) > 1.4 * spread(0.0), "{} beside {}", spread(1.0), spread(0.0));
+    }
+
+    #[test]
+    fn a_flawed_ball_taps_or_skids_on_its_share_of_its_turns_and_a_round_one_never() {
+        // 1 m/s on a radius of 2 cm: 7.96 turns a second, 80 in ten seconds.
+        let taps = |flaw: f64| {
+            let mut rolling = Rolling::new(RATE, 5, &Material::Steel.properties(), &Material::Oak.properties());
+            rolling.set(&Going { flaw, ..ball(1.0) });
+            let mut taps = Vec::new();
+            for _ in 0..480_000 {
+                rolling.next();
+                taps.extend(rolling.tapped());
+            }
+            taps
+        };
+        assert!(taps(0.0).is_empty());
+        // Half of four tenths of 80 turns.
+        let some = taps(0.4);
+        assert!((8..=24).contains(&some.len()), "{} taps", some.len());
+        assert!(some.iter().all(|speed| (0.1..0.25).contains(speed)));
     }
 
     #[test]

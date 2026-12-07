@@ -250,6 +250,13 @@ pub struct Body {
     rings: [f64; MOST_MODES],
     /// How fast each mode dies, as e^(-dies t).
     dies: [f64; MOST_MODES],
+    /// What each mode gives out for each metre a second it goes, and what a newton second
+    /// rings it at for each unit it moves where it is pushed: what [`Body::push_at`] needs.
+    radiates: [f64; MOST_MODES],
+    per_place: [f64; MOST_MODES],
+    own_level: [f64; MOST_MODES],
+    pairs: bool,
+    counted: usize,
     corner: f64,
     /// How fast each mode's surface goes where it is pushed for each unit it is heard at, and
     /// how much a newton second there changes that speed: for what rubs it.
@@ -283,6 +290,11 @@ impl Body {
             hertz: [0.0; MOST_MODES],
             rings: [0.0; MOST_MODES],
             dies: [0.0; MOST_MODES],
+            radiates: [0.0; MOST_MODES],
+            per_place: [0.0; MOST_MODES],
+            own_level: [1.0; MOST_MODES],
+            pairs: false,
+            counted: 0,
             corner: 1000.0,
             speeds: [[0.0; LANES]; BANK],
             gives: 0.0,
@@ -366,6 +378,7 @@ impl Body {
         let counted = modes.min(self.shaped.count()).min(shape::MOST_MODES);
         let flaw = finite(tuning.flaw, 0.0).clamp(0.0, 1.0);
         let pairs = self.paired() && flaw > 0.0;
+        (self.pairs, self.counted) = (pairs, counted);
         let place = if tuning.place.is_finite() { tuning.place.clamp(0.0, 1.0) } else { 0.5 };
         let total = if pairs { 2 * counted } else { counted + self.filled.len() }.min(MOST_MODES);
         let mut gives = 0.0;
@@ -376,6 +389,8 @@ impl Body {
             for l in 0..LANES {
                 let j = lane * LANES + l;
                 if j >= total {
+                    self.radiates[j] = 0.0;
+                    self.per_place[j] = 0.0;
                     self.hertz[j] = 0.0;
                     self.rings[j] = 0.0;
                     self.dies[j] = 0.0;
@@ -385,27 +400,15 @@ impl Body {
                 }
                 // Which counted mode it is, or stands above; its frequency over the lowest's;
                 // and how far it moves where it is pushed.
-                let (k, ratio, phi) = if pairs {
+                let phi = self.moves(j, place);
+                let (k, ratio) = if pairs {
                     let k = j / 2;
                     let apart = 0.01 * flaw * (0.3 + 0.7 * own_chance(k));
-                    let waves = (k + 2) as f64 * std::f64::consts::PI * f64::from(place);
-                    if j % 2 == 0 {
-                        (k, self.shaped.ratio(k) * (1.0 - 0.5 * apart), waves.cos())
-                    } else {
-                        (k, self.shaped.ratio(k) * (1.0 + 0.5 * apart), waves.sin())
-                    }
+                    (k, self.shaped.ratio(k) * if j % 2 == 0 { 1.0 - 0.5 * apart } else { 1.0 + 0.5 * apart })
                 } else if j < counted {
-                    (j, self.shaped.ratio(j), f64::from(self.shaped.at(j, place)))
+                    (j, self.shaped.ratio(j))
                 } else {
-                    let filled = self.filled[j - counted];
-                    let x = std::f64::consts::PI * f64::from(place);
-                    let shape = (f64::from(filled.along) * x).sin() * (f64::from(filled.across) * x).sin();
-                    // Each gives out with a sign of its own, as a plate's modes do, some pushing
-                    // the air where others pull: all alike, they were all in step at a blow near
-                    // a corner, where every one of them moves the same way, and a ball rolled
-                    // there clicked 8 dB over one rolled at the far corner.
-                    let sign = if own_chance(j + 1000) < 0.5 { -1.0 } else { 1.0 };
-                    (j, filled.ratio, sign * shape * f64::from(filled.stands_for))
+                    (j, self.filled[j - counted].ratio)
                 };
                 let own = if k < OWN && tuning.pitches[k].is_finite() { f64::from(tuning.pitches[k]) } else { 0.0 };
                 let hertz = lowest * ratio * exp2(own.clamp(-48.0, 48.0) / 12.0);
@@ -426,6 +429,9 @@ impl Body {
                 drive[l] = (rings * dt) as f32;
                 let level = if k < OWN && tuning.levels[k].is_finite() { tuning.levels[k].clamp(0.0, 100.0) } else { 1.0 };
                 self.hertz[j] = hertz;
+                self.radiates[j] = radiated;
+                self.per_place[j] = radiated / modal_mass;
+                self.own_level[j] = f64::from(level);
                 self.rings[j] = rings * f64::from(level);
                 self.dies[j] = (1.0 / decay + held) * std::f64::consts::LN_10 * 3.0;
                 self.heard[lane][l] = level * modal::below_half_the_rate(cycles[l]);
@@ -448,6 +454,50 @@ impl Body {
         let level = if tuning.level.is_finite() { tuning.level.clamp(-120.0, 60.0) } else { 0.0 };
         self.gain = (10f64.powf(f64::from(level) / 20.0) / FULL_SCALE) as f32;
         self.knock = knocks as f32;
+    }
+
+    /// How far mode `j` moves at `place`, as a share of the most it moves anywhere; a filled-in
+    /// mode's by how many it stands for.
+    fn moves(&self, j: usize, place: f32) -> f64 {
+        if self.pairs {
+            let waves = (j / 2 + 2) as f64 * std::f64::consts::PI * f64::from(place);
+            if j % 2 == 0 { waves.cos() } else { waves.sin() }
+        } else if j < self.counted {
+            f64::from(self.shaped.at(j, place))
+        } else {
+            let Some(filled) = self.filled.get(j - self.counted) else { return 0.0 };
+            let x = std::f64::consts::PI * f64::from(place);
+            let shape = (f64::from(filled.along) * x).sin() * (f64::from(filled.across) * x).sin();
+            // Each gives out with a sign of its own, as a plate's modes do, some pushing the
+            // air where others pull: all alike, they were all in step at a blow near a corner,
+            // where every one of them moves the same way, and a ball rolled there clicked 8 dB
+            // over one rolled at the far corner.
+            let sign = if own_chance(j + 1000) < 0.5 { -1.0 } else { 1.0 };
+            sign * shape * f64::from(filled.stands_for)
+        }
+    }
+
+    /// Moves where it is pushed to `place`, from 0 to 1 along it, and nothing else: its modes
+    /// ring on as they were tuned, each driven from now as it moves there. A thing rolling or
+    /// rubbed along it calls this as it goes; it costs a tenth of tuning it again.
+    pub fn push_at(&mut self, place: f32) {
+        let place = if place.is_finite() { place.clamp(0.0, 1.0) } else { 0.5 };
+        let dt = 1.0 / self.rate;
+        for lane in 0..BANK {
+            let mut drive = [0.0f32; LANES];
+            for l in 0..LANES {
+                let j = lane * LANES + l;
+                if self.hertz[j] <= 0.0 {
+                    continue;
+                }
+                let phi = self.moves(j, place);
+                self.rings[j] = self.per_place[j] * phi * self.own_level[j];
+                drive[l] = (self.per_place[j] * phi * dt) as f32;
+                self.speeds[lane][l] = if self.radiates[j] > 0.0 { (phi / self.radiates[j]) as f32 } else { 0.0 };
+            }
+            self.tuned[lane].redrive(&drive);
+        }
+        self.gives = f64::from(modal::yields(&self.tuned, &self.speeds));
     }
 
     /// How loud a blow of a newton second, `contact` seconds long, begins: the root of the mean
@@ -726,6 +776,20 @@ mod tests {
         assert!(swing(0.0).0, "a perfect bowl's ring only falls");
         // A whole percent apart at some 250 Hz: a beat or two a second, so its level rises again.
         assert!(!swing(1.0).0, "a flawed bowl's ring swells again, {lowest} Hz");
+    }
+
+    #[test]
+    fn moving_where_it_is_pushed_is_as_tuning_it_there() {
+        let build = Build { shape: Shape::Plate, material: Material::Oak, size: 0.9, thickness: 0.018, modes: 32 };
+        let levels = [1.0, 0.5, 2.0, 1.0, 1.0, 1.0, 1.0, 1.0];
+        let there = Tuning { place: 0.81, levels, ..Tuning::default() };
+        let tuned = struck(&build, &there, 4800);
+        let mut body = Body::new(RATE, &build, &Tuning { place: 0.2, levels, ..Tuning::default() });
+        body.push_at(0.81);
+        let moved: Vec<f32> = (0..4800).map(|n| body.hear(if n == 0 { RATE as f32 } else { 0.0 })).collect();
+        let worst = tuned.iter().zip(&moved).fold(0.0f32, |w, (a, b)| w.max((a - b).abs()));
+        assert!(worst < 1e-4 * tuned.iter().fold(0.0f32, |m, x| m.max(x.abs())), "{worst}");
+        assert!((body.loudness(1e-4) / Body::new(RATE, &build, &there).loudness(1e-4) - 1.0).abs() < 1e-6);
     }
 
     #[test]
