@@ -207,8 +207,8 @@ impl Ticks {
         let uneven = self.uneven.clamp(0.0, 1.0);
         // The next one's lag, never so far that it would fall before this one.
         self.lag = 0.25 * uneven * self.chance.either();
-        let turn = std::f64::consts::TAU * (self.count % u64::from(self.teeth.max(1))) as f64
-            / f64::from(self.teeth.max(1));
+        let turn =
+            std::f64::consts::TAU * (self.count % u64::from(self.teeth.max(1))) as f64 / f64::from(self.teeth.max(1));
         let other = self.count % 2 == 1;
         self.count += 1;
         let mut speed = self.speed * (1.0 + 0.5 * uneven * self.chance.either());
@@ -271,9 +271,7 @@ mod tests {
 
     /// Every hit of `seconds`, with the time it fell at.
     fn all(mut next: impl FnMut() -> Option<Hit>, seconds: f64) -> Vec<(f64, Hit)> {
-        (0..(seconds * RATE) as usize)
-            .filter_map(|n| next().map(|hit| ((n as f64 + hit.late) / RATE, hit)))
-            .collect()
+        (0..(seconds * RATE) as usize).filter_map(|n| next().map(|hit| ((n as f64 + hit.late) / RATE, hit))).collect()
     }
 
     #[test]
@@ -307,7 +305,10 @@ mod tests {
         let tumbled = drop(1, 0.8);
         assert!(tumbled.iter().any(|(_, hit)| hit.other) && tumbled.iter().any(|(_, hit)| hit.place != 0.0));
         assert_ne!(tumbled.len(), 0);
-        assert_ne!(drop(1, 0.8).iter().map(|h| h.0).collect::<Vec<_>>(), drop(2, 0.8).iter().map(|h| h.0).collect::<Vec<_>>());
+        assert_ne!(
+            drop(1, 0.8).iter().map(|h| h.0).collect::<Vec<_>>(),
+            drop(2, 0.8).iter().map(|h| h.0).collect::<Vec<_>>()
+        );
         assert_eq!(drop(3, 0.8), drop(3, 0.8));
     }
 

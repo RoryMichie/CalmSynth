@@ -377,7 +377,11 @@ impl Body {
 
     /// Its mass, in kilograms.
     pub fn mass(&self) -> f64 {
-        self.made.build.shape.mass(self.made.build.size, self.made.build.thickness, &self.made.build.material.properties())
+        self.made.build.shape.mass(
+            self.made.build.size,
+            self.made.build.thickness,
+            &self.made.build.material.properties(),
+        )
     }
 
     /// Tunes it as it stands: its modes keep ringing, each from where it was. It allocates
@@ -439,15 +443,15 @@ impl Body {
                     material_decay
                 } * ring;
                 let w = std::f64::consts::TAU * hertz;
-                let radiated =
-                    AIR / (4.0 * std::f64::consts::PI) * area * w / (1.0 + (hertz / corner).powi(2)).sqrt();
+                let radiated = AIR / (4.0 * std::f64::consts::PI) * area * w / (1.0 + (hertz / corner).powi(2)).sqrt();
                 let rings = radiated * phi / modal_mass;
                 cycles[l] = hertz / self.rate;
                 falls[l] = (1.0 / decay + held) / self.rate;
                 // The bank's drive is for each sample of a unit put in; a newton for a sample is
                 // dt newton seconds.
                 drive[l] = (rings * dt) as f32;
-                let level = if k < OWN && tuning.levels[k].is_finite() { tuning.levels[k].clamp(0.0, 100.0) } else { 1.0 };
+                let level =
+                    if k < OWN && tuning.levels[k].is_finite() { tuning.levels[k].clamp(0.0, 100.0) } else { 1.0 };
                 self.hertz[j] = hertz;
                 self.radiates[j] = radiated;
                 self.per_place[j] = radiated / modal_mass;

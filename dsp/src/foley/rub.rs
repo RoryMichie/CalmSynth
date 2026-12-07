@@ -66,7 +66,16 @@ pub struct Rubbed {
 
 impl Default for Rubbed {
     fn default() -> Self {
-        Self { speed: 0.0, press: 5.0, grip: 0.5, sliding: 0.4, falls_over: 0.25, stiffness: 0.0, mass: 0.05, uneven: 0.3 }
+        Self {
+            speed: 0.0,
+            press: 5.0,
+            grip: 0.5,
+            sliding: 0.4,
+            falls_over: 0.25,
+            stiffness: 0.0,
+            mass: 0.05,
+            uneven: 0.3,
+        }
     }
 }
 
@@ -86,7 +95,15 @@ pub struct Rubbing {
 
 impl Rubbing {
     pub fn new(rate: f64, seed: u64) -> Self {
-        Self { rate, chance: Chance::new(seed), rubbed: Rubbed::default(), grips: 1.0, wound: 0.0, going: 0.0, stuck: true }
+        Self {
+            rate,
+            chance: Chance::new(seed),
+            rubbed: Rubbed::default(),
+            grips: 1.0,
+            wound: 0.0,
+            going: 0.0,
+            stuck: true,
+        }
     }
 
     /// How it is rubbed, from now.
@@ -218,7 +235,15 @@ mod tests {
             let build = Build { shape: Shape::Plate, material: Material::Oak, size: 0.5, thickness: 0.02, modes: 16 };
             let mut body = Body::new(RATE, &build, &Tuning { held: 20.0, ..Tuning::default() });
             let mut rubbing = Rubbing::new(RATE, 1);
-            let hinge = Rubbed { speed, press: 20.0, stiffness: 20_000.0, mass: 0.05, grip: 0.6, falls_over: 0.002, ..Rubbed::default() };
+            let hinge = Rubbed {
+                speed,
+                press: 20.0,
+                stiffness: 20_000.0,
+                mass: 0.05,
+                grip: 0.6,
+                falls_over: 0.002,
+                ..Rubbed::default()
+            };
             rubbing.set(&hinge);
             // A letting go after 5 ms or more stuck: not the chatter within a slip.
             let (mut lets_go, mut held) = (0, 0);

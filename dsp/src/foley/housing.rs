@@ -223,7 +223,11 @@ mod tests {
         sealed.set(&Housed { open: 0.0, boxy: 0.0, ..Housed::default() });
         let (low, high) = (through(&mut sealed, 300.0), through(&mut sealed, 4800.0));
         assert!((20.0 * low.log10()).abs() < 0.5, "{low} at what it is made up at");
-        assert!((20.0 * (low / high).log10() - 24.0).abs() < 1.0, "{} dB over four octaves", 20.0 * (low / high).log10());
+        assert!(
+            (20.0 * (low / high).log10() - 24.0).abs() < 1.0,
+            "{} dB over four octaves",
+            20.0 * (low / high).log10()
+        );
         let mut open = case();
         open.set(&Housed { open: 1.0, ..Housed::default() });
         assert!((through(&mut open, 4800.0) - 1.0).abs() < 1e-3);
@@ -249,7 +253,10 @@ mod tests {
         let rung = |mount: f64| {
             let mut housing = case();
             housing.set(&Housed { mount, ..Housed::default() });
-            (0..4800).map(|n| f64::from(housing.hear(if n == 0 { 1000.0 } else { 0.0 }, 0.0)).powi(2)).sum::<f64>().sqrt()
+            (0..4800)
+                .map(|n| f64::from(housing.hear(if n == 0 { 1000.0 } else { 0.0 }, 0.0)).powi(2))
+                .sum::<f64>()
+                .sqrt()
         };
         assert_eq!(rung(0.0), 0.0);
         assert!((rung(1.0) / rung(0.5) - 2.0).abs() < 1e-3);

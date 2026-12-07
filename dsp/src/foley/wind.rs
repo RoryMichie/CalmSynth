@@ -194,7 +194,13 @@ mod tests {
         let wire = Blowing { speed: 20.0, across: 4.0, tone: 1.0, gusts: 0.0, ..Blowing::default() };
         let out = blown(&wire, 96_000);
         let at = |hertz: f64| level(&out[48_000..], hertz);
-        assert!(at(1000.0) > 4.0 * at(900.0) && at(1000.0) > 4.0 * at(1100.0), "{} {} {}", at(900.0), at(1000.0), at(1100.0));
+        assert!(
+            at(1000.0) > 4.0 * at(900.0) && at(1000.0) > 4.0 * at(1100.0),
+            "{} {} {}",
+            at(900.0),
+            at(1000.0),
+            at(1100.0)
+        );
     }
 
     #[test]

@@ -84,7 +84,13 @@ pub fn bubble(radius: f64) -> (f64, f64) {
 
 impl Liquid {
     pub fn new(rate: f64, seed: u64) -> Self {
-        Self { rate, chance: Chance::new(seed), flowing: Flowing::default(), bubbles: [Bubble::default(); MOST], live: 0 }
+        Self {
+            rate,
+            chance: Chance::new(seed),
+            flowing: Flowing::default(),
+            bubbles: [Bubble::default(); MOST],
+            live: 0,
+        }
     }
 
     /// What it does, from now; the bubbles ringing ring on.

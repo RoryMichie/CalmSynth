@@ -275,6 +275,9 @@ mod tests {
         assert!(near(towards(listener, 0.0, Bearings::Compass, 90.0, 30.0, 0.0), listener));
         // Straight up, and facing east, where ahead is east.
         assert!(near(towards(listener, 0.0, Bearings::Compass, 123.0, 90.0, 2.0), [2.0, 1.0, 3.2]));
-        assert!(near(towards(listener, std::f64::consts::FRAC_PI_2, Bearings::Compass, 0.0, 0.0, 1.0), [3.0, 1.0, 1.2]));
+        assert!(near(
+            towards(listener, std::f64::consts::FRAC_PI_2, Bearings::Compass, 0.0, 0.0, 1.0),
+            [3.0, 1.0, 1.2]
+        ));
     }
 }

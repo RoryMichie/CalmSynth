@@ -74,11 +74,8 @@ impl Striker {
         let mass = if self.mass.is_finite() { self.mass.clamp(1e-9, 1e6) } else { 0.01 };
         let radius = if self.radius.is_finite() { self.radius.clamp(1e-5, 100.0) } else { 0.01 };
         // The softer of the two says how the push hardens.
-        let (hardens, depth) = if self.material.stiffness <= struck.stiffness {
-            self.material.hardening
-        } else {
-            struck.hardening
-        };
+        let (hardens, depth) =
+            if self.material.stiffness <= struck.stiffness { self.material.hardening } else { struck.hardening };
         let power = 1.5 + hardens;
         let stiffness = 4.0 / 3.0 * self.material.against(struck) * radius.sqrt() / depth.powf(hardens);
         let deepest = ((power + 1.0) * mass * speed * speed / (2.0 * stiffness)).powf(1.0 / (power + 1.0));

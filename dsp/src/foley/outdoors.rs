@@ -207,7 +207,9 @@ mod tests {
         outdoors.set(standing, 0.0, seed);
         let out: Vec<[f32; 2]> = (0..48_000).map(|n| outdoors.hear(if n == 0 { 1.0 } else { 0.0 })).collect();
         (0..10)
-            .map(|k| out[k * 4800..(k + 1) * 4800].iter().map(|x| f64::from(x[0]).powi(2) + f64::from(x[1]).powi(2)).sum())
+            .map(|k| {
+                out[k * 4800..(k + 1) * 4800].iter().map(|x| f64::from(x[0]).powi(2) + f64::from(x[1]).powi(2)).sum()
+            })
             .collect()
     }
 
@@ -242,7 +244,8 @@ mod tests {
             let mut outdoors = Outdoors::new(RATE);
             outdoors.set(&Standing { dulls, density: 3000.0, ..Standing::default() }, 0.0, 3);
             let mut chance = Chance::new(5);
-            let out: Vec<f32> = (0..96_000).map(|n| outdoors.hear(if n < 4800 { chance.either() as f32 } else { 0.0 })[0]).collect();
+            let out: Vec<f32> =
+                (0..96_000).map(|n| outdoors.hear(if n < 4800 { chance.either() as f32 } else { 0.0 })[0]).collect();
             out[24_000..40_000].windows(2).filter(|pair| pair[0] <= 0.0 && pair[1] > 0.0).count()
         };
         assert!(crossings(0.0) > 3 * crossings(10.0), "{} beside {}", crossings(0.0), crossings(10.0));

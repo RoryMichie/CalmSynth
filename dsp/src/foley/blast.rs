@@ -59,7 +59,9 @@ impl Blast {
         }
         let seconds = seconds.clamp(1e-6, 10.0);
         self.wave = match wave {
-            Wave::Blast { falls } => Wave::Blast { falls: if falls.is_finite() { falls.clamp(0.05, 20.0) } else { 1.0 } },
+            Wave::Blast { falls } => {
+                Wave::Blast { falls: if falls.is_finite() { falls.clamp(0.05, 20.0) } else { 1.0 } }
+            }
             Wave::Shock => Wave::Shock,
         };
         self.step = 1.0 / (seconds * self.rate);

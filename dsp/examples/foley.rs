@@ -224,7 +224,8 @@ fn clock() -> Vec<[f32; 2]> {
     let pallet = Striker { mass: 0.002, radius: 0.0008, material: Material::Steel.properties() };
     let mut works = Struck::new(RATE, &plate, &Tuning { held: 50.0, level: -14.0, ..Tuning::default() }, pallet);
     let mut slide = Rolling::new(RATE, 9, &Material::Steel.properties(), &Material::Brass.properties());
-    let sliding = Going { mass: 0.005, radius: 0.0008, slip: 1.0, lumps: 0.0, press: 40.0, speed: 0.0, patchy: 0.0, flaw: 0.0 };
+    let sliding =
+        Going { mass: 0.005, radius: 0.0008, slip: 1.0, lumps: 0.0, press: 40.0, speed: 0.0, patchy: 0.0, flaw: 0.0 };
     let even = case.evens_rolling(&slide, &Going { speed: 0.08, ..sliding }) * db(-10.0) as f32;
     let mut ticks = Ticks::new(RATE, 3);
     (ticks.pace, ticks.uneven, ticks.alternate, ticks.speed) = (4.0, 0.05, 0.3, 0.6);
@@ -296,7 +297,15 @@ fn rolled_on(roller: Material, across: f64, surface: Build, held: f64, level: f3
 /// As [`rolled_on`], the ball with a flaw in it, a flat or a seam, that comes round to the
 /// surface on `flawed` of its turns, by chance, as a ball's axis wanders: half the time it taps,
 /// landing on the flat's far edge, and half it rubs, skidding for a few hundredths of a second.
-fn rolled(roller: Material, across: f64, surface: Build, held: f64, level: f32, seed: u64, flawed: f64) -> Vec<[f32; 2]> {
+fn rolled(
+    roller: Material,
+    across: f64,
+    surface: Build,
+    held: f64,
+    level: f32,
+    seed: u64,
+    flawed: f64,
+) -> Vec<[f32; 2]> {
     let tuning = Tuning { held, ..Tuning::default() };
     let striker = ball(roller, across);
     let mut struck = Struck::new(RATE, &surface, &tuning, striker);
@@ -457,7 +466,8 @@ fn wind() -> Vec<[f32; 2]> {
     let mut wire = Wind::new(RATE, 21);
     let mut thin = Wind::new(RATE, 22);
     let mut corner = Wind::new(RATE, 23);
-    let whistle = Blowing { across: 4.0, tone: 0.75, gusts: 0.5, gust_pace: 0.6, steepness: 0.6, reference: 12.0, speed: 0.0 };
+    let whistle =
+        Blowing { across: 4.0, tone: 0.75, gusts: 0.5, gust_pace: 0.6, steepness: 0.6, reference: 12.0, speed: 0.0 };
     let mut stage = Stage::wood(3);
     stage.put(0, -40.0, 30.0, 6.0);
     stage.put(1, 60.0, 35.0, 8.0);
@@ -470,7 +480,15 @@ fn wind() -> Vec<[f32; 2]> {
                 let speed = 6.0 + 9.0 * (std::f64::consts::PI * t / 10.0).sin().powi(2);
                 wire.set(&Blowing { speed, ..whistle });
                 thin.set(&Blowing { speed: 0.9 * speed, across: 2.5, ..whistle });
-                corner.set(&Blowing { speed, across: 300.0, tone: 0.0, gusts: 0.6, gust_pace: 0.4, steepness: 0.5, reference: 12.0 });
+                corner.set(&Blowing {
+                    speed,
+                    across: 300.0,
+                    tone: 0.0,
+                    gusts: 0.6,
+                    gust_pace: 0.4,
+                    steepness: 0.5,
+                    reference: 12.0,
+                });
             }
             let even = EVEN as f32;
             stage.hear(&[wire.next() * even * 0.5, thin.next() * even * 0.35, corner.next() * even * 2.0])
@@ -484,7 +502,16 @@ fn creak() -> Vec<[f32; 2]> {
     let tuning = Tuning { held: 12.0, place: 0.07, ..Tuning::default() };
     let mut struck = Struck::new(RATE, &build, &tuning, ball(Material::Steel, 0.01));
     let mut rubbing = Rubbing::new(RATE, 51);
-    let hinge = Rubbed { speed: 0.0, press: 40.0, grip: 0.6, sliding: 0.5, falls_over: 0.002, stiffness: 60_000.0, mass: 0.02, uneven: 0.6 };
+    let hinge = Rubbed {
+        speed: 0.0,
+        press: 40.0,
+        grip: 0.6,
+        sliding: 0.5,
+        falls_over: 0.002,
+        stiffness: 60_000.0,
+        mass: 0.02,
+        uneven: 0.6,
+    };
     // As loud as a blow of what one letting go gives: its spring's pull, for as long as it slips.
     let even = (EVEN / (struck.body.loudness(0.002) * 0.6 * 40.0 * 0.002)) as f32;
     let mut stage = Stage::studio(1);
@@ -544,7 +571,8 @@ fn drill() -> Vec<[f32; 2]> {
     let mut housing = Housing::new(RATE, &case, &Tuning { held: 30.0, ..Tuning::default() });
     housing.set(&Housed { open: 0.15, mount: 0.6, boxy: 0.6 });
     let mut motor = Motor::new(RATE, 31);
-    let turning = Turning { turns: 0.0, poles: 12, width: 0.3, uneven: 0.25, off_centre: 0.5, shudders_at: 180.0, rub: 0.5 };
+    let turning =
+        Turning { turns: 0.0, poles: 12, width: 0.3, uneven: 0.25, off_centre: 0.5, shudders_at: 180.0, rub: 0.5 };
     // Measured at its working speed, through its can.
     let mut measured = motor;
     measured.set(&Turning { turns: 160.0, ..turning });
@@ -582,7 +610,8 @@ fn pistol() -> Vec<[f32; 2]> {
     let length = 0.0006;
     let peak = EVEN / Blast::loudness(RATE, wave, length, BEGINNING);
     let mut gases = Wind::new(RATE, 41);
-    let jet = Blowing { speed: 0.0, across: 9.0, tone: 0.0, gusts: 0.3, gust_pace: 30.0, steepness: 0.5, reference: 300.0 };
+    let jet =
+        Blowing { speed: 0.0, across: 9.0, tone: 0.0, gusts: 0.3, gust_pace: 30.0, steepness: 0.5, reference: 300.0 };
     let mut stage = Stage::wood(3);
     stage.put(0, -60.0, 0.0, 7.0);
     stage.put(1, -58.0, 0.0, 7.3);

@@ -62,6 +62,17 @@ pub const DISTANCE: usize = 3;
 /// The first of a kind's own values.
 pub const OWN: usize = 4;
 
+/// One of a part's values: what it is called, its unit, what it is where nothing says, and the
+/// least and most it is.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct Value {
+    pub name: &'static str,
+    pub unit: &'static str,
+    pub rest: f64,
+    pub least: f64,
+    pub most: f64,
+}
+
 /// What kind of happening a part is.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
 pub enum Kind {
@@ -126,73 +137,93 @@ impl Kind {
         !matches!(self, Kind::Crackling | Kind::Rolling | Kind::Motor | Kind::Wind)
     }
 
-    /// Its own values, from [`OWN`] on: each one's name, with its unit, and what it is where
-    /// nothing says.
-    pub fn values(self) -> &'static [(&'static str, f64)] {
+    /// Its own values, from [`OWN`] on.
+    pub fn values(self) -> &'static [Value] {
         match self {
-            Kind::Struck => &[("speed, metres a second", 1.0), ("place, 0 to 1", 0.37)],
-            Kind::Dropped => {
-                &[("height, metres", 1.0), ("bounce, 0 to 1", 0.6), ("tumble, 0 to 1", 0.0), ("length, centimetres", 5.0)]
-            }
+            Kind::Struck => &[
+                Value { name: "speed", unit: "metres a second", rest: 1.0, least: 0.0, most: 100.0 },
+                Value { name: "place", unit: "", rest: 0.37, least: 0.0, most: 1.0 },
+            ],
+            Kind::Dropped => &[
+                Value { name: "height", unit: "metres", rest: 1.0, least: 0.0, most: 100.0 },
+                Value { name: "bounce", unit: "", rest: 0.6, least: 0.0, most: 0.99 },
+                Value { name: "tumble", unit: "", rest: 0.0, least: 0.0, most: 1.0 },
+                Value { name: "length", unit: "centimetres", rest: 5.0, least: 0.1, most: 500.0 },
+            ],
             Kind::Ticking => &[
-                ("pace, hertz", 0.0),
-                ("speed, metres a second", 1.0),
-                ("uneven, 0 to 1", 0.1),
-                ("eccentric, 0 to 1", 0.0),
-                ("alternate, 0 to 1", 0.0),
+                Value { name: "pace", unit: "Hz", rest: 0.0, least: 0.0, most: 2000.0 },
+                Value { name: "speed", unit: "metres a second", rest: 1.0, least: 0.0, most: 100.0 },
+                Value { name: "uneven", unit: "", rest: 0.1, least: 0.0, most: 1.0 },
+                Value { name: "eccentric", unit: "", rest: 0.0, least: 0.0, most: 1.0 },
+                Value { name: "alternate", unit: "", rest: 0.0, least: 0.0, most: 1.0 },
             ],
             Kind::Crackling => &[
-                ("density, a second", 0.0),
-                ("least speed, metres a second", 0.05),
-                ("most speed, metres a second", 2.0),
-                ("exponent", 1.0),
+                Value { name: "density", unit: "a second", rest: 0.0, least: 0.0, most: 5000.0 },
+                Value { name: "least speed", unit: "metres a second", rest: 0.05, least: 0.001, most: 100.0 },
+                Value { name: "most speed", unit: "metres a second", rest: 2.0, least: 0.001, most: 100.0 },
+                Value { name: "exponent", unit: "", rest: 1.0, least: 0.0, most: 4.0 },
             ],
             Kind::Rolling => &[
-                ("speed, metres a second", 0.0),
-                ("slip, 0 to 1", 0.0),
-                ("lumps, 0 to 1", 0.15),
-                ("patchy, 0 to 1", 0.3),
-                ("flaw, 0 to 1", 0.0),
-                ("press, times its weight", 1.0),
-                ("place, 0 to 1", 0.37),
+                Value { name: "speed", unit: "metres a second", rest: 0.0, least: 0.0, most: 100.0 },
+                Value { name: "slip", unit: "", rest: 0.0, least: 0.0, most: 1.0 },
+                Value { name: "lumps", unit: "", rest: 0.15, least: 0.0, most: 1.0 },
+                Value { name: "patchy", unit: "", rest: 0.3, least: 0.0, most: 1.0 },
+                Value { name: "flaw", unit: "", rest: 0.0, least: 0.0, most: 1.0 },
+                Value { name: "press", unit: "times", rest: 1.0, least: 0.0, most: 1000.0 },
+                Value { name: "place", unit: "", rest: 0.37, least: 0.0, most: 1.0 },
             ],
             Kind::Rubbing => &[
-                ("speed, metres a second", 0.0),
-                ("press, newtons", 10.0),
-                ("stiffness, newtons a metre", 0.0),
-                ("mass, grams", 50.0),
-                ("grip", 0.5),
-                ("friction falls over, metres a second", 0.25),
-                ("uneven, 0 to 1", 0.3),
-                ("place, 0 to 1", 0.11),
+                Value { name: "speed", unit: "metres a second", rest: 0.0, least: 0.0, most: 100.0 },
+                Value { name: "press", unit: "newtons", rest: 10.0, least: 0.0, most: 10_000.0 },
+                Value { name: "stiffness", unit: "newtons a metre", rest: 0.0, least: 0.0, most: 10_000_000.0 },
+                Value { name: "mass", unit: "grams", rest: 50.0, least: 0.01, most: 100_000.0 },
+                Value { name: "grip", unit: "", rest: 0.5, least: 0.0, most: 10.0 },
+                Value { name: "friction falls over", unit: "metres a second", rest: 0.25, least: 0.0001, most: 100.0 },
+                Value { name: "uneven", unit: "", rest: 0.3, least: 0.0, most: 1.0 },
+                Value { name: "place", unit: "", rest: 0.11, least: 0.0, most: 1.0 },
             ],
             Kind::Motor => &[
-                ("turns, a second", 0.0),
-                ("width, 0 to 1", 0.35),
-                ("uneven, 0 to 1", 0.2),
-                ("off centre, 0 to 1", 0.2),
-                ("shudders at, turns a second", 50.0),
-                ("rub, 0 to 1", 0.2),
+                Value { name: "turns", unit: "a second", rest: 0.0, least: 0.0, most: 1000.0 },
+                Value { name: "width", unit: "", rest: 0.35, least: 0.05, most: 1.0 },
+                Value { name: "uneven", unit: "", rest: 0.2, least: 0.0, most: 1.0 },
+                Value { name: "off centre", unit: "", rest: 0.2, least: 0.0, most: 1.0 },
+                Value { name: "shudders at", unit: "a second", rest: 50.0, least: 0.1, most: 10_000.0 },
+                Value { name: "rub", unit: "", rest: 0.2, least: 0.0, most: 1.0 },
             ],
             Kind::Liquid => &[
-                ("density, a second", 0.0),
-                ("least, millimetres", 0.5),
-                ("most, millimetres", 5.0),
-                ("exponent", 1.5),
-                ("rise, 0 to 1", 0.3),
-                ("depth, 0 to 1", 0.5),
-                ("bubble, millimetres", 3.0),
+                Value { name: "density", unit: "a second", rest: 0.0, least: 0.0, most: 5000.0 },
+                Value { name: "least", unit: "millimetres", rest: 0.5, least: 0.05, most: 100.0 },
+                Value { name: "most", unit: "millimetres", rest: 5.0, least: 0.05, most: 100.0 },
+                Value { name: "exponent", unit: "", rest: 1.5, least: 0.0, most: 6.0 },
+                Value { name: "rise", unit: "", rest: 0.3, least: 0.0, most: 1.0 },
+                Value { name: "depth", unit: "", rest: 0.5, least: 0.0, most: 1.0 },
+                Value { name: "bubble", unit: "millimetres", rest: 3.0, least: 0.05, most: 100.0 },
             ],
-            Kind::Blast => &[("length, milliseconds", 1.0), ("falls", 1.0), ("shock, 0 or 1", 0.0)],
+            Kind::Blast => &[
+                Value { name: "length", unit: "milliseconds", rest: 1.0, least: 0.001, most: 10_000.0 },
+                Value { name: "falls", unit: "", rest: 1.0, least: 0.05, most: 20.0 },
+                Value { name: "shock", unit: "", rest: 0.0, least: 0.0, most: 1.0 },
+            ],
             Kind::Wind => &[
-                ("speed, metres a second", 0.0),
-                ("across, millimetres", 10.0),
-                ("tone, 0 to 1", 0.0),
-                ("gusts, 0 to 1", 0.2),
-                ("gust pace, hertz", 3.0),
-                ("steepness, 0 to 1", 0.3),
-                ("reference speed, metres a second", 10.0),
+                Value { name: "speed", unit: "metres a second", rest: 0.0, least: 0.0, most: 1000.0 },
+                Value { name: "across", unit: "millimetres", rest: 10.0, least: 0.01, most: 10_000.0 },
+                Value { name: "tone", unit: "", rest: 0.0, least: 0.0, most: 1.0 },
+                Value { name: "gusts", unit: "", rest: 0.2, least: 0.0, most: 1.0 },
+                Value { name: "gust pace", unit: "Hz", rest: 3.0, least: 0.05, most: 50.0 },
+                Value { name: "steepness", unit: "", rest: 0.3, least: 0.0, most: 1.0 },
+                Value { name: "reference speed", unit: "metres a second", rest: 10.0, least: 0.01, most: 1000.0 },
             ],
+        }
+    }
+
+    /// Value `value` of it, the four every part has among them; nothing for one it has not.
+    pub fn value(self, value: usize) -> Option<Value> {
+        match value {
+            LEVEL => Some(Value { name: "level", unit: "dB", rest: 0.0, least: -120.0, most: 40.0 }),
+            AZIMUTH => Some(Value { name: "direction", unit: "degrees", rest: 0.0, least: -360.0, most: 360.0 }),
+            ELEVATION => Some(Value { name: "elevation", unit: "degrees", rest: 0.0, least: -90.0, most: 90.0 }),
+            DISTANCE => Some(Value { name: "distance", unit: "metres", rest: 2.0, least: 0.0, most: 100.0 }),
+            own => self.values().get(own - OWN).copied(),
         }
     }
 
@@ -201,8 +232,8 @@ impl Kind {
     pub fn rests(self) -> [f64; VALUES] {
         let mut values = [0.0; VALUES];
         values[DISTANCE] = 2.0;
-        for (k, (_, rest)) in self.values().iter().enumerate() {
-            values[OWN + k] = *rest;
+        for (k, value) in self.values().iter().enumerate() {
+            values[OWN + k] = value.rest;
         }
         values
     }
@@ -239,7 +270,11 @@ impl Curve {
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub enum Does {
     /// Sets value `value` to `to`, going on from there by `curve`.
-    Sets { value: usize, to: f64, curve: Curve },
+    Sets {
+        value: usize,
+        to: f64,
+        curve: Curve,
+    },
     Fires,
 }
 
@@ -435,7 +470,8 @@ impl Prepared {
                 let mut liquid = Liquid::new(rate, spec.seed);
                 // Measured as it is made, or as a trickle where it is made still.
                 let flowing = flowing(v);
-                liquid.set(&Flowing { density: if flowing.density > 0.0 { flowing.density } else { 100.0 }, ..flowing });
+                liquid
+                    .set(&Flowing { density: if flowing.density > 0.0 { flowing.density } else { 100.0 }, ..flowing });
                 liquid.evens(EVEN, BEGINNING)
             }
             (Kind::Wind, _) => EVEN as f32,
@@ -499,9 +535,7 @@ impl Part {
             Kind::Dropped => Maker::Dropped(Bounce::new(rate, spec.seed)),
             Kind::Ticking => Maker::Ticking(Ticks::new(rate, spec.seed)),
             Kind::Crackling => Maker::Crackling(Crackle::new(rate, spec.seed)),
-            Kind::Rolling => {
-                Maker::Rolling(Rolling::new(rate, spec.seed, &meets, &spec.build.material.properties()))
-            }
+            Kind::Rolling => Maker::Rolling(Rolling::new(rate, spec.seed, &meets, &spec.build.material.properties())),
             Kind::Rubbing => Maker::Rubbing(Rubbing::new(rate, spec.seed)),
             Kind::Motor => Maker::Motor(Motor::new(rate, spec.seed)),
             Kind::Liquid => Maker::Liquid(Liquid::new(rate, spec.seed)),
@@ -832,12 +866,16 @@ impl Scene {
 
     /// The bytes [`Scene::of`] allocates.
     pub fn memory(prepared: &Prepared) -> usize {
-        let spec = &prepared.spec;
-        let (_, _, standing) = placed(prepared.rate, &spec.place);
+        Self::memory_of(prepared.rate, &prepared.spec)
+    }
+
+    /// As [`Scene::memory`], of a scene not yet got ready.
+    pub fn memory_of(rate: f64, spec: &SceneSpec) -> usize {
+        let (_, _, standing) = placed(rate, &spec.place);
         spec.parts.len() * (size_of::<Part>() + size_of::<usize>())
             + spec.parts.iter().map(|part| part.row.len() * size_of::<Live>()).sum::<usize>()
-            + Air::memory(prepared.rate, Self::count(spec))
-            + if standing.is_some() { Outdoors::memory(prepared.rate) } else { 0 }
+            + Air::memory(rate, Self::count(spec))
+            + if standing.is_some() { Outdoors::memory(rate) } else { 0 }
     }
 
     /// A scene of what is got ready already: it takes the memory [`Scene::memory`] says and
@@ -1052,7 +1090,8 @@ mod tests {
         for kind in Kind::ALL {
             assert!(OWN + kind.values().len() <= VALUES, "{}", kind.name());
             assert!(Kind::ALL.iter().filter(|other| other.name() == kind.name()).count() == 1);
-            let names: Vec<&str> = kind.values().iter().map(|(name, _)| *name).collect();
+            let names: Vec<&str> = kind.values().iter().map(|value| value.name).collect();
+            assert!(kind.values().iter().all(|value| (value.least..=value.most).contains(&value.rest)));
             assert!((0..names.len()).all(|k| !names[..k].contains(&names[k])), "{}", kind.name());
         }
     }
