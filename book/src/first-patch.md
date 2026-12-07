@@ -4,8 +4,8 @@ A new instance starts with the simplest patch that makes a sound, until you set 
 
 This chapter turns that patch into a pluck, with a filter and an envelope that closes it.
 
-1. A filter needs harmonics to work on, and a sine has none. Put the cursor on WT1, press Ctrl+R (Replace) and choose saw. It becomes VA1, a saw oscillator.
-2. Put the cursor on the voice sum. Press Ctrl+B (Insert Before) and choose low pass. The filter, filter1, is now between VA1 and the voice sum.
+1. A filter needs harmonics to work on, and a sine has none. Put the cursor on WT1, press Ctrl+R (Replace) and choose saw. It becomes waves1, a saw oscillator.
+2. Put the cursor on the voice sum. Press Ctrl+B (Insert Before) and choose low pass. The filter, filter1, is now between waves1 and the voice sum.
 3. Open the filter with right arrow. Press Enter on its cutoff and set it to 2000 Hz.
 4. With the cursor still on the cutoff, press Ctrl+B again and choose envelope. A dialog opens for the modulation's depth. Set the minimum to 0 and the maximum to 1, and set the operator to multiplies.
 5. Open the envelope, env1, and set its sustain to 0.
