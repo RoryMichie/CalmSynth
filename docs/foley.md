@@ -158,7 +158,7 @@ Rory: you select the number of parts and each row appears; each part has a box f
 
 A new kit is one part, a board struck, with one point that fires it at once: a key gives a knock.
 
-A point is split and taken out by the MSEG's gestures, counted through every part's row in turn. Split, the new point does what the first does, halfway to the next after it in time that does the same, or half a second on where there is none. A part given more or fewer points moves the points of the parts after it, and their rests and connections go with them. A part made another kind takes that kind's values as they rest, and a point that set a value the new kind has not, or fired what does not fire, sets its level.
+A point is split and taken out by the MSEG's gestures, Ctrl+L and Delete on the point's line in the controller (controller/CalmSynth/PatchView.cs, `PointAndPrefixOf`), counted through every part's row in turn. Split, the new point does what the first does, halfway to the next after it in time that does the same, or half a second on where there is none. A part given more or fewer points moves the points of the parts after it, and their rests and connections go with them. A part made another kind takes that kind's values as they rest, and a point that set a value the new kind has not, or fired what does not fire, sets its level.
 
 ### 10.2. Playing
 

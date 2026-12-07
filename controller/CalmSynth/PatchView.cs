@@ -2200,11 +2200,11 @@ internal sealed partial class PatchView(
                     next = node.Parent is { Part: Part.Connection, Parent: { } port } ? port : _roots.ElementAtOrDefault(FirstLanding);
                 Send(new RemoveModule(node.Module), next?.Key);
                 break;
-            case Part.Category when PointAndPrefixOf(node) is var (module, point, prefix, across):
+            case Part.Category when PointAndPrefixOf(node) is var (module, point, prefix, across, index):
                 // The points after it take its number and those that follow, so the node the
                 // cursor is on is the next point's, or, of the last, gone: said, as the line
                 // may be the same.
-                if (Send(new RemovePoint(module.Id, point, across), node.Key))
+                if (Send(new RemovePoint(module.Id, index, across), node.Key))
                     _removing = (_requests, prefix switch
                     {
                         "step " => $"Step {point} removed.",
@@ -2226,7 +2226,7 @@ internal sealed partial class PatchView(
     /// "point 3" of an MSEG or "remap point 3" of a wavetable oscillator's
     /// remap curve.</summary>
     private (Module Module, uint Point)? PointOf(PatchNode node) =>
-        PointAndPrefixOf(node) is var (module, point, _, _) ? (module, point) : null;
+        PointAndPrefixOf(node) is var (module, point, _, _, _) ? (module, point) : null;
 
     /// <summary>As <see cref="PointOf"/>, with the prefix its category is
     /// named by: "point ", "remap point ", a step sequencer's "step ", or a
@@ -2244,11 +2244,28 @@ internal sealed partial class PatchView(
             : null;
     }
 
-    private (Module Module, uint Point, string Prefix, bool Across)? PointAndPrefixOf(PatchNode node)
+    private (Module Module, uint Point, string Prefix, bool Across, uint Index)? PointAndPrefixOf(PatchNode node)
     {
         var category = node.Part == Part.Category ? node : node.Parent is { Part: Part.Category } parent ? parent : null;
         if (category?.Value is not { } named || ModuleOf(category) is not { } module)
             return null;
+        // A sound script's points are its parts' rows, "part 2 point 3": the point is the
+        // third of its part, and the plugin counts it through every part's row in turn, so
+        // after every point of the parts before.
+        if (module.Kind == "sound script")
+        {
+            const string Part = "part ", Row = " point ";
+            var at = named.IndexOf(Row, StringComparison.Ordinal);
+            if (!named.StartsWith(Part, StringComparison.Ordinal) || at < 0
+                || !uint.TryParse(named[Part.Length..at], NumberStyles.None, CultureInfo.InvariantCulture, out var part)
+                || !uint.TryParse(named[(at + Row.Length)..], NumberStyles.None, CultureInfo.InvariantCulture, out var within))
+                return null;
+            uint before = 0;
+            for (uint k = 1; k < part; k++)
+                if (module.Settings.FirstOrDefault(s => s.Name == $"part {k} points")?.Value is WholeValue points)
+                    before += (uint)points.Value;
+            return (module, within, named[..(at + Row.Length)], false, before + within);
+        }
         var across = module.Kind == "superfilter" && named.StartsWith("snapshot ", StringComparison.Ordinal);
         var prefix = module.Kind switch
         {
@@ -2261,7 +2278,7 @@ internal sealed partial class PatchView(
         if (prefix is null || !named.StartsWith(prefix, StringComparison.Ordinal)
             || !uint.TryParse(named[prefix.Length..], NumberStyles.None, CultureInfo.InvariantCulture, out var point))
             return null;
-        return (module, point, prefix, across);
+        return (module, point, prefix, across, point);
     }
 
     public void Edit(PatchNode node)
@@ -3427,10 +3444,10 @@ internal sealed partial class PatchView(
             {
                 // On a point of an MSEG, or anything in it: a new point halfway along its
                 // segment, which takes the next number, and the cursor goes to it.
-                if (Cursor is { } node && PointAndPrefixOf(node) is var (module, point, prefix, across))
-                    Send(new SplitPoint(module.Id, point, across), $"m{module.Id}g{prefix}{point + 1}");
+                if (Cursor is { } node && PointAndPrefixOf(node) is var (module, point, prefix, across, index))
+                    Send(new SplitPoint(module.Id, index, across), $"m{module.Id}g{prefix}{point + 1}");
                 else
-                    app.Announce("Can only split a point of an MSEG or a remap curve, a step, or a superfilter's filter or snapshot.");
+                    app.Announce("Can only split a point of an MSEG, a remap curve, or a sound script, a step, or a superfilter's filter or snapshot.");
             },
         });
         commands.Add(new Lightspeed.Core.Command
@@ -3444,7 +3461,7 @@ internal sealed partial class PatchView(
                     && (node.Part == Part.Category ? node : node.Parent) is { } category)
                     Delete(category);
                 else
-                    app.Announce("Can only remove a point of an MSEG or a remap curve, a step, or a superfilter's filter or snapshot.");
+                    app.Announce("Can only remove a point of an MSEG, a remap curve, or a sound script, a step, or a superfilter's filter or snapshot.");
             },
         });
         commands.Add(new Lightspeed.Core.Command

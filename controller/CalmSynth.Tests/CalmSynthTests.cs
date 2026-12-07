@@ -3585,7 +3585,7 @@ public sealed partial class PatchTreeTests
         ui.Press("left");
         ui.Expect("MSEG1 (8)");
         ui.Press("ctrl+l");
-        ui.Expect("Can only split a point of an MSEG or a remap curve, a step, or a superfilter's filter or snapshot.");
+        ui.Expect("Can only split a point of an MSEG, a remap curve, or a sound script, a step, or a superfilter's filter or snapshot.");
         Assert.Single(link.Sent);
     }
 
