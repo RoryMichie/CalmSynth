@@ -2128,7 +2128,7 @@ static ABOUT: &[About] = &[
             ),
             (
                 "variable # takes sound",
-                "For an input with no unit or a gain: whether it is an input for sound. On, inserting the module into a path of sound connects the sound to it, bypassing the module passes that sound on, and the controller shows it as an input for sound rather than a value. With more than one on, the first is used. It starts on for a new module's x, and off for variables you add.",
+                "Whether this input is a sound input. It is offered for an input with no unit, or a gain. When it is on, inserting the module into a signal path connects the sound to this input, bypassing the module passes that sound through, and the controller shows it as a sound input rather than a value. If more than one is on, the first is used. It is on by default for a new module's x, and off for variables you add.",
             ),
             (
                 "variable # unit",
@@ -5130,7 +5130,7 @@ static ABOUT: &[About] = &[
             ),
             (
                 "bands",
-                "How many frequency bands the sound is followed in, from 1 to 64. At 1 the whole sound controls the whole texture. With more, the bands are spread evenly from 100 Hz to 10 kHz, and each band of the texture follows the same band of the sound, in whichever mode is chosen. More bands follow the sound's tone more closely and use more CPU; past 30 or so they are narrow enough to ring a little. In gate mode each band has its own gate, and the threshold applies to each band.",
+                "How many frequency bands the sound is followed in, from 1 to 64. At 1 the whole sound controls the whole texture. With more, the bands are spread evenly from 100 Hz to 10 kHz, and each band of the texture follows the same band of the sound, in whichever mode is chosen. More bands follow the sound's tone more closely and use more CPU. Past 30 or so they are narrow enough to ring a little. In gate mode each band has its own gate, and the threshold applies to each band.",
             ),
         ],
     },
@@ -5225,7 +5225,7 @@ static ABOUT: &[About] = &[
             ),
             (
                 "gate",
-                "A threshold for every band, in dB. A band is silent while the modulator is quieter than this in that band, and plays as usual while it is louder. At its lowest, -120 dB, nothing is gated. A sine at full level in the middle of a band reads 0 dB; a sound spread over many bands has less in each, so useful thresholds are often -20 dB or lower. The bands open and close as fast as the attack and release let them.",
+                "A threshold for every band, in dB. A band is silent while the modulator is quieter than this in that band, and plays as usual while it is louder. At its lowest, -120 dB, nothing is gated. A sine at full level in the middle of a band reads 0 dB. A sound spread over many bands has less in each, so useful thresholds are often -20 dB or lower. The bands open and close as fast as the attack and release let them.",
             ),
             (
                 "depth",
@@ -7200,7 +7200,7 @@ static ABOUT: &[About] = &[
         text: "It makes noise in three colours, all equally loud. White noise is even at every frequency and sounds like hiss. Pink falls 3 dB an octave and sounds like rain or a waterfall. Brown falls 6 dB an octave and sounds like surf or distant thunder.\n\nEvery voice has its own noise. With stereo on, each side has its own too. Noise is also the usual way to pluck a string or scrape a resonator.\n\nTurn the density down and the noise thins out into crackle: separate clicks, like vinyl or a Geiger counter.",
         inputs: &[(
             "density",
-            "How much of the noise is there, from 0 to 1. At 1 it is ordinary noise. Lower, more and more of its samples are left out, so it thins into a crackle of separate clicks, and at 0 it is silent. It gets quieter as it thins. The clicks start to separate below about 0.01; try 0.001 for vinyl crackle. Pink and brown clicks are soft thuds rather than ticks.",
+            "How much of the noise is there, from 0 to 1. At 1 it is ordinary noise. Lower, more and more of its samples are left out, so it thins into a crackle of separate clicks, and at 0 it is silent. It gets quieter as it thins. The clicks start to separate below about 0.01. Try 0.001 for vinyl crackle. Pink and brown clicks are soft thuds rather than ticks.",
         )],
         outputs: &[("audio", "The noise, from -1 to 1, in stereo.")],
         settings: &[
