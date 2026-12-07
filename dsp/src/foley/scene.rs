@@ -137,6 +137,12 @@ impl Kind {
         !matches!(self, Kind::Crackling | Kind::Rolling | Kind::Motor | Kind::Wind)
     }
 
+    /// Whether it goes on by its values with nothing fired: its first value of its own is then
+    /// what drives it, a rate or a speed, and at nothing it is still.
+    pub fn goes_on(self) -> bool {
+        !matches!(self, Kind::Struck | Kind::Dropped | Kind::Blast)
+    }
+
     /// Its own values, from [`OWN`] on.
     pub fn values(self) -> &'static [Value] {
         match self {
@@ -151,66 +157,66 @@ impl Kind {
                 Value { name: "length", unit: "centimetres", rest: 5.0, least: 0.1, most: 500.0 },
             ],
             Kind::Ticking => &[
-                Value { name: "pace", unit: "Hz", rest: 0.0, least: 0.0, most: 2000.0 },
+                Value { name: "rate", unit: "Hz", rest: 8.0, least: 0.0, most: 2000.0 },
                 Value { name: "speed", unit: "metres a second", rest: 1.0, least: 0.0, most: 100.0 },
-                Value { name: "uneven", unit: "", rest: 0.1, least: 0.0, most: 1.0 },
-                Value { name: "eccentric", unit: "", rest: 0.0, least: 0.0, most: 1.0 },
-                Value { name: "alternate", unit: "", rest: 0.0, least: 0.0, most: 1.0 },
+                Value { name: "variation", unit: "", rest: 0.1, least: 0.0, most: 1.0 },
+                Value { name: "off centre", unit: "", rest: 0.0, least: 0.0, most: 1.0 },
+                Value { name: "tick-tock", unit: "", rest: 0.0, least: 0.0, most: 1.0 },
             ],
             Kind::Crackling => &[
-                Value { name: "density", unit: "a second", rest: 0.0, least: 0.0, most: 5000.0 },
-                Value { name: "least speed", unit: "metres a second", rest: 0.05, least: 0.001, most: 100.0 },
-                Value { name: "most speed", unit: "metres a second", rest: 2.0, least: 0.001, most: 100.0 },
-                Value { name: "exponent", unit: "", rest: 1.0, least: 0.0, most: 4.0 },
+                Value { name: "rate", unit: "a second", rest: 30.0, least: 0.0, most: 5000.0 },
+                Value { name: "minimum speed", unit: "metres a second", rest: 0.05, least: 0.001, most: 100.0 },
+                Value { name: "maximum speed", unit: "metres a second", rest: 2.0, least: 0.001, most: 100.0 },
+                Value { name: "size spread", unit: "", rest: 1.0, least: 0.0, most: 4.0 },
             ],
             Kind::Rolling => &[
-                Value { name: "speed", unit: "metres a second", rest: 0.0, least: 0.0, most: 100.0 },
+                Value { name: "speed", unit: "metres a second", rest: 0.5, least: 0.0, most: 100.0 },
                 Value { name: "slip", unit: "", rest: 0.0, least: 0.0, most: 1.0 },
                 Value { name: "lumps", unit: "", rest: 0.15, least: 0.0, most: 1.0 },
                 Value { name: "patchy", unit: "", rest: 0.3, least: 0.0, most: 1.0 },
-                Value { name: "flaw", unit: "", rest: 0.0, least: 0.0, most: 1.0 },
+                Value { name: "flat spots", unit: "", rest: 0.0, least: 0.0, most: 1.0 },
                 Value { name: "press", unit: "times", rest: 1.0, least: 0.0, most: 1000.0 },
                 Value { name: "contact point", unit: "", rest: 0.37, least: 0.0, most: 1.0 },
             ],
             Kind::Rubbing => &[
-                Value { name: "speed", unit: "metres a second", rest: 0.0, least: 0.0, most: 100.0 },
+                Value { name: "speed", unit: "metres a second", rest: 0.1, least: 0.0, most: 100.0 },
                 Value { name: "press", unit: "newtons", rest: 10.0, least: 0.0, most: 10_000.0 },
                 Value { name: "stiffness", unit: "newtons a metre", rest: 0.0, least: 0.0, most: 10_000_000.0 },
                 Value { name: "mass", unit: "grams", rest: 50.0, least: 0.01, most: 100_000.0 },
                 Value { name: "grip", unit: "", rest: 0.5, least: 0.0, most: 10.0 },
-                Value { name: "friction falls over", unit: "metres a second", rest: 0.25, least: 0.0001, most: 100.0 },
-                Value { name: "uneven", unit: "", rest: 0.3, least: 0.0, most: 1.0 },
+                Value { name: "slip range", unit: "metres a second", rest: 0.25, least: 0.0001, most: 100.0 },
+                Value { name: "variation", unit: "", rest: 0.3, least: 0.0, most: 1.0 },
                 Value { name: "contact point", unit: "", rest: 0.11, least: 0.0, most: 1.0 },
             ],
             Kind::Motor => &[
-                Value { name: "turns", unit: "a second", rest: 0.0, least: 0.0, most: 1000.0 },
+                Value { name: "rotation speed", unit: "a second", rest: 60.0, least: 0.0, most: 1000.0 },
                 Value { name: "width", unit: "", rest: 0.35, least: 0.05, most: 1.0 },
-                Value { name: "uneven", unit: "", rest: 0.2, least: 0.0, most: 1.0 },
+                Value { name: "variation", unit: "", rest: 0.2, least: 0.0, most: 1.0 },
                 Value { name: "off centre", unit: "", rest: 0.2, least: 0.0, most: 1.0 },
-                Value { name: "shudders at", unit: "a second", rest: 50.0, least: 0.1, most: 10_000.0 },
+                Value { name: "wobble speed", unit: "a second", rest: 50.0, least: 0.1, most: 10_000.0 },
                 Value { name: "rub", unit: "", rest: 0.2, least: 0.0, most: 1.0 },
             ],
             Kind::Liquid => &[
-                Value { name: "density", unit: "a second", rest: 0.0, least: 0.0, most: 5000.0 },
-                Value { name: "least", unit: "millimetres", rest: 0.5, least: 0.05, most: 100.0 },
-                Value { name: "most", unit: "millimetres", rest: 5.0, least: 0.05, most: 100.0 },
-                Value { name: "exponent", unit: "", rest: 1.5, least: 0.0, most: 6.0 },
+                Value { name: "rate", unit: "a second", rest: 50.0, least: 0.0, most: 5000.0 },
+                Value { name: "smallest bubble", unit: "millimetres", rest: 0.5, least: 0.05, most: 100.0 },
+                Value { name: "largest bubble", unit: "millimetres", rest: 5.0, least: 0.05, most: 100.0 },
+                Value { name: "size spread", unit: "", rest: 1.5, least: 0.0, most: 6.0 },
                 Value { name: "rise", unit: "", rest: 0.3, least: 0.0, most: 1.0 },
                 Value { name: "depth", unit: "", rest: 0.5, least: 0.0, most: 1.0 },
                 Value { name: "bubble", unit: "millimetres", rest: 3.0, least: 0.05, most: 100.0 },
             ],
             Kind::Blast => &[
-                Value { name: "length", unit: "milliseconds", rest: 1.0, least: 0.001, most: 10_000.0 },
+                Value { name: "duration", unit: "milliseconds", rest: 1.0, least: 0.001, most: 10_000.0 },
                 Value { name: "falls", unit: "", rest: 1.0, least: 0.05, most: 20.0 },
                 Value { name: "shock", unit: "", rest: 0.0, least: 0.0, most: 1.0 },
             ],
             Kind::Wind => &[
-                Value { name: "speed", unit: "metres a second", rest: 0.0, least: 0.0, most: 1000.0 },
-                Value { name: "across", unit: "millimetres", rest: 10.0, least: 0.01, most: 10_000.0 },
+                Value { name: "speed", unit: "metres a second", rest: 12.0, least: 0.0, most: 1000.0 },
+                Value { name: "opening size", unit: "millimetres", rest: 10.0, least: 0.01, most: 10_000.0 },
                 Value { name: "tone", unit: "", rest: 0.0, least: 0.0, most: 1.0 },
                 Value { name: "gusts", unit: "", rest: 0.2, least: 0.0, most: 1.0 },
-                Value { name: "gust pace", unit: "Hz", rest: 3.0, least: 0.05, most: 50.0 },
-                Value { name: "steepness", unit: "", rest: 0.3, least: 0.0, most: 1.0 },
+                Value { name: "gust rate", unit: "Hz", rest: 3.0, least: 0.05, most: 50.0 },
+                Value { name: "loudness growth", unit: "", rest: 0.3, least: 0.0, most: 1.0 },
                 Value { name: "reference speed", unit: "metres a second", rest: 10.0, least: 0.01, most: 1000.0 },
             ],
         }
@@ -264,6 +270,59 @@ impl Curve {
             Curve::Eased => from + (to - from) * t * t * (3.0 - 2.0 * t),
         }
     }
+}
+
+/// How a script goes round once it has a length.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Default)]
+pub enum Loop {
+    /// Once, from its start to its length.
+    #[default]
+    Off,
+    /// From its start to its length, over and over.
+    Forward,
+    /// From its length to its start, over and over.
+    Backward,
+    /// From its start to its length and back again.
+    BackAndForth,
+}
+
+/// When a script that goes round ends.
+#[derive(Clone, Copy, Debug, PartialEq, Default)]
+pub enum Ends {
+    /// At the end of the pass its key is released in.
+    #[default]
+    PassReleased,
+    /// As its key is released.
+    Released,
+    /// After so many passes, a way back counted as one.
+    Passes(u32),
+    /// After so many seconds.
+    Time(f64),
+}
+
+/// How a script goes round, when that ends, and whether every pass has the same chances as the
+/// first or goes on with new ones.
+#[derive(Clone, Copy, Debug, PartialEq, Default)]
+pub struct Looping {
+    pub mode: Loop,
+    pub ends: Ends,
+    pub same: bool,
+}
+
+/// How long what goes on by its values takes to stop once a script has ended, in seconds.
+const STOPS_OVER: f64 = 0.05;
+
+/// A stretch of one pass of a script that falls within one reading of its values: the samples
+/// it is, the sample its pass began at and how many samples the pass is, which way the pass
+/// goes, and whether the pass begins with it.
+#[derive(Clone, Copy)]
+struct Pass {
+    from: u64,
+    until: u64,
+    begin: u64,
+    span: u64,
+    backward: bool,
+    fresh: bool,
 }
 
 /// What a point does.
@@ -374,11 +433,24 @@ pub struct SceneSpec {
     pub place: Place,
     /// How directions are said.
     pub bearings: Bearings,
+    /// How long the script is, in seconds: it ends there, or goes round. A firing at or after
+    /// it does not happen, and what goes on by its values stops. With none, the script is as
+    /// long as its last point and nothing ends it.
+    pub length: Option<f64>,
+    /// How it goes round, where it has a length.
+    pub looping: Looping,
 }
 
 impl Default for SceneSpec {
     fn default() -> Self {
-        Self { parts: Vec::new(), housing: None, place: Place::default(), bearings: Bearings::Compass }
+        Self {
+            parts: Vec::new(),
+            housing: None,
+            place: Place::default(),
+            bearings: Bearings::Compass,
+            length: None,
+            looping: Looping::default(),
+        }
     }
 }
 
@@ -420,12 +492,13 @@ pub struct Prepared {
 impl Prepared {
     pub fn new(rate: f64, spec: &SceneSpec) -> Arc<Self> {
         let parts = spec.parts.iter().map(|part| Self::ready(rate, part)).collect();
-        let length = spec
+        let last = spec
             .parts
             .iter()
             .flat_map(|part| part.row.iter().map(|point| point.time))
             .filter(|time| time.is_finite())
             .fold(0.0, f64::max);
+        let length = spec.length.filter(|length| length.is_finite()).unwrap_or(last);
         let housing = spec.housing.map(|(build, ..)| Housing::made(&build));
         Arc::new(Self { rate, spec: spec.clone(), parts, housing, length })
     }
@@ -605,24 +678,72 @@ impl Part {
         }
     }
 
-    /// Reads its values as they are at `sample`, sets what makes its sound by them, and finds
-    /// what fires before `until`.
-    fn read(&mut self, prepared: &Prepared, sample: u64, until: u64) {
+    /// The same chances again as it was made with, and nothing else of it changed: for a pass
+    /// that is to be as the first was.
+    fn same_again(&mut self) {
+        match (&mut self.maker, &self.made) {
+            (Maker::Dropped(now), Maker::Dropped(made)) => now.chance = made.chance,
+            (Maker::Ticking(now), Maker::Ticking(made)) => now.chance = made.chance,
+            (Maker::Crackling(now), Maker::Crackling(made)) => now.chance = made.chance,
+            (Maker::Rolling(now), Maker::Rolling(made)) => now.chance = made.chance,
+            (Maker::Rubbing(now), Maker::Rubbing(made)) => now.chance = made.chance,
+            (Maker::Motor(now), Maker::Motor(made)) => now.chance = made.chance,
+            (Maker::Liquid(now), Maker::Liquid(made)) => now.chance = made.chance,
+            (Maker::Wind(now), Maker::Wind(made)) => now.chance = made.chance,
+            _ => {}
+        }
+    }
+
+    /// Reads its values as they are `seconds` into the script, sets what makes its sound by
+    /// them, and finds what fires in `passes`, the stretches of the script this reading covers:
+    /// one, or two where a pass ends within it, or none once the script has ended. `stops` is
+    /// 1 until then, and after falls to 0, and what goes on by its values with it.
+    fn read(&mut self, prepared: &Prepared, seconds: f64, passes: &[Pass], stops: f64) {
         let rate = prepared.rate;
-        let seconds = sample as f64 / rate;
-        let last = until as f64 / rate;
+        self.dues = 0;
+        for pass in passes {
+            if pass.fresh {
+                for point in &mut self.points {
+                    point.fired = false;
+                }
+                if prepared.spec.looping.same {
+                    self.same_again();
+                }
+            }
+            let last = (pass.until - pass.begin) as f64 / rate;
+            for point in &mut self.points {
+                if point.value < VALUES || point.fired || self.dues >= DUE {
+                    continue;
+                }
+                let time = if point.time.is_finite() { point.time.max(0.0) } else { 0.0 };
+                let at = (time * rate).round() as u64;
+                // At or after the script's length, it does not happen.
+                if at >= pass.span {
+                    continue;
+                }
+                let due = if pass.backward {
+                    // Going back, the script's start is not come to twice.
+                    if at == 0 || pass.span - at >= pass.until - pass.begin {
+                        continue;
+                    }
+                    pass.begin + (pass.span - at)
+                } else {
+                    if time >= last {
+                        continue;
+                    }
+                    pass.begin + at
+                };
+                point.fired = true;
+                self.due[self.dues] = due.max(pass.from);
+                self.dues += 1;
+            }
+        }
         // For each value, the latest point at or before now that sets it and the earliest after.
         let mut before: [Option<(f64, f64, Curve)>; VALUES] = [None; VALUES];
         let mut after: [Option<(f64, f64)>; VALUES] = [None; VALUES];
-        self.dues = 0;
-        for point in &mut self.points {
+        for point in &self.points {
             let time = if point.time.is_finite() { point.time.max(0.0) } else { 0.0 };
             if point.value >= VALUES {
-                if !point.fired && time < last && self.dues < DUE {
-                    point.fired = true;
-                    self.due[self.dues] = ((time * rate).round() as u64).max(sample);
-                    self.dues += 1;
-                }
             } else if time <= seconds {
                 if before[point.value].is_none_or(|(at, ..)| time >= at) {
                     before[point.value] = Some((time, point.to, point.curve));
@@ -641,9 +762,17 @@ impl Part {
                 }
             };
         }
-        let v = self.values;
+        let mut v = self.values;
         self.gain = 10f64.powf(v[LEVEL].clamp(-120.0, 40.0) / 20.0) as f32;
         let spec = &prepared.spec.parts[self.index];
+        // The script over, what drives a part that goes on comes down to nothing, and its body
+        // rings on; moving air has no body, and is turned down.
+        if stops < 1.0 && spec.kind.goes_on() {
+            v[OWN] *= stops;
+            if spec.kind == Kind::Wind {
+                self.gain *= stops as f32;
+            }
+        }
         // Where a thing going along its body is, the body is pushed.
         let place = match self.maker {
             Maker::Rolling(..) => Some(v[OWN + 6] as f32),
@@ -718,8 +847,14 @@ impl Part {
     /// Whether anything of it is still to come that silence does not show: a point not yet
     /// reached, a firing due, a thing in the air between bounces, a blow or a blast going on.
     fn pending(&self, seconds: f64) -> bool {
+        self.points.iter().any(|point| if point.value >= VALUES { !point.fired } else { point.time > seconds })
+            || self.live()
+    }
+
+    /// Whether anything of it that has begun is still going on that silence does not show: a
+    /// firing due, a thing in the air between bounces, a blow or a blast.
+    fn live(&self) -> bool {
         self.dues > 0
-            || self.points.iter().any(|point| if point.value >= VALUES { !point.fired } else { point.time > seconds })
             || self.body.as_ref().is_some_and(|body| body.pulses.live())
             || match &self.maker {
                 Maker::Dropped(bounce) => bounce.live(),
@@ -862,6 +997,19 @@ pub struct Scene {
     bodies: Vec<usize>,
     housed: usize,
     sample: u64,
+    /// Its length, in seconds, as it stands; none where it was made with none.
+    length: Option<f64>,
+    /// The pass it is in: the sample it began at, how many samples it is, and which way it
+    /// goes; and how many passes are done.
+    begin: u64,
+    span: u64,
+    backward: bool,
+    passes: u32,
+    /// Whether its key has been released; the sample it ended at, where it has; and where in
+    /// the script it stopped, in seconds.
+    released: bool,
+    ended: Option<u64>,
+    stopped: f64,
 }
 
 impl Scene {
@@ -940,10 +1088,151 @@ impl Scene {
             bodies,
             housed,
             sample: 0,
+            length: spec.length.filter(|length| length.is_finite()),
+            begin: 0,
+            span: u64::MAX,
+            backward: false,
+            passes: 0,
+            released: false,
+            ended: None,
+            stopped: 0.0,
+        }
+        .rewound()
+    }
+
+    fn rewound(mut self) -> Self {
+        self.rewind();
+        self
+    }
+
+    /// How it goes round: not at all with no length.
+    fn mode(&self) -> Loop {
+        if self.length.is_some() { self.prepared.spec.looping.mode } else { Loop::Off }
+    }
+
+    /// How many samples a pass is, by its length as it stands: two readings at the least.
+    fn span_now(&self) -> u64 {
+        match self.length {
+            Some(length) => ((length.max(0.0) * self.prepared.rate).round() as u64).max(2 * EVERY),
+            None => u64::MAX,
         }
     }
 
-    /// How long its rows go on as it was made, in seconds: when its last point is.
+    /// Where in the script it is, in seconds, `along` samples into its pass.
+    fn at(&self, along: u64) -> f64 {
+        let along = if self.backward { self.span.saturating_sub(along) } else { along };
+        along as f64 / self.prepared.rate
+    }
+
+    /// Puts its clock at the start of its first pass.
+    fn rewind(&mut self) {
+        (self.begin, self.passes, self.released, self.ended, self.stopped) = (0, 0, false, None, 0.0);
+        self.backward = self.mode() == Loop::Backward;
+        self.span = self.span_now();
+    }
+
+    /// The script is over, at sample `at`: it stops where it is.
+    fn end(&mut self, at: u64) {
+        self.stopped = self.at(at.saturating_sub(self.begin).min(self.span));
+        self.ended = Some(at);
+    }
+
+    /// A pass is done, at sample `at`: the next begins there, or the script is over. Whether
+    /// it goes on.
+    fn turn(&mut self, at: u64) -> bool {
+        let looping = self.prepared.spec.looping;
+        let mode = self.mode();
+        self.passes = self.passes.saturating_add(1);
+        let over = match (mode, looping.ends) {
+            (Loop::Off, _) => true,
+            (_, Ends::Passes(passes)) => self.passes >= passes.max(1),
+            (_, Ends::PassReleased) => self.released,
+            _ => false,
+        };
+        if over {
+            self.end(at);
+            return false;
+        }
+        self.begin = at;
+        self.backward = match mode {
+            Loop::Backward => true,
+            Loop::BackAndForth => !self.backward,
+            _ => false,
+        };
+        self.span = self.span_now();
+        true
+    }
+
+    /// Where the script is at this reading, in seconds; the stretches of it the reading
+    /// covers, and how many; and how far what goes on has stopped, 1 while the script plays.
+    fn clock(&mut self) -> (f64, [Pass; 2], usize, f64) {
+        let rate = self.prepared.rate;
+        let sample = self.sample;
+        let none = Pass { from: 0, until: 0, begin: 0, span: 0, backward: false, fresh: false };
+        if sample == 0 {
+            // Its length as the first reading has it.
+            self.span = self.span_now();
+        }
+        if self.ended.is_none() && self.mode() != Loop::Off {
+            let over = match self.prepared.spec.looping.ends {
+                Ends::Released => self.released,
+                Ends::Time(seconds) => sample as f64 >= seconds * rate,
+                _ => false,
+            };
+            if over {
+                self.end(sample);
+            }
+        }
+        let mut fresh = false;
+        if self.ended.is_none() && sample >= self.begin.saturating_add(self.span) {
+            fresh = self.turn(sample);
+        }
+        if let Some(at) = self.ended {
+            let stops = (1.0 - (sample - at) as f64 / (STOPS_OVER * rate).max(1.0)).max(0.0);
+            return (self.stopped, [none; 2], 0, stops);
+        }
+        let seconds = self.at(sample - self.begin);
+        let first =
+            Pass { from: sample, until: sample + EVERY, begin: self.begin, span: self.span, backward: self.backward, fresh };
+        let end = self.begin.saturating_add(self.span);
+        if end >= sample + EVERY {
+            return (seconds, [first, none], 1, 1.0);
+        }
+        // The pass ends within this reading, and the next begins there.
+        let first = Pass { until: end, ..first };
+        if !self.turn(end) {
+            return (seconds, [first, none], 1, 1.0);
+        }
+        let second =
+            Pass { from: end, until: sample + EVERY, begin: end, span: self.span, backward: self.backward, fresh: true };
+        (seconds, [first, second], 2, 1.0)
+    }
+
+    /// Its length, in seconds, from its next pass; nothing to a scene made with none.
+    #[inline]
+    pub fn set_length(&mut self, seconds: f64) {
+        if self.length.is_some() && seconds.is_finite() {
+            self.length = Some(seconds);
+        }
+    }
+
+    /// Its key has been released, which ends a script that goes round until then.
+    pub fn release(&mut self) {
+        self.released = true;
+    }
+
+    /// Whether the script is over: its one pass done, or its going round ended.
+    pub fn ended(&self) -> bool {
+        self.ended.is_some()
+    }
+
+    /// How many samples ago the script ended; 0 where it has not.
+    pub fn since_end(&self) -> u64 {
+        self.ended.map_or(0, |at| self.sample.saturating_sub(at))
+    }
+
+    /// How long it is as it was made, in seconds: its length, or with none, when its last point
+    /// is.
     pub fn length(&self) -> f64 {
         self.prepared.length
     }
@@ -984,6 +1273,10 @@ impl Scene {
     /// reached, a thing in the air between bounces, a blow or a blast going on. What goes on by
     /// its values alone, a wind, a motor, is not waited for: it is heard or it is not.
     pub fn pending(&self) -> bool {
+        // With a length, all of the script is still to come until it is over.
+        if self.length.is_some() {
+            return self.ended.is_none() || self.parts.iter().any(Part::live);
+        }
         let seconds = self.sample as f64 / self.prepared.rate;
         self.parts.iter().any(|part| part.pending(seconds))
     }
@@ -1009,17 +1302,19 @@ impl Scene {
             outdoors.forget();
         }
         self.sample = 0;
+        self.rewind();
     }
 
     /// What the microphones hear this sample, left and right.
     #[inline]
     pub fn next(&mut self) -> [f32; 2] {
+        let reading = if self.sample % EVERY == 0 { Some(self.clock()) } else { None };
         let prepared = &*self.prepared;
         let has_housing = self.housing.is_some();
-        if self.sample % EVERY == 0 {
+        if let Some((seconds, passes, count, stops)) = reading {
             let mut housing_at = None;
             for (part, body) in self.parts.iter_mut().zip(&self.bodies) {
-                part.read(prepared, self.sample, self.sample + EVERY);
+                part.read(prepared, seconds, &passes[..count], stops);
                 let v = &part.values;
                 let place = towards(
                     self.listener.place,
@@ -1172,6 +1467,155 @@ mod tests {
         assert!(side(&once[60_000..70_000], 1) > side(&once[60_000..70_000], 0));
     }
 
+    /// The samples at which a knock begins: where it comes within a third of the loudest
+    /// there is, having been under that for 50 ms, so that what comes back off a wall is
+    /// not counted.
+    fn onsets(out: &[[f32; 2]]) -> Vec<usize> {
+        let peak = out.iter().fold(0.0f32, |m, x| m.max(x[0].abs()));
+        let mut onsets = Vec::new();
+        let mut quiet = usize::MAX;
+        for (n, x) in out.iter().enumerate() {
+            if x[0].abs() > peak / 3.0 {
+                if quiet >= 2400 {
+                    onsets.push(n);
+                }
+                quiet = 0;
+            } else {
+                quiet = quiet.saturating_add(1);
+            }
+        }
+        onsets
+    }
+
+    /// A felt-quiet board, so each knock dies well within a quarter of a second, in the open
+    /// with no ground, so nothing comes back; knocked 0.1 s into the script.
+    fn knock(length: f64, looping: Looping) -> SceneSpec {
+        let mut board = PartSpec::new(Kind::Struck);
+        board.build = Build { shape: Shape::Bar, material: Material::Oak, size: 0.1, thickness: 0.01, modes: 4 };
+        board.tuning.held = 200.0;
+        board.values[DISTANCE] = 0.0;
+        board.row = vec![Point::fires(0.1), Point::fires(5.0)];
+        SceneSpec {
+            parts: vec![board],
+            place: Place::Open { ground: None, standing: None },
+            length: Some(length),
+            looping,
+            ..SceneSpec::default()
+        }
+    }
+
+    #[test]
+    fn a_script_with_a_length_ends_there_and_what_is_after_does_not_happen() {
+        let mut scene = Scene::new(RATE, &knock(0.5, Looping::default()));
+        let out = play(&mut scene, 6.0);
+        assert_eq!(onsets(&out).len(), 1, "the knock at 5 s is after the end");
+        assert!(scene.ended() && !scene.pending());
+        assert_eq!(scene.since_end(), (5.5 * RATE) as u64);
+        // And one with no length is as it ever was: both knocks.
+        let mut spec = knock(0.5, Looping::default());
+        spec.length = None;
+        let mut scene = Scene::new(RATE, &spec);
+        assert_eq!(onsets(&play(&mut scene, 6.0)).len(), 2);
+        assert!(!scene.ended());
+    }
+
+    #[test]
+    fn a_script_goes_round_forward_backward_and_back_and_forth() {
+        let at = |mode: Loop| {
+            let looping = Looping { mode, ends: Ends::Passes(4), same: false };
+            let mut scene = Scene::new(RATE, &knock(0.5, looping));
+            let out = play(&mut scene, 3.0);
+            assert!(scene.ended(), "{mode:?}");
+            onsets(&out).iter().map(|n| (*n as f64 / RATE * 100.0).round() / 100.0).collect::<Vec<f64>>()
+        };
+        // The knock is 0.1 s into each pass of 0.5 s; backward, 0.4 s into it.
+        assert_eq!(at(Loop::Forward), [0.1, 0.6, 1.1, 1.6]);
+        assert_eq!(at(Loop::Backward), [0.4, 0.9, 1.4, 1.9]);
+        assert_eq!(at(Loop::BackAndForth), [0.1, 0.9, 1.1, 1.9]);
+    }
+
+    #[test]
+    fn a_pass_is_as_long_as_the_length_to_the_sample_whatever_the_readings() {
+        // 0.25 s and 5 samples: no whole number of readings.
+        let length = 0.25 + 5.0 / RATE;
+        let looping = Looping { mode: Loop::Forward, ends: Ends::Passes(5), same: false };
+        let mut scene = Scene::new(RATE, &knock(length, looping));
+        let onsets = onsets(&play(&mut scene, 2.0));
+        assert_eq!(onsets.len(), 5);
+        assert!(onsets.windows(2).all(|pair| pair[1] - pair[0] == 12_005), "{onsets:?}");
+    }
+
+    #[test]
+    fn going_round_ends_by_the_key_by_the_pass_or_by_the_clock() {
+        let played = |ends: Ends, release: Option<f64>| {
+            let looping = Looping { mode: Loop::Forward, ends, same: false };
+            let mut scene = Scene::new(RATE, &knock(0.5, looping));
+            let mut out = Vec::new();
+            for n in 0..(4.0 * RATE) as usize {
+                if release.is_some_and(|at| n == (at * RATE) as usize) {
+                    scene.release();
+                }
+                out.push(scene.next());
+            }
+            (onsets(&out).len(), scene.ended())
+        };
+        // Held, it goes round for good.
+        assert_eq!(played(Ends::PassReleased, None), (8, false));
+        // Released at 1.05 s: the pass it is in is played out, with its knock at 1.1 s.
+        assert_eq!(played(Ends::PassReleased, Some(1.05)), (3, true));
+        // Or it ends there, and that knock does not come.
+        assert_eq!(played(Ends::Released, Some(1.05)), (2, true));
+        assert_eq!(played(Ends::Time(1.7), None), (4, true));
+        // The key does nothing to a script that ends by its count.
+        assert_eq!(played(Ends::Passes(2), Some(0.2)), (2, true));
+    }
+
+    #[test]
+    fn every_pass_has_the_first_one_s_chances_or_new_ones_as_it_is_told() {
+        let passes = |same: bool| {
+            let mut fire = PartSpec::new(Kind::Crackling);
+            fire.build = Build { shape: Shape::Bar, material: Material::Oak, size: 0.1, thickness: 0.01, modes: 4 };
+            fire.tuning.held = 400.0;
+            fire.values[DISTANCE] = 0.0;
+            fire.values[OWN] = 40.0;
+            let looping = Looping { mode: Loop::Forward, ends: Ends::Passes(3), same };
+            let spec = SceneSpec {
+                parts: vec![fire],
+                place: Place::Open { ground: None, standing: None },
+                length: Some(0.5),
+                looping,
+                ..SceneSpec::default()
+            };
+            let out = play(&mut Scene::new(RATE, &spec), 1.5);
+            // How unlike the third pass is to the second, beside how loud they are.
+            let unlike: f64 =
+                (24_000..48_000).map(|n| f64::from(out[n][0] - out[n + 24_000][0]).powi(2)).sum::<f64>().sqrt();
+            let loud: f64 = (24_000..48_000).map(|n| f64::from(out[n][0]).powi(2)).sum::<f64>().sqrt();
+            assert!(loud > 0.0);
+            unlike / loud
+        };
+        assert!(passes(true) < 0.05, "{}", passes(true));
+        assert!(passes(false) > 0.5, "{}", passes(false));
+    }
+
+    #[test]
+    fn what_goes_on_stops_when_the_script_is_over_and_its_body_rings_out() {
+        for kind in Kind::ALL.iter().filter(|kind| kind.goes_on()) {
+            let mut part = PartSpec::new(*kind);
+            part.build = Build { shape: Shape::Bar, material: Material::Oak, size: 0.2, thickness: 0.01, modes: 8 };
+            part.values[DISTANCE] = 0.0;
+            let spec = SceneSpec {
+                parts: vec![part],
+                place: Place::Open { ground: None, standing: None },
+                length: Some(0.5),
+                ..SceneSpec::default()
+            };
+            let out = play(&mut Scene::new(RATE, &spec), 4.0);
+            assert!(rms(&out[..24_000]) > 1e-5, "{} sounds as it is made", kind.name());
+            assert!(rms(&out[144_000..]) < 1e-6, "{} has stopped: {}", kind.name(), rms(&out[144_000..]));
+        }
+    }
+
     #[test]
     fn its_loudest_is_found_before_it_is_played_and_one_gain_holds_it() {
         let mut scene = Scene::new(RATE, &knocks());
@@ -1212,7 +1656,8 @@ mod tests {
                     Place::default()
                 };
                 let housing = housed.then(|| (Build::default(), Tuning::default(), Housed::default()));
-                let mut scene = Scene::new(RATE, &SceneSpec { parts, housing, place, bearings: Bearings::Circle });
+                let mut scene =
+                    Scene::new(RATE, &SceneSpec { parts, housing, place, bearings: Bearings::Circle, ..SceneSpec::default() });
                 let out = play(&mut scene, 1.0);
                 assert!(out.iter().all(|x| x[0].is_finite() && x[1].is_finite()), "housed {housed}, open {open}");
                 assert!(rms(&out) > 1e-5 && rms(&out) < 1.0, "housed {housed}, open {open}: {}", rms(&out));

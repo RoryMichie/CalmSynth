@@ -948,6 +948,26 @@ internal sealed partial class PatchView(
 
     /// <summary>A number and its unit, which is singular at one either
     /// way: "1 semitone", "-1 cycle", "1 Hz".</summary>
+    /// <summary>What a sound script's point does, for its line, so that a
+    /// part's points are heard as a script by going down them (8 December
+    /// 2026): ", 0.2 seconds, speed 1.2 metres a second, linear", or
+    /// ", 0 seconds, trigger".</summary>
+    private static string ScriptPoint(Module module, string category)
+    {
+        var time = module.Inputs.FirstOrDefault(i => i.Name == category + " time");
+        var action = module.Settings.FirstOrDefault(s => s.Name == category + " action");
+        if (time is null || action is null)
+            return "";
+        var said = $", {WithUnit(time.Rest, time.Unit)}, {Spoken(action.Value)}";
+        // A point that triggers sets nothing: its value is not in use, and it has no curve.
+        if (module.Inputs.FirstOrDefault(i => i.Name == category + " value") is not { Used: true } value)
+            return said;
+        said += $" {WithUnit(value.Rest, value.Unit)}";
+        return module.Settings.FirstOrDefault(s => s.Name == category + " curve") is { Unused: false } curve
+            ? $"{said}, {Spoken(curve.Value)}"
+            : said;
+    }
+
     private static string WithUnit(double value, string unit)
     {
         if (unit.Length == 0)
@@ -1265,7 +1285,8 @@ internal sealed partial class PatchView(
                     // 2 point 3" is "point 3" there, as a flow's category within a category is
                     // said by its own name. The node is known by its key, which has all of it.
                     var point = module.Kind == "sound script" ? category.IndexOf(" point ", StringComparison.Ordinal) : -1;
-                    branch = Node($"m{module.Id}g{category}", Part.Category, module.Id, point < 0 ? category : category[(point + 1)..]);
+                    branch = Node($"m{module.Id}g{category}", Part.Category, module.Id,
+                        point < 0 ? category : category[(point + 1)..] + ScriptPoint(module, category));
                     named[category] = branch;
                     categories.Add(branch);
                 }

@@ -49,7 +49,7 @@ impl Default for Turning {
 #[derive(Clone, Copy, Debug)]
 pub struct Motor {
     rate: f64,
-    chance: Chance,
+    pub(super) chance: Chance,
     turning: Turning,
     /// How far round it is, from 0 to 1.
     phase: f64,

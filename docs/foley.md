@@ -119,6 +119,22 @@ Outside (outdoors.rs) there are no walls. What stands about, so many to the hect
 
 scene.rs. What the kit will play: parts, each with a row of points that say what it does and when, played from the start (Rory: set up like an MSEG, but where an MSEG's points each have a length, a point here has a time, from the beginning, in seconds; and a row to each part, not points that name their parts).
 
+### 8.1. Length and looping
+
+A scene may have a length, in seconds (`SceneSpec::length`). With none it is as it was first built: as long as its last point, and nothing ends it. With a length:
+
+* **It ends there.** A firing at or after the length does not happen. A point that sets a value after the length is still where its curve heads.
+* **What goes on stops.** Seven kinds go on by their values with nothing fired (`Kind::goes_on`): ticking, crackling, rolling, rubbing, a motor, liquid, and wind. The first of each one's own values is what drives it, a rate or a speed. When the script is over, that value is brought to 0 over 50 ms, so the excitation stops and the body rings out. Wind has no body, so its gain is brought down as well.
+* **It can loop** (`Looping`): forward, backward, or back and forth. Only the script's clock goes back. The bodies, the housing and the air keep ringing through the loop point. Going backward, values are read at the mirrored time and a firing happens as the clock passes its time, so the firings come in reverse order. The script's start is not fired twice at a turn.
+* **A loop ends** (`Ends`) at the end of the pass the key is released in, which is the default; as the key is released; after a number of passes, each direction of back and forth counting as one; or after a time, wherever in a pass that is.
+* **Each pass's chances** are new, going on from the last pass's, or the first pass's again (`Looping::same`): every maker's random stream is put back to its seed at the turn and nothing else of it is touched. Either way a scene is the same every time it is played.
+
+A pass is exactly as many samples as its length, whatever the readings: where a pass ends inside a reading of 16 samples, the reading is split in two stretches (`Pass`), and firings of the new pass are found from the sample it begins at. A pass is never shorter than two readings. The length is read at the start of each pass, so moving it is heard from the next.
+
+Each kind that goes on is made sounding: ticking at 8 Hz, crackling at 30 a second, rolling at 0.5 m/s, rubbing at 0.1 m/s, a motor at 60 turns a second, liquid at 50 bubbles a second, and wind at 12 m/s. They were made still, so a part changed to one of them was silent until its value was found; with a length to end them, they need not be.
+
+### 8.2. Parts and points
+
 A part is one of ten kinds: struck, dropped, ticking, crackling, rolling, rubbing, a motor, liquid, a blast, or wind. The first seven happen in a body of the part's own. It is made with what does not change as it plays: its body's build and tuning, what meets the body (a material, a mass, a radius), whether it is even, whether it is in the housing, and its seed. And it has up to twelve values, each a number with a name and a unit: its level in dB, its direction, elevation, and distance, and its kind's own, a ball's speed and slip, a ratchet's pace, a wind's speed (`Kind::values` names them).
 
 A point does one of two things at its time:
@@ -150,29 +166,32 @@ engine/src/modules/kits/sound_script.rs. The module a player inserts: "sound scr
 
 Rory: you select the number of parts and each row appears; each part has a box for its number of points.
 
-* **Parts,** a setting, 1 to 16. Each part is a category, "part 2", with its settings: its kind; its body's shape, material, size in centimetres, thickness in millimetres, modes, ring, decay, held, knock, and flaw; what meets the body, a material, a mass in grams, and a radius in millimetres; even, follows, housed, a motor's poles, and its seed. What its kind does not use is not shown.
-* **Points,** a setting of each part, 0 to 256 (Rory: 32 seemed an unnecessarily low cap). Each point is a category, "part 2 point 3", with two settings, what it sets (fires, or one of the part's values by name) and its curve, and two inputs, its time in seconds and the value it sets its value to.
+* **Parts,** a setting, 1 to 16. Each part is a category, "part 2", with its settings: its kind; its body's shape, material, size in centimetres, thickness in millimetres, modes, ring, decay, damping, knock, and beating; the striker's material, mass in grams, and radius in millimetres; normalize, speed to loudness, in housing, a motor's poles, and its seed. What its kind does not use is not shown.
+* **Points,** a setting of each part, 0 to 256 (Rory: 32 seemed an unnecessarily low cap). Each point is a category, "part 2 point 3", with two settings, its action (trigger, or one of the part's values by name) and its curve (hold, linear, exponential, smooth), and two inputs, its time in seconds and the value it sets its value to.
+* **Length,** an input, in seconds, 2 to begin with; and the loop settings: loop (off, forward, backward, back and forth), loop ends, loop count, loop time, and loop randomness (section 8.1).
 * **Every value of a part is an input** as well, "part 2 speed": what the value is before any point has set it. So an envelope may drive a ball's speed with no points at all, and a point's time or value may be modulated alone.
 * **Pitch,** one input, in semitones on every body.
-* **The surroundings:** studio, open, or wood, with the ground's material, a wood's trees, and how loud its echoes are, in dB beside what trunks really send back, 30 to begin with; the directions, by the compass or the unit circle; and the housing, a switch, with its material, size, wall, and how open, mounted, and boxy it is.
+* **The surroundings:** studio, open, or wood, with the ground's material, a wood's trees, and how loud its echoes are, in dB beside what trunks really send back, 30 to begin with; the angle convention, compass or unit circle; and the housing, a switch, with its material, size, wall, openness, coupling, and resonance.
 
-In the controller's tree a part's points are inside the part, after its values and settings (Rory: the points should go inside their parts; `PatchView.cs`, where a module's categories are added). A point's line says "point 3" there and not "part 2 point 3", as a flow's category within a category is said by its own name; the node is known by its key, which has all of it (`CategoryOf`).
+In the controller's tree a part's points are inside the part, after its values and settings (Rory: the points should go inside their parts; `PatchView.cs`, where a module's categories are added). A point's line says "point 3" there and not "part 2 point 3", as a flow's category within a category is said by its own name; the node is known by its key, which has all of it (`CategoryOf`). After its number the line says what the point does, "point 3, 0.2 seconds, speed 1.2 metres a second, linear" or "point 1, 0 seconds, trigger", so that going down a part's points reads its script (`ScriptPoint`).
 
 Two things were both called "place" on the kit's first day, where the script is heard and where along its body a part is pushed, and Rory could not tell what the option did. The first is the surroundings; the second a struck part's strike point, and a rolling or rubbed part's contact point. A patch saved before loads (patchfile/src/lib.rs). And a wood was not to be told from open ground: what trunks send back of a knock is some 40 dB under anything else heard, which is true to trunks and of no use, so the echoes are 30 dB over that unless set otherwise.
 
-A new kit is one part, a board struck, with one point that fires it at once: a key gives a knock.
+On its second day the kit's names were made plainer (Rory: they sound a bit stilted and archaic). The names had been held to the manual's plain words where a synthesizer's usual word was the plainer one: "meets" is the striker, "held" is damping, "even" is normalize, "fires" is trigger. Two pairs that shared a name were told apart: a body's flaw is its beating and a rolling part's its flat spots; a blast's length is its duration. `script_setting` and `script_value` in patchfile/src/lib.rs have every old name, and a patch saved under them loads. A wind's "speed to loudness" would have been the name of a setting too, so it is "loudness growth". Units are as the rest of the synthesizer says them.
+
+A new kit is one part, a board struck, with one point that triggers it at once: a key gives a knock.
 
 A point is split and taken out by the MSEG's gestures, Ctrl+L and Delete on the point's line in the controller (controller/CalmSynth/PatchView.cs, `PointAndPrefixOf`), counted through every part's row in turn. Split, the new point does what the first does, halfway to the next after it in time that does the same, or half a second on where there is none. A part given more or fewer points moves the points of the parts after it, and their rests and connections go with them. A part made another kind takes that kind's values as they rest, and a point that set a value the new kind has not, or fired what does not fire, sets its level.
 
 ### 10.2. Playing
 
-Per voice to begin with, and as the patch's voicing has it (Rory: it depends on the voicing setting, like most other modules; the object-based kit is special because its objects are meant to meet across voices). A note begins the script again for its voice. The voice is held while anything of the script is still to come that silence does not show, a point not yet reached, a thing in the air between bounces, a blow or a blast going on; and after that until it has been quiet a quarter of a second, though no longer than ten seconds past the script's last point, as what goes on by its values alone, a wind, would hold it for good. Held by its quiet alone, a casing thrown out was let go while it was in the air and never landed.
+Per voice to begin with, and as the patch's voicing has it (Rory: it depends on the voicing setting, like most other modules; the object-based kit is special because its objects are meant to meet across voices). A note begins the script again for its voice. The voice is held until the script is over: its length reached, or its looping ended. Then it is held while anything begun is still going on that silence does not show, a thing in the air between bounces, a blow or a blast; and after that until it has been quiet a quarter of a second, though no longer than ten seconds past the script's end. The key's release is told to the scene, which ends a loop that waits for it; it does nothing to a script that does not loop, which plays to its length whatever the key does. Held by its quiet alone, a casing thrown out was let go while it was in the air and never landed.
 
 Velocity and the key do nothing of themselves: a part's level is an input, and so is the pitch.
 
 ### 10.3. The engine's side
 
-The inputs are the pitch; then twelve for each of the sixteen parts there may be, whether there are so many or not, so that a part's values keep their numbers whatever the others are; then two for each point. What is found once for a script, its bodies' modes and what makes each part even, is found the first time a module of the spec is built, at that rate, and kept by the spec; so a build takes the memory it declares, a scene's for each voice, and frees nothing. A setting changed is a new spec, which finds its own.
+The inputs are the pitch and the length; then twelve for each of the sixteen parts there may be, whether there are so many or not, so that a part's values keep their numbers whatever the others are; then two for each point. What is found once for a script, its bodies' modes and what makes each part even, is found the first time a module of the spec is built, at that rate, and kept by the spec; so a build takes the memory it declares, a scene's for each voice, and frees nothing. A setting changed is a new spec, which finds its own.
 
 The values and the points' inputs are read where the scene reads its values, every 16 samples of its own count, so a note is the same in any blocks.
 

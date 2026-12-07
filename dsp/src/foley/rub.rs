@@ -83,7 +83,7 @@ impl Default for Rubbed {
 #[derive(Clone, Copy, Debug)]
 pub struct Rubbing {
     rate: f64,
-    chance: Chance,
+    pub(super) chance: Chance,
     rubbed: Rubbed,
     /// Its grip this time, as a multiple of what it is set to.
     grips: f64,

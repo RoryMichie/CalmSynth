@@ -52,7 +52,7 @@ pub struct Hit {
 #[derive(Clone, Copy, Debug)]
 pub struct Bounce {
     rate: f64,
-    chance: Chance,
+    pub(super) chance: Chance,
     /// The speed it next lands at, and the samples until it does.
     speed: f64,
     wait: f64,
@@ -147,7 +147,7 @@ impl Bounce {
 #[derive(Clone, Copy, Debug)]
 pub struct Ticks {
     rate: f64,
-    chance: Chance,
+    pub(super) chance: Chance,
     /// How far through the wait for the next tick, from 0 to 1, and how many have fallen.
     phase: f64,
     count: u64,
@@ -224,7 +224,7 @@ impl Ticks {
 #[derive(Clone, Copy, Debug)]
 pub struct Crackle {
     rate: f64,
-    chance: Chance,
+    pub(super) chance: Chance,
     /// How many a second, on average.
     pub density: f64,
     /// The slowest and fastest they meet, in metres a second.

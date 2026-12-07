@@ -873,7 +873,7 @@ pub fn load_finding(
                     if SETTINGS_NOW_INPUTS.contains(&(module.kind.as_str(), name.as_str())) {
                         continue;
                     }
-                    let (name, value) = &renamed(&module.kind, name, value);
+                    let (name, value) = &renamed(module, name, value);
                     let Some(setting) = spec.settings().into_iter().find(|s| s.name == name) else {
                         if pass == 0 {
                             waiting.push((name.to_string(), value.clone()));
@@ -1081,6 +1081,22 @@ fn upgraded(module: &SavedModule) -> Map<String, Value> {
                 rests.entry(is).or_insert(value);
             }
         }
+        // And a part's values as they are called now (8 December 2026), a point's time and
+        // value being called as they were.
+        let values: Vec<String> = rests.keys().filter(|name| script_part(name).is_some()).cloned().collect();
+        for was in values {
+            let Some((part, what)) = script_part(&was) else { continue };
+            if what.starts_with("point ") {
+                continue;
+            }
+            let kind = module.settings.get(&format!("{part} kind")).and_then(Value::as_str);
+            let is = format!("{part} {}", script_value(kind, what));
+            if is != was {
+                if let Some(value) = rests.remove(&was) {
+                    rests.entry(is).or_insert(value);
+                }
+            }
+        }
     }
     // An input renamed since the patch was saved rests where it did under its old name.
     for &(kind, was, is) in RENAMED_PORTS {
@@ -1100,9 +1116,102 @@ fn upgraded(module: &SavedModule) -> Map<String, Value> {
     rests
 }
 
+/// A sound script's part, "part 2", and what of it a name says after: "part 2 point 3 curve" is
+/// "part 2" and "point 3 curve".
+fn script_part(name: &str) -> Option<(&str, &str)> {
+    let rest = name.strip_prefix("part ")?;
+    let digits = rest.find(' ')?;
+    rest[..digits].parse::<u32>().ok()?;
+    let part = "part ".len() + digits;
+    Some((&name[..part], &name[part + 1..]))
+}
+
+/// One of a sound script's part's values as it is called now, for a part of `kind`. The kit's
+/// names were made plainer on 8 December 2026, the day after it was made (Rory: they sound a bit
+/// stilted and archaic), and two things called one name were told apart: a blast's length
+/// became its duration, a dropped part's being how long the thing is; and a rolling part's
+/// flaw its flat spots, a body's flaw being its beating.
+fn script_value<'a>(kind: Option<&str>, was: &'a str) -> &'a str {
+    match was {
+        "pace" => "rate",
+        "density" => "rate",
+        "uneven" => "variation",
+        "eccentric" => "off centre",
+        "alternate" => "tick-tock",
+        "least speed" => "minimum speed",
+        "most speed" => "maximum speed",
+        "exponent" => "size spread",
+        "flaw" => "flat spots",
+        "friction falls over" => "slip range",
+        "turns" => "rotation speed",
+        "shudders at" => "wobble speed",
+        "least" => "smallest bubble",
+        "most" => "largest bubble",
+        "length" if kind == Some("blast") => "duration",
+        "across" => "opening size",
+        "gust pace" => "gust rate",
+        "steepness" => "loudness growth",
+        other => other,
+    }
+}
+
+/// A sound script's setting as it is called now, and its choice as it is called now (8 December
+/// 2026, as [`script_value`]); and its "place", where it is heard, which became "surroundings"
+/// on 7 December 2026, the day it was made: a part's place along its body was called the same,
+/// and Rory could not tell what the setting did.
+fn script_setting(module: &SavedModule, name: &str, value: &Value) -> (String, Value) {
+    let top = match name {
+        "place" => "surroundings",
+        "trees to the hectare" => "tree density",
+        "directions" => "angle convention",
+        "housing open" => "housing openness",
+        "housing mount" => "housing coupling",
+        "housing boxy" => "housing resonance",
+        other => other,
+    };
+    let Some((part, what)) = script_part(top) else {
+        return (top.to_string(), value.clone());
+    };
+    let words = value.as_str();
+    if what.starts_with("point ") {
+        if let Some(point) = what.strip_suffix(" sets").or_else(|| what.strip_suffix(" action")) {
+            let kind = module.settings.get(&format!("{part} kind")).and_then(Value::as_str);
+            let does = words.map(|was| if was == "fires" { "trigger" } else { script_value(kind, was) });
+            return (format!("{part} {point} action"), does.map_or_else(|| value.clone(), Value::from));
+        }
+        if what.ends_with(" curve") {
+            let curve = words.map(|was| match was {
+                "held" => "hold",
+                "straight" => "linear",
+                "even in ratio" => "exponential",
+                "eased" => "smooth",
+                other => other,
+            });
+            return (name.to_string(), curve.map_or_else(|| value.clone(), Value::from));
+        }
+        return (name.to_string(), value.clone());
+    }
+    let now = match what {
+        "held" => "damping",
+        "flaw" => "beating",
+        "meets" => "striker material",
+        "mass" => "striker mass",
+        "radius" => "striker radius",
+        "even" => "normalize",
+        "follows" => "speed to loudness",
+        "housed" => "in housing",
+        other => other,
+    };
+    (format!("{part} {now}"), value.clone())
+}
+
 /// A setting as it is called now, where a patch saved on 29 September 2026 called it otherwise: an
 /// oscillator's "runs free" switch and an envelope's "begins again" became "retrigger".
-fn renamed(kind: &str, name: &str, value: &Value) -> (String, Value) {
+fn renamed(module: &SavedModule, name: &str, value: &Value) -> (String, Value) {
+    let kind = module.kind.as_str();
+    if kind == "sound script" {
+        return script_setting(module, name, value);
+    }
     // The instrument kit's "instrument" became "preset" on 3 October 2026, at Rory's word that
     // a list of presets is what it is, and its soundboard's "modes" and "aspect" took the
     // soundboard's name, as its inputs did.
@@ -1114,12 +1223,6 @@ fn renamed(kind: &str, name: &str, value: &Value) -> (String, Value) {
             other => other,
         };
         return (now.to_string(), value.clone());
-    }
-    // The sound script kit's "place", where it is heard, became "surroundings" on 7 December
-    // 2026, the day it was made: a part's place along its body was called the same, and Rory
-    // could not tell what the setting did.
-    if kind == "sound script" && name == "place" {
-        return ("surroundings".to_string(), value.clone());
     }
     // The wavetable oscillator's warp choices became "warp mode" and "spectral warp mode" on 5
     // October 2026, at Rory's asking, when each went beside its amount in a category of its own:

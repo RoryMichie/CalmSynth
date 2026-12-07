@@ -684,6 +684,8 @@ fn pistol_as_a_scene() -> Vec<[f32; 2]> {
     let mut gases = PartSpec::new(Kind::Wind);
     gases.seed = 41;
     gases.values[LEVEL] = 8.0;
+    // Still until the shot: a wind blows as it is made.
+    gases.values[OWN] = 0.0;
     (gases.values[OWN + 1], gases.values[OWN + 3], gases.values[OWN + 4]) = (9.0, 0.3, 30.0);
     (gases.values[OWN + 5], gases.values[OWN + 6]) = (0.5, 300.0);
     at(&mut gases, -58.0, 0.0, 7.3);

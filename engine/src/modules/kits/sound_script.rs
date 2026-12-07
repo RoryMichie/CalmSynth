@@ -13,8 +13,12 @@
 //! settings. Every value of a part is an input too, which is what the value is before any point
 //! has set it: a ball's speed may be driven by an envelope with no points at all.
 //!
+//! A script has a length, an input, in seconds: it ends there, or loops, forward, backward, or
+//! back and forth, until the key is released, for a count of loops, or for a time (docs/foley.md,
+//! section 8.1).
+//!
 //! Per voice, as the patch's voicing has it: a note begins the script again for its voice, and
-//! holds the voice while anything of the script is still to come, and then until it is quiet. Its level is a value of each part,
+//! holds the voice until the script is over, and then until it is quiet. Its level is a value of each part,
 //! so a velocity reaches it as it reaches anything; and its pitch, in semitones, is every
 //! body's, so a key may play a struck thing in tune.
 //!
@@ -23,7 +27,7 @@
 //! spec for every voice and every build after: so a build takes the memory it declares and
 //! frees nothing, and what a change to the script costs is paid as the patch is planned.
 //!
-//! The ports. The pitch; then twelve values for each of the most parts there may be, whether
+//! The ports. The pitch and the length; then twelve values for each of the most parts there may be, whether
 //! there are so many or not, so that a part's values keep their numbers whatever the others
 //! are; then two for each point, its time and its value, part by part. A part given more or
 //! fewer points moves the points of the parts after it, and says where to
@@ -36,7 +40,7 @@ use calmsynth_dsp::foley::body::{Build, Tuning};
 use calmsynth_dsp::foley::housing::Housed;
 use calmsynth_dsp::foley::outdoors::Standing;
 use calmsynth_dsp::foley::scene::{
-    Curve, Does, Kind, LEVEL, OWN, PartSpec, Place, Point, Prepared, Scene, SceneSpec, VALUES,
+    Curve, Does, Ends, Kind, LEVEL, Loop, Looping, OWN, PartSpec, Place, Point, Prepared, Scene, SceneSpec, VALUES,
 };
 use calmsynth_dsp::material::Material;
 use calmsynth_dsp::shape::Shape;
@@ -67,7 +71,16 @@ const SHAPES: [Shape; 9] = [
 ];
 const SHAPE_NAMES: &[&str] = &["ball", "shell", "tube", "bowl", "bar", "tine", "rod", "plate", "box"];
 const CURVES: [Curve; 4] = [Curve::Held, Curve::Straight, Curve::Ratio, Curve::Eased];
-const CURVE_NAMES: &[&str] = &["held", "straight", "even in ratio", "eased"];
+const CURVE_NAMES: &[&str] = &["hold", "linear", "exponential", "smooth"];
+const LOOPS: [Loop; 4] = [Loop::Off, Loop::Forward, Loop::Backward, Loop::BackAndForth];
+const LOOP_NAMES: &[&str] = &["off", "forward", "backward", "back and forth"];
+const ENDS_NAMES: &[&str] = &[
+    "at the loop's end after the key is released",
+    "when the key is released",
+    "after a number of loops",
+    "after a time",
+];
+const RANDOMNESS: &[&str] = &["new each loop", "same each loop"];
 const PLACES: &[&str] = &["studio", "open", "wood"];
 
 /// What the setting that chooses where a script is heard is called; and what it was called
@@ -75,6 +88,10 @@ const PLACES: &[&str] = &["studio", "open", "wood"];
 const SURROUNDINGS: &str = "surroundings";
 const SURROUNDINGS_BEFORE: &str = "place";
 const DIRECTIONS: &[&str] = &["compass", "unit circle"];
+
+/// The longest a script is, in seconds, and the shortest.
+const LONGEST: f32 = 3600.0;
+const SHORTEST: f32 = 0.01;
 
 fn kind_names() -> &'static [&'static str] {
     lasting_options(Kind::ALL.iter().map(|kind| kind.name().to_string()))
@@ -156,7 +173,7 @@ impl ScriptPart {
     /// What its point's setting offers to set: firing, where firing does anything, and each of
     /// its values.
     fn sets_options(&self) -> &'static [&'static str] {
-        let fires = self.kind.fires().then(|| "fires".to_string());
+        let fires = self.kind.fires().then(|| "trigger".to_string());
         let values = (0..VALUES).map_while(|value| self.kind.value(value)).map(|value| value.name.to_string());
         lasting_options(fires.into_iter().chain(values))
     }
@@ -240,6 +257,16 @@ impl PartialEq for Found {
 #[derive(Clone, Debug, PartialEq)]
 pub struct SoundScript {
     pub parts: Vec<ScriptPart>,
+    /// How long the script is, in seconds, where it rests: it ends there, or loops.
+    pub length: f32,
+    /// How it loops, of [`LOOPS`]; when a loop ends, of [`ENDS_NAMES`], with the count of loops
+    /// and the seconds for the two that have them; and whether every loop has the first one's
+    /// random choices.
+    pub looping: usize,
+    pub ends: usize,
+    pub loop_count: u32,
+    pub loop_time: f64,
+    pub same: bool,
     /// Where it is heard: the studio, the open, or a wood.
     pub place: usize,
     pub ground: Material,
@@ -271,18 +298,19 @@ impl Default for SoundScript {
 }
 
 impl SoundScript {
-    /// Every body's pitch.
+    /// Every body's pitch, and the script's length.
     pub const PITCH: usize = 0;
+    pub const LENGTH: usize = 1;
     pub const AUDIO: usize = 0;
 
     /// The input of part `part`'s value `value`.
     pub const fn value(part: usize, value: usize) -> usize {
-        1 + part * VALUES + value
+        2 + part * VALUES + value
     }
 
     /// The input of the time of point `point`, counted through every part's row in turn.
     pub const fn time(point: usize) -> usize {
-        1 + MOST_PARTS * VALUES + 2 * point
+        2 + MOST_PARTS * VALUES + 2 * point
     }
 
     /// The input of what point `point` sets its value to.
@@ -296,6 +324,12 @@ impl SoundScript {
         board.points.push(ScriptPoint { time: 0.0, to: 0.0, sets: None, curve: Curve::Held });
         Self {
             parts: vec![board],
+            length: 2.0,
+            looping: 0,
+            ends: 0,
+            loop_count: 4,
+            loop_time: 10.0,
+            same: false,
             place: 0,
             ground: Material::Carpet,
             nearest: 12.0,
@@ -350,6 +384,17 @@ impl SoundScript {
             housing,
             place,
             bearings: self.bearings,
+            length: Some(f64::from(self.length)),
+            looping: Looping {
+                mode: LOOPS[self.looping.min(LOOPS.len() - 1)],
+                ends: match self.ends {
+                    0 => Ends::PassReleased,
+                    1 => Ends::Released,
+                    2 => Ends::Passes(self.loop_count),
+                    _ => Ends::Time(self.loop_time),
+                },
+                same: self.same,
+            },
         }
     }
 
@@ -394,6 +439,7 @@ impl SoundScript {
     fn resting(&self, rests: &[f32]) -> Self {
         let mut rested = self.clone();
         let rest = |port: usize, otherwise: f32| rests.get(port).copied().unwrap_or(otherwise);
+        rested.length = rest(Self::LENGTH, rested.length);
         let mut point = 0;
         for (p, part) in rested.parts.iter_mut().enumerate() {
             for value in 0..part.values_used() {
@@ -447,20 +493,25 @@ impl SoundScript {
                     self.parts.push(ScriptPart::new(Kind::Struck));
                 }
             }
+            "loop" => self.looping = change.choice(LOOP_NAMES)?,
+            "loop ends" => self.ends = change.choice(ENDS_NAMES)?,
+            "loop count" => self.loop_count = change.whole(1, 100_000)? as u32,
+            "loop time" => self.loop_time = within(0.0, 86_400.0)?,
+            "loop randomness" => self.same = change.choice(RANDOMNESS)? == 1,
             SURROUNDINGS | SURROUNDINGS_BEFORE => self.place = change.choice(PLACES)?,
             "echoes" => self.echoes = within(-40.0, 60.0)?,
             "ground" => self.ground = Material::ALL[change.choice(materials)?],
             "trees nearest" => self.nearest = within(2.0, 160.0)?,
             "trees furthest" => self.furthest = within(3.0, 170.0)?,
-            "trees to the hectare" => self.density = within(0.0, 100_000.0)?,
-            "directions" => self.bearings = [Bearings::Compass, Bearings::Circle][change.choice(DIRECTIONS)?],
+            "tree density" => self.density = within(0.0, 100_000.0)?,
+            "angle convention" => self.bearings = [Bearings::Compass, Bearings::Circle][change.choice(DIRECTIONS)?],
             "housing" => self.housing = change.switch()?,
             "housing material" => self.housing_material = Material::ALL[change.choice(materials)?],
             "housing size" => self.housing_size = within(1.0, 3000.0)?,
             "housing wall" => self.housing_wall = within(0.01, 1000.0)?,
-            "housing open" => self.open = within(0.0, 1.0)?,
-            "housing mount" => self.mount = within(0.0, 1.0)?,
-            "housing boxy" => self.boxy = within(0.0, 1.0)?,
+            "housing openness" => self.open = within(0.0, 1.0)?,
+            "housing coupling" => self.mount = within(0.0, 1.0)?,
+            "housing resonance" => self.boxy = within(0.0, 1.0)?,
             _ => {
                 let (p, what) = Self::parse(name).ok_or(EditError::NoSuchSetting)?;
                 let part = self.parts.get_mut(p).ok_or(EditError::NoSuchSetting)?;
@@ -469,7 +520,7 @@ impl SoundScript {
                     let fires = part.kind.fires();
                     let point = part.points.get_mut(k).ok_or(EditError::NoSuchSetting)?;
                     match what {
-                        "sets" => {
+                        "action" => {
                             let chosen = change.choice(options)?;
                             point.sets = if fires { chosen.checked_sub(1) } else { Some(chosen) };
                         }
@@ -507,15 +558,15 @@ impl SoundScript {
                     "modes" => part.modes = change.whole(1, 32)? as usize,
                     "ring" => part.ring = within(0.001, 1000.0)?,
                     "decay" => part.decay = within(0.0, 1000.0)?,
-                    "held" => part.held = within(0.0, 10_000.0)?,
+                    "damping" => part.held = within(0.0, 10_000.0)?,
                     "knock" => part.knock = within(0.0, 1.0)?,
-                    "flaw" => part.flaw = within(0.0, 1.0)?,
-                    "meets" => part.meets = Material::ALL[change.choice(materials)?],
-                    "mass" => part.mass = within(0.001, 1_000_000.0)?,
-                    "radius" => part.radius = within(0.01, 100_000.0)?,
-                    "even" => part.even = change.switch()?,
-                    "follows" => part.follows = within(0.0, 1.0)?,
-                    "housed" => part.housed = change.switch()?,
+                    "beating" => part.flaw = within(0.0, 1.0)?,
+                    "striker material" => part.meets = Material::ALL[change.choice(materials)?],
+                    "striker mass" => part.mass = within(0.001, 1_000_000.0)?,
+                    "striker radius" => part.radius = within(0.01, 100_000.0)?,
+                    "normalize" => part.even = change.switch()?,
+                    "speed to loudness" => part.follows = within(0.0, 1.0)?,
+                    "in housing" => part.housed = change.switch()?,
                     "poles" => part.poles = change.whole(1, 1000)? as u32,
                     "seed" => part.seed = change.whole(0, 999_999)? as u64,
                     "points" => {
@@ -569,13 +620,18 @@ impl ModuleSpec for SoundScript {
         let material = |m: Material| choice(Material::ALL.iter().position(|a| *a == m).unwrap_or(0), materials);
         let mut settings = vec![
             top("parts", SettingValue::Whole { value: self.parts.len() as i64, least: 1, most: MOST_PARTS as i64 }),
+            top("loop", choice(self.looping.min(LOOP_NAMES.len() - 1), LOOP_NAMES)),
+            top("loop ends", choice(self.ends.min(ENDS_NAMES.len() - 1), ENDS_NAMES)),
+            top("loop count", SettingValue::Whole { value: i64::from(self.loop_count), least: 1, most: 100_000 }),
+            top("loop time", number(self.loop_time, "seconds")),
+            top("loop randomness", choice(usize::from(self.same), RANDOMNESS)),
             top(SURROUNDINGS, choice(self.place, PLACES)),
             top("ground", material(self.ground)),
             top("trees nearest", number(self.nearest, "metres")),
             top("trees furthest", number(self.furthest, "metres")),
-            top("trees to the hectare", number(self.density, "")),
+            top("tree density", number(self.density, "a hectare")),
             top("echoes", number(self.echoes, "dB")),
-            top("directions", choice(usize::from(self.bearings == Bearings::Circle), DIRECTIONS)),
+            top("angle convention", choice(usize::from(self.bearings == Bearings::Circle), DIRECTIONS)),
             top("housing", SettingValue::Switch(self.housing)),
         ];
         let housing = |name: &'static str, value: SettingValue| Setting { category: "housing", name, value };
@@ -583,9 +639,9 @@ impl ModuleSpec for SoundScript {
             housing("housing material", material(self.housing_material)),
             housing("housing size", number(self.housing_size, "centimetres")),
             housing("housing wall", number(self.housing_wall, "millimetres")),
-            housing("housing open", number(self.open, "")),
-            housing("housing mount", number(self.mount, "")),
-            housing("housing boxy", number(self.boxy, "")),
+            housing("housing openness", number(self.open, "")),
+            housing("housing coupling", number(self.mount, "")),
+            housing("housing resonance", number(self.boxy, "")),
         ]);
         for (p, part) in self.parts.iter().enumerate() {
             let category = lasting(&format!("part {}", p + 1));
@@ -603,15 +659,15 @@ impl ModuleSpec for SoundScript {
                 of("modes", SettingValue::Whole { value: part.modes as i64, least: 1, most: 32 }),
                 of("ring", number(part.ring, "times")),
                 of("decay", number(part.decay, "seconds")),
-                of("held", number(part.held, "")),
+                of("damping", number(part.held, "")),
                 of("knock", number(part.knock, "")),
-                of("flaw", number(part.flaw, "")),
-                of("meets", material(part.meets)),
-                of("mass", number(part.mass, "grams")),
-                of("radius", number(part.radius, "millimetres")),
-                of("even", SettingValue::Switch(part.even)),
-                of("follows", number(part.follows, "")),
-                of("housed", SettingValue::Switch(part.housed)),
+                of("beating", number(part.flaw, "")),
+                of("striker material", material(part.meets)),
+                of("striker mass", number(part.mass, "grams")),
+                of("striker radius", number(part.radius, "millimetres")),
+                of("normalize", SettingValue::Switch(part.even)),
+                of("speed to loudness", number(part.follows, "")),
+                of("in housing", SettingValue::Switch(part.housed)),
                 of("poles", SettingValue::Whole { value: i64::from(part.poles), least: 1, most: 1000 }),
                 of("seed", SettingValue::Whole { value: part.seed as i64, least: 0, most: 999_999 }),
                 of("points", SettingValue::Whole { value: part.points.len() as i64, least: 0, most: MOST_POINTS as i64 }),
@@ -629,7 +685,7 @@ impl ModuleSpec for SoundScript {
                     Some(value) => value + usize::from(part.kind.fires()),
                 };
                 settings.extend([
-                    of("sets", choice(chosen.min(options.len() - 1), options)),
+                    of("action", choice(chosen.min(options.len() - 1), options)),
                     of("curve", choice(CURVES.iter().position(|c| *c == point.curve).unwrap_or(1), CURVE_NAMES)),
                 ]);
             }
@@ -639,41 +695,61 @@ impl ModuleSpec for SoundScript {
 
     fn unused_settings(&self) -> Vec<&'static str> {
         let mut unused = Vec::new();
+        if self.looping == 0 {
+            unused.extend(["loop ends", "loop randomness"]);
+        }
+        if self.looping == 0 || self.ends != 2 {
+            unused.push("loop count");
+        }
+        if self.looping == 0 || self.ends != 3 {
+            unused.push("loop time");
+        }
         if self.place == 0 {
             unused.push("ground");
         }
         if self.place != 2 {
-            unused.extend(["trees nearest", "trees furthest", "trees to the hectare", "echoes"]);
+            unused.extend(["trees nearest", "trees furthest", "tree density", "echoes"]);
         }
         if !self.housing {
             unused.extend([
                 "housing material",
                 "housing size",
                 "housing wall",
-                "housing open",
-                "housing mount",
-                "housing boxy",
+                "housing openness",
+                "housing coupling",
+                "housing resonance",
             ]);
         }
         for (p, part) in self.parts.iter().enumerate() {
             let mut hide = |what: &str| unused.push(lasting(&format!("part {} {what}", p + 1)));
             if !part.kind.has_body() {
                 for what in [
-                    "shape", "material", "size", "thickness", "modes", "ring", "decay", "held", "knock", "flaw", "meets",
-                    "mass", "radius",
+                    "shape",
+                    "material",
+                    "size",
+                    "thickness",
+                    "modes",
+                    "ring",
+                    "decay",
+                    "damping",
+                    "knock",
+                    "beating",
+                    "striker material",
+                    "striker mass",
+                    "striker radius",
                 ] {
                     hide(what);
                 }
             }
             let blows = matches!(part.kind, Kind::Struck | Kind::Dropped | Kind::Ticking | Kind::Crackling | Kind::Rolling);
             if !blows {
-                hide("follows");
+                hide("speed to loudness");
             }
             if part.kind != Kind::Motor {
                 hide("poles");
             }
             if !self.housing {
-                hide("housed");
+                hide("in housing");
             }
             if matches!(part.kind, Kind::Struck | Kind::Blast) {
                 hide("seed");
@@ -774,6 +850,13 @@ impl ModuleSpec for SoundScript {
         inputs.push(
             Input::parameter("pitch", 0.0, Combines::Adds).unit("semitones").range(-48.0, 48.0).depth(0.0, 12.0).nudged_by(1.0),
         );
+        inputs.push(
+            Input::parameter("length", self.length.clamp(SHORTEST, LONGEST), Combines::Adds)
+                .unit("seconds")
+                .range(SHORTEST, LONGEST)
+                .depth(0.0, 0.5)
+                .nudged_by(0.1),
+        );
         for p in 0..MOST_PARTS {
             let part = self.parts.get(p);
             let category = lasting(&format!("part {}", p + 1));
@@ -851,7 +934,7 @@ impl ModuleSpec for SoundScript {
             prepared: Arc::clone(&prepared),
             rate: config.sample_rate,
             quiet: u64::MAX / 2,
-            played: 0,
+            released: false,
         })
     }
 }
@@ -860,25 +943,32 @@ struct ScriptVoice {
     scene: Scene,
     prepared: Arc<Prepared>,
     rate: f64,
-    /// How many samples it has given nothing to speak of, and how many it has played of its
-    /// note.
+    /// How many samples it has given nothing to speak of, and whether it has told its scene
+    /// that the key is up.
     quiet: u64,
-    played: u64,
+    released: bool,
 }
 
 /// What is nothing to speak of: 120 dB under full scale.
 const SILENCE: f32 = 1e-6;
 
 impl Voice for ScriptVoice {
-    fn process(&mut self, _: &Note, inputs: VoiceInputs<'_>, mut outputs: VoiceOutputs<'_>) {
+    fn process(&mut self, note: &Note, inputs: VoiceInputs<'_>, mut outputs: VoiceOutputs<'_>) {
         let [left, right] = outputs.stereo(SoundScript::AUDIO);
         let pitch = inputs.mono(SoundScript::PITCH);
+        let length = inputs.mono(SoundScript::LENGTH);
+        // The key up ends a script that loops until then, from the start of this span.
+        if !note.gate && !self.released {
+            self.released = true;
+            self.scene.release();
+        }
         let parts = &self.prepared.spec().parts;
         for n in 0..left.len() {
             // What moves a value or a point is heard where the scene reads them, which is by
             // its own count of samples and so the same whatever the span.
             if self.scene.reads() {
                 self.scene.set_pitch(f64::from(pitch[n]));
+                self.scene.set_length(f64::from(length[n].clamp(SHORTEST, LONGEST)));
                 let mut point = 0;
                 for (p, part) in parts.iter().enumerate() {
                     for value in 0..OWN + part.kind.values().len() {
@@ -895,25 +985,24 @@ impl Voice for ScriptVoice {
             let heard = self.scene.next();
             (left[n], right[n]) = (heard[0], heard[1]);
             self.quiet = if heard[0].abs() < SILENCE && heard[1].abs() < SILENCE { self.quiet.saturating_add(1) } else { 0 };
-            self.played = self.played.saturating_add(1);
         }
     }
 
     fn note_on(&mut self, _: bool) {
         self.scene.restart();
-        (self.quiet, self.played) = (0, 0);
+        (self.quiet, self.released) = (0, false);
     }
 
-    /// While anything of its script is still to come, a point, a bounce, a blow; and after,
-    /// until it has been quiet a quarter of a second, though no longer than ten seconds, as what
-    /// goes on and on, a wind, would hold it for good. (Held by its quiet alone, a casing thrown
-    /// out was let go while it was in the air, and never landed.)
+    /// Until its script is over, and while anything begun in it is still going on, a bounce,
+    /// a blow; and after, until it has been quiet a quarter of a second, though no longer than
+    /// ten seconds past the script's end. (Held by its quiet alone, a casing thrown out was let
+    /// go while it was in the air, and never landed.)
     fn holds(&self) -> bool {
         if self.scene.pending() {
             return true;
         }
         let quarter = (0.25 * self.rate) as u64;
-        self.quiet < quarter && self.played < (self.scene.length() * self.rate) as u64 + (10.0 * self.rate) as u64
+        self.quiet < quarter && self.scene.since_end() < (10.0 * self.rate) as u64
     }
 
     fn forget(&mut self) {

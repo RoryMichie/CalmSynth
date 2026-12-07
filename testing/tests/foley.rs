@@ -44,7 +44,7 @@ fn everything(housed: bool, open: bool) -> SceneSpec {
         Place::default()
     };
     let housing = housed.then(|| (Build::default(), Tuning::default(), Housed::default()));
-    SceneSpec { parts, housing, place, bearings: Bearings::Compass }
+    SceneSpec { parts, housing, place, bearings: Bearings::Compass, ..SceneSpec::default() }
 }
 
 fn play(scene: &mut Scene, samples: usize) -> Vec<[f32; 2]> {

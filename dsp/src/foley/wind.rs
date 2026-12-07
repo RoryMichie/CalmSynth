@@ -49,7 +49,7 @@ impl Default for Blowing {
 #[derive(Clone, Copy, Debug)]
 pub struct Wind {
     rate: f64,
-    chance: Chance,
+    pub(super) chance: Chance,
     blowing: Blowing,
     /// The band pass's two states, the gusts' two one-poles, and their coefficient.
     state: [f64; 2],

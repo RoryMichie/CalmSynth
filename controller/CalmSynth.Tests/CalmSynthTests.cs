@@ -3622,6 +3622,41 @@ public sealed partial class PatchTreeTests
         Assert.Equal(new SplitPoint(8, 1), Assert.Single(link.Sent));
     }
 
+    /// <summary>A sound script of one part with two points: one that
+    /// triggers at once, and one that sets the speed.</summary>
+    private static Module Script() => new(9, "Script", "sound script", "", false, false, Voicing.PerVoice, false,
+        [
+            Parameter("part 1 level", 0, "dB") with { Category = "part 1" },
+            Parameter("part 1 point 1 time", 0, "seconds") with { Category = "part 1 point 1" },
+            Parameter("part 1 point 1 value", 0, used: false) with { Category = "part 1 point 1" },
+            Parameter("part 1 point 2 time", 0.2f, "seconds") with { Category = "part 1 point 2" },
+            Parameter("part 1 point 2 value", 1.2f, "metres a second") with { Category = "part 1 point 2" },
+        ],
+        [Out("audio")],
+        [
+            new Setting("part 1 point 1 action", new ChoiceValue(0, ["trigger", "speed"])) with { Category = "part 1 point 1" },
+            new Setting("part 1 point 1 curve", new ChoiceValue(1, ["hold", "linear"])) with { Category = "part 1 point 1", Unused = true },
+            new Setting("part 1 point 2 action", new ChoiceValue(1, ["trigger", "speed"])) with { Category = "part 1 point 2" },
+            new Setting("part 1 point 2 curve", new ChoiceValue(1, ["hold", "linear"])) with { Category = "part 1 point 2" },
+        ]);
+
+    [Fact]
+    public void ASoundScriptsPointSaysWhenItIsAndWhatItDoes()
+    {
+        var (ui, _) = Start(Script());
+        using var _ui = ui;
+        ui.Type("S");
+        ui.Press("right");
+        ui.Press("end");
+        ui.Press("up");
+        ui.Expect("part 1 (3)");
+        ui.Press("right");
+        ui.Press("end");
+        ui.Expect("point 2, 0.2 seconds, speed 1.2 metres a second, linear (4)");
+        ui.Press("up");
+        ui.Expect("point 1, 0 seconds, trigger (2)");
+    }
+
     /// <summary>A superfilter of two filters at two snapshots, named Sift:
     /// each port in its filter, and across in its snapshot.</summary>
     private static Module Superfilter() => new(7, "Sift", "superfilter", "", false, false, Voicing.Global, true,

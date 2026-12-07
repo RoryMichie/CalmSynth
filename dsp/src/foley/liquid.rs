@@ -70,7 +70,7 @@ struct Bubble {
 #[derive(Clone, Copy, Debug)]
 pub struct Liquid {
     rate: f64,
-    chance: Chance,
+    pub(super) chance: Chance,
     flowing: Flowing,
     bubbles: [Bubble; MOST],
     live: usize,

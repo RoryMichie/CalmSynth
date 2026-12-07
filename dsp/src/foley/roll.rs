@@ -97,7 +97,7 @@ impl Default for Going {
 #[derive(Clone, Copy, Debug)]
 pub struct Rolling {
     rate: f64,
-    chance: Chance,
+    pub(super) chance: Chance,
     /// The two surfaces' height together and its bumps' length, in metres, the stiffness they
     /// meet with, and what they give back.
     height: f64,
