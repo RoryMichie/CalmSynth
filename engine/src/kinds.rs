@@ -378,6 +378,13 @@ pub fn kinds() -> &'static [Kind] {
             make: || Arc::new(crate::modules::HologramKit::default()),
         },
         Kind {
+            key: "sound script",
+            title: "sound script",
+            tags: &["kits", "CalmSynth"],
+            insertable: true,
+            make: || Arc::new(crate::modules::SoundScript::new()),
+        },
+        Kind {
             key: "bow",
             title: "bow",
             tags: &["physical", "CalmSynth"],
