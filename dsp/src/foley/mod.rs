@@ -190,6 +190,15 @@ impl Struck {
         self.evens = if begins > 0.0 && begins.is_finite() { EVEN * level / begins } else { 0.0 };
     }
 
+    /// Puts it as it was made and tuned: silent, no blow going on, and struck where its tuning
+    /// says. It allocates nothing.
+    pub fn reset(&mut self) {
+        self.body.tune(&self.tuning);
+        self.body.forget();
+        self.pulses = Pulses::new(self.rate);
+        self.placed = self.tuning.place;
+    }
+
     /// Strikes the body as `hit` says, `level` times as hard.
     pub fn hit(&mut self, hit: &Hit, level: f64) {
         let struck = self.body.build_of().material.properties();

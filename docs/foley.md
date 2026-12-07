@@ -132,7 +132,7 @@ Values are read every 16 samples, counted from the scene's start, and a firing f
 
 A rolling or rubbed part's place along its body is one of its values, and moving it moves where the body is pushed (`Body::push_at`, a tenth of the cost of tuning the body again). A rolling part's flaw is another: the share of its turns on which a flat or a seam comes round, to tap or to skid.
 
-A scene is made off the audio thread, and beginning it again makes its parts again. Played by a voice it is that voice's own, as the voicing setting has it (Rory: unlike the object-based kit, whose objects are meant to meet across voices). Its air is the object-based kit's, a 100 m line to each part, some 57 KB each at 48 kHz, so a scene of four parts is about half a megabyte a voice.
+A scene is made off the audio thread and asks nothing of the allocator after, played or begun again: each part keeps what made its sound as it was made, plain numbers, and takes it back, and its body is tuned again where it was and stilled. Begun again it is the scene it was when made, to the bit (testing/tests/foley.rs). Played by a voice it is that voice's own, as the voicing setting has it (Rory: unlike the object-based kit, whose objects are meant to meet across voices). Its air is the object-based kit's, a 100 m line to each part, some 57 KB each at 48 kHz, so a scene of four parts is about half a megabyte a voice.
 
 ## 9. The scenes played
 
@@ -144,7 +144,7 @@ The pistol is the measure of the idea: a hammer on a steel frame; 4 ms on, the m
 
 ## 10. Not built
 
-* **The kit:** an engine module that holds a scene for each voice, begins it at each note, and saves it in the patch; the controller's editor for its rows; and the blueprints that make several parts and their points at once. A second project (Rory). A scene allocates when it is begun again, which the module must do off the audio thread or have changed.
+* **The kit:** an engine module that holds a scene for each voice, begins it at each note, and saves it in the patch; the controller's editor for its rows; and the blueprints that make several parts and their points at once. A second project (Rory).
 * **In the body:** a tube's second family of modes, some tenth above each ring mode; modes a caller gives by formula; metal yielding under a hard blow; and the body pushing back on what strikes it, so nothing chatters.
 * **Parts:** a combustion engine, its cylinders firing into an exhaust; pouring into a vessel, whose air sounds higher as it fills; footsteps; breaking as such.
 * **Rubbing's loudness** is said only roughly, by how loud the body sings when its surface goes as fast as what rubs it.

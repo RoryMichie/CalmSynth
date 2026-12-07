@@ -29,8 +29,8 @@
 //! then to the place: a room, each part a body of the object-based kit's air
 //! (calmsynth_dsp::air), or the open, with what stands about answering.
 //!
-//! A scene is made off the audio thread and allocates nothing as it plays. Played by a voice,
-//! it is that voice's own.
+//! A scene is made off the audio thread and allocates nothing after, played or begun again.
+//! Played by a voice, it is that voice's own.
 
 use super::blast::{Blast, Wave};
 use super::blow::Striker;
@@ -346,7 +346,9 @@ impl Default for SceneSpec {
     }
 }
 
-/// What makes a part's sound, with what makes it even where that is measured.
+/// What makes a part's sound, with what makes it even where that is measured. Each is plain
+/// numbers, so a part keeps the one it was made with and is begun again by taking it back.
+#[derive(Clone, Copy)]
 enum Maker {
     Struck,
     Dropped(Bounce),
@@ -372,6 +374,8 @@ struct Set {
 struct Part {
     spec: PartSpec,
     maker: Maker,
+    /// As it was made.
+    made: Maker,
     body: Option<Struck>,
     /// The points that set each value, in time's order; where each value's row has got to;
     /// and the firings, in time's order, in samples, and where they have got to.
@@ -463,6 +467,7 @@ impl Part {
         Self {
             spec: spec.clone(),
             maker,
+            made: maker,
             body,
             sets,
             at: [0; VALUES],
@@ -472,6 +477,19 @@ impl Part {
             gain: 1.0,
             placed: f32::NAN,
         }
+    }
+
+    /// Puts it as it was made, at the start of its row. It allocates nothing.
+    fn restart(&mut self) {
+        self.maker = self.made;
+        if let Some(body) = &mut self.body {
+            body.reset();
+            if let Maker::Rubbing(..) = self.maker {
+                body.body.push_at(self.spec.values[OWN + 7] as f32);
+            }
+        }
+        (self.at, self.fired, self.values) = ([0; VALUES], 0, self.spec.values);
+        (self.gain, self.placed) = (1.0, f32::NAN);
     }
 
     /// Reads its values as they are at `seconds`, and sets what makes its sound by them.
@@ -727,11 +745,15 @@ impl Scene {
             .flat_map(|part| part.row.iter().map(|point| point.time))
             .filter(|time| time.is_finite())
             .fold(0.0, f64::max);
-        let mut scene = Self {
+        Self {
             rate,
             spec: spec.clone(),
-            parts: Vec::new(),
-            housing: None,
+            parts: spec.parts.iter().map(|part| Part::new(rate, part)).collect(),
+            housing: spec.housing.map(|(build, tuning, housed)| {
+                let mut housing = Housing::new(rate, &build, &tuning);
+                housing.set(&housed);
+                housing
+            }),
             air,
             room,
             listener,
@@ -740,9 +762,7 @@ impl Scene {
             housed,
             sample: 0,
             length,
-        };
-        scene.restart();
-        scene
+        }
     }
 
     /// How long its rows go on, in seconds: when its last point is.
@@ -751,14 +771,14 @@ impl Scene {
     }
 
     /// Begins it again from its start, everything in it as it was made: the same sound again.
-    /// It allocates, as making it does: not for the audio thread.
+    /// It allocates nothing, so a note may begin it on the audio thread.
     pub fn restart(&mut self) {
-        self.parts = self.spec.parts.iter().map(|part| Part::new(self.rate, part)).collect();
-        self.housing = self.spec.housing.map(|(build, tuning, housed)| {
-            let mut housing = Housing::new(self.rate, &build, &tuning);
-            housing.set(&housed);
-            housing
-        });
+        for part in &mut self.parts {
+            part.restart();
+        }
+        if let Some(housing) = &mut self.housing {
+            housing.forget();
+        }
         self.air.forget();
         if let Some(outdoors) = &mut self.outdoors {
             outdoors.forget();

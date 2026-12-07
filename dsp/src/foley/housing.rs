@@ -150,6 +150,13 @@ impl Housing {
         }
     }
 
+    /// Stops its panels and the air inside it ringing.
+    pub fn forget(&mut self) {
+        self.panels.forget();
+        self.state = [Lane::default(); BANK];
+        self.held = 0.0;
+    }
+
     /// What it gives this sample: its parts pushing it by `force` newtons, and giving out
     /// `inside` it.
     #[inline]
