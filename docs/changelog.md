@@ -4,6 +4,7 @@ What each release brought, for the players who test it. A release's heading is i
 
 ## 1. Since Alpha1
 
+* **The sound script kit:** sounds of things happening, a knock, something dropped, a ball rolling, a creak, a ratchet, a motor, water, wind, a shot. You say what happens and when: each part has a row of points, each at a time from the start of the note, that sets one of its values or fires it. Set up like the MSEG, with a count of parts and a count of points for each. Heard in a studio, in the open, or in a wood.
 * **Fixed:** inserting an oscillator, from the list or from a patch, or moving one, before a connected input for sound was refused. A bow or breath so inserted no longer takes the sound there into itself.
 * **Fixed:** a chorus with rate spread had moments where all its copies came together and it sounded like one late copy of the sound. Each copy's rate is now unrelated to the others', so four or more copies rarely or never do. A patch using rate spread sounds as it did in character, but not sample for sample.
 * **An autostack says its chain** after its mode: what its stack comes to as it is played.

@@ -14,7 +14,7 @@
 //! has set it: a ball's speed may be driven by an envelope with no points at all.
 //!
 //! Per voice, as the patch's voicing has it: a note begins the script again for its voice, and
-//! holds the voice until the script has run and gone quiet. Its level is a value of each part,
+//! holds the voice while anything of the script is still to come, and then until it is quiet. Its level is a value of each part,
 //! so a velocity reaches it as it reaches anything; and its pitch, in semitones, is every
 //! body's, so a key may play a struck thing in tune.
 //!
@@ -891,12 +891,16 @@ impl Voice for ScriptVoice {
         (self.quiet, self.played) = (0, 0);
     }
 
-    /// Until its script has run and it has been quiet a quarter of a second; and no longer than
-    /// ten seconds past its script, as what goes on and on, a wind, would hold it for good.
+    /// While anything of its script is still to come, a point, a bounce, a blow; and after,
+    /// until it has been quiet a quarter of a second, though no longer than ten seconds, as what
+    /// goes on and on, a wind, would hold it for good. (Held by its quiet alone, a casing thrown
+    /// out was let go while it was in the air, and never landed.)
     fn holds(&self) -> bool {
-        let script = (self.scene.length() * self.rate) as u64;
+        if self.scene.pending() {
+            return true;
+        }
         let quarter = (0.25 * self.rate) as u64;
-        self.played < script + quarter || (self.quiet < quarter && self.played < script + (10.0 * self.rate) as u64)
+        self.quiet < quarter && self.played < (self.scene.length() * self.rate) as u64 + (10.0 * self.rate) as u64
     }
 
     fn forget(&mut self) {

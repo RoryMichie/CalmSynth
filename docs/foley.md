@@ -1,10 +1,10 @@
 # The foley parts
 
-Sounds of things happening, each made as what happens says and none by a world working it out (Rory and Claude, 7 December 2026). "Foley" is a working name for the code, not the kit's: the kit and its interface are not built (section 10).
+Sounds of things happening, each made as what happens says and none by a world working it out (Rory and Claude, 7 December 2026). "Foley" is the name of the code in calmsynth_dsp; the kit that plays it is the sound script kit (Rory), section 10.
 
 The object-based kit (docs/object-based-kit.md) is a room of things that move, meet, and break, and its sounds are whatever follows. That is true to life and hard to direct: the sound wanted is not easily said as sizes, places, and throws, and how loud it comes out is whatever the physics makes it. Here it is the other way round (Rory: a kit more like a director). What happens is said, when, and how; each kind of happening is a small model of its own; and what it sounds like is the thing it happens in. Nothing collides, moves, or breaks unless it is said to. So a sound is the same every time it is asked for, costs what its own modes cost, and cannot run away.
 
-Built: the sound, in calmsynth_dsp::foley (dsp/src/foley/, a file for each part), tested there, and twelve scenes that play it (dsp/examples/foley.rs). Not built: anything a player can reach.
+Built: the sound, in calmsynth_dsp::foley (dsp/src/foley/, a file for each part), tested there; scenes that play it (dsp/examples/foley.rs); and the kit, an engine module (engine/src/modules/kits/sound_script.rs). Not built: an editor of its own in the controller, and blueprints.
 
 ## 1. Three bodies and a place
 
@@ -142,16 +142,48 @@ The clock's beat is an escapement's (Rory: a real clock has a kind of sliding th
 
 The pistol is the measure of the idea: a hammer on a steel frame; 4 ms on, the muzzle's blast, 0.6 ms long; the gases after it, air at the speed of sound slowing over 40 ms; the slide stopped at the back and home again, two blows on the frame; and its casing thrown out, landing a metre down and bouncing. Seven events, in a wood, each a line of what happened. It is there twice: wired by hand, and as a scene of four parts and their rows, which is the same sound under the one gain that puts its loudest at -3 dB. All twelve, a minute of sound, render in about a second.
 
-## 10. Not built
+## 10. The sound script kit
 
-* **The kit:** an engine module that holds a scene for each voice, begins it at each note, and saves it in the patch; the controller's editor for its rows; and the blueprints that make several parts and their points at once. A second project (Rory).
+engine/src/modules/kits/sound_script.rs. The module a player inserts: "sound script", among the kits. It holds a scene for each voice.
+
+### 10.1. Set up as the MSEG is
+
+Rory: you select the number of parts and each row appears; each part has a box for its number of points.
+
+* **Parts,** a setting, 1 to 16. Each part is a category, "part 2", with its settings: its kind; its body's shape, material, size in centimetres, thickness in millimetres, modes, ring, decay, held, knock, and flaw; what meets the body, a material, a mass in grams, and a radius in millimetres; even, follows, housed, a motor's poles, and its seed. What its kind does not use is not shown.
+* **Points,** a setting of each part, 0 to 256 (Rory: 32 seemed an unnecessarily low cap). Each point is a category, "part 2 point 3", with two settings, what it sets (fires, or one of the part's values by name) and its curve, and two inputs, its time in seconds and the value it sets its value to.
+* **Every value of a part is an input** as well, "part 2 speed": what the value is before any point has set it. So an envelope may drive a ball's speed with no points at all, and a point's time or value may be modulated alone.
+* **Pitch,** one input, in semitones on every body.
+* **The place:** studio, open, or wood, with the ground's material and a wood's trees; the directions, by the compass or the unit circle; and the housing, a switch, with its material, size, wall, and how open, mounted, and boxy it is.
+
+A new kit is one part, a board struck, with one point that fires it at once: a key gives a knock.
+
+A point is split and taken out by the MSEG's gestures, counted through every part's row in turn. Split, the new point does what the first does, halfway to the next after it in time that does the same, or half a second on where there is none. A part given more or fewer points moves the points of the parts after it, and their rests and connections go with them. A part made another kind takes that kind's values as they rest, and a point that set a value the new kind has not, or fired what does not fire, sets its level.
+
+### 10.2. Playing
+
+Per voice to begin with, and as the patch's voicing has it (Rory: it depends on the voicing setting, like most other modules; the object-based kit is special because its objects are meant to meet across voices). A note begins the script again for its voice. The voice is held while anything of the script is still to come that silence does not show, a point not yet reached, a thing in the air between bounces, a blow or a blast going on; and after that until it has been quiet a quarter of a second, though no longer than ten seconds past the script's last point, as what goes on by its values alone, a wind, would hold it for good. Held by its quiet alone, a casing thrown out was let go while it was in the air and never landed.
+
+Velocity and the key do nothing of themselves: a part's level is an input, and so is the pitch.
+
+### 10.3. The engine's side
+
+The inputs are the pitch; then twelve for each of the sixteen parts there may be, whether there are so many or not, so that a part's values keep their numbers whatever the others are; then two for each point. What is found once for a script, its bodies' modes and what makes each part even, is found the first time a module of the spec is built, at that rate, and kept by the spec; so a build takes the memory it declares, a scene's for each voice, and frees nothing. A setting changed is a new spec, which finds its own.
+
+The values and the points' inputs are read where the scene reads its values, every 16 samples of its own count, so a note is the same in any blocks.
+
+Tested in testing/tests/sound_script.rs: a note is the scene played alone, to the bit, and so is the next; a voice held while its casing is in the air; a point's rest moved; points counted, split, and taken out with the others' rests kept; and a part made another kind. And by what every kind is held to (docs/testing.md, section 2).
+
+## 11. Not built
+
+* **In the kit:** an editor of its own in the controller, as the object-based kit's room has, for a script's rows; the blueprints that make several parts and their points at once; a room of the player's own sizes and surfaces; the body's tuning as inputs, which are settings now; and the one gain for a script (`Scene::loudest`), which the kit does not yet use.
 * **In the body:** a tube's second family of modes, some tenth above each ring mode; modes a caller gives by formula; metal yielding under a hard blow; and the body pushing back on what strikes it, so nothing chatters.
 * **Parts:** a combustion engine, its cylinders firing into an exhaust; pouring into a vessel, whose air sounds higher as it fills; footsteps; breaking as such.
 * **Rubbing's loudness** is said only roughly, by how loud the body sings when its surface goes as fast as what rubs it.
 * **Outside:** what stands about is taken as round the listener; echoes of echoes; and ground of soil or grass, the wood's being carpet.
 * **A measure of the cost** in render/benches.
 
-## 11. Open
+## 12. Open
 
 * Whether a hard ball on a rough floor should hop as much as it does. By the materials' roughness a steel ball on oak leaves the board from about 0.3 m/s, and above that is nearly as loud at every speed. The arithmetic is checked; the roughness numbers are the object-based kit's and were never tuned by ear for this.
 * Whether even should be by the first 5 ms, or by something nearer how loud a sound is heard to be over its length: a bell and a thud that begin alike are not heard alike.

@@ -715,6 +715,19 @@ impl Part {
         }
     }
 
+    /// Whether anything of it is still to come that silence does not show: a point not yet
+    /// reached, a firing due, a thing in the air between bounces, a blow or a blast going on.
+    fn pending(&self, seconds: f64) -> bool {
+        self.dues > 0
+            || self.points.iter().any(|point| if point.value >= VALUES { !point.fired } else { point.time > seconds })
+            || self.body.as_ref().is_some_and(|body| body.pulses.live())
+            || match &self.maker {
+                Maker::Dropped(bounce) => bounce.live(),
+                Maker::Blast(blast) => blast.live(),
+                _ => false,
+            }
+    }
+
     /// What it gives this sample, and what pushed its body.
     #[inline]
     fn next(&mut self, prepared: &Prepared, sample: u64) -> (f32, f32) {
@@ -965,6 +978,14 @@ impl Scene {
         for part in &mut self.parts {
             part.set_pitch(&self.prepared, semitones);
         }
+    }
+
+    /// Whether anything of it is still to come that silence does not show: a point not yet
+    /// reached, a thing in the air between bounces, a blow or a blast going on. What goes on by
+    /// its values alone, a wind, a motor, is not waited for: it is heard or it is not.
+    pub fn pending(&self) -> bool {
+        let seconds = self.sample as f64 / self.prepared.rate;
+        self.parts.iter().any(|part| part.pending(seconds))
     }
 
     /// Whether this sample is one its values are read at: what moves them is heard from here.
