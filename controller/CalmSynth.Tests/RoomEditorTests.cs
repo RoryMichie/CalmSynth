@@ -163,6 +163,29 @@ public sealed class RoomEditorTests
         new(Kit, null, 0, reads, [one, other], [speed, key]);
 
     [Fact]
+    public void AnObjectThePlayerHasNamedIsSaidByItsName()
+    {
+        var kit = Objects();
+        kit = kit with
+        {
+            Settings =
+            [
+                .. kit.Settings,
+                new Setting("object 1 name", new TextValue("bowl")),
+                new Setting("object 2 name", new TextValue("")),
+            ],
+        };
+        var names = KitLog.Names(kit);
+        Assert.Equal("bowl", Assert.Single(names).Value);
+        Assert.Equal("bowl at C 4 hit the floor at 3.2 metres a second", KitLog.Say(Happened("hit", 1, 301, 3.2f, 60), names));
+        Assert.Equal("the stick hit object 2 at 12 metres a second", KitLog.Say(Happened("hit", 202, 2, 12.4f, -1), names));
+        Assert.Equal("a piece of bowl hit the west wall at 1.5 metres a second", KitLog.Say(Happened("hit", 101, 306, 1.5f, -1), names));
+        // In the room it is the bowl, and still the first object.
+        var thing = RoomReading.Of(kit).Things.Single(t => t.Object == 1);
+        Assert.Equal("bowl", thing.Name);
+    }
+
+    [Fact]
     public void TheKitsHappeningsAreSaidInWords()
     {
         Assert.Equal("object 1 at C 4 hit the floor at 3.2 metres a second",

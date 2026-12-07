@@ -483,9 +483,9 @@ internal sealed partial class PatchView(
     /// whether it was.</summary>
     public bool TakeKitReading(Reading reading)
     {
-        if (_patch?.Modules.FirstOrDefault(m => m.Id == reading.Module) is not { Kind: "object-based" })
+        if (_patch?.Modules.FirstOrDefault(m => m.Id == reading.Module) is not { Kind: "object-based" } kit)
             return false;
-        LogOf(reading.Module).Take(reading);
+        LogOf(reading.Module).Take(reading, KitLog.Names(kit));
         return true;
     }
 

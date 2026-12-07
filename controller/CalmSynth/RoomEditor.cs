@@ -19,7 +19,31 @@ internal sealed class KitLog
     /// each object that is broken.</summary>
     public string State => _damage.Count == 0
         ? _tally
-        : $"{_tally}; {string.Join("; ", _damage.OrderBy(d => d.Key).Select(d => $"object {d.Key} {d.Value}"))}";
+        : $"{_tally}; {string.Join("; ", _damage.OrderBy(d => d.Key).Select(d => $"{Called(d.Key, _names)} {d.Value}"))}";
+
+    /// <summary>What each object the player has named is called, by its
+    /// number, as the kit's settings stood at the last reading taken.</summary>
+    private IReadOnlyDictionary<int, string>? _names;
+
+    /// <summary>The names the player has given a kit's objects, by their
+    /// numbers: its settings "object 2 name" that are not empty (Rory, 8
+    /// December 2026).</summary>
+    internal static Dictionary<int, string> Names(Module? module)
+    {
+        var names = new Dictionary<int, string>();
+        foreach (var setting in module?.Settings ?? [])
+            if (setting.Value is TextValue { Text.Length: > 0 } text
+                && setting.Name.StartsWith("object ", StringComparison.Ordinal)
+                && setting.Name.EndsWith(" name", StringComparison.Ordinal)
+                && int.TryParse(setting.Name.AsSpan(7, setting.Name.Length - 12), NumberStyles.None, CultureInfo.InvariantCulture, out var k))
+                names[k] = text.Text;
+        return names;
+    }
+
+    /// <summary>What object `k` is called: its name where the player has
+    /// given it one, and "object 2" otherwise.</summary>
+    internal static string Called(int k, IReadOnlyDictionary<int, string>? names) =>
+        names is not null && names.TryGetValue(k, out var name) ? name : $"object {k}";
 
     public List<string> Lines { get; } = [];
     private int _counted;
@@ -28,14 +52,9 @@ internal sealed class KitLog
     /// <summary>How broken each broken object is, in words, by its number.</summary>
     private readonly Dictionary<int, string> _damage = [];
 
-    /// <summary>How broken the thing called `name` is, in words, or null
-    /// where it is whole.</summary>
-    public string? DamageOf(string name) =>
-        name.StartsWith("object ", StringComparison.Ordinal)
-        && int.TryParse(name.AsSpan(7), NumberStyles.Integer, CultureInfo.InvariantCulture, out var k)
-        && _damage.TryGetValue(k, out var damage)
-            ? damage
-            : null;
+    /// <summary>How broken object `k` is, in words, or null where it is
+    /// whole.</summary>
+    public string? DamageOf(int k) => _damage.TryGetValue(k, out var damage) ? damage : null;
 
     /// <summary>A damage reading in words: how broken, at the worst, and
     /// for a keyed object how many keys and which is worst; null for whole.</summary>
@@ -62,11 +81,11 @@ internal sealed class KitLog
 
     /// <summary>What a body is called by its code (calmsynth_dsp's
     /// World::code), with its key where it is a key's object.</summary>
-    internal static string Who(int code, int key) => code switch
+    internal static string Who(int code, int key, IReadOnlyDictionary<int, string>? names = null) => code switch
     {
-        >= 1 and <= 6 when key >= 0 => $"object {code} at {KeyNames.Name(key)}",
-        >= 1 and <= 6 => $"object {code}",
-        >= 101 and <= 106 => $"a piece of object {code - 100}",
+        >= 1 and <= 6 when key >= 0 => $"{Called(code, names)} at {KeyNames.Name(key)}",
+        >= 1 and <= 6 => Called(code, names),
+        >= 101 and <= 106 => $"a piece of {Called(code - 100, names)}",
         201 => "the ball",
         202 => "the stick",
         >= 301 and <= 306 => Surfaces[code - 301],
@@ -77,8 +96,9 @@ internal sealed class KitLog
 
     /// <summary>A reading of the kit's, in words; null for one it does not
     /// make.</summary>
-    internal static string? Say(Reading reading)
+    internal static string? Say(Reading reading, IReadOnlyDictionary<int, string>? names = null)
     {
+        string Who(int code, int key) => KitLog.Who(code, key, names);
         int Left(int i) => i < reading.Left.Count && reading.Left[i] is { } v ? (int)Math.Round(v) : 0;
         float Right(int i) => i < reading.Right.Count && reading.Right[i] is { } v ? v : 0;
         var (one, other, speed, key) = (Left(0), Left(1), Right(0), (int)Math.Round(Right(1)));
@@ -92,8 +112,8 @@ internal sealed class KitLog
                 ? $"{Who(one, key)} cracked at {Speed(speed)} metres a second, {Pieces(other)} off"
                 : $"{Who(one, key)} cracked at {Speed(speed)} metres a second",
             "shattered" => $"{Who(one, key)} shattered at {Speed(speed)} metres a second, {Pieces(other)} off",
-            "held" => Held(one, other, speed, key),
-            "aims" => $"launcher {one} {(speed >= 1.5f ? "throws" : "strikes")} object {other}, which is off",
+            "held" => Held(one, other, speed, key, names),
+            "aims" => $"launcher {one} {(speed >= 1.5f ? "throws" : "strikes")} {Called(other, names)}, which is off",
             _ => null,
         };
     }
@@ -101,13 +121,13 @@ internal sealed class KitLog
     /// <summary>An object made smaller than it says, in words: its number,
     /// why (1 to fit inside another, 2 to the room, 3 to the heaviest), how
     /// big it was made, in metres, and the object it fits inside.</summary>
-    private static string Held(int k, int why, float metres, int within)
+    private static string Held(int k, int why, float metres, int within, IReadOnlyDictionary<int, string>? names)
     {
         var size = (metres * 100).ToString(metres < 0.1f ? "0.##" : "0.#", CultureInfo.InvariantCulture);
-        var held = $"object {k} held to {size} centimetres across";
+        var held = $"{Called(k, names)} held to {size} centimetres across";
         return why switch
         {
-            1 => $"{held}, so that they fit inside object {within}",
+            1 => $"{held}, so that they fit inside {Called(within, names)}",
             2 => $"{held}, half the room's least measure",
             3 => $"{held}, so that it weighs no more than the kit's heaviest",
             _ => held,
@@ -117,8 +137,9 @@ internal sealed class KitLog
     private static string Pieces(int n) => n == 1 ? "a piece" : $"{n} pieces";
 
     /// <summary>Takes a reading of the kit's.</summary>
-    public void Take(Reading reading)
+    public void Take(Reading reading, IReadOnlyDictionary<int, string>? names = null)
     {
+        _names = names;
         if (reading.Reads == "room")
         {
             var pieces = reading.Left.Count > 0 && reading.Left[0] is { } p ? (int)p : 0;
@@ -137,7 +158,7 @@ internal sealed class KitLog
             else
                 _damage[k] = said;
         }
-        else if (Say(reading) is { } line)
+        else if (Say(reading, names) is { } line)
         {
             _counted++;
             Lines.Add($"{_counted}: {line}");
@@ -163,7 +184,7 @@ internal sealed class KitLog
 /// <summary>Something in an object-based kit's room that has a place:
 /// the listener, a placed or keyed object, or a throwing launcher, by its
 /// name and the inputs of its three coordinates.</summary>
-internal sealed record RoomThing(string Name, string What, int X, int Y, int Z);
+internal sealed record RoomThing(string Name, string What, int X, int Y, int Z, int Object = 0);
 
 /// <summary>The room of an object-based kit (docs/object-based-kit.md,
 /// section 9.2), read from the module as the patch has it: its size, the
@@ -200,12 +221,13 @@ internal sealed class RoomReading
         double Rest(string name) => Port(module, name) is var p and >= 0 ? module.Inputs[p].Rest : 0;
         var things = new List<RoomThing>();
         var places = new List<double[]>();
-        void Add(string name, string what, string prefix)
+        var names = KitLog.Names(module);
+        void Add(string name, string what, string prefix, int k = 0)
         {
             var (x, y, z) = (Port(module, $"{prefix}x"), Port(module, $"{prefix}y"), Port(module, $"{prefix}z"));
             if (x < 0 || y < 0 || z < 0)
                 return;
-            things.Add(new RoomThing(name, what, x, y, z));
+            things.Add(new RoomThing(name, what, x, y, z, k));
             places.Add([module.Inputs[x].Rest, module.Inputs[y].Rest, module.Inputs[z].Rest]);
         }
         Add("listener", "the microphones", "listener ");
@@ -217,7 +239,7 @@ internal sealed class RoomReading
             if (role is "placed" or "one for each key")
             {
                 var what = $"{Chosen(module, $"object {k} shape")} of {Chosen(module, $"object {k} material")}";
-                Add($"object {k}", role == "placed" ? what : $"{what}, one for each key, middle C's here", $"object {k} ");
+                Add(KitLog.Called(k, names), role == "placed" ? what : $"{what}, one for each key, middle C's here", $"object {k} ", k);
             }
         }
         for (var j = 1; ; j++)
@@ -447,7 +469,7 @@ internal sealed class RoomEditor
 
     private List<string> ThingLines() =>
         _room.Things.Select((thing, i) =>
-            _log.DamageOf(thing.Name) is { } damage
+            (thing.Object > 0 ? _log.DamageOf(thing.Object) : null) is { } damage
                 ? $"{thing.Name}, {thing.What}, {damage}, {_room.FromListener(_room.Places[i])}"
                 : $"{thing.Name}, {thing.What}, {_room.FromListener(_room.Places[i])}").ToList();
 
@@ -545,7 +567,7 @@ internal sealed class RoomEditor
 
     public string ListenHere()
     {
-        if (_room.Things.FirstOrDefault(t => t.Name == "listener") is not { } listener)
+        if (_room.Things.FirstOrDefault(t => t.Object == 0 && t.Name == "listener") is not { } listener)
             return "This kit has no listener.";
         _send(new SetRest(_id, (uint)listener.X, (float)_cursor[0]));
         _send(new SetRest(_id, (uint)listener.Y, (float)_cursor[1]));

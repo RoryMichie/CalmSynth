@@ -360,7 +360,7 @@ public static class CalmSynthProgram
             foreach (var (instance, reading) in readings.Where(r => r.Reading.Reads is "held" or "aims"))
             {
                 var module = instance.View.Patch?.Modules.FirstOrDefault(m => m.Id == reading.Module);
-                if (module is not null && KitLog.Say(reading) is { } said)
+                if (module is not null && KitLog.Say(reading, KitLog.Names(module)) is { } said)
                     _app.Announce($"{module.Name}: {said}");
             }
             readings.RemoveAll(r => r.Instance.View.TakeKitReading(r.Reading));
