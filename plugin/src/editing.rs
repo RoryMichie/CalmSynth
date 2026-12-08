@@ -720,6 +720,21 @@ impl Editing {
         self.revision += 1;
     }
 
+    /// Names the instance after the host's track, where the player has not named it: it has no
+    /// name, or the name it has is `before`, which the track gave it last. Says whether it took
+    /// the name. Like a renaming by hand, it is the instance's own, and a patch as saved before
+    /// it is as saved after.
+    pub fn name_from_track(&mut self, name: &str, before: Option<&str>) -> bool {
+        match self.name.as_deref() {
+            Some(now) if now == name => return true,
+            Some(now) if Some(now) != before => return false,
+            _ => {}
+        }
+        self.name = Some(name.to_string());
+        self.bump_kept();
+        true
+    }
+
     /// Whether the patch has changed since it was last saved, opened, initialized, or loaded.
     pub fn unsaved(&self) -> bool {
         self.saved_revision != self.revision
@@ -1138,6 +1153,22 @@ mod tests {
         let refused = ask(&mut editing, protocol::Command::RenameInstance { name: "  ".into() });
         assert!(refused.error.is_some());
         assert_eq!(editing.patch().patch.name.as_deref(), Some("Bass"));
+    }
+
+    #[test]
+    fn the_hosts_track_names_an_instance_the_player_has_not() {
+        let (mut editing, mut plans) = editing();
+        assert!(editing.name_from_track("Piano", None));
+        assert_eq!(editing.patch().patch.name.as_deref(), Some("Piano"));
+        assert!(!editing.unsaved(), "a name is the instance's, and leaves a saved patch saved");
+        assert!(plans.pop().is_err(), "a name builds no plan");
+        // The track renamed renames it, the name being the track's.
+        assert!(editing.name_from_track("Grand Piano", Some("Piano")));
+        assert_eq!(editing.patch().patch.name.as_deref(), Some("Grand Piano"));
+        // A name the player gave is kept, whatever the track is called after.
+        ask(&mut editing, protocol::Command::RenameInstance { name: "Keys".into() });
+        assert!(!editing.name_from_track("Upright", Some("Grand Piano")));
+        assert_eq!(editing.patch().patch.name.as_deref(), Some("Keys"));
     }
 
     #[test]

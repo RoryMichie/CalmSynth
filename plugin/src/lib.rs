@@ -20,7 +20,7 @@ use std::collections::HashMap;
 use std::ffi::CStr;
 use std::fmt::Write as _;
 use std::io::{Read, Write as _};
-use std::sync::atomic::{AtomicBool, AtomicI32, AtomicPtr, AtomicU32, Ordering};
+use std::sync::atomic::{AtomicBool, AtomicI32, AtomicPtr, AtomicU32, AtomicU64, Ordering};
 use std::sync::{Arc, Mutex};
 
 use calmsynth_engine::{
@@ -38,7 +38,8 @@ use clack_extensions::params::{
     HostParams, ParamDisplayWriter, ParamInfo, ParamInfoFlags, ParamInfoWriter, ParamRescanFlags,
     PluginAudioProcessorParams, PluginMainThreadParams, PluginParams,
 };
-use clack_extensions::state::{PluginState, PluginStateImpl};
+use clack_extensions::state::{HostState, PluginState, PluginStateImpl};
+use clack_extensions::track_info::{HostTrackInfo, PluginTrackInfo, PluginTrackInfoImpl, TrackInfoBuffer};
 use clack_extensions::thread_pool::{HostThreadPool, PluginThreadPool, PluginThreadPoolImpl};
 use clack_plugin::entry::prelude::{
     EntryFactories, EntryLoadError, HostInfo, PluginFactoryImpl, PluginFactoryWrapper, PluginInstance,
@@ -204,6 +205,10 @@ pub struct Instance {
     thread_pool: Option<HostThreadPool>,
     /// The host's side of the latency extension, where it has one.
     host_latency: Option<HostLatency>,
+    /// The host's side of the state extension, by which it is told its saved state is stale.
+    host_state: Option<HostState>,
+    /// The host's side of the track info extension, by which it says what its track is called.
+    host_track_info: Option<HostTrackInfo>,
     /// The host's name and version, as it gives them.
     host: String,
 }
@@ -286,6 +291,7 @@ impl Plugin for CalmSynth {
             .register::<PluginParams>()
             .register::<PluginState>()
             .register::<PluginLatency>()
+            .register::<PluginTrackInfo>()
             .register::<PluginThreadPool>();
     }
 }
@@ -397,11 +403,18 @@ impl CalmSynth {
                 from_host: Mutex::new(None),
                 effect,
                 preview: Default::default(),
+                told_revision: AtomicU64::new(link::NOT_TOLD),
+                state_stale: AtomicBool::new(false),
+                // Asked once to begin with: a host need not say its track has changed.
+                track_changed: AtomicBool::new(true),
+                track_name: Mutex::new(None),
             }),
             macro_of: (0..MACROS).map(|index| (macro_id(index), index)).collect(),
             job: AtomicPtr::new(std::ptr::null_mut()),
             thread_pool: host.get_extension::<HostThreadPool>(),
             host_latency: host.get_extension::<HostLatency>(),
+            host_state: host.get_extension::<HostState>(),
+            host_track_info: host.get_extension::<HostTrackInfo>(),
             host: [host.name(), host.version()]
                 .into_iter()
                 .flatten()
@@ -432,6 +445,14 @@ impl<'a> PluginMainThread<'a, Instance> for MainThread<'a> {
     /// Asked for by the link (link::Shared::tell_host_of_params) where the parameters' names,
     /// hiddenness, or values have changed other than by the host's hand.
     fn on_main_thread(&mut self) {
+        // The patch has changed since the host last saved or loaded it: its saved state is
+        // stale (link::Shared::tell_host_of_patch).
+        if self.instance.link.state_stale.swap(false, Ordering::Relaxed) {
+            if let Some(mut host_state) = self.instance.host_state {
+                host_state.mark_dirty(&self.host);
+            }
+        }
+        self.hear_track();
         let params = &self.instance.link.params;
         let mut flags = ParamRescanFlags::empty();
         if params.info_changed.swap(false, Ordering::Relaxed) {
@@ -447,6 +468,45 @@ impl<'a> PluginMainThread<'a, Instance> for MainThread<'a> {
         log(&format!("the host rescans the parameters: {flags:?}"));
         if let Some(host_params) = self.host.get_extension::<HostParams>() {
             host_params.rescan(&mut self.host, flags);
+        }
+    }
+}
+
+impl MainThread<'_> {
+    /// Takes the name of the host's track for the instance's, where the host has said its track
+    /// changed, or has not yet been asked (Rory, 9 December 2026: a host with a track for every
+    /// instance should not leave each to be named by hand). A name the player gave is kept
+    /// (`Editing::name_from_track`); with no patch yet, the asking waits for one.
+    fn hear_track(&mut self) {
+        let link = &self.instance.link;
+        if !link.track_changed.load(Ordering::Relaxed) {
+            return;
+        }
+        let Some(track_info) = self.instance.host_track_info else {
+            link.track_changed.store(false, Ordering::Relaxed);
+            return;
+        };
+        let mut buffer = TrackInfoBuffer::new();
+        let name = track_info
+            .get(&mut self.host, &mut buffer)
+            .and_then(|info| info.name().map(|name| String::from_utf8_lossy(name).trim().to_string()))
+            .filter(|name| !name.is_empty());
+        let mut editing = link.editing.lock().expect("never poisoned");
+        let Some(editing) = editing.as_mut() else { return };
+        link.track_changed.store(false, Ordering::Relaxed);
+        let Some(name) = name else { return };
+        let mut before = link.track_name.lock().expect("never poisoned");
+        if editing.name_from_track(&name, before.as_deref()) {
+            *before = Some(name);
+        }
+    }
+}
+
+impl PluginTrackInfoImpl for MainThread<'_> {
+    fn changed(&self) {
+        self.instance.link.track_changed.store(true, Ordering::Relaxed);
+        if let Some(host) = &self.instance.link.host {
+            host.request_callback();
         }
     }
 }
@@ -556,6 +616,16 @@ impl<'a> PluginAudioProcessor<'a, Instance, MainThread<'a>> for Processor<'a> {
         // patch the host has just loaded replaces it.
         let before = editing.take();
         let revision = before.as_ref().map_or(0, |before| before.revision + 1);
+        // Activating again counts the revision on without changing the patch: a host that knew
+        // of the patch as it was knows of it still, and one yet to be told of a change is told.
+        if let Some(before) = &before {
+            let _ = shared.told_revision.compare_exchange(
+                before.revision,
+                revision,
+                Ordering::Relaxed,
+                Ordering::Relaxed,
+            );
+        }
         // A patch kept through a change of rate is as unsaved as it was; any other is as saved.
         let saved_revision = before.as_ref().map_or(revision, |before| before.saved_revision + 1);
         let from_host = loaded.and_then(|(saved, slots)| match calmsynth_patchfile::load(&saved) {
@@ -641,6 +711,7 @@ impl<'a> PluginAudioProcessor<'a, Instance, MainThread<'a>> for Processor<'a> {
         });
         drop(editing);
         shared.tell_host_of_params();
+        main_thread.hear_track();
         if main_thread.link.is_none() {
             let shared = Arc::clone(shared);
             if let Some(path) = calmsynth_protocol::socket_path() {
@@ -1183,6 +1254,12 @@ impl PluginStateImpl for MainThread<'_> {
             })
             .unwrap_or_default();
         output.write_all(&save_state(&self.instance.link.saved(), &macros, &slots))?;
+        // What the host has just saved is not stale.
+        let link = &self.instance.link;
+        if let Some(editing) = link.editing.lock().expect("never poisoned").as_ref() {
+            link.told_revision.store(editing.revision, Ordering::Relaxed);
+        }
+        link.state_stale.store(false, Ordering::Relaxed);
         Ok(())
     }
 
@@ -1197,6 +1274,9 @@ impl PluginStateImpl for MainThread<'_> {
             self.instance.set_macro(index, value);
         }
         if let Some(saved) = patch {
+            // The patch the host loads is the one it has: no change to tell it of.
+            self.instance.link.told_revision.store(link::NOT_TOLD, Ordering::Relaxed);
+            self.instance.link.state_stale.store(false, Ordering::Relaxed);
             let mut editing = self.instance.link.editing.lock().expect("never poisoned");
             match editing.as_mut() {
                 // Active: the patch is played at once.

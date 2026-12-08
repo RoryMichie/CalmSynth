@@ -56,7 +56,22 @@ pub struct Shared {
     pub effect: bool,
     /// A file's preview, played beside the patch (crate::preview).
     pub preview: Arc<crate::preview::Preview>,
+    /// The patch's revision as the host was last told of it ([`Shared::tell_host_of_patch`]);
+    /// [`NOT_TOLD`] until the patch is first seen, and again once the host has loaded a state,
+    /// which is no change the host does not know of.
+    pub told_revision: AtomicU64,
+    /// Set where the patch has changed since the host last saved or loaded it, for the main
+    /// thread to tell the host its saved state is stale.
+    pub state_stale: AtomicBool,
+    /// Set where the host says its track has changed, for the main thread to ask its name.
+    pub track_changed: AtomicBool,
+    /// The name the host's track last gave the instance, which a later one replaces; a name the
+    /// player gave is left alone.
+    pub track_name: Mutex<Option<String>>,
 }
+
+/// No revision the host has been told of.
+pub const NOT_TOLD: u64 = u64::MAX;
 
 impl Shared {
     /// Puts what the host set through the audio thread into the patch, and says so if
@@ -109,6 +124,24 @@ impl Shared {
             if let Some(host) = &self.host {
                 crate::log("a macro module came or went: asking for a restart to reorder the parameters");
                 host.request_restart();
+            }
+        }
+    }
+
+    /// Tells the host, by way of its main thread, that the state it saved is stale, where the
+    /// patch has changed since the host was last told (Rory, 9 December 2026: a host that keeps
+    /// the patch with a song must know there is something to save). The first sight of the
+    /// patch, and one the host has just loaded, are not changes.
+    pub fn tell_host_of_patch(&self) {
+        let Some(revision) = self.editing.lock().expect("never poisoned").as_ref().map(|editing| editing.revision)
+        else {
+            return;
+        };
+        let before = self.told_revision.swap(revision, Ordering::Relaxed);
+        if before != revision && before != NOT_TOLD {
+            self.state_stale.store(true, Ordering::Relaxed);
+            if let Some(host) = &self.host {
+                host.request_callback();
             }
         }
     }
@@ -314,6 +347,7 @@ pub fn run(shared: Arc<Shared>, path: std::path::PathBuf) {
             shared.renew_unsound();
             shared.renew_unsound();
             shared.tell_host_of_params();
+            shared.tell_host_of_patch();
         }
     }
 }
@@ -489,6 +523,7 @@ fn converse(shared: &Shared, mut stream: UnixStream) {
     while !shared.stopping.load(Ordering::Relaxed) {
         shared.hear_host();
         shared.tell_host_of_params();
+        shared.tell_host_of_patch();
         // The patch whenever it has changed, by a request or otherwise.
         let outgoing = {
             let mut editing = shared.editing.lock().expect("never poisoned");
@@ -678,6 +713,10 @@ mod tests {
             from_host: Mutex::new(None),
             effect: false,
             preview: Default::default(),
+            told_revision: AtomicU64::new(NOT_TOLD),
+            state_stale: AtomicBool::new(false),
+            track_changed: AtomicBool::new(false),
+            track_name: Mutex::new(None),
         });
         shared.running.setup.lock().unwrap().host = "the test".into();
         let (mut probed, to_send) = rtrb::RingBuffer::new(8);
@@ -708,6 +747,8 @@ mod tests {
             }
         };
         assert_eq!((first.revision, polyphony(&first.patch).as_str()), (0, "16 voices"));
+        // The patch as it first is is no change for the host to save.
+        assert!(!shared.state_stale.load(Ordering::Relaxed));
         let note = first.patch.modules.iter().find(|m| m.kind == "note").unwrap().id;
 
         let ask = |stream: &mut UnixStream, id, command| {
@@ -740,6 +781,8 @@ mod tests {
         let changed = until(&mut stream, &mut frames, |m| matches!(m, FromPlugin::Patch(_)));
         let FromPlugin::Patch(changed) = changed else { unreachable!() };
         assert_eq!((changed.revision, polyphony(&changed.patch).as_str()), (1, "8 voices"));
+        // And the host's saved state is stale, for its main thread to be told.
+        assert!(shared.state_stale.load(Ordering::Relaxed));
         assert!(matches!(plans.pop(), Ok(crate::editing::ToAudio::Plan(_))), "a new plan went to the audio thread");
 
         ask(&mut stream, 2, Command::RemoveModule { module: 999 });
