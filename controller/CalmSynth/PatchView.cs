@@ -365,8 +365,27 @@ internal sealed partial class PatchView(
 
     public void RemoveTree()
     {
+        _leftOn = Cursor?.Key ?? _leftOn;
         _tree?.Remove();
         _tree = null;
+    }
+
+    /// <summary>The line the cursor was on when the tree was last taken
+    /// away, for <see cref="MoveTree"/> to put it back on.</summary>
+    private string? _leftOn;
+
+    /// <summary>Makes the tree anew in another container, with the cursor
+    /// on the line it was on, or was on when the tree was last taken away:
+    /// for a program that has the controller built in, and shows a tree
+    /// now in its window, now in a dialog, now not at all.</summary>
+    public PatchTree MoveTree(IWidgetContainer parent, string name)
+    {
+        RemoveTree();
+        var key = _leftOn;
+        var tree = MakeTree(parent, name);
+        if (key is not null && _nodes.TryGetValue(key, out var kept))
+            tree.SelectNode(kept);
+        return tree;
     }
 
     // ── The wavetable editor ──

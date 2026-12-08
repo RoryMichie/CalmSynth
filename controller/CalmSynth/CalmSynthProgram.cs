@@ -85,6 +85,10 @@ public static class CalmSynthProgram
         /// <summary>The flows opened from it, each a tree of its own beside
         /// it, numbering its requests from its own base.</summary>
         public List<PatchView> Flows { get; } = [];
+        /// <summary>Where its trees are, in a program that has the
+        /// controller built in and shows a tree only where it chooses
+        /// (<see cref="EmbeddedController"/>); null while it shows none.</summary>
+        public IWidgetContainer? Home { get; set; }
         public ulong NextFlowBase { get; set; } = FlowRequests;
         public IEnumerable<PatchView> Views => Flows.Prepend(View);
 
@@ -115,14 +119,19 @@ public static class CalmSynthProgram
     /// patch, named for the instance, so that Tab goes from one instance to
     /// the next. The listener's events are drained on a ticker, never
     /// pushed; the link holds no widget.</summary>
-    private sealed class Instance
+    internal sealed class Instance
     {
         private readonly ProgramContext _context;
         private readonly SruiApp _app;
         private readonly ILink _link;
         private readonly FileDialogs? _files;
         private readonly List<Connected> _instances = [];
-        private readonly Label _status;
+        private readonly Label? _status;
+        /// <summary>Whether the controller is built into another program
+        /// (<see cref="EmbeddedController"/>), which says where each
+        /// instance's tree goes: none is made as an instance arrives.</summary>
+        private readonly bool _embedded;
+        private readonly Func<CalmSynthSettings> _settings;
         private int _unnamed;
         private readonly IClientLink? _clients;
         /// <summary>Clients' requests on their way, by the number they were
@@ -137,7 +146,7 @@ public static class CalmSynthProgram
         /// safety dialog.</summary>
         private readonly SafetyLog _caught = new();
 
-        private CalmSynthSettings Settings => _context.Settings(CalmSynthJsonContext.Default.CalmSynthSettings);
+        private CalmSynthSettings Settings => _settings();
 
         /// <summary>The safety dialog, opened from any tree; a change in it
         /// goes to every instance at once.</summary>
@@ -170,18 +179,22 @@ public static class CalmSynthProgram
 
         public Instance(
             ProgramContext context, ILink link, FileIndexService? index, IClientLink? clients,
-            Func<string, Srui.Audio.DecodedAudio> decode)
+            Func<string, Srui.Audio.DecodedAudio> decode, bool embedded = false,
+            Func<CalmSynthSettings>? settings = null)
         {
             _decode = decode;
             _context = context;
             _app = context.App;
+            _embedded = embedded;
+            _settings = settings ?? (() => context.Settings(CalmSynthJsonContext.Default.CalmSynthSettings));
             Settings.MigrateCommandLine();
             _link = link;
             _clients = clients;
             if (clients is not null)
                 context.Hosted.Closed += clients.Dispose;
             _files = index is null ? null : new FileDialogs(_app, index, context.Shell.Bindings);
-            _status = new Label(_app, "No instances connected");
+            if (!embedded)
+                _status = new Label(_app, "No instances connected");
             _app.StartTicker(20).Tick += Drain;
             context.Hosted.Closed += _link.Dispose;
         }
@@ -216,8 +229,7 @@ public static class CalmSynthProgram
                         var connection = arrived.Connection;
                         var view = new PatchView(
                             _app, message => _link.Send(connection, message), arrived.Hello.Catalogue,
-                            _files, _context.Shell.Bindings,
-                            _context.Settings(CalmSynthJsonContext.Default.CalmSynthSettings), _decode);
+                            _files, _context.Shell.Bindings, Settings, _decode);
                         view.InstanceName = arrived.Hello.Instance;
                         view.Tags = arrived.Hello.Tags;
                         view.OpenSafety = OpenSafety;
@@ -227,9 +239,13 @@ public static class CalmSynthProgram
                         var connected = new Connected(connection, arrived.Hello.Instance, name, view);
                         _instances.Add(connected);
                         view.OpenFlow = flow => OpenFlow(connected, flow, arrived.Hello.Catalogue);
-                        view.MakeTree(_app, name);
-                        _status.Hidden = true;
-                        _status.Name = "No instances connected";
+                        if (!_embedded)
+                            view.MakeTree(_app, name);
+                        if (_status is not null)
+                        {
+                            _status.Hidden = true;
+                            _status.Name = "No instances connected";
+                        }
                         break;
                     case LinkEvent.Patched patched when Find(patched.Connection) is { } instance:
                         instance.Latest = patched.Patch;
@@ -268,14 +284,19 @@ public static class CalmSynthProgram
                         foreach (var flow in gone.Flows)
                             flow.RemoveTree();
                         gone.View.RemoveTree();
-                        _status.Hidden = _instances.Count > 0;
+                        if (_status is not null)
+                            _status.Hidden = _instances.Count > 0;
                         break;
                     // Shown and not announced: a plugin tries again every second.
                     case LinkEvent.Refused refused:
-                        _status.Name = $"A plugin was refused: {refused.Error}";
+                        Trouble = $"A plugin was refused: {refused.Error}";
+                        if (_status is not null)
+                            _status.Name = Trouble;
                         break;
                     case LinkEvent.Failed failed:
-                        _status.Name = $"Could not listen: {failed.Error}";
+                        Trouble = $"Could not listen: {failed.Error}";
+                        if (_status is not null)
+                            _status.Name = Trouble;
                         break;
                 }
             }
@@ -417,8 +438,7 @@ public static class CalmSynthProgram
             }
             var view = new PatchView(
                 _app, message => _link.Send(instance.Connection, message), catalogue,
-                _files, _context.Shell.Bindings,
-                _context.Settings(CalmSynthJsonContext.Default.CalmSynthSettings), _decode)
+                _files, _context.Shell.Bindings, Settings, _decode)
             {
                 InFlow = flow,
                 RequestBase = instance.NextFlowBase,
@@ -438,7 +458,7 @@ public static class CalmSynthProgram
                 instance.Flows.Remove(view);
             };
             instance.Flows.Add(view);
-            var tree = view.MakeTree(_app, instance.Name);
+            var tree = view.MakeTree(instance.Home ?? _app, instance.Name);
             if (instance.Latest is { } latest)
                 view.Apply(latest.Patch, latest.Unsaved, latest.Revision);
             tree.Focus();
@@ -446,6 +466,43 @@ public static class CalmSynthProgram
 
         private Connected? Find(int connection) =>
             _instances.FirstOrDefault(instance => instance.Connection == connection);
+
+        // ── Built into another program ──
+
+        /// <summary>The last thing that went wrong with listening or with
+        /// a plugin connecting, which the label says in the controller's
+        /// own window.</summary>
+        internal string? Trouble { get; private set; }
+
+        /// <summary>Whether an instance of that name, as its hello gave
+        /// it, is connected.</summary>
+        internal bool Has(string instance) => _instances.Any(i => i.Instance == instance);
+
+        /// <summary>Puts an instance's tree, and after it the trees of the
+        /// flows opened from it, in a container, taking them from wherever
+        /// they were; each keeps its place in its patch. The tree, or null
+        /// where no such instance is connected.</summary>
+        internal PatchTree? Show(string instance, IWidgetContainer parent, string name)
+        {
+            if (_instances.FirstOrDefault(i => i.Instance == instance) is not { } found)
+                return null;
+            found.Home = parent;
+            var tree = found.View.MoveTree(parent, name);
+            foreach (var flow in found.Flows)
+                flow.MoveTree(parent, name);
+            return tree;
+        }
+
+        /// <summary>Takes an instance's trees away; the instance stays
+        /// connected, and its patch is kept.</summary>
+        internal void Hide(string instance)
+        {
+            if (_instances.FirstOrDefault(i => i.Instance == instance) is not { } found)
+                return;
+            found.Home = null;
+            foreach (var view in found.Views)
+                view.RemoveTree();
+        }
     }
 }
 

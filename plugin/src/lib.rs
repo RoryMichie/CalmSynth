@@ -523,10 +523,34 @@ impl Drop for MainThread<'_> {
 
 /// A name for this instance that no other running at the same time will have.
 fn instance_name() -> String {
+    // A host with a controller of its own names each instance, to know which is which
+    // (CONTROLLER_INSTANCE).
+    if let Some(named) = std::env::var(CONTROLLER_INSTANCE).ok().filter(|name| !name.trim().is_empty()) {
+        return named;
+    }
     let nanos =
         std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map_or(0, |since| since.as_nanos() as u64);
     let place = &nanos as *const u64 as u64;
     format!("{:016x}", nanos ^ place.rotate_left(32))
+}
+
+/// The environment variable by which a host with a controller of its own built in, as Music
+/// Editor has (Rory, 9 December 2026), says which socket its instances are to connect to, in
+/// place of the controller's (`protocol::socket_path`). Read as an instance is first activated,
+/// so a host sets it, makes and activates the instance, and may then set it otherwise.
+const CONTROLLER_SOCKET: &str = "CALMSYNTH_CONTROLLER";
+
+/// The environment variable by which such a host names the instance it is about to make, as its
+/// hello will name it; read as the instance is made.
+const CONTROLLER_INSTANCE: &str = "CALMSYNTH_INSTANCE";
+
+/// Where this instance's controller listens: the host's own where it names one, else the
+/// controller's.
+fn controller_socket() -> Option<std::path::PathBuf> {
+    std::env::var_os(CONTROLLER_SOCKET)
+        .filter(|path| !path.is_empty())
+        .map(std::path::PathBuf::from)
+        .or_else(calmsynth_protocol::socket_path)
 }
 
 /// The plugin on the audio thread.
@@ -714,7 +738,7 @@ impl<'a> PluginAudioProcessor<'a, Instance, MainThread<'a>> for Processor<'a> {
         main_thread.hear_track();
         if main_thread.link.is_none() {
             let shared = Arc::clone(shared);
-            if let Some(path) = calmsynth_protocol::socket_path() {
+            if let Some(path) = controller_socket() {
                 main_thread.link = std::thread::Builder::new()
                     .name("CalmSynth link".into())
                     .spawn(move || link::run(shared, path))

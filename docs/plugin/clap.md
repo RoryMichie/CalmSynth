@@ -157,6 +157,8 @@ applied to each CLAP note-on and each MIDI note-on. A note pressed stays pressed
 
 plugin/src/link.rs. A thread that connects to the controller's socket (`%LOCALAPPDATA%\CalmSynth\controller.sock`) with uds_windows, and tries again once a second while it cannot (also when a controller of another protocol refuses it at once). While connected it sends the hello (protocol, synth, version, instance name, the instance's name, and the catalogue of kinds), then the patch whenever its revision changes, `rests` when the host moved rests, probe readings, and `info` once a second; and it carries each request to the editing side and its reply back. It takes the editing lock only for as long as a request takes, and looks at the socket every 100 ms. Readings made while no controller listens are dropped.
 
+A host with a controller of its own built in, as Music Editor has (Rory, 9 December 2026), says where its instances are to connect by the environment variable `CALMSYNTH_CONTROLLER`, the path of a socket, read as an instance is first activated; and what each is to call itself in its hello by `CALMSYNTH_INSTANCE`, read as the instance is made, so the host knows which tree is which track's. Such a host sets both, makes and activates the instance, and sets them again for the next. Without them an instance connects to the controller's socket under a name of its own making, as it always has. docs/controller/embedded.md has the controller's side.
+
 Two kinds of request are made with the lock let go, so that the host's main thread never waits on them:
 
 * a table edit that plays the patch or reads a file (`calmsynth_editing::is_slow`: resample, slice, load): the table is made from a copy of the patch, then only the table is put in, whatever else changed meanwhile;
