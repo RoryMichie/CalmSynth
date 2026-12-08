@@ -496,8 +496,13 @@ impl MainThread<'_> {
         link.track_changed.store(false, Ordering::Relaxed);
         let Some(name) = name else { return };
         let mut before = link.track_name.lock().expect("never poisoned");
+        let revision = editing.revision;
         if editing.name_from_track(&name, before.as_deref()) {
             *before = Some(name);
+            // The host named it: that is no change the host needs telling of, so a host that
+            // knew the patch as it was knows it still.
+            let _ =
+                link.told_revision.compare_exchange(revision, editing.revision, Ordering::Relaxed, Ordering::Relaxed);
         }
     }
 }

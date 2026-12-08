@@ -196,7 +196,7 @@ A block that is silent (peak under 1e-6) after two seconds of silent output (`QU
 
 ### 10.1. The name the host's track gives
 
-Where the host has CLAP's track info extension, the instance takes the name of its track for its own (Rory, 9 December 2026), so that a host with a track for every instance, such as CalmDAW, does not leave each to be named by hand in the controller. It asks once when first activated, and again whenever the host says its track has changed (`MainThread::hear_track`). A name the player gave with Rename is kept: the track names an instance only while it has no name, or has the name the track last gave it (`Editing::name_from_track`). Like a renaming by hand it moves the revision without making a saved patch unsaved, and the controller hears it with the patch.
+Where the host has CLAP's track info extension, the instance takes the name of its track for its own (Rory, 9 December 2026), so that a host with a track for every instance, such as CalmDAW, does not leave each to be named by hand in the controller. It asks once when first activated, and again whenever the host says its track has changed (`MainThread::hear_track`). A name the player gave with Rename is kept: the track names an instance only while it has no name, or has the name the track last gave it (`Editing::name_from_track`). Like a renaming by hand it moves the revision without making a saved patch unsaved, and the controller hears it with the patch. Being the host's own doing, it does not make the host's saved state stale (section 11).
 
 ## 11. State
 

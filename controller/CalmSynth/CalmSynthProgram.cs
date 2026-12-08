@@ -442,6 +442,7 @@ public static class CalmSynthProgram
             {
                 InFlow = flow,
                 RequestBase = instance.NextFlowBase,
+                TreeName = instance.View.TreeName,
             };
             instance.NextFlowBase += FlowRequests;
             view.InstanceName = instance.Instance;
@@ -487,6 +488,9 @@ public static class CalmSynthProgram
             if (_instances.FirstOrDefault(i => i.Instance == instance) is not { } found)
                 return null;
             found.Home = parent;
+            // Named as the program names it, whatever its patch is called.
+            foreach (var view in found.Views)
+                view.TreeName = name;
             var tree = found.View.MoveTree(parent, name);
             foreach (var flow in found.Flows)
                 flow.MoveTree(parent, name);

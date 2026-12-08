@@ -14,7 +14,7 @@ The copy is loaded in the program's own load context, apart from the controller 
 
 ## 2. Where the trees are
 
-The controller proper makes a tree for an instance as it arrives. Built in (`Instance`'s `embedded`), an instance arrives with none, and the program says where each goes: `Show(name, container, treeName)` makes the instance's tree in a container, the window or a dialog, taking it from wherever it was, and after it the trees of the flows opened from it; `Hide(name)` takes them away and leaves the instance connected. A tree keeps the line its cursor was on through both (`PatchView.MoveTree`, `_leftOn`). A flow opened from a tree opens beside it, in the same container.
+The controller proper makes a tree for an instance as it arrives. Built in (`Instance`'s `embedded`), an instance arrives with none, and the program says where each goes: `Show(name, container, treeName)` makes the instance's tree in a container, the window or a dialog, taking it from wherever it was, and after it the trees of the flows opened from it; `Hide(name)` takes them away and leaves the instance connected. A tree keeps the line its cursor was on through both (`PatchView.MoveTree`, `_leftOn`). The name given to `Show` is the tree's name whatever its patch is called (`PatchView.TreeName`), where the controller proper names a tree for its patch: Music Editor's are "Instrument" and "Effect". A flow opened from a tree opens beside it, in the same container.
 
 A tree's commands are the tree's own (`PatchTree.Commands`), so they answer only while a tree is where the player is, ahead of any of the program's on the same keys.
 

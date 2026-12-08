@@ -142,10 +142,16 @@ internal sealed partial class PatchView(
     /// <summary>The tree over this patch, named for its instance: by the
     /// patch where the player has named it, and <paramref name="name"/>
     /// until then.</summary>
+    /// <summary>What the tree is called whatever its patch is: for a
+    /// program that has the controller built in and names each tree for
+    /// what it is there, "Instrument" or "Effect", and not for its patch.
+    /// Null, as in the controller itself, names it for the patch.</summary>
+    public string? TreeName { get; set; }
+
     public PatchTree MakeTree(IWidgetContainer parent, string name)
     {
         _unnamed = name;
-        _tree = new PatchTree(parent, _patch?.Name ?? name, this, bindings);
+        _tree = new PatchTree(parent, TreeName ?? _patch?.Name ?? name, this, bindings);
         // On the note, the first module, and not the velocity add above it.
         if (_roots.Count > FirstLanding)
             _tree.SelectNode(_roots[FirstLanding]);
@@ -582,10 +588,10 @@ internal sealed partial class PatchView(
                 FlowGone?.Invoke();
                 return;
             }
-            if (_tree is { } flowTree && $"{flow.Name} in {patch.Name ?? _unnamed}" is var flowName && flowTree.Name != flowName)
+            if (_tree is { } flowTree && $"{flow.Name} in {TreeName ?? patch.Name ?? _unnamed}" is var flowName && flowTree.Name != flowName)
                 flowTree.Name = flowName;
         }
-        else if (_tree is { } tree && (patch.Name ?? _unnamed) is var name && tree.Name != name)
+        else if (_tree is { } tree && (TreeName ?? patch.Name ?? _unnamed) is var name && tree.Name != name)
             tree.Name = name;
         // A mute or a solo is said as what it did, not as the line it changed.
         string? silencing = null;
