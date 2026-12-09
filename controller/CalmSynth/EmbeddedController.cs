@@ -111,6 +111,16 @@ public sealed class EmbeddedController
     /// <summary>Takes the instance's tree away; it stays connected.</summary>
     public void Hide(string instance) => _instance.Hide(instance);
 
+    /// <summary>The name of the host's parameter the cursor of the
+    /// instance's tree is on, as the plugin names it to its host,
+    /// "ladder1 cutoff"; null on a line that is not one a host can set.
+    /// A program finds the parameter among the plugin's by this name,
+    /// to automate what the player is on.</summary>
+    public string? Parameter(string instance) => _instance.Parameter(instance);
+
+    /// <summary>Whether the player is in one of the instance's trees.</summary>
+    public bool Focused(string instance) => _instance.Focused(instance);
+
     /// <summary>What last went wrong with listening, if anything.</summary>
     public string? Trouble => _instance.Trouble;
 }
