@@ -39,8 +39,33 @@ internal static class Samples
     /// its smpl chunk, as the plugin's own reader takes them.</summary>
     public static SupplySample Supply(uint module, string path, DecodedAudio audio, string? folder, bool fresh)
     {
-        var channels = Math.Min(audio.Channels, 2);
         var frames = audio.Frames;
+        var (channels, data) = Data(audio, frames);
+        var (root, looped) = fresh ? Smpl(path, frames) : (null, null);
+        return new SupplySample(
+            module, Path.GetFileName(path), Path.GetFullPath(path), Relative(path, folder), fresh,
+            audio.SampleRate, channels, data, root, looped);
+    }
+
+    /// <summary>How much of a file a preview plays, in seconds: a
+    /// one-shot whole and a loop for long enough to know it, without a
+    /// long recording being sent whole at every move of the cursor.</summary>
+    public const int MostPreviewed = 20;
+
+    /// <summary>A decoded file's start as a preview carries it: its rate,
+    /// its channels, and their audio.</summary>
+    public static (double Rate, uint Channels, string Data) Preview(DecodedAudio audio)
+    {
+        var (channels, data) = Data(audio, (int)Math.Min(audio.Frames, (long)audio.SampleRate * MostPreviewed));
+        return (audio.SampleRate, channels, data);
+    }
+
+    /// <summary>The first frames of a decoded file's first two channels,
+    /// the channels in turn, each its frames as little-endian floats, in
+    /// base64.</summary>
+    private static (uint Channels, string Data) Data(DecodedAudio audio, int frames)
+    {
+        var channels = Math.Min(audio.Channels, 2);
         var bytes = new byte[channels * frames * sizeof(float)];
         var span = System.Runtime.InteropServices.MemoryMarshal.Cast<byte, float>(bytes.AsSpan());
         for (var c = 0; c < channels; c++)
@@ -48,10 +73,7 @@ internal static class Samples
                 span[c * frames + f] = audio.Samples[f * audio.Channels + c];
         if (!BitConverter.IsLittleEndian)
             throw new PlatformNotSupportedException("samples are sent little-endian");
-        var (root, looped) = fresh ? Smpl(path, frames) : (null, null);
-        return new SupplySample(
-            module, Path.GetFileName(path), Path.GetFullPath(path), Relative(path, folder), fresh,
-            audio.SampleRate, (uint)channels, Convert.ToBase64String(bytes), root, looped);
+        return ((uint)channels, Convert.ToBase64String(bytes));
     }
 
     /// <summary>A WAV's root key and first loop, from its smpl chunk: the

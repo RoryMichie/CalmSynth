@@ -151,6 +151,13 @@ The dialog's Find, Ctrl+F, previews the file under its own cursor while it is op
 
 The file dialog of From a patch, in every insert's dialog and Replace's, previews the same way, with the same keys and settings (Rory, 3 December 2026: "autopreview doesn't work in control+f, which I think it should"; `PickPatch`). A flow file is not previewed: the plugin's `preview` plays patches, presets, and sysex.
 
+**A sample's preview** (Rory, 10 December 2026: "when previewing samples (like in a sampler), we should have a similar preview feature"; `FilePreview` with `samples`). The file dialog a sample is chosen in, Enter on a sampler's sample, previews the audio file under its cursor, a .wav, .flac, .mp3, .ogg, or .opus, and so do the wavetable editor's two that choose a recording, Cut a recording into frames and Import audio (docs/controller/wavetable-editor.md).
+
+* What is heard is the file itself, once, at its own pitch, so there is no octave: Ctrl+Up and Ctrl+Down are the only keys, with the same levels and the same setting (`PreviewLevel`) as a patch's preview. Ctrl+Left and Ctrl+Right stay the dialog's own.
+* The plugin reads only WAV, so the controller decodes the file, on another thread, and sends its audio (`preview_sample`, as `supply_sample` carries a sample). One file decodes at a time: where the cursor has moved on by the time it is done, the file it is on now is decoded next, and those passed over never are. What was sounding stops as the cursor leaves it (`stop_preview`), not when the next file has decoded.
+* The first 20 seconds of a file are sent (`Samples.MostPreviewed`): a one-shot whole, and a loop for long enough to know it, without a long recording crossing the socket at every move of the cursor.
+* A file that cannot be decoded is silence, and nothing is said. The dialog's Find previews as the pane does.
+
 **Initialize, Ctrl+N**: the init patch replaces the instance's as Open patch's file does (`initialize`), keeping the instance's name and velocity add; with no init patch set, the default wavetable sine. Where the patch is unsaved (the patch message's `unsaved`), it asks first, "Initialize? Unsaved changes are lost.", Yes and No, as nothing undoes it. Where the init patch cannot be read, the sine is loaded and "Error while loading init patch; using default wavetable sine instead." is said.
 
 **Set as init patch** and **Reset init patch**, in the palette's Patch category, unbound as they are seldom wanted and one pressed by mistake loses the init patch: the patch as it stands becomes the one new instances start with and Initialize loads, "Set as init patch." said; or the init patch is forgotten, "Init patch reset to the default wavetable sine." said (docs/plugin/clap.md, section 1.1).

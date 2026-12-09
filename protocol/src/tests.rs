@@ -964,6 +964,10 @@ fn requests() {
         "request-preview",
         request(12, Command::Preview { path: r"C:\Presets\Wobble.fxp".into(), voice: 1, key: 48, gain: 0.5 }),
     );
+    check(
+        "request-preview-sample",
+        request(12, Command::PreviewSample { rate: 44_100.0, channels: 1, data: "AACAPwAAAL8=".into(), gain: 0.5 }),
+    );
     check("request-set-preview-gain", request(13, Command::SetPreviewGain { gain: 0.25 }));
     check("request-stop-preview", request(14, Command::StopPreview));
     check("request-set-combines", request(10, Command::SetCombines { connection: 0, combines: Combines::Multiplies }));

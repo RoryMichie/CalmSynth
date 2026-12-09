@@ -273,6 +273,8 @@ The preview also works in the dialog's search. Press Ctrl+F, type part of a name
 
 The file dialog of From a patch (section 2.3.1) previews patches in the same way, with the same keys.
 
+The dialog where you choose a sample has the preview too. Press Enter on a sampler's sample, and each audio file plays as you move onto it, once, at its own pitch. Ctrl+Up and Ctrl+Down set the level, and it is the same level setting as for patches, so it also starts switched off. There are no octave keys, because the file is played as it is. Of a long file you hear the first 20 seconds. The wavetable editor's dialogs for choosing a recording work the same way.
+
 When you open a patch, the instance keeps its own name and its velocity add. If the patch was saved by an older version of CalmSynth, it is updated as it opens.
 
 Once a patch is open, Ctrl+Right bracket opens the next patch in the same folder, and Ctrl+Left bracket opens the previous one. At the end of the folder, they wrap around to the start. Only the patch's name is spoken, so you can hold the key down to skim through a folder quickly. After an import, these keys step through Serum presets or DX7 voices instead (section 11.3).

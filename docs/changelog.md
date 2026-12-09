@@ -4,6 +4,7 @@ What each release brought, for the players who test it. A release's heading is i
 
 ## 1. Since Alpha1
 
+* **Samples are previewed** in the dialog where you choose one, as patches are in Open patch: each audio file plays as you move onto it, through the instance's track. Ctrl+Up and Ctrl+Down set the level, which starts at off and is shared with the patch preview. The wavetable editor's dialogs for choosing a recording do the same.
 * **The plugin tells its host when the patch has changed.** After you change a patch in the controller, the host knows its project has something to save: REAPER marks the project as changed.
 * **An instance takes its track's name.** Where the host says what its track is called, a new instance is named after it, and renamed when the track is. An instance you have named yourself keeps its name.
 * **The mid side processor:** its process setting has a third choice, both. Every module it applies to is copied: the original works on the mid, the copy on the side, and the two are added together. In this mode it has an output, side, which is 0 for the mid and 1 for the side. Connect it to a parameter of one of the modules, and the modulation's minimum is what the mid gets and its maximum what the side gets.

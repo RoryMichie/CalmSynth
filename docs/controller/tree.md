@@ -198,7 +198,7 @@ Swapping, released: a module on a module, `swap_modules`; a connection on a conn
 * a choice: a list; the host input's port each with what arrived on it in the last second, "main, peak -12 dB", "sidechain 1, silent", and channels 1 and 2 with a warning that REAPER plays them dry through the instrument too (docs/engine/host-input.md, sections 1 and 5); a key: a box taking "C 4", "C sharp 4", "D flat 4", or a MIDI number (middle C is C 4, key 60; a sharp is spoken as a word, as "C#4" is read unevenly by screen readers);
 * a switch, or a voicing: changed at once with no dialog, heard changing where the player is (voicing goes per voice, all voices, follows its inputs, and round);
 * a formula: a box with its snippets beside it (docs/controller/dialogs.md, section 8); one the plugin refuses is said in the plugin's words;
-* a table: Lightspeed's file dialog in the wavetable folder last used; a sample: the file dialog in the folder a sample was last opened from, then, the first time in a session with no sample folder set, an offer to use that folder ("Use <folder>" or "Not now"; Escape is Not now);
+* a table: Lightspeed's file dialog in the wavetable folder last used; a sample: the file dialog in the folder a sample was last opened from, which previews the file under its cursor (docs/controller/dialogs.md, section 7, A sample's preview), then, the first time in a session with no sample folder set, an offer to use that folder ("Use <folder>" or "Not now"; Escape is Not now);
 * the velocity add: a whole number from -127 to 127, "A whole number from -127 to 127." otherwise;
 * a macro's value: a number in its range, "From 0 to 1." or "From -1 to 1." otherwise, sent with `set_macro` and so to the host;
 

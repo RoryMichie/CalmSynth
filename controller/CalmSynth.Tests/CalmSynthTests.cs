@@ -4609,6 +4609,70 @@ public sealed class SampleTests
         ui.Expect("Drums tree view sample kick.wav");
     }
 
+    /// <summary>A sample's file dialog plays the audio file under the
+    /// cursor once the preview is turned up from off, decoded here and its
+    /// audio sent, each file in place of the last, with no octave to move;
+    /// it stops as the dialog goes (Rory, 10 December 2026).</summary>
+    [Fact]
+    public void ASamplesDialogPreviewsTheFileUnderTheCursor()
+    {
+        using var sandbox = new IndexSandbox();
+        sandbox.File("notes.txt", "x");
+        sandbox.File("snare.flac", "x");
+        // Stereo for the kick, left 1 and 2, right -1 and -2; one channel for the snare.
+        var (ui, link) = OnTheSample(sandbox, path => path.EndsWith("kick.wav", StringComparison.Ordinal)
+            ? new Srui.Audio.DecodedAudio([1, -1, 2, -2], 2, 44_100)
+            : new Srui.Audio.DecodedAudio([0.5f], 1, 48_000));
+        using var _ui = ui;
+        PreviewSample Played(int count)
+        {
+            ui.Until(() => link.Sent.Count(m => m is Request { Command: PreviewSample }) == count, $"preview {count} sent");
+            return (PreviewSample)link.Sent.OfType<Request>().Last(r => r.Command is PreviewSample).Command;
+        }
+        float[] Floats(PreviewSample played)
+        {
+            var bytes = Convert.FromBase64String(played.Data);
+            var floats = new float[bytes.Length / 4];
+            Buffer.BlockCopy(bytes, 0, floats, 0, bytes.Length);
+            return floats;
+        }
+        ui.Press("enter");
+        // Off at first: on the kick, and nothing is asked.
+        ui.Wait(50);
+        Assert.Empty(link.Sent);
+        ui.Press("ctrl+up");
+        ui.Expect("Preview -24 dB");
+        var kick = Played(1);
+        Assert.Equal((44_100.0, 2u, 0.0631f), (kick.Rate, kick.Channels, kick.Gain));
+        Assert.Equal([1f, 2f, -1f, -2f], Floats(kick));
+        ui.Press("ctrl+up");
+        ui.Expect("Preview -12 dB");
+        Assert.Equal(new SetPreviewGain(0.2512f), link.Sent.OfType<Request>().Last().Command);
+        // A file that is no sample is not played, and what was sounding stops.
+        ui.Press("down");
+        Assert.Equal(new StopPreview(), link.Sent.OfType<Request>().Last().Command);
+        ui.Press("down");
+        var snare = Played(2);
+        Assert.Equal((48_000.0, 1u, 0.2512f), (snare.Rate, snare.Channels, snare.Gain));
+        Assert.Equal([0.5f], Floats(snare));
+        // No octave: Ctrl+Right is the dialog's own, and asks nothing.
+        var sent = link.Sent.Count;
+        ui.Press("ctrl+right");
+        Assert.Equal(sent, link.Sent.Count);
+        ui.Press("escape");
+        Assert.Equal(new StopPreview(), link.Sent.OfType<Request>().Last().Command);
+    }
+
+    /// <summary>Only so much of a long recording is sent to be previewed.</summary>
+    [Fact]
+    public void APreviewCarriesTheStartOfALongFile()
+    {
+        var audio = new Srui.Audio.DecodedAudio(new float[1000 * (Samples.MostPreviewed + 5)], 1, 1000);
+        var (rate, channels, data) = Samples.Preview(audio);
+        Assert.Equal((1000.0, 1u), (rate, channels));
+        Assert.Equal(1000 * Samples.MostPreviewed * sizeof(float), Convert.FromBase64String(data).Length);
+    }
+
     /// <summary>Ctrl+Down and Ctrl+Up on a sample step on and back through its
     /// folder's audio files, by name as a reader counts and round: the name is said
     /// at once, the file decoded and sent as newly chosen, and its line not

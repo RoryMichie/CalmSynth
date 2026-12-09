@@ -918,7 +918,10 @@ fn edit_waiting(
         }
         Command::SavePatch { .. } => Err("the patch is saved elsewhere".into()),
         Command::Render { .. } => Err("the patch is rendered elsewhere".into()),
-        Command::Preview { .. } | Command::SetPreviewGain { .. } | Command::StopPreview => {
+        Command::Preview { .. }
+        | Command::PreviewSample { .. }
+        | Command::SetPreviewGain { .. }
+        | Command::StopPreview => {
             Err("a file is previewed on an instance, not a patch".into())
         }
         Command::Play { .. } | Command::StopNotes => Err("keys are played on an instance, not a patch".into()),

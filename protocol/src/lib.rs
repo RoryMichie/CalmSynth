@@ -9,7 +9,7 @@
 use serde::{Deserialize, Serialize};
 
 /// The protocol's version. A controller and a plugin that differ in it say so and go no further.
-pub const PROTOCOL: u32 = 66;
+pub const PROTOCOL: u32 = 67;
 
 /// How a resampled table is brought to full scale.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
@@ -1317,6 +1317,19 @@ pub enum Command {
         #[serde(default = "first_voice")]
         voice: u32,
         key: u8,
+        gain: f32,
+    },
+    /// Plays a sample for the player to hear before it is chosen, through this instance's output
+    /// beside its own sound, as [`Command::Preview`] plays a patch: the audio decoded by the
+    /// controller, as [`Command::SupplySample`] carries it, `data` the channels in turn, each
+    /// its frames as 32-bit floats, little-endian, in base64. It is played once at its own
+    /// pitch, brought to the instance's rate away from the audio thread, times `gain`, in place
+    /// of any preview being made or heard. Audio that is not whole is heard as nothing, and
+    /// nothing is refused. Since version 67.
+    PreviewSample {
+        rate: f64,
+        channels: u32,
+        data: String,
         gain: f32,
     },
     /// How loud the preview being heard is, and those after it until one says otherwise.

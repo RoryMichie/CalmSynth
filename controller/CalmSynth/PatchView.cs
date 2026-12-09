@@ -472,7 +472,8 @@ internal sealed partial class PatchView(
             command => send(new Request(++_requests, command)) ? _requests : null,
             () => _patch?.Modules.FirstOrDefault(m => m.Id == module),
             module, table, files, bindings, settings, _tableMemory,
-            () => _patch?.Modules ?? []);
+            () => _patch?.Modules ?? [],
+            () => new FilePreview(this, samples: true));
         _editor.Closed += () => _editor = null;
     }
 
@@ -2530,15 +2531,18 @@ internal sealed partial class PatchView(
                     app.Announce("Files cannot be browsed here.");
                     return;
                 }
+                // Previewed as Open patch's files are (Rory, 10 December 2026).
+                var heard = new FilePreview(this, samples: true);
                 files.PushOpenFile(Folder(settings.SampleOpenFolder), path =>
                 {
+                    heard.Stop();
                     if (path is null)
                         return;
                     settings.SampleOpenFolder = Path.GetDirectoryName(path);
                     // A missing sample found by hand keeps its settings; any other is
                     // newly chosen, and plays whole from what its file says.
                     AfterClosing(() => OfferSampleFolder(path, () => Decode(module.Id, path, fresh: !sample.Missing, asked: true)));
-                });
+                }, configure: heard.Follow);
                 break;
         }
     }
@@ -4175,6 +4179,8 @@ internal sealed partial class PatchView(
 
     private void Say(string words) => app.Announce(words);
 
+    private Srui.Audio.DecodedAudio DecodeFile(string path) => decode(path);
+
     /// <summary>The names of how loud a preview is, and what each multiplies
     /// it by: off, where a new player's starts, to as loud as the patch is.</summary>
     internal static readonly (string Name, float Gain)[] PreviewLevels =
@@ -4190,9 +4196,21 @@ internal sealed partial class PatchView(
     /// louder and quieter, down to off, which is where it starts;
     /// Ctrl+Left and Ctrl+Right move the C an octave down and up. Both are
     /// kept in the settings. The requests go around <see cref="Send"/>, as
-    /// nothing lands and a synth gone is not news in a file dialog.</summary>
-    private sealed class FilePreview(PatchView view)
+    /// nothing lands and a synth gone is not news in a file dialog.
+    ///
+    /// <para>For <paramref name="samples"/>, the dialogs a sample is chosen
+    /// in, the file under the cursor is itself what is heard (Rory, 10
+    /// December 2026): any audio file a sampler takes, decoded here on
+    /// another thread and its first <see cref="Samples.MostPreviewed"/>
+    /// seconds sent (<see cref="PreviewSample"/>), played once at its own
+    /// pitch, so there is no octave and only Ctrl+Up and Ctrl+Down. One
+    /// file decodes at a time; a cursor that has moved on by then has the
+    /// file it is on decoded next, and those between never are. The level
+    /// is the one setting for both.</para></summary>
+    internal sealed class FilePreview(PatchView view, bool samples = false)
     {
+        /// <summary>Whether a sample is decoding, and nothing else may.</summary>
+        private bool _decoding;
         private DirectoryPane? _pane;
         private string? _heard;
         /// <summary>The file under the cursor in the dialog's Find, Ctrl+F,
@@ -4237,8 +4255,11 @@ internal sealed partial class PatchView(
             }
             Add("Preview louder", Key.Up, () => Louder(1));
             Add("Preview quieter", Key.Down, () => Louder(-1));
-            Add("Preview octave up", Key.Right, () => Higher(1));
-            Add("Preview octave down", Key.Left, () => Higher(-1));
+            if (!samples)
+            {
+                Add("Preview octave up", Key.Right, () => Higher(1));
+                Add("Preview octave down", Key.Left, () => Higher(-1));
+            }
             Hear();
         }
 
@@ -4252,9 +4273,10 @@ internal sealed partial class PatchView(
                 { SelectedItem: { IsDirectory: false } entry } => _pane.FullPathOf(entry),
                 _ => null,
             };
-            return Level > 0 && path is not null && Path.GetExtension(path).ToLowerInvariant() is Extension or ".fxp" or ".syx"
-                ? path
-                : null;
+            if (Level == 0 || path is null)
+                return null;
+            var extension = Path.GetExtension(path).ToLowerInvariant();
+            return (samples ? AudioExtensions.Contains(extension) : extension is Extension or ".fxp" or ".syx") ? path : null;
         }
 
         private void Hear(bool again = false)
@@ -4267,8 +4289,49 @@ internal sealed partial class PatchView(
                 Stop();
                 return;
             }
+            var sounding = _heard is not null;
             _heard = path;
-            Ask(new Preview(path, 1, (byte)(12 * (Octave + 1)), PreviewLevels[Level].Gain));
+            if (!samples)
+            {
+                Ask(new Preview(path, 1, (byte)(12 * (Octave + 1)), PreviewLevels[Level].Gain));
+                return;
+            }
+            // The file left stops now and not when the next has decoded.
+            if (sounding)
+                Ask(new StopPreview());
+            Decode(path);
+        }
+
+        /// <summary>Decodes a sample and plays it, where the cursor is
+        /// still on it by then; where it has moved on, the file it is on
+        /// now is decoded. A file that cannot be read is silence.</summary>
+        private void Decode(string path)
+        {
+            if (_decoding)
+                return;
+            _decoding = true;
+            Task.Run(() =>
+            {
+                (double Rate, uint Channels, string Data)? audio = null;
+                try
+                {
+                    audio = Samples.Preview(view.DecodeFile(path));
+                }
+                catch (Exception error) when (error is Srui.Audio.AudioException or IOException or UnauthorizedAccessException)
+                {
+                }
+                view._decoded.Enqueue(() =>
+                {
+                    _decoding = false;
+                    if (_heard != path)
+                    {
+                        if (_heard is not null)
+                            Decode(_heard);
+                    }
+                    else if (audio is var (rate, channels, data))
+                        Ask(new PreviewSample(rate, channels, data, PreviewLevels[Level].Gain));
+                });
+            });
         }
 
         private void Louder(int by)

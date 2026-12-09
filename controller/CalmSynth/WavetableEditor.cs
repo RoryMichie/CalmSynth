@@ -87,6 +87,9 @@ internal sealed class WavetableEditor
     /// <summary>The patch's modules, for a second table from another.</summary>
     private readonly Func<IReadOnlyList<Module>> _modules;
     private readonly FileDialogs? _files;
+    /// <summary>Makes the preview of the recording under the cursor in a
+    /// file dialog a recording is chosen in, as a sampler's has.</summary>
+    private readonly Func<PatchView.FilePreview>? _preview;
     private readonly CalmSynthSettings _settings;
     private readonly TableMemory _memory;
     private readonly uint _id;
@@ -130,8 +133,9 @@ internal sealed class WavetableEditor
     public WavetableEditor(
         SruiApp app, Func<Command, ulong?> ask, Func<Module?> module, uint id, TableReading table,
         FileDialogs? files, CommandBindings? bindings, CalmSynthSettings settings, TableMemory memory,
-        Func<IReadOnlyList<Module>>? modules = null)
+        Func<IReadOnlyList<Module>>? modules = null, Func<PatchView.FilePreview>? preview = null)
     {
+        _preview = preview;
         _app = app;
         _ask = ask;
         _module = module;
@@ -953,13 +957,15 @@ internal sealed class WavetableEditor
     {
         if (!HasFiles())
             return;
+        var heard = _preview?.Invoke();
         _files!.PushOpenFile(Folder(_settings.SampleOpenFolder), path =>
         {
+            heard?.Stop();
             if (path is null)
                 return;
             _settings.SampleOpenFolder = Path.GetDirectoryName(path);
             _app.Post(() => SliceDialog(path));
-        });
+        }, configure: heard is null ? null : heard.Follow);
     }
 
     private void SliceDialog(string path)
@@ -1064,13 +1070,15 @@ internal sealed class WavetableEditor
         }
         if (!HasFiles())
             return;
+        var heard = _preview?.Invoke();
         _files!.PushOpenFile(Folder(_settings.SampleOpenFolder), path =>
         {
+            heard?.Stop();
             if (path is null)
                 return;
             _settings.SampleOpenFolder = Path.GetDirectoryName(path);
             _app.Post(() => ImportDialog(path));
-        });
+        }, configure: heard is null ? null : heard.Follow);
     }
 
     /// <summary>A recording into the table, chosen elsewhere: pasted from

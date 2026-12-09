@@ -16,6 +16,11 @@
 //! sample that is not the newest preview's, letting what it was sounding die away over a few
 //! milliseconds so that nothing clicks.
 //!
+//! A sample is previewed the same way (Rory, 10 December 2026: "when previewing samples (like in a
+//! sampler), we should have a similar preview feature"): the controller, which decodes every
+//! format a sampler takes, sends the audio, and the preview's thread brings it to the instance's
+//! rate ([`Kernel`]) and puts it into the same queue, played once at its own pitch.
+//!
 //! Tested here and in testing by way of the renderer; docs/plugin/clap.md, section 9.1.
 
 use std::path::{Path, PathBuf};
@@ -46,11 +51,15 @@ pub struct Frame {
 
 /// What the controller asked to hear.
 struct Asked {
-    path: String,
-    voice: u32,
-    key: u8,
-    tempo: f32,
+    what: What,
     preview: u32,
+}
+
+enum What {
+    /// One key of a file's patch.
+    File { path: String, voice: u32, key: u8, tempo: f32 },
+    /// A sample, as the protocol's `preview_sample` carries it.
+    Sample { rate: f64, channels: u32, data: String },
 }
 
 /// The preview as every thread has it.
@@ -93,10 +102,19 @@ impl Preview {
 
     /// Plays a file in place of whatever preview is being made or heard.
     pub fn ask(self: &Arc<Self>, path: &str, voice: u32, key: u8, gain: f32, tempo: f32) {
+        self.begin(What::File { path: path.to_owned(), voice, key: key.min(127), tempo }, gain);
+    }
+
+    /// Plays a sample, its audio as the protocol carries it, in place of whatever preview is
+    /// being made or heard.
+    pub fn ask_sample(self: &Arc<Self>, rate: f64, channels: u32, data: &str, gain: f32) {
+        self.begin(What::Sample { rate, channels, data: data.to_owned() }, gain);
+    }
+
+    fn begin(self: &Arc<Self>, what: What, gain: f32) {
         self.set_gain(gain);
         let preview = self.newest.fetch_add(1, Ordering::Relaxed).wrapping_add(1);
-        *self.asked.lock().expect("never poisoned") =
-            Some(Asked { path: path.to_owned(), voice, key: key.min(127), tempo, preview });
+        *self.asked.lock().expect("never poisoned") = Some(Asked { what, preview });
         let mut worker = self.worker.lock().expect("never poisoned");
         if worker.is_none() {
             let shared = Arc::clone(self);
@@ -147,10 +165,14 @@ impl Preview {
             };
             // A file made wrongly must not take the host down with it.
             let made = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| self.make(&asked)));
+            let of = match &asked.what {
+                What::File { path, .. } => path,
+                What::Sample { .. } => "a sample",
+            };
             match made {
                 Ok(Ok(())) => {}
-                Ok(Err(error)) => crate::log(&format!("no preview of {}: {error}", asked.path)),
-                Err(_) => crate::log(&format!("no preview of {}: it could not be read or played", asked.path)),
+                Ok(Err(error)) => crate::log(&format!("no preview of {of}: {error}")),
+                Err(_) => crate::log(&format!("no preview of {of}: it could not be read or played")),
             }
             self.made.store(asked.preview, Ordering::Relaxed);
         }
@@ -161,7 +183,13 @@ impl Preview {
         if rate == 0 {
             return Ok(());
         }
-        let (document, macros) = read(Path::new(&asked.path), asked.voice, asked.preview)?;
+        let (path, voice, key, tempo) = match &asked.what {
+            What::File { path, voice, key, tempo } => (path, *voice, *key, *tempo),
+            What::Sample { rate: from, channels, data } => {
+                return self.make_sample(asked.preview, *from, *channels, data, rate);
+            }
+        };
+        let (document, macros) = read(Path::new(path), voice, asked.preview)?;
         if !self.current(asked.preview) {
             return Ok(());
         }
@@ -169,13 +197,48 @@ impl Preview {
             &document,
             rate,
             &macros,
-            asked.tempo,
-            asked.key,
+            tempo,
+            key,
             VELOCITY,
             HELD,
             MOST_TAIL,
             &mut |left, right| self.send(asked.preview, left, right),
         )
+    }
+
+    /// A sample brought from its own rate to the instance's, a block at a time, so that it is
+    /// heard from its first block however long it is. One channel is heard on both sides.
+    fn make_sample(&self, preview: u32, from: f64, channels: u32, data: &str, rate: u32) -> Result<(), String> {
+        use base64::Engine as _;
+        let bytes = base64::engine::general_purpose::STANDARD
+            .decode(data)
+            .map_err(|_| "the sample's audio is not base64".to_string())?;
+        let floats: Vec<f32> = bytes.chunks_exact(4).map(|b| f32::from_le_bytes([b[0], b[1], b[2], b[3]])).collect();
+        let count = channels as usize;
+        if count == 0 || floats.is_empty() || floats.len() % count != 0 || !(from > 0.0) || !from.is_finite() {
+            return Err("the sample's audio is not whole".into());
+        }
+        let frames = floats.len() / count;
+        let left = &floats[..frames];
+        let right = if count > 1 { &floats[frames..2 * frames] } else { left };
+        let kernel = Kernel::new(from / f64::from(rate));
+        let total = (frames as f64 / kernel.step).ceil() as usize;
+        const BLOCK: usize = 512;
+        let (mut out_left, mut out_right) = ([0.0f32; BLOCK], [0.0f32; BLOCK]);
+        let mut at = 0;
+        while at < total {
+            let block = BLOCK.min(total - at);
+            for i in 0..block {
+                let position = (at + i) as f64 * kernel.step;
+                out_left[i] = kernel.at(left, position);
+                out_right[i] = if count > 1 { kernel.at(right, position) } else { out_left[i] };
+            }
+            if !self.send(preview, &out_left[..block], &out_right[..block]) {
+                return Ok(());
+            }
+            at += block;
+        }
+        Ok(())
     }
 
     /// Puts a block into the queue, waiting for room; false once the preview is no longer the
@@ -200,6 +263,63 @@ impl Preview {
             }
         }
         true
+    }
+}
+
+/// What brings a sample from one rate to another: a sinc, the ideal low-pass, under a Blackman
+/// window, 32 zero crossings to a side, read from a table with a straight line between its
+/// entries. Going down in rate, the sinc is stretched so that it cuts at the new rate's half
+/// and nothing folds back. At 44.1 to 48 kHz it is flat to about 20 kHz, and what it lets
+/// through above the cut is 58 dB down or more.
+struct Kernel {
+    /// Frames of the sample to a frame heard.
+    step: f64,
+    /// Where it cuts, as a part of the sample's own half rate: 1, or less going down.
+    cut: f64,
+    /// One side of the windowed sinc, `PER` entries to a zero crossing, and one more.
+    table: Vec<f32>,
+}
+
+/// Zero crossings of the sinc to a side.
+const ZEROS: usize = 32;
+/// Entries of the table to a zero crossing.
+const PER: usize = 256;
+
+impl Kernel {
+    fn new(step: f64) -> Self {
+        use std::f64::consts::PI;
+        let cut = (1.0 / step).min(1.0);
+        let table = (0..=ZEROS * PER + 1)
+            .map(|i| {
+                let x = i as f64 / PER as f64;
+                let across = (x / ZEROS as f64).min(1.0);
+                let sinc = if i == 0 { 1.0 } else { (PI * x).sin() / (PI * x) };
+                let window = 0.42 + 0.5 * (PI * across).cos() + 0.08 * (2.0 * PI * across).cos();
+                (sinc * window) as f32
+            })
+            .collect();
+        Self { step, cut, table }
+    }
+
+    /// The sample at a place between its frames; past either end it is silence.
+    fn at(&self, sample: &[f32], position: f64) -> f32 {
+        if self.step == 1.0 {
+            return sample.get(position as usize).copied().unwrap_or(0.0);
+        }
+        let half = ZEROS as f64 / self.cut;
+        let first = (position - half).ceil().max(0.0) as usize;
+        let last = ((position + half).floor() as usize).min(sample.len().saturating_sub(1));
+        let mut sum = 0.0f64;
+        for (frame, value) in sample.iter().enumerate().take(last + 1).skip(first) {
+            let x = (frame as f64 - position).abs() * self.cut * PER as f64;
+            let entry = x as usize;
+            if entry >= ZEROS * PER {
+                continue;
+            }
+            let (here, next) = (f64::from(self.table[entry]), f64::from(self.table[entry + 1]));
+            sum += f64::from(*value) * (here + (next - here) * (x - entry as f64));
+        }
+        (sum * self.cut) as f32
     }
 }
 
@@ -369,6 +489,62 @@ mod tests {
         assert!(!scratch().join(format!("{}-{number}", std::process::id())).exists());
         preview.shut();
         let _ = std::fs::remove_file(bank);
+    }
+
+    fn as_data(channels: &[&[f32]]) -> String {
+        use base64::Engine as _;
+        let bytes: Vec<u8> = channels.iter().flat_map(|c| c.iter().flat_map(|s| s.to_le_bytes())).collect();
+        base64::engine::general_purpose::STANDARD.encode(bytes)
+    }
+
+    #[test]
+    fn a_sample_is_heard_at_the_instances_rate_and_its_gain() {
+        let preview = Arc::new(Preview::default());
+        let mut player = preview.activated(48_000.0);
+        // Half a second of 1 kHz at 44.1 kHz, on one channel: 24,000 frames heard, on both sides.
+        let sine: Vec<f32> =
+            (0..22_050).map(|n| (std::f64::consts::TAU * 1000.0 * n as f64 / 44_100.0).sin() as f32).collect();
+        preview.ask_sample(44_100.0, 1, &as_data(&[&sine]), 0.5);
+        let sound = heard(&mut player, &preview, 400);
+        let first = sound.iter().position(|s| *s != 0.0).expect("the sample was heard");
+        let last = sound.iter().rposition(|s| s.abs() > 1e-3).unwrap();
+        // And then the few milliseconds its last frame takes to die away.
+        assert!((24_000..25_000).contains(&(last - first)), "{} frames", last - first);
+        // Its middle is the same sine at the new rate, at half the level: counted by its
+        // crossings, a thousand a second upwards.
+        let middle = &sound[first + 4800..first + 19_200];
+        let peak = middle.iter().fold(0.0f32, |most, s| most.max(s.abs()));
+        assert!((peak - 0.5).abs() < 0.01, "{peak}");
+        let crossings = middle.windows(2).filter(|w| w[0] < 0.0 && w[1] >= 0.0).count();
+        assert!(crossings.abs_diff(300) <= 1, "{crossings}");
+        // Audio that is not whole is silence.
+        preview.ask_sample(44_100.0, 2, &as_data(&[&sine[..3]]), 1.0);
+        let none = heard(&mut player, &preview, 50);
+        assert!(none[2400..].iter().all(|s| s.abs() < 1e-4));
+        preview.shut();
+    }
+
+    #[test]
+    fn the_kernel_keeps_a_sine_and_cuts_what_would_fold_back() {
+        let tone = |hertz: f64, rate: f64, frames: usize| -> Vec<f32> {
+            (0..frames).map(|n| (std::f64::consts::TAU * hertz * n as f64 / rate).sin() as f32).collect()
+        };
+        // Up: 10 kHz from 44.1 to 48 kHz is the same sine, to a thousandth.
+        let kernel = Kernel::new(44_100.0 / 48_000.0);
+        let sample = tone(10_000.0, 44_100.0, 4410);
+        for n in 1000..3000 {
+            let ideal = (std::f64::consts::TAU * 10_000.0 * n as f64 / 48_000.0).sin() as f32;
+            let made = kernel.at(&sample, n as f64 * kernel.step);
+            assert!((made - ideal).abs() < 1e-3, "{n}: {made} against {ideal}");
+        }
+        // Down: from 96 to 44.1 kHz, 1 kHz is kept and 30 kHz, past the new half rate, is gone.
+        let kernel = Kernel::new(96_000.0 / 44_100.0);
+        let (kept, gone) = (tone(1000.0, 96_000.0, 9600), tone(30_000.0, 96_000.0, 9600));
+        let peak = |sample: &[f32]| {
+            (500..3500).map(|n| kernel.at(sample, n as f64 * kernel.step).abs()).fold(0.0f32, f32::max)
+        };
+        assert!((peak(&kept) - 1.0).abs() < 2e-3, "{}", peak(&kept));
+        assert!(peak(&gone) < 2e-3, "{}", peak(&gone));
     }
 
     #[test]

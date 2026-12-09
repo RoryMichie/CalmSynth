@@ -195,6 +195,7 @@ dependencies = [
 name = "calmsynth-plugin"
 version = "0.1.0"
 dependencies = [
+ "base64",
  "calmsynth-cli",
  "calmsynth-dsp",
  "calmsynth-editing",

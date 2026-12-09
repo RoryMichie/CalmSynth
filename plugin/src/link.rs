@@ -610,6 +610,10 @@ fn converse(shared: &Shared, mut stream: UnixStream) {
                     shared.preview.ask(path, *voice, *key, *gain, tempo);
                     unchanged(shared, request.id)
                 }
+                protocol::Command::PreviewSample { rate, channels, data, gain } => {
+                    shared.preview.ask_sample(*rate, *channels, data, *gain);
+                    unchanged(shared, request.id)
+                }
                 protocol::Command::SetPreviewGain { gain } => {
                     shared.preview.set_gain(*gain);
                     unchanged(shared, request.id)

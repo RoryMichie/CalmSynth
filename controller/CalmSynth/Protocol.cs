@@ -481,6 +481,7 @@ public sealed record Meta(uint Module) : Place;
 [JsonDerivedType(typeof(ReplaceFrom), "replace_from")]
 [JsonDerivedType(typeof(Render), "render")]
 [JsonDerivedType(typeof(Preview), "preview")]
+[JsonDerivedType(typeof(PreviewSample), "preview_sample")]
 [JsonDerivedType(typeof(SetPreviewGain), "set_preview_gain")]
 [JsonDerivedType(typeof(StopPreview), "stop_preview")]
 [JsonDerivedType(typeof(SetRest), "set_rest")]
@@ -697,6 +698,12 @@ public sealed record Render(byte Key, double Seconds, float Velocity, string Pat
 /// 1), in place of any preview being made or heard. Nothing in the patch
 /// changes, and a file that cannot be read is heard as nothing.</summary>
 public sealed record Preview(string Path, uint Voice, byte Key, float Gain) : Command;
+/// <summary>A sample played for the player to hear before it is chosen,
+/// once at its own pitch, beside the instance's own sound and in place of
+/// any preview being made or heard: its audio as <see cref="SupplySample"/>
+/// carries it, the channels in turn, each its frames as little-endian
+/// floats, in base64.</summary>
+public sealed record PreviewSample(double Rate, uint Channels, string Data, float Gain) : Command;
 /// <summary>How loud the preview being heard is, from 0 to 1.</summary>
 public sealed record SetPreviewGain(float Gain) : Command;
 /// <summary>Ends the preview being made or heard.</summary>
@@ -913,7 +920,7 @@ public sealed partial class ProtocolJsonContext : JsonSerializerContext
 public static class Framing
 {
     /// <summary>The protocol's version.</summary>
-    public const uint Version = 66;
+    public const uint Version = 67;
 
     /// <summary>The longest frame either side sends: a sample's audio goes
     /// in one.</summary>
