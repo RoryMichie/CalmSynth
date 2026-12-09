@@ -4,6 +4,8 @@ What each release brought, for the players who test it. A release's heading is i
 
 ## 1. Since Alpha1
 
+* **The safety dialog is on Alt+Shift+L**, where it was Alt+L.
+* **Fixed:** Shift+Tab out of the tree from a setting said "Settings can't be modulated." That is now said when you release Shift in the tree, so not when Shift was for Shift+Tab. Shift+Tab into the tree could also finish a connection begun there earlier, or refuse one; it no longer does.
 * **Samples are previewed** in the dialog where you choose one, as patches are in Open patch: each audio file plays as you move onto it, through the instance's track. Ctrl+Up and Ctrl+Down set the level, which starts at off and is shared with the patch preview. The wavetable editor's dialogs for choosing a recording do the same.
 * **The plugin tells its host when the patch has changed.** After you change a patch in the controller, the host knows its project has something to save: REAPER marks the project as changed.
 * **An instance takes its track's name.** Where the host says what its track is called, a new instance is named after it, and renamed when the track is. An instance you have named yourself keeps its name.

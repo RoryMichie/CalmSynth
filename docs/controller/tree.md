@@ -176,7 +176,7 @@ SRUI reports Shift pressed and released as keys of their own. Shift pressed on a
 
 Refused: "Both are outputs; nothing connected.", "Both are inputs; nothing connected.", "Neither is an output; nothing connected.", "Not a port; nothing connected."
 
-Shift pressed where nothing can be connected says so at once: "Settings can't be modulated." on a setting or a voicing; "A plain connection can't be modulated."; "Not a port; the ports are inside." on a category. On a module nothing is said as Shift goes down, since Shift is pressed there for Shift+Tab and the like; if the player then goes elsewhere with it held, the release says "Can only connect from an input, an output, or a modulation."
+Shift pressed where nothing can be connected says so as Shift comes up in the tree: "Settings can't be modulated." on a setting or a voicing; "A plain connection can't be modulated."; "Not a port; the ports are inside." on a category. It was said as Shift went down until 10 December 2026, and so at every Shift and Tab out of the tree from such a line (Rory: "it will only speak 'settings can't be modulated' when you release shift, such that if you press shift tab, you won't be on it anymore"); now the release of a Shift and Tab goes to wherever the player went, and nothing is said. Moving and swapping say theirs, "Can only move a module or a connection.", the same way. The tree also passes over a release whose press it never heard (`_shiftHeld`), as when the player comes into it by Shift and Tab, and forgets what a Shift began whenever it is come into (`PatchTree.OnFocusGained`, `ForgetShift`): a press on a port, left by Shift and Tab, used to stay begun, and the release of the Shift and Tab that came back finished it, connecting or refusing. On a module nothing is said as Shift goes down, since Shift is pressed there for Shift+Tab and the like; if the player then goes elsewhere with it held, the release says "Can only connect from an input, an output, or a modulation."
 
 #### 8.2.1. Moving and swapping
 
@@ -238,7 +238,7 @@ Each command is in Lightspeed's command palette, category "Patch", most with a k
 * Choose for fitting Ctrl+Space, Fit Ctrl+A (dialogs, section 10). Ctrl+Space, not Space alone, which typeahead uses.
 * Mute F5, Solo F6, Bypass F7, Unmute all Shift+F5, Unsolo all Shift+F6, Unbypass all Shift+F7 (section 8.6).
 * Instance information Ctrl+I (section 9).
-* Safety Alt+L: the limiter's warnings, the limiter, the level tone, and what it caught (docs/controller/dialogs.md, section 13).
+* Safety Alt+Shift+L (Alt+L until 10 December 2026, which is the timeline's in Music Editor): the limiter's warnings, the limiter, the level tone, and what it caught (docs/controller/dialogs.md, section 13).
 * Paste Ctrl+V: a copied or cut module, or the file on Lightspeed's file clipboard, where the cursor is (dialogs, section 4.1 and Paste file).
 * Describe Alt+Space.
 * Show description Alt+Shift+Space.

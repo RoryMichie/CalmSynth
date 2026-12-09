@@ -681,7 +681,7 @@ public sealed class CalmSynthSettings
     /// <summary>Where a tutorial was last opened.</summary>
     public string? TutorialFolder { get; set; }
 
-    /// <summary>The safety dialog's (Alt+L; docs/controller/dialogs.md,
+    /// <summary>The safety dialog's (Alt+Shift+L; docs/controller/dialogs.md,
     /// section 14): whether what the limiter catches goes unsaid, kept in
     /// the dialog's history either way; whether every instance's limiter is
     /// off; and where every instance plays its level tone.</summary>

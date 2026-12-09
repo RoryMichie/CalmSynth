@@ -160,6 +160,15 @@ internal sealed class PatchTree : TreeView<PatchNode>, ICommandOwner
 
     public CommandSet Commands { get; }
 
+    /// <summary>Come into, the tree holds nothing of a Shift pressed
+    /// before: not one pressed here on an earlier visit, nor the one of
+    /// the Shift and Tab that came in.</summary>
+    protected override void OnFocusGained()
+    {
+        base.OnFocusGained();
+        _view.ForgetShift();
+    }
+
     public PatchTree(IWidgetContainer parent, string name, PatchView view, CommandBindings? bindings)
         : base(parent, name, [], showsExpansion: false)
     {

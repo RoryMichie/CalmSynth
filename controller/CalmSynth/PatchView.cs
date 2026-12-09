@@ -130,6 +130,15 @@ internal sealed partial class PatchView(
     /// Shift on a module is pressed for other things, Shift and Tab
     /// among them.</summary>
     private PatchNode? _pressedOn;
+    /// <summary>Whether the tree itself heard Shift go down and has not
+    /// yet heard it come up: a release it hears otherwise, as when the
+    /// player comes into the tree by Shift and Tab, belongs to a press
+    /// made elsewhere, and is passed over (Rory, 10 December 2026).</summary>
+    private bool _shiftHeld;
+    /// <summary>Why nothing can begin where Shift went down, said as it
+    /// comes up: never, then, where the player left by Shift and Tab,
+    /// the release going to wherever they went.</summary>
+    private string? _refusal;
 
     public IReadOnlyList<PatchNode> Roots => _roots;
 
@@ -163,7 +172,7 @@ internal sealed partial class PatchView(
     }
 
     /// <summary>Opens the safety dialog, which the controller keeps for
-    /// every instance (Alt+L).</summary>
+    /// every instance (Alt+Shift+L).</summary>
     public Action? OpenSafety { get; set; }
 
     /// <summary>Tells the plugin whether its limiter limits and where its
@@ -1993,13 +2002,29 @@ internal sealed partial class PatchView(
         node.Part is Part.Output or Part.Input or Part.Side
         || node is { Part: Part.Connection, Link.Modulation: not null };
 
+    /// <summary>The tree has been come into: whatever Shift began on an
+    /// earlier visit is over, its release having gone elsewhere, and a
+    /// release heard now, of a Shift and Tab that came in, is not the
+    /// tree's.</summary>
+    public void ForgetShift()
+    {
+        _from = null;
+        _pressedOn = null;
+        _refusal = null;
+        _shiftHeld = false;
+    }
+
     /// <summary>Shift pressed. Where nothing can be connected, it says so
-    /// at once (Rory, 30 September 2026), but on a module only once the
-    /// player has gone elsewhere with Shift held.</summary>
+    /// (Rory, 30 September 2026) once Shift is released in the tree, and
+    /// so not where Shift was for Shift and Tab (Rory, 10 December 2026);
+    /// on a module, only once the player has gone elsewhere with Shift
+    /// held.</summary>
     public void StartConnection(PatchNode? node)
     {
         _from = null;
         _pressedOn = null;
+        _refusal = null;
+        _shiftHeld = true;
         if (node is null)
             return;
         if (settings.Drag != DragMode.Connect)
@@ -2009,9 +2034,9 @@ internal sealed partial class PatchView(
             if (node.Part == Part.Module || (node is { Part: Part.Connection, Link: not null } && !IsMeta(node)))
                 _from = node;
             else
-                app.Announce(settings.Drag == DragMode.Move
+                _refusal = settings.Drag == DragMode.Move
                     ? "Can only move a module or a connection."
-                    : "Can only swap modules or connections.");
+                    : "Can only swap modules or connections.";
             return;
         }
         if (Connects(node) || node.Part is Part.MetaOut or Part.MetaIn)
@@ -2019,7 +2044,7 @@ internal sealed partial class PatchView(
         else if (node.Part == Part.Module)
             _pressedOn = node;
         else
-            app.Announce(node.Part switch
+            _refusal = node.Part switch
             {
                 Part.Connection when IsMeta(node) => "A meta connection can't be modulated.",
                 Part.Connection => "A plain connection can't be modulated.",
@@ -2027,14 +2052,21 @@ internal sealed partial class PatchView(
                 Part.Pair => "Not a port; its bass and treble are inside.",
                 Part.Lonely => "Not a port; its modules are inside.",
                 _ => "Settings can't be modulated.",
-            });
+            };
     }
 
     public void FinishConnection(PatchNode? node)
     {
-        var (from, pressedOn) = (_from, _pressedOn);
-        _from = null;
-        _pressedOn = null;
+        var (from, pressedOn, refusal, held) = (_from, _pressedOn, _refusal, _shiftHeld);
+        ForgetShift();
+        // A release whose press the tree never heard is not the tree's.
+        if (!held)
+            return;
+        if (refusal is not null)
+        {
+            app.Announce(refusal);
+            return;
+        }
         if (settings.Drag != DragMode.Connect)
         {
             if (from is not null && node is not null && !ReferenceEquals(from, node) && _nodes.ContainsKey(from.Key))
@@ -3875,12 +3907,13 @@ internal sealed partial class PatchView(
             Here = () => Cursor is { } node && OctaveOf(node) is not null,
         });
         // The safety dialog: the limiter's warnings, the limiter, the level tone, and what it
-        // caught (Rory, 9 November 2026: "reachable with alt l ... going somewhere").
+        // caught (Rory, 9 November 2026: "reachable with alt l ... going somewhere"; Alt+Shift+L
+        // since 10 December 2026, Alt+L being the timeline's in Music Editor).
         commands.Add(new Lightspeed.Core.Command
         {
             Name = "Safety",
             Category = "Patch",
-            Binding = KeyCombo.WithAlt(Key.Char('l')),
+            Binding = KeyCombo.AltShift(Key.Char('l')),
             Execute = () => OpenSafety?.Invoke(),
             Enabled = () => OpenSafety is not null,
         });

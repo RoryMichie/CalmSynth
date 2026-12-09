@@ -700,6 +700,8 @@ public sealed partial class PatchTreeTests
         ui.Press("down");
         ui.Expect("operator 1 (4)");
         ui.Down(KeyCombo.WithShift(Key.Shift));
+        ui.ExpectNoSpeech();
+        ui.Up(KeyCombo.Plain(Key.Shift));
         ui.Expect("Not a port; the ports are inside.");
         Assert.Empty(link.Sent);
     }
@@ -3844,8 +3846,9 @@ public sealed partial class PatchTreeTests
         ui.Press("right");
         ui.Press("end");
         ui.Down(KeyCombo.WithShift(Key.Shift));
-        ui.Expect("Can only move a module or a connection.");
+        ui.ExpectNoSpeech();
         ui.Up(KeyCombo.Plain(Key.Shift));
+        ui.Expect("Can only move a module or a connection.");
         ui.Press(",");
         ui.Expect("Connect drop");
         Assert.Empty(link.Sent);
@@ -3943,13 +3946,17 @@ public sealed partial class PatchTreeTests
     {
         var (ui, link) = Start();
         using var _ui = ui;
-        // osc 1's shape, a setting: said as Shift goes down, and not again as it comes up.
+        // osc 1's shape, a setting: not said as Shift goes down, which may be for Shift
+        // and Tab, but as it comes up in the tree (Rory, 10 December 2026).
         ui.Press("right");
         ui.Press("end");
         ui.Press("up");
         ui.Down(KeyCombo.WithShift(Key.Shift));
+        ui.ExpectNoSpeech();
+        ui.Up(KeyCombo.Plain(Key.Shift));
         ui.Expect("Settings can't be modulated.");
-        ui.Press("shift+up");
+        // A release the tree heard no press for, as of a Shift and Tab that came into
+        // the tree, is passed over.
         ui.Up(KeyCombo.Plain(Key.Shift));
         ui.ExpectNoSpeech();
         // A connection of sound.
@@ -3957,8 +3964,9 @@ public sealed partial class PatchTreeTests
         ui.Press("right");
         ui.Expect("gain 1 audio");
         ui.Down(KeyCombo.WithShift(Key.Shift));
-        ui.Expect("A plain connection can't be modulated.");
+        ui.ExpectNoSpeech();
         ui.Up(KeyCombo.Plain(Key.Shift));
+        ui.Expect("A plain connection can't be modulated.");
         // A module: nothing as Shift goes down, as it does for Shift and Tab too, but said once
         // the player has gone elsewhere with it held.
         ui.Press("left");
@@ -4872,7 +4880,7 @@ public sealed class SampleTests
     }
 }
 
-/// <summary>The safety dialog, Alt+L: its boxes go to every instance at
+/// <summary>The safety dialog, Alt+Shift+L: its boxes go to every instance at
 /// once, and what the limiter caught is kept, said or not.</summary>
 public sealed class SafetyTests
 {
@@ -4916,7 +4924,7 @@ public sealed class SafetyTests
         ui.Expect("Pad: 22 dB over full scale, limited");
         ui.Press("tab");
         ui.Spoken();
-        ui.Press("alt+l");
+        ui.Press("alt+shift+l");
         ui.Expect("Safety Silence warnings check box not checked");
         // Silenced: not said, but kept.
         ui.Press("space");

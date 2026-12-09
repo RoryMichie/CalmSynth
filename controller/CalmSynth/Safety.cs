@@ -34,7 +34,7 @@ internal sealed class SafetyLog
     }
 }
 
-/// <summary>The safety dialog (Alt+L; docs/controller/dialogs.md, section
+/// <summary>The safety dialog (Alt+Shift+L; docs/controller/dialogs.md, section
 /// 13): whether what the limiter catches is said, whether the limiter is
 /// on, and the level tone, each for every instance and kept between runs;
 /// then the history of what it caught, and Reset, which clears the history

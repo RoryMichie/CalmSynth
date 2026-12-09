@@ -255,9 +255,9 @@ Arriving at a step that starts afresh or from a shipped patch, its first command
 
 Code: controller/CalmSynth/PatchView.Tutorial.cs.
 
-## 13. The safety dialog, Alt+L
+## 13. The safety dialog, Alt+Shift+L
 
-The engine's safety, for every instance at once (Rory, 9 November 2026, from a friend's ask to silence the limiter's warnings and to turn it off): Alt+L from any tree, "Safety" in the palette; docs/engine/safety.md has what each does. Each box takes effect as it is changed, and is kept between runs (`CalmSynthSettings`): an instance that connects is sent them where they are not the plugin's own defaults.
+The engine's safety, for every instance at once (Rory, 9 November 2026, from a friend's ask to silence the limiter's warnings and to turn it off): Alt+Shift+L from any tree (Alt+L until 10 December 2026, which Music Editor's timeline has), "Safety" in the palette; docs/engine/safety.md has what each does. Each box takes effect as it is changed, and is kept between runs (`CalmSynthSettings`): an instance that connects is sent them where they are not the plugin's own defaults.
 
 * **Silence warnings**: "Pad: 22 dB over full scale, limited" goes unsaid. It is still kept below.
 * **Turn off the limiter**: the limiter limits nowhere; a warning then ends "not limited".
