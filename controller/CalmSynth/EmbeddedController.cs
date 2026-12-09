@@ -118,6 +118,12 @@ public sealed class EmbeddedController
     /// to automate what the player is on.</summary>
     public string? Parameter(string instance) => _instance.Parameter(instance);
 
+    /// <summary>The instance's next patch (1) or previous patch (-1), as
+    /// Control with the brackets is in its tree: the next file of the
+    /// folder last browsed, said and loaded. False where the instance
+    /// has not connected.</summary>
+    public bool StepPatch(string instance, int by) => _instance.StepPatch(instance, by);
+
     /// <summary>Whether the player is in one of the instance's trees.</summary>
     public bool Focused(string instance) => _instance.Focused(instance);
 

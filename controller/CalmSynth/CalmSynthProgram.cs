@@ -503,6 +503,17 @@ public static class CalmSynthProgram
         internal string? Parameter(string instance) =>
             _instances.FirstOrDefault(i => i.Instance == instance)?.View.ParameterAtCursor;
 
+        /// <summary>Steps an instance to the next or previous patch of the
+        /// folder last browsed, as its tree's own commands do. False
+        /// where no such instance is connected.</summary>
+        internal bool StepPatch(string instance, int by)
+        {
+            if (_instances.FirstOrDefault(i => i.Instance == instance) is not { } found)
+                return false;
+            found.View.StepPatch(by);
+            return true;
+        }
+
         /// <summary>Whether the player is in one of an instance's trees.</summary>
         internal bool Focused(string instance) =>
             _instances.FirstOrDefault(i => i.Instance == instance)?.Views.Any(view => view.Tree is { IsFocused: true }) == true;

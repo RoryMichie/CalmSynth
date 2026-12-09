@@ -4385,6 +4385,11 @@ internal sealed partial class PatchView(
     /// those between are never loaded. A browsed file since gone steps from
     /// where it stood. Unsaved changes are asked about first, as for
     /// Initialize, unless a step is already loading over them.</summary>
+    /// <summary>Next patch or Previous patch, asked for from outside the
+    /// tree: by a program that has the controller built in, from a
+    /// widget of its own.</summary>
+    public void StepPatch(int by) => Step(by);
+
     private void Step(int by)
     {
         var browsed = settings.Browsed;
