@@ -124,6 +124,22 @@ public sealed class EmbeddedController
     /// has not connected.</summary>
     public bool StepPatch(string instance, int by) => _instance.StepPatch(instance, by);
 
+    /// <summary>Sets the instance's patch to play one note at a time,
+    /// with glide: for a program that offers an instrument so made
+    /// (Music Editor's Monosynth). False until the instance has
+    /// connected and its patch has arrived; ask again then.</summary>
+    public bool MakeMono(string instance) => _instance.MakeMono(instance);
+
+    /// <summary>Opens the file dialog of the sample of the instance's
+    /// first sampler, as Enter on it does, previewing the file under the
+    /// cursor: for a program that offers an instrument made of a sample
+    /// (Music Editor's Drum and Sample note). With
+    /// <paramref name="findRoot"/>, a file that does not say its root key
+    /// has it looked for, in its name and then in its sound. False until
+    /// the instance has connected and its patch has arrived, or where
+    /// the patch has no sampler; ask again then.</summary>
+    public bool ChooseSample(string instance, bool findRoot) => _instance.ChooseSample(instance, findRoot);
+
     /// <summary>Whether the player is in one of the instance's trees.</summary>
     public bool Focused(string instance) => _instance.Focused(instance);
 

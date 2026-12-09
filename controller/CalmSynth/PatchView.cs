@@ -2558,25 +2558,62 @@ internal sealed partial class PatchView(
                 });
                 break;
             case SampleValue sample:
-                if (files is null)
-                {
-                    app.Announce("Files cannot be browsed here.");
-                    return;
-                }
-                // Previewed as Open patch's files are (Rory, 10 December 2026).
-                var heard = new FilePreview(this, samples: true);
-                files.PushOpenFile(Folder(settings.SampleOpenFolder), path =>
-                {
-                    heard.Stop();
-                    if (path is null)
-                        return;
-                    settings.SampleOpenFolder = Path.GetDirectoryName(path);
-                    // A missing sample found by hand keeps its settings; any other is
-                    // newly chosen, and plays whole from what its file says.
-                    AfterClosing(() => OfferSampleFolder(path, () => Decode(module.Id, path, fresh: !sample.Missing, asked: true)));
-                }, configure: heard.Follow);
+                AskSample(module, sample, findRoot: false);
                 break;
         }
+    }
+
+    /// <summary>The file dialog a sampler's sample is chosen in, in the
+    /// folder a sample was last opened from.</summary>
+    /// <param name="findRoot">The root key is looked for where the file
+    /// does not say it (<see cref="Samples.FindRoot"/>).</param>
+    private void AskSample(Module module, SampleValue sample, bool findRoot)
+    {
+        if (files is null)
+        {
+            app.Announce("Files cannot be browsed here.");
+            return;
+        }
+        // Previewed as Open patch's files are (Rory, 10 December 2026).
+        var heard = new FilePreview(this, samples: true);
+        files.PushOpenFile(Folder(settings.SampleOpenFolder), path =>
+        {
+            heard.Stop();
+            if (path is null)
+                return;
+            settings.SampleOpenFolder = Path.GetDirectoryName(path);
+            // A missing sample found by hand keeps its settings; any other is
+            // newly chosen, and plays whole from what its file says.
+            AfterClosing(() => OfferSampleFolder(path,
+                () => Decode(module.Id, path, fresh: !sample.Missing, asked: true, findRoot: findRoot)));
+        }, configure: heard.Follow);
+    }
+
+    /// <summary>For a program the controller is built into, which makes
+    /// an instrument of an instance: the patch plays one note at a time,
+    /// with glide. False until the patch has arrived.</summary>
+    public bool MakeMono()
+    {
+        if (_patch?.Modules.FirstOrDefault(m => m.Kind == "note") is not { } note
+            || note.Settings.FirstOrDefault(s => s.Name == "polyphony") is not { Value: ChoiceValue polyphony }
+            || polyphony.Options.ToList().IndexOf("mono with glide") is not (>= 0 and var mono))
+            return false;
+        if (polyphony.Chosen != mono)
+            Send(new SetSetting(note.Id, "polyphony", new ChoiceChange((uint)mono)));
+        return true;
+    }
+
+    /// <summary>For a program the controller is built into: the file
+    /// dialog of the patch's first sampler's sample, as Enter on it
+    /// opens, with the root key looked for where asked. False until the
+    /// patch has arrived, or where it has no sampler.</summary>
+    public bool ChooseSample(bool findRoot)
+    {
+        if (_patch?.Modules.FirstOrDefault(m => m.Kind == "sampler") is not { } module
+            || module.Settings.FirstOrDefault(s => s.Name == "sample") is not { Value: SampleValue sample })
+            return false;
+        AskSample(module, sample, findRoot);
+        return true;
     }
 
     // ── Samples ──
@@ -2599,7 +2636,7 @@ internal sealed partial class PatchView(
     /// closed, until the patch with the sample in it: read while the file
     /// was decoding, the tree said the sample it was about to lose, "none"
     /// for a sampler's first (Rory, 30 September 2026).</summary>
-    private void Decode(uint module, string path, bool fresh, bool asked = false)
+    private void Decode(uint module, string path, bool fresh, bool asked = false, bool findRoot = false)
     {
         if (asked)
         {
@@ -2613,7 +2650,7 @@ internal sealed partial class PatchView(
         {
             try
             {
-                var supply = Samples.Supply(module, path, decode(path), folder, fresh);
+                var supply = Samples.Supply(module, path, decode(path), folder, fresh, findRoot);
                 _decoded.Enqueue(() => SendAndGo(supply));
             }
             catch (Exception error) when (error is Srui.Audio.AudioException or IOException or UnauthorizedAccessException)

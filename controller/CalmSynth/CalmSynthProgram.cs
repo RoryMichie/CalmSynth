@@ -514,6 +514,12 @@ public static class CalmSynthProgram
             return true;
         }
 
+        internal bool MakeMono(string instance) =>
+            _instances.FirstOrDefault(i => i.Instance == instance) is { } found && found.View.MakeMono();
+
+        internal bool ChooseSample(string instance, bool findRoot) =>
+            _instances.FirstOrDefault(i => i.Instance == instance) is { } found && found.View.ChooseSample(findRoot);
+
         /// <summary>Whether the player is in one of an instance's trees.</summary>
         internal bool Focused(string instance) =>
             _instances.FirstOrDefault(i => i.Instance == instance)?.Views.Any(view => view.Tree is { IsFocused: true }) == true;

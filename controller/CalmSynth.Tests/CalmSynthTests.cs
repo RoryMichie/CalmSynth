@@ -4671,6 +4671,48 @@ public sealed class SampleTests
         Assert.Equal(new StopPreview(), link.Sent.OfType<Request>().Last().Command);
     }
 
+    /// <summary>A sample's root key, where its file does not say it and
+    /// a program asks: from its name, the last note written as a word of
+    /// its own, and otherwise from the pitch of its sound; a drum has
+    /// none (Rory, 10 December 2026, for Music Editor's Sample note).</summary>
+    [Fact]
+    public void ARootKeyIsFoundInAFilesNameOrItsSound()
+    {
+        Assert.Equal((byte)48, Samples.NamedKey("Piano C3"));
+        Assert.Equal((byte)42, Samples.NamedKey("Rhodes_F#2_soft"));
+        Assert.Equal((byte)70, Samples.NamedKey("Bb4"));
+        Assert.Equal((byte)61, Samples.NamedKey("strings (Cs4) v2"));
+        Assert.Equal((byte)57, Samples.NamedKey("C3 to A3"));
+        Assert.Null(Samples.NamedKey("Kick A"));
+        Assert.Null(Samples.NamedKey("808 Kick"));
+        Assert.Null(Samples.NamedKey("Take3B2B"));
+        // A second of A 3 with two harmonics, in stereo, after a tenth of a second of noise as its strike.
+        var chance = new Random(1);
+        var tone = new float[2 * 48_000];
+        for (var f = 0; f < 48_000; f++)
+        {
+            var t = f / 48_000.0;
+            var value = f < 4800
+                ? chance.NextDouble() - 0.5
+                : 0.5 * Math.Sin(Math.Tau * 220 * t) + 0.3 * Math.Sin(Math.Tau * 440 * t) + 0.2 * Math.Sin(Math.Tau * 660 * t);
+            tone[2 * f] = tone[2 * f + 1] = (float)value;
+        }
+        var audio = new Srui.Audio.DecodedAudio(tone, 2, 48_000);
+        Assert.InRange(Samples.Pitch(audio)!.Value, 219.5, 220.5);
+        Assert.Equal((byte)57, Samples.FindRoot("pad.wav", audio));
+        // The name is believed before the sound.
+        Assert.Equal((byte)60, Samples.FindRoot("pad C4.wav", audio));
+        // Noise has no pitch, and a file too short to tell says nothing.
+        var noise = new float[48_000];
+        for (var f = 0; f < noise.Length; f++)
+            noise[f] = (float)(chance.NextDouble() - 0.5);
+        Assert.Null(Samples.Pitch(new Srui.Audio.DecodedAudio(noise, 1, 48_000)));
+        Assert.Null(Samples.Pitch(new Srui.Audio.DecodedAudio(new float[100], 1, 48_000)));
+        // Asked for, it goes with the sample; not asked for, nothing is found.
+        Assert.Equal((byte)57, Samples.Supply(1, "pad.wav", audio, null, fresh: true, findRoot: true).Root);
+        Assert.Null(Samples.Supply(1, "pad.wav", audio, null, fresh: true).Root);
+    }
+
     /// <summary>Only so much of a long recording is sent to be previewed.</summary>
     [Fact]
     public void APreviewCarriesTheStartOfALongFile()
