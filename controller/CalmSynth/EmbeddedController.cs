@@ -140,6 +140,17 @@ public sealed class EmbeddedController
     /// the patch has no sampler; ask again then.</summary>
     public bool ChooseSample(string instance, bool findRoot) => _instance.ChooseSample(instance, findRoot);
 
+    /// <summary>Has every change made to the instance's patch from its
+    /// trees made to the patches of <paramref name="others"/> as well, as
+    /// the same requests sent to each: for a program whose instances are
+    /// to have one patch between them (Music Editor's tracks that are the
+    /// same instrument; Rory, 11 December 2026). The program sees to it
+    /// that the patches are the same to begin with, each loaded from the
+    /// same saved state, so that a module has the same number in each;
+    /// and that they are so again should they come apart. A list of none
+    /// ends it. An instance named that is not connected is passed over.</summary>
+    public void Mirror(string instance, IReadOnlyList<string> others) => _instance.Mirror(instance, others);
+
     /// <summary>Whether the player is in one of the instance's trees.</summary>
     public bool Focused(string instance) => _instance.Focused(instance);
 

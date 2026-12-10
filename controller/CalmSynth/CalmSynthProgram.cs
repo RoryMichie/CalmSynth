@@ -228,7 +228,7 @@ public static class CalmSynthProgram
                         var name = arrived.Hello.Name ?? $"Instance {++_unnamed}";
                         var connection = arrived.Connection;
                         var view = new PatchView(
-                            _app, message => _link.Send(connection, message), arrived.Hello.Catalogue,
+                            _app, message => Send(connection, message), arrived.Hello.Catalogue,
                             _files, _context.Shell.Bindings, Settings, _decode);
                         view.InstanceName = arrived.Hello.Instance;
                         view.Tags = arrived.Hello.Tags;
@@ -266,6 +266,9 @@ public static class CalmSynthProgram
                     case LinkEvent.Replied replied when _relayed.TryGetValue(replied.Reply.Id, out var relayed):
                         relayed.Reply = replied.Reply;
                         AnswerClients(relayed.Instance);
+                        break;
+                    // A mirrored request's reply is nobody's: what it did is in the patch that follows.
+                    case LinkEvent.Replied replied when replied.Reply.Id >= FirstMirrored:
                         break;
                     case LinkEvent.Replied replied when Find(replied.Connection) is { } instance:
                         instance.ViewFor(replied.Reply.Id)?.Replied(replied.Reply);
@@ -437,7 +440,7 @@ public static class CalmSynthProgram
                 return;
             }
             var view = new PatchView(
-                _app, message => _link.Send(instance.Connection, message), catalogue,
+                _app, message => Send(instance.Connection, message), catalogue,
                 _files, _context.Shell.Bindings, Settings, _decode)
             {
                 InFlow = flow,
@@ -463,6 +466,50 @@ public static class CalmSynthProgram
             if (instance.Latest is { } latest)
                 view.Apply(latest.Patch, latest.Unsaved, latest.Revision);
             tree.Focus();
+        }
+
+        /// <summary>The instances each instance's requests are sent to as
+        /// well, by the names their hellos gave (<see cref="Mirror"/>).</summary>
+        private readonly Dictionary<string, IReadOnlyList<string>> _mirrors = [];
+
+        /// <summary>The numbers mirrored requests are sent under: above the
+        /// trees' own and the clients', so a reply to one is known and dropped.</summary>
+        private const ulong FirstMirrored = 1UL << 52;
+        private ulong _nextMirrored = FirstMirrored;
+
+        /// <summary>Sends a tree's message to its instance, and a request
+        /// that changes the patch to each instance that mirrors it too,
+        /// under a number of its own.</summary>
+        private bool Send(int connection, FromController message)
+        {
+            var sent = _link.Send(connection, message);
+            if (message is Request { Command: var command } && Mirrored(command) && Find(connection) is { } from
+                && _mirrors.TryGetValue(from.Instance, out var others))
+                foreach (var other in others)
+                    if (_instances.FirstOrDefault(i => i.Instance == other) is { } to)
+                        _link.Send(to.Connection, new Request(_nextMirrored++, command));
+            return sent;
+        }
+
+        /// <summary>Whether a request is one a mirror is sent: every one
+        /// that changes the patch. Not one that only reads it, writes a
+        /// file, or is heard (a key played, a preview), nor one that is the
+        /// instance's own or the machine's and not the patch's: its name,
+        /// its velocity add, the safety, the folders, the init patch.</summary>
+        internal static bool Mirrored(Command command) => command is not (
+            SavePatch or ReadPatch or SaveFlow or Render or Preview or PreviewSample or SetPreviewGain or StopPreview
+            or Play or StopNotes or ReadTable or SaveTable or SaveCode or CopyModule or SetFolders or SetInitPatch
+            or ResetInitPatch or RenameInstance or SetSafety or SetVelocityAdd);
+
+        /// <summary>Has every request that changes an instance's patch sent
+        /// to others as well, so that their patches stay the one patch
+        /// (<see cref="EmbeddedController.Mirror"/>); none ends it.</summary>
+        internal void Mirror(string instance, IReadOnlyList<string> others)
+        {
+            if (others.Count == 0)
+                _mirrors.Remove(instance);
+            else
+                _mirrors[instance] = others;
         }
 
         private Connected? Find(int connection) =>
