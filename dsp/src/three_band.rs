@@ -166,7 +166,7 @@ impl ThreeBand {
         for b in 0..3 {
             let [attack, release] = self.keeps[b];
             // A band's level followed, in dB; None while it is silence.
-            let mut follow = |band: &mut Band, [l, r]: [f64; 2]| {
+            let follow = |band: &mut Band, [l, r]: [f64; 2]| {
                 let p = l * l + r * r + 1e-25;
                 band.ms = p + (band.ms - p) * rms_keep;
                 let rms = band.ms.sqrt();
