@@ -35,8 +35,15 @@
 //!
 //! Open: OTT's insides are not known; its curves and times here are a fit, and the crossovers are
 //! taken as Linkwitz-Riley at 88 and 2500 Hz, which may not be OTT's; a sweep through OTT would
-//! say. No sidechain, and no outputs of each band or its gain change. Its cost with the Hilbert
-//! transformers is not measured.
+//! say. No outputs of each band or its gain change. Its cost with the Hilbert transformers is not
+//! measured, nor a sidechain's, which is a second split and nothing else.
+//!
+//! With its sidechain on, each band is compressed down by the level of that band of the sidechain
+//! input, split as the sound is by a splitter of its own, and so as late as the sound where the
+//! sum is linear phase; the input gain is the sound's and not the sidechain's (Rory, 10 December
+//! 2026). A band is still brought up by its own level: brought up by the sidechain's, it would be
+//! raised by the whole upward limit whenever the sidechain fell silent. So each band then follows
+//! two levels, the sidechain's and its own.
 
 use std::sync::Arc;
 
@@ -89,6 +96,8 @@ pub struct Multiband {
     pub upward: f32,
     pub upward_limit: f32,
     pub knee: f32,
+    /// Whether each band follows that band of the sidechain input and not of the sound.
+    pub sidechain: bool,
 }
 
 impl Multiband {
@@ -101,7 +110,8 @@ impl Multiband {
     pub const UPWARD: usize = 6;
     pub const UPWARD_LIMIT: usize = 7;
     pub const KNEE: usize = 8;
-    const SHARED: usize = 9;
+    pub const SIDECHAIN: usize = 9;
+    const SHARED: usize = 10;
     /// A band's own inputs, after its from.
     const OWN: usize = 7;
 
@@ -153,6 +163,7 @@ impl Multiband {
             upward: 1.0,
             upward_limit: 36.0,
             knee: 12.0,
+            sidechain: false,
         }
     }
 }
@@ -163,6 +174,13 @@ impl Default for Multiband {
     }
 }
 
+struct Key {
+    splitting: Splitting,
+    split: Box<[f32]>,
+    followers: Box<[FollowerVoice]>,
+    hilberts: Box<[[Hilbert; 2]]>,
+}
+
 struct MultibandVoice {
     bands: usize,
     splitting: Splitting,
@@ -171,6 +189,9 @@ struct MultibandVoice {
     hilberts: Box<[[Hilbert; 2]]>,
     /// A chunk of every band for each channel, channel by channel, band by band.
     split: Box<[f32]>,
+    /// Where the sidechain is on: its split, its chunk of every band, and each band's follower
+    /// and transformers on it.
+    key: Option<Key>,
 }
 
 impl ModuleSpec for Multiband {
@@ -189,6 +210,7 @@ impl ModuleSpec for Multiband {
                 name: "bands",
                 value: SettingValue::Whole { value: self.bands.len() as i64, least: 2, most: MOST_BANDS as i64 },
             },
+            Setting { category: "", name: "sidechain", value: SettingValue::Switch(self.sidechain) },
             Setting {
                 category: "",
                 name: "sum",
@@ -223,6 +245,7 @@ impl ModuleSpec for Multiband {
                         .push(MultibandBand { from: (below.from.max(250.0 / 4.0) * 4.0).min(20_000.0), ..below });
                 }
             }
+            "sidechain" => changed.sidechain = change.switch()?,
             "sum" => changed.split = SPLITS[change.choice(options::SPLITS)?],
             "latency" => changed.latency = change.number()?.clamp(LEAST_LATENCY, MOST_LATENCY),
             _ => return Err(EditError::NoSuchSetting),
@@ -245,6 +268,7 @@ impl ModuleSpec for Multiband {
             Input::parameter("upward", self.upward, Combines::Adds),
             decibels("upward limit", self.upward_limit).range(0.0, 60.0),
             decibels("knee", self.knee),
+            Input::audio("sidechain").used(self.sidechain),
         ];
         for (k, band) in self.bands.iter().enumerate() {
             let category = lasting(&format!("band {}", k + 1));
@@ -289,7 +313,8 @@ impl ModuleSpec for Multiband {
         let splitting = Splitting::memory(self.split, bands, late_by(self.latency, config));
         let followers = bands * (size_of::<FollowerVoice>() + size_of::<[Hilbert; 2]>());
         let split = 2 * bands * CHUNK * size_of::<f32>();
-        Each::<MultibandVoice>::memory(voices) + voices * (splitting + followers + split)
+        let key = if self.sidechain { splitting + split + followers } else { 0 };
+        Each::<MultibandVoice>::memory(voices) + voices * (splitting + followers + split + key)
     }
 
     fn build(&self, config: &EngineConfig, numbering: Numbering) -> Box<dyn Module> {
@@ -303,6 +328,12 @@ impl ModuleSpec for Multiband {
             followers: (0..bands).map(|_| FollowerVoice::new(rate)).collect(),
             hilberts: (0..bands).map(|_| [Hilbert::new(), Hilbert::new()]).collect(),
             split: vec![0.0; 2 * bands * CHUNK].into_boxed_slice(),
+            key: self.sidechain.then(|| Key {
+                splitting: Splitting::new(self.split, tops(), m, config),
+                split: vec![0.0; 2 * bands * CHUNK].into_boxed_slice(),
+                followers: (0..bands).map(|_| FollowerVoice::new(rate)).collect(),
+                hilberts: (0..bands).map(|_| [Hilbert::new(), Hilbert::new()]).collect(),
+            }),
         })
     }
 }
@@ -344,6 +375,19 @@ impl Voice for MultibandVoice {
                 }
             }
         }
+        // The sidechain split the same way, band for band.
+        if let Some(key) = self.key.as_mut() {
+            let heard = inputs.stereo(Multiband::SIDECHAIN);
+            for channel in 0..2 {
+                for at in 0..span {
+                    let from = |k: usize| inputs.mono(Multiband::band(k + 1))[at];
+                    let here = key.splitting.split(channel, heard[channel][at], from);
+                    for (band, &value) in here.iter().enumerate() {
+                        key.split[(channel * bands + band) * CHUNK + at] = value;
+                    }
+                }
+            }
+        }
         let [output_gain, depth, time, downward, upward, up_limit, knee] = [
             Multiband::OUTPUT_GAIN,
             Multiband::DEPTH,
@@ -380,8 +424,18 @@ impl Voice for MultibandVoice {
                 let size = amplitude(&mut hilberts[0], l).max(amplitude(&mut hilberts[1], r));
                 let followed = follower.follow(size, attack, release);
                 let level = decibels(followed.max(size * BEHIND_AT_MOST));
+                // What turns it down: the sidechain's band where it is on, and its own otherwise.
+                let pressing = match self.key.as_mut() {
+                    Some(key) => {
+                        let (kl, kr) = (key.split[band * CHUNK + at], key.split[(bands + band) * CHUNK + at]);
+                        let size = amplitude(&mut key.hilberts[band][0], kl).max(amplitude(&mut key.hilberts[band][1], kr));
+                        let followed = key.followers[band].follow(size, attack, release);
+                        decibels(followed.max(size * BEHIND_AT_MOST))
+                    }
+                    None => level,
+                };
                 let change = upward[at] * raised(level, up_threshold, up_ratio, k, up_limit[at])
-                    - downward[at] * (level - compressed(level, threshold, ratio, k));
+                    - downward[at] * (pressing - compressed(pressing, threshold, ratio, k));
                 // The band as it was, less the depth, and compressed and raised by its gain, by it.
                 let scale = (1.0 - d) + d * factor(gain + change);
                 sum[0] += l * scale;
@@ -396,6 +450,13 @@ impl Voice for MultibandVoice {
     /// A voice let go, or heard again after standing still, forgets what it holds.
     fn ended(&mut self) {
         self.splitting.clear();
+        if let Some(key) = self.key.as_mut() {
+            key.splitting.clear();
+            for follower in key.followers.iter_mut() {
+                follower.ended();
+            }
+            key.hilberts.fill([Hilbert::new(), Hilbert::new()]);
+        }
         for follower in self.followers.iter_mut() {
             follower.ended();
         }

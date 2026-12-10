@@ -947,6 +947,71 @@ fn sine_through_db(level: f32, module: impl calmsynth_engine::ModuleSpec + 'stat
     (10.0 * (2.0 * mean_square).log10()) as f32
 }
 
+/// A steady sine of `hertz` at an amplitude of `level` through `module`, with a sine of `key_hertz`
+/// at `key_level` into its input `sidechain`: the amplitude that comes out, in dB, over the last
+/// tenth of a second of half a second.
+fn keyed_db(
+    level: f32,
+    hertz: f64,
+    key_hertz: f64,
+    key_level: f32,
+    sidechain: usize,
+    module: impl calmsynth_engine::ModuleSpec + 'static,
+) -> f32 {
+    let mut patch = Document::new();
+    let sine = patch.add(Oscillator::hertz(hertz).shaped(Shape::Sine));
+    let gain = patch.add(Gain { amplitude: level });
+    let key = patch.add(Oscillator::hertz(key_hertz).shaped(Shape::Sine));
+    let key_gain = patch.add(Gain { amplitude: key_level });
+    let effect = patch.add(module);
+    let output = patch.output();
+    patch.connect(sine.port(0), gain.port(Gain::AUDIO)).unwrap();
+    patch.connect(gain.port(0), effect.port(0)).unwrap();
+    patch.connect(key.port(0), key_gain.port(Gain::AUDIO)).unwrap();
+    patch.connect(key_gain.port(0), effect.port(sidechain)).unwrap();
+    patch.connect(effect.port(0), output.port(0)).unwrap();
+    let left = render(&patch, CONFIG, &[24_000], &[pressed(0)]).left;
+    let tail = &left[19_200..];
+    let mean_square = tail.iter().map(|&s| f64::from(s).powi(2)).sum::<f64>() / tail.len() as f64;
+    (10.0 * (2.0 * mean_square).log10()) as f32
+}
+
+#[test]
+fn a_multiband_compressors_sidechain_turns_down_the_band_it_is_loud_in() {
+    // No upward compression, so that only what the sidechain does is heard.
+    let keyed = || Multiband { sidechain: true, upward: 0.0, ..Multiband::three() };
+    let quiet = keyed_db(0.05, 200.0, 200.0, 0.0, Multiband::SIDECHAIN, keyed());
+    let loud = keyed_db(0.05, 200.0, 200.0, 1.0, Multiband::SIDECHAIN, keyed());
+    let elsewhere = keyed_db(0.05, 200.0, 8000.0, 1.0, Multiband::SIDECHAIN, keyed());
+    assert!(loud < quiet - 12.0, "a loud sidechain in its band: {loud} against {quiet}");
+    assert!((elsewhere - quiet).abs() < 1.0, "a loud sidechain in another band: {elsewhere} against {quiet}");
+    // With the sidechain off, what is at its input is nothing to it.
+    let off = || Multiband { upward: 0.0, ..Multiband::three() };
+    let ignored = keyed_db(0.05, 200.0, 200.0, 1.0, Multiband::SIDECHAIN, off());
+    assert!((ignored - keyed_db(0.05, 200.0, 200.0, 0.0, Multiband::SIDECHAIN, off())).abs() < 0.01);
+    // A quiet band is still brought up by its own level, and not by a silent sidechain's: by
+    // the same with the sidechain on as with it off, and by less than the whole upward limit.
+    let on = keyed_db(0.001, 200.0, 200.0, 0.0, Multiband::SIDECHAIN, Multiband { sidechain: true, ..Multiband::three() });
+    let plain = keyed_db(0.001, 200.0, 200.0, 0.0, Multiband::SIDECHAIN, Multiband::three());
+    let flat = keyed_db(0.001, 200.0, 200.0, 0.0, Multiband::SIDECHAIN, keyed());
+    assert!(on > flat + 3.0, "raised: {on} against {flat}");
+    assert!((on - plain).abs() < 0.5, "as with no sidechain: {on} against {plain}");
+}
+
+#[test]
+fn a_three_band_compressors_sidechain_turns_down_the_band_it_is_loud_in() {
+    use calmsynth_engine::modules::ThreeBandCompressor;
+    let keyed = || ThreeBandCompressor { sidechain: true, ..ThreeBandCompressor::default() };
+    let port = ThreeBandCompressor::SIDECHAIN;
+    let quiet = keyed_db(0.05, 1000.0, 1000.0, 0.0, port, keyed());
+    let loud = keyed_db(0.05, 1000.0, 1000.0, 1.0, port, keyed());
+    let elsewhere = keyed_db(0.05, 1000.0, 40.0, 1.0, port, keyed());
+    assert!(loud < quiet - 6.0, "a loud sidechain in its band: {loud} against {quiet}");
+    assert!((elsewhere - quiet).abs() < 1.0, "a loud sidechain in another band: {elsewhere} against {quiet}");
+    let off = keyed_db(0.05, 1000.0, 1000.0, 1.0, port, ThreeBandCompressor::default());
+    assert!((off - keyed_db(0.05, 1000.0, 1000.0, 0.0, port, ThreeBandCompressor::default())).abs() < 0.01);
+}
+
 #[test]
 fn a_multiband_compressor_holds_a_steady_band_to_the_compressors_curves() {
     // Two exact bands split at 20 kHz, the second neither compressing nor raised: a 200 Hz sine

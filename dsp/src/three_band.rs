@@ -80,7 +80,11 @@ pub struct ThreeBandSettings {
 
 pub struct ThreeBand {
     filters: [[Svf; 8]; 2],
+    /// The same crossover for a sidechain, so that each band listens to that band of it.
+    key_filters: [[Svf; 8]; 2],
     bands: [Band; 3],
+    /// Each band's detector on the sidechain.
+    key_bands: [Band; 3],
     gain: f64,
     started: bool,
     low: (f32, f32, f32, f32),
@@ -96,7 +100,9 @@ impl ThreeBand {
     pub fn new(sample_rate: f64) -> Self {
         Self {
             filters: [[Svf::default(); 8]; 2],
+            key_filters: [[Svf::default(); 8]; 2],
             bands: [Band::default(); 3],
+            key_bands: [Band::default(); 3],
             gain: 1.0,
             started: false,
             low: coefficients(LOW, sample_rate),
@@ -115,22 +121,37 @@ impl ThreeBand {
 
     /// The compressed sound of a sample, held to 2 either way.
     pub fn next(&mut self, x: [f32; 2], s: &ThreeBandSettings) -> [f32; 2] {
-        // Split each side: the low, and above it the mid and the high.
+        self.next_keyed(x, None, s)
+    }
+
+    /// Each side split: the low, and above it the mid and the high.
+    fn split(filters: &mut [[Svf; 8]; 2], x: [f32; 2], low: (f32, f32, f32, f32), high: (f32, f32, f32, f32)) -> [[f64; 2]; 3] {
         let mut split = [[0.0f64; 2]; 3];
         for side in 0..2 {
-            let f = &mut self.filters[side];
-            let (low1, _) = f[0].run(x[side], self.low);
-            let (low, _) = f[1].run(low1, self.low);
-            let (_, up1) = f[2].run(x[side], self.low);
-            let (_, up) = f[3].run(up1, self.low);
-            let (mid1, _) = f[4].run(up, self.high);
-            let (mid, _) = f[5].run(mid1, self.high);
-            let (_, high1) = f[6].run(up, self.high);
-            let (_, high) = f[7].run(high1, self.high);
-            split[0][side] = f64::from(low);
+            let f = &mut filters[side];
+            let (low1, _) = f[0].run(x[side], low);
+            let (lows, _) = f[1].run(low1, low);
+            let (_, up1) = f[2].run(x[side], low);
+            let (_, up) = f[3].run(up1, low);
+            let (mid1, _) = f[4].run(up, high);
+            let (mid, _) = f[5].run(mid1, high);
+            let (_, high1) = f[6].run(up, high);
+            let (_, highs) = f[7].run(high1, high);
+            split[0][side] = f64::from(lows);
             split[1][side] = f64::from(mid);
-            split[2][side] = f64::from(high);
+            split[2][side] = f64::from(highs);
         }
+        split
+    }
+
+    /// As [`ThreeBand::next`], each band turned down by the level of that band of a `key`, a
+    /// sidechain, where one is given, and not by its own: the key is split as the sound is, by a
+    /// crossover of its own. A band is still brought up by its own level, and only while the key
+    /// is not turning it down: brought up by the key's, it would be 36 dB louder whenever the key
+    /// fell silent.
+    pub fn next_keyed(&mut self, x: [f32; 2], key: Option<[f32; 2]>, s: &ThreeBandSettings) -> [f32; 2] {
+        let mut split = Self::split(&mut self.filters, x, self.low, self.high);
+        let heard = key.map(|key| Self::split(&mut self.key_filters, key, self.low, self.high));
         let slope = (1.0 / s.ratio.max(1.0)).clamp(1e-5, 1.0);
         if self.times != [s.attack, s.release] {
             self.times = [s.attack, s.release];
@@ -141,29 +162,32 @@ impl ThreeBand {
                 self.keeps[b] = [keep(attack_ms * ATTACKS[b]), keep(release_ms * RELEASES[b])];
             }
         }
-        for (b, band) in self.bands.iter_mut().enumerate() {
-            let [l, r] = split[b];
-            let p = l * l + r * r + 1e-25;
-            band.ms = p + (band.ms - p) * self.rms;
-            let rms = band.ms.sqrt();
+        let rms_keep = self.rms;
+        for b in 0..3 {
             let [attack, release] = self.keeps[b];
-            // Serum's attack is its coefficient the other way round: a long attack keeps next to
-            // nothing of the level before.
-            let env = if rms > band.env { band.env + (rms - band.env) * attack } else { band.env * release };
-            band.env = if env < 1e-10 { 0.0 } else { env };
+            // A band's level followed, in dB; None while it is silence.
+            let mut follow = |band: &mut Band, [l, r]: [f64; 2]| {
+                let p = l * l + r * r + 1e-25;
+                band.ms = p + (band.ms - p) * rms_keep;
+                let rms = band.ms.sqrt();
+                // Serum's attack is its coefficient the other way round: a long attack keeps next
+                // to nothing of the level before.
+                let env = if rms > band.env { band.env + (rms - band.env) * attack } else { band.env * release };
+                band.env = if env < 1e-10 { 0.0 } else { env };
+                (band.env != 0.0).then(|| 20.0 * band.env.log10())
+            };
+            let own = follow(&mut self.bands[b], split[b]);
+            // What turns it down: the key's band where there is a key, and its own otherwise.
+            let down = match heard {
+                Some(heard) => follow(&mut self.key_bands[b], heard[b]),
+                None => own,
+            };
             let t = s.thresholds[b];
             let up = t - UPWARD[b];
-            let gain = if band.env == 0.0 {
-                1.0
-            } else {
-                let db = 20.0 * band.env.log10();
-                if db > t {
-                    (10f64.powf((slope - 1.0) * (db - t) / 20.0)).max(0.01)
-                } else if db < up && db > -496.0 {
-                    10f64.powf(((up - db) * 0.75).min(36.0) / 20.0)
-                } else {
-                    1.0
-                }
+            let gain = match (down, own) {
+                (Some(db), _) if db > t => (10f64.powf((slope - 1.0) * (db - t) / 20.0)).max(0.01),
+                (_, Some(db)) if db < up && db > -496.0 => 10f64.powf(((up - db) * 0.75).min(36.0) / 20.0),
+                _ => 1.0,
             };
             split[b][0] *= gain;
             split[b][1] *= gain;
@@ -232,6 +256,30 @@ mod tests {
             let db = 20.0 * (v / mid).log10();
             assert!((db - 4.6).abs() < 0.5, "{band}: {db}");
         }
+    }
+
+    #[test]
+    fn a_key_decides_in_place_of_the_sound() {
+        let s = settings();
+        // A mid sine at -20 dB: under a loud key in the mids it comes out lower than under a
+        // quiet one, and a loud key in the lows alone leaves it as a silent key does.
+        let through = |key_hertz: f32, key_amplitude: f32| {
+            let mut c = ThreeBand::new(48_000.0);
+            let mut peak = 0.0f32;
+            for n in 0..48_000 {
+                let t = n as f32 / 48_000.0;
+                let x = 0.1 * (std::f32::consts::TAU * 1000.0 * t).sin();
+                let k = key_amplitude * (std::f32::consts::TAU * key_hertz * t).sin();
+                let y = c.next_keyed([x, x], Some([k, k]), &s);
+                if n > 24_000 {
+                    peak = peak.max(y[0].abs());
+                }
+            }
+            peak
+        };
+        let (silent, loud_mid, loud_low) = (through(1000.0, 0.0), through(1000.0, 1.0), through(40.0, 1.0));
+        assert!(loud_mid < 0.5 * silent, "{loud_mid} against {silent}");
+        assert!((loud_low / silent - 1.0).abs() < 0.1, "{loud_low} against {silent}");
     }
 
     #[test]

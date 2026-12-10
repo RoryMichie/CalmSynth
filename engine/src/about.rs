@@ -5370,9 +5370,16 @@ static ABOUT: &[About] = &[
             ("gain", "How much louder the bands come out, in dB."),
             ("dry", "How loud the dry sound is, as a plain multiplier."),
             ("wet", "How loud the compressed sound is, as a plain multiplier."),
+            (
+                "sidechain",
+                "The sound that turns each band down when the sidechain setting is on. It is split into the same three bands, so a kick drum here ducks the lows and leaves the highs alone.",
+            ),
         ],
         outputs: &[("audio", "The compressed sound.")],
-        settings: &[],
+        settings: &[(
+            "sidechain",
+            "When on, each band is turned down by that band of its sidechain input instead of by the sound itself. Quiet bands are still raised by their own level, as before. Serum's own compressor has no sidechain.",
+        )],
     },
     About {
         name: "hall reverb (Serum)",
@@ -6850,6 +6857,10 @@ static ABOUT: &[About] = &[
                 "The most any band is brought up, in dB, so silence and noise are not boosted without limit.",
             ),
             ("knee", "How gradually compression begins around each threshold, in dB. At 0 it starts abruptly."),
+            (
+                "sidechain",
+                "The sound that turns each band down when the sidechain setting is on. It is split into the same bands as the sound, so a kick drum here ducks the lows and leaves the highs alone. The input gain does not apply to it.",
+            ),
             ("band # from", "The frequency where this band begins and the band below it ends, in hertz."),
             ("band # threshold", "The level, in dB, above which this band is turned down."),
             (
@@ -6873,6 +6884,10 @@ static ABOUT: &[About] = &[
         ],
         outputs: &[("audio", "The compressed sound.")],
         settings: &[
+            (
+                "sidechain",
+                "When on, each band is turned down by that band of its sidechain input instead of by the sound itself. Quiet bands are still brought up by their own level, as before.",
+            ),
             (
                 "bands",
                 "How many bands, from 2 to 1024. The default is 3. A new band begins two octaves above the band below it and copies that band's settings. The number can't be lowered while a band that would be removed is connected.",

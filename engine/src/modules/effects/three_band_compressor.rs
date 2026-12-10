@@ -6,6 +6,12 @@
 //! multiband compressor (super::multiband_compressor) is CalmSynth's own, OTT's way; this one is
 //! Serum's. It is global.
 //!
+//! With its sidechain on, each band is turned down by the level of that band of the sidechain
+//! input, split by a crossover of its own, and not by the band's own level (Rory, 10 December
+//! 2026): the lows of a kick duck the lows, and leave the rest. A band is still brought up by its
+//! own level, while the sidechain is not turning it down: brought up by the sidechain's, it would
+//! be 36 dB louder whenever the sidechain fell silent. Serum's has none.
+//!
 //! The arithmetic is calmsynth_dsp::three_band. Each band is brought up below its threshold less
 //! 7, 11.6, and 5.3 dB, and never turned down by more than 40 dB; the low band's attack is 2.13392
 //! times as long and the high's 0.6026785, the high band's release 0.468 times; the gain glides to
@@ -32,6 +38,9 @@ use crate::module::{
     Voicing,
 };
 use crate::modules::dynamics::seconds_input;
+use crate::settings::{Setting, SettingChange, SettingValue};
+use crate::document::EditError;
+use std::sync::Arc;
 
 /// Serum's multiband compressor. A new one has every threshold at -30 dB, a ratio of 4, 10 ms
 /// attack and 100 ms release, all wet.
@@ -44,6 +53,8 @@ pub struct ThreeBandCompressor {
     pub gain: f32,
     pub dry: f32,
     pub wet: f32,
+    /// Whether each band follows that band of the sidechain input and not of the sound.
+    pub sidechain: bool,
 }
 
 impl ThreeBandCompressor {
@@ -57,15 +68,25 @@ impl ThreeBandCompressor {
     pub const GAIN: usize = 7;
     pub const DRY: usize = 8;
     pub const WET: usize = 9;
+    pub const SIDECHAIN: usize = 10;
 }
 
 impl Default for ThreeBandCompressor {
     fn default() -> Self {
-        Self { thresholds: [-30.0; 3], ratio: 4.0, attack: 0.01, release: 0.1, gain: 0.0, dry: 0.0, wet: 1.0 }
+        Self {
+            thresholds: [-30.0; 3],
+            ratio: 4.0,
+            attack: 0.01,
+            release: 0.1,
+            gain: 0.0,
+            dry: 0.0,
+            wet: 1.0,
+            sidechain: false,
+        }
     }
 }
 
-struct ThreeBandVoice(ThreeBand);
+struct ThreeBandVoice(ThreeBand, bool);
 
 impl ModuleSpec for ThreeBandCompressor {
     fn name(&self) -> &'static str {
@@ -74,6 +95,17 @@ impl ModuleSpec for ThreeBandCompressor {
 
     fn short_name(&self) -> &'static str {
         "3band"
+    }
+
+    fn settings(&self) -> Vec<Setting> {
+        vec![Setting { category: "", name: "sidechain", value: SettingValue::Switch(self.sidechain) }]
+    }
+
+    fn with_setting(&self, name: &str, change: &SettingChange) -> Result<Arc<dyn ModuleSpec>, EditError> {
+        match name {
+            "sidechain" => Ok(Arc::new(Self { sidechain: change.switch()?, ..*self })),
+            _ => Err(EditError::NoSuchSetting),
+        }
     }
 
     fn own_inputs(&self) -> Vec<Input> {
@@ -91,6 +123,7 @@ impl ModuleSpec for ThreeBandCompressor {
             Input::decibels("gain", self.gain),
             Input::parameter("dry", self.dry, Combines::Adds),
             Input::parameter("wet", self.wet, Combines::Adds),
+            Input::audio("sidechain").used(self.sidechain),
         ]
     }
 
@@ -111,13 +144,14 @@ impl ModuleSpec for ThreeBandCompressor {
     }
 
     fn build(&self, config: &EngineConfig, numbering: Numbering) -> Box<dyn Module> {
-        Each::build(numbering.count, || ThreeBandVoice(ThreeBand::new(config.sample_rate)))
+        Each::build(numbering.count, || ThreeBandVoice(ThreeBand::new(config.sample_rate), self.sidechain))
     }
 }
 
 impl Voice for ThreeBandVoice {
     fn process(&mut self, _: &Note, inputs: VoiceInputs<'_>, mut outputs: VoiceOutputs<'_>) {
         let sound = inputs.stereo(ThreeBandCompressor::AUDIO);
+        let key = self.1.then(|| inputs.stereo(ThreeBandCompressor::SIDECHAIN));
         let [low, mid, high, ratio, attack, release, gain, dry, wet] = [
             ThreeBandCompressor::LOW,
             ThreeBandCompressor::MID,
@@ -140,7 +174,7 @@ impl Voice for ThreeBandVoice {
                 release: f64::from(release[at]),
                 gain: f64::from(gain[at]),
             };
-            let out = self.0.next(x, &settings);
+            let out = self.0.next_keyed(x, key.map(|key| [key[0][at], key[1][at]]), &settings);
             left[at] = dry[at] * x[0] + wet[at] * out[0];
             right[at] = dry[at] * x[1] + wet[at] * out[1];
         }
