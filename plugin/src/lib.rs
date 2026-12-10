@@ -39,8 +39,8 @@ use clack_extensions::params::{
     PluginAudioProcessorParams, PluginMainThreadParams, PluginParams,
 };
 use clack_extensions::state::{HostState, PluginState, PluginStateImpl};
-use clack_extensions::track_info::{HostTrackInfo, PluginTrackInfo, PluginTrackInfoImpl, TrackInfoBuffer};
 use clack_extensions::thread_pool::{HostThreadPool, PluginThreadPool, PluginThreadPoolImpl};
+use clack_extensions::track_info::{HostTrackInfo, PluginTrackInfo, PluginTrackInfoImpl, TrackInfoBuffer};
 use clack_plugin::entry::prelude::{
     EntryFactories, EntryLoadError, HostInfo, PluginFactoryImpl, PluginFactoryWrapper, PluginInstance,
 };
@@ -408,6 +408,7 @@ impl CalmSynth {
                 // Asked once to begin with: a host need not say its track has changed.
                 track_changed: AtomicBool::new(true),
                 track_name: Mutex::new(None),
+                talking: Mutex::new(None),
             }),
             macro_of: (0..MACROS).map(|index| (macro_id(index), index)).collect(),
             job: AtomicPtr::new(std::ptr::null_mut()),
@@ -521,6 +522,9 @@ impl Drop for MainThread<'_> {
         self.instance.link.stopping.store(true, Ordering::Relaxed);
         self.instance.link.preview.shut();
         if let Some(link) = self.link.take() {
+            // Woken, and not waited out: a tenth of a second for each instance of a project
+            // is a host stalled as it closes (Rory, 11 December 2026, of Music Editor).
+            self.instance.link.stop(link.thread());
             let _ = link.join();
         }
     }
@@ -648,12 +652,8 @@ impl<'a> PluginAudioProcessor<'a, Instance, MainThread<'a>> for Processor<'a> {
         // Activating again counts the revision on without changing the patch: a host that knew
         // of the patch as it was knows of it still, and one yet to be told of a change is told.
         if let Some(before) = &before {
-            let _ = shared.told_revision.compare_exchange(
-                before.revision,
-                revision,
-                Ordering::Relaxed,
-                Ordering::Relaxed,
-            );
+            let _ =
+                shared.told_revision.compare_exchange(before.revision, revision, Ordering::Relaxed, Ordering::Relaxed);
         }
         // A patch kept through a change of rate is as unsaved as it was; any other is as saved.
         let saved_revision = before.as_ref().map_or(revision, |before| before.saved_revision + 1);

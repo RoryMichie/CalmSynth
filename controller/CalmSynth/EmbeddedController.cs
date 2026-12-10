@@ -103,6 +103,13 @@ public sealed class EmbeddedController
     /// <summary>Whether an instance of that name has connected.</summary>
     public bool Has(string instance) => _instance.Has(instance);
 
+    /// <summary>Which connection the instance of that name is: a number
+    /// that is another once the program has made a new instance under
+    /// the name, as when a track is given another instrument, and that
+    /// one has connected. Null where none has. Everything asked by name
+    /// is asked of this one, the newest.</summary>
+    public int? Connection(string instance) => _instance.Connection(instance);
+
     /// <summary>Puts the instance's patch tree in a container, taking it
     /// from wherever it was, its cursor kept; null where it has not
     /// connected.</summary>

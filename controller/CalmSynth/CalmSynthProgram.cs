@@ -526,15 +526,31 @@ public static class CalmSynthProgram
         /// it, is connected.</summary>
         internal bool Has(string instance) => _instances.Any(i => i.Instance == instance);
 
+        /// <summary>The instance of a name: the one that connected last,
+        /// where a program has made another in place of one that has not
+        /// yet been heard to go.</summary>
+        private Connected? Named(string instance) => _instances.LastOrDefault(i => i.Instance == instance);
+
+        /// <summary>Which connection the instance of a name is, a number
+        /// no other connection has had; null where none is connected.</summary>
+        internal int? Connection(string instance) => Named(instance)?.Connection;
+
         /// <summary>Puts an instance's tree, and after it the trees of the
         /// flows opened from it, in a container, taking them from wherever
         /// they were; each keeps its place in its patch. The tree, or null
         /// where no such instance is connected.</summary>
         internal PatchTree? Show(string instance, IWidgetContainer parent, string name)
         {
-            if (_instances.FirstOrDefault(i => i.Instance == instance) is not { } found)
+            if (Named(instance) is not { } found)
                 return null;
             found.Home = parent;
+            // One of the same name from before it, not yet heard to go, has no tree from now.
+            foreach (var before in _instances.Where(i => i.Instance == instance && i != found))
+            {
+                before.Home = null;
+                foreach (var view in before.Views)
+                    view.RemoveTree();
+            }
             // Named as the program names it, whatever its patch is called.
             foreach (var view in found.Views)
                 view.TreeName = name;
@@ -548,34 +564,34 @@ public static class CalmSynthProgram
         /// tree is on, by name; null on a line that has none, or with no
         /// tree shown.</summary>
         internal string? Parameter(string instance) =>
-            _instances.FirstOrDefault(i => i.Instance == instance)?.View.ParameterAtCursor;
+            Named(instance)?.View.ParameterAtCursor;
 
         /// <summary>Steps an instance to the next or previous patch of the
         /// folder last browsed, as its tree's own commands do. False
         /// where no such instance is connected.</summary>
         internal bool StepPatch(string instance, int by)
         {
-            if (_instances.FirstOrDefault(i => i.Instance == instance) is not { } found)
+            if (Named(instance) is not { } found)
                 return false;
             found.View.StepPatch(by);
             return true;
         }
 
         internal bool MakeMono(string instance) =>
-            _instances.FirstOrDefault(i => i.Instance == instance) is { } found && found.View.MakeMono();
+            Named(instance) is { } found && found.View.MakeMono();
 
         internal bool ChooseSample(string instance, bool findRoot) =>
-            _instances.FirstOrDefault(i => i.Instance == instance) is { } found && found.View.ChooseSample(findRoot);
+            Named(instance) is { } found && found.View.ChooseSample(findRoot);
 
         /// <summary>Whether the player is in one of an instance's trees.</summary>
         internal bool Focused(string instance) =>
-            _instances.FirstOrDefault(i => i.Instance == instance)?.Views.Any(view => view.Tree is { IsFocused: true }) == true;
+            Named(instance)?.Views.Any(view => view.Tree is { IsFocused: true }) == true;
 
         /// <summary>Takes an instance's trees away; the instance stays
         /// connected, and its patch is kept.</summary>
         internal void Hide(string instance)
         {
-            if (_instances.FirstOrDefault(i => i.Instance == instance) is not { } found)
+            if (Named(instance) is not { } found)
                 return;
             found.Home = null;
             foreach (var view in found.Views)

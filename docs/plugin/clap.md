@@ -159,6 +159,8 @@ plugin/src/link.rs. A thread that connects to the controller's socket (`%LOCALAP
 
 A host with a controller of its own built in, as Music Editor has (Rory, 9 December 2026), says where its instances are to connect by the environment variable `CALMSYNTH_CONTROLLER`, the path of a socket, read as an instance is first activated; and what each is to call itself in its hello by `CALMSYNTH_INSTANCE`, read as the instance is made, so the host knows which tree is which track's. Such a host sets both, makes and activates the instance, and sets them again for the next. Without them an instance connects to the controller's socket under a name of its own making, as it always has. docs/controller/embedded.md has the controller's side.
 
+When the instance goes, the link is woken and not waited for (`link::Shared::stop`; Rory, 11 December 2026, of Music Editor stalling as it closed): its read of the controller's socket is cancelled (`CancelIoEx`; shutting a socket down does not end a read already waiting, on Windows), and its sleep between looks for a controller is a park that is unparked. Until then each instance took what was left of the tenth of a second its link was waiting, one after another on the host's main thread: 332 ms to close eight, and 73 ms to put one in place of another, where it is now 4 ms for either.
+
 Two kinds of request are made with the lock let go, so that the host's main thread never waits on them:
 
 * a table edit that plays the patch or reads a file (`calmsynth_editing::is_slow`: resample, slice, load): the table is made from a copy of the patch, then only the table is put in, whatever else changed meanwhile;

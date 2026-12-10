@@ -68,6 +68,33 @@ pub struct Shared {
     /// The name the host's track last gave the instance, which a later one replaces; a name the
     /// player gave is left alone.
     pub track_name: Mutex<Option<String>>,
+    /// The socket the link is talking to a controller on, for [`Shared::stop`] to close under
+    /// it: the link waits on it a tenth of a second at a time, which a host closing a project
+    /// of many instances would otherwise wait out for each, one after another.
+    pub talking: Mutex<Option<std::os::windows::io::RawSocket>>,
+}
+
+#[link(name = "kernel32")]
+unsafe extern "system" {
+    /// Windows' own: ends what a thread is waiting for on a file or socket, which then fails.
+    fn CancelIoEx(file: *mut std::ffi::c_void, overlapped: *mut std::ffi::c_void) -> i32;
+}
+
+impl Shared {
+    /// Tells the link to stop, and wakes it from whatever it waits on: the socket of a
+    /// controller it is talking to, whose read is cancelled (shutting the socket down does not
+    /// end a read already waiting, on Windows), or its sleep between looks for one. The caller
+    /// then joins `link`, which is its thread, without the wait.
+    pub fn stop(&self, link: &std::thread::Thread) {
+        self.stopping.store(true, Ordering::Relaxed);
+        // Under the lock, which the link holds as it forgets the socket and before it closes
+        // it: the number is a socket of ours for as long as it is here.
+        if let Some(socket) = *self.talking.lock().expect("never poisoned") {
+            // SAFETY: an open socket, as above; nothing is passed but its handle.
+            unsafe { CancelIoEx(socket as *mut std::ffi::c_void, std::ptr::null_mut()) };
+        }
+        link.unpark();
+    }
 }
 
 /// No revision the host has been told of.
@@ -326,7 +353,13 @@ pub fn run(shared: Arc<Shared>, path: std::path::PathBuf) {
         drop_returned(&shared);
         if let Ok(stream) = UnixStream::connect(&path) {
             crate::log("connected to the controller");
-            converse(&shared, stream);
+            let mut stream = stream;
+            *shared.talking.lock().expect("never poisoned") =
+                Some(std::os::windows::io::AsRawSocket::as_raw_socket(&stream));
+            converse(&shared, &mut stream);
+            // Forgotten before it is closed, so that no socket is cancelled that is not ours.
+            *shared.talking.lock().expect("never poisoned") = None;
+            drop(stream);
             // A preview is the controller's: with it gone, nothing is left sounding.
             shared.preview.stop();
             crate::log("the controller's connection ended");
@@ -338,7 +371,8 @@ pub fn run(shared: Arc<Shared>, path: std::path::PathBuf) {
             if shared.stopping.load(Ordering::Relaxed) {
                 return;
             }
-            std::thread::sleep(LOOK);
+            // Parked and not asleep, for [`Shared::stop`] to wake.
+            std::thread::park_timeout(LOOK);
             drop_returned(&shared);
             readings_waiting(&shared);
             // What the host sets goes into the patch whether or not a controller listens; the
@@ -497,7 +531,7 @@ fn randomized(shared: &Shared, id: u64, command: &protocol::Command) -> protocol
 }
 
 /// Talks to one connected controller until it goes or the plugin stops.
-fn converse(shared: &Shared, mut stream: UnixStream) {
+fn converse(shared: &Shared, stream: &mut UnixStream) {
     if stream.set_read_timeout(Some(LOOK)).is_err() {
         return;
     }
@@ -528,7 +562,8 @@ fn converse(shared: &Shared, mut stream: UnixStream) {
         let outgoing = {
             let mut editing = shared.editing.lock().expect("never poisoned");
             let Some(editing) = editing.as_mut() else {
-                std::thread::sleep(LOOK);
+                drop(editing);
+                std::thread::park_timeout(LOOK);
                 continue;
             };
             editing.drop_returned();
@@ -721,6 +756,7 @@ mod tests {
             state_stale: AtomicBool::new(false),
             track_changed: AtomicBool::new(false),
             track_name: Mutex::new(None),
+            talking: Mutex::new(None),
         });
         shared.running.setup.lock().unwrap().host = "the test".into();
         let (mut probed, to_send) = rtrb::RingBuffer::new(8);
@@ -843,8 +879,13 @@ mod tests {
             })
         );
 
-        shared.stopping.store(true, Ordering::Relaxed);
+        // Stopped, the link is woken from its wait on the socket, and is gone long before the
+        // tenth of a second that wait lasts.
+        std::thread::sleep(Duration::from_millis(20));
+        let stopped = Instant::now();
+        shared.stop(link.thread());
         link.join().unwrap();
+        assert!(stopped.elapsed() < Duration::from_millis(50), "{:?}", stopped.elapsed());
         let _ = std::fs::remove_file(&path);
     }
 
