@@ -4947,15 +4947,26 @@ static ABOUT: &[About] = &[
         name: "host input",
         text: "The audio the host sends into CalmSynth: the track it's on, or a sidechain routed to it. Connect it to the voice sum, or after it, and it plays all the time, so CalmSynth works as an effect. Connect it to a per-voice module, such as a filter or a resonator before the voice sum, and every voice receives it while its key is playing, so it only plays through the notes you hold. It's silent when the host sends nothing on its port, when a patch is rendered without an input, and inside an oversampled flow.",
         inputs: &[],
-        outputs: &[("audio", "The sound the host sends in on the chosen port.")],
-        settings: &[
+        outputs: &[
             (
-                "port",
-                "Which of the plugin's stereo inputs it reads: the main input, sidechain 1, 2, or 3, or the track's channels 1 and 2. In REAPER, the plugin's pins choose which of the track's channels reach each input. By default the instrument's main input is channels 3 and 4, and its sidechains are 5 and 6, 7 and 8, and 9 and 10. That's because REAPER plays whatever is on a track's channels through an instrument as well as into it, and no pin setting stops it: audio sent to channels 1 and 2 plays dry on top of CalmSynth's processed version of it. Send audio to channels 3 and up instead. In the effect, the main input is channels 1 and 2, which the effect's output replaces, and channels 1 and 2 are the main input.",
+                "main",
+                "The plugin's main input. In REAPER, the plugin's pins choose which of the track's channels reach each input. By default the instrument's main input is channels 3 and 4. That's because REAPER plays whatever is on a track's channels through an instrument as well as into it, and no pin setting stops it: audio sent to channels 1 and 2 plays dry on top of CalmSynth's processed version of it. Send audio to channels 3 and up instead. In the effect, the main input is channels 1 and 2, which the effect's output replaces.",
             ),
             (
+                "sidechain 1",
+                "The first sidechain input: whatever the host routes to it, such as a kick drum to duck by. By default the instrument's sidechains are channels 5 and 6, 7 and 8, and 9 and 10.",
+            ),
+            ("sidechain 2", "The second sidechain input."),
+            ("sidechain 3", "The third sidechain input."),
+            (
+                "channels 1 and 2",
+                "The track's channels 1 and 2 as the host sends them to an instrument. In an effect these are the main input.",
+            ),
+        ],
+        settings: &[
+            (
                 "channels",
-                "What it does with the port's two channels: both unchanged, the left or the right alone on both sides, or their mid (the two added, then halved) or side (their difference, halved) on both sides.",
+                "What it does with each port's two channels: both unchanged, the left or the right alone on both sides, or their mid (the two added, then halved) or side (their difference, halved) on both sides.",
             ),
         ],
     },

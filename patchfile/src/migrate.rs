@@ -61,6 +61,9 @@ pub fn migrated(saved: &SavedPatch) -> Cow<'_, SavedPatch> {
     if patch.calmsynth < 14 {
         to_format_14(&mut patch);
     }
+    if patch.calmsynth < 15 {
+        to_format_15(&mut patch);
+    }
     patch.calmsynth = FORMAT;
     Cow::Owned(patch)
 }
@@ -241,6 +244,29 @@ fn to_format_14(patch: &mut SavedPatch) {
         });
         if let Some(k) = first {
             module.settings.insert(format!("variable {k} takes sound"), Value::Bool(true));
+        }
+    }
+}
+
+/// From format 14 to format 15, 10 December 2026: a host input gives every port of the plugin's,
+/// an output to each, named for it, where it gave the one its "port" setting chose from an
+/// output called "audio". Each connection from a host input's "audio" is from the output of the
+/// port it had chosen, the main where it said none, and the setting is gone.
+fn to_format_15(patch: &mut SavedPatch) {
+    let mut ports = std::collections::HashMap::new();
+    for module in &mut patch.modules {
+        let kind = calmsynth_engine::kinds::renamed(crate::old_kind(&module.kind)).unwrap_or(&module.kind);
+        if kind != "host input" {
+            continue;
+        }
+        let port = module.settings.remove("port").and_then(|port| port.as_str().map(str::to_owned));
+        ports.insert(module.name.clone(), port.unwrap_or_else(|| "main".to_owned()));
+    }
+    for connection in &mut patch.connections {
+        if connection.from.1 == "audio"
+            && let Some(port) = ports.get(&connection.from.0)
+        {
+            connection.from.1 = port.clone();
         }
     }
 }

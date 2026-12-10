@@ -4,6 +4,7 @@ What each release brought, for the players who test it. A release's heading is i
 
 ## 1. Since Alpha1
 
+* **The host input has an output for every input of the plugin:** main, sidechain 1, 2 and 3, and channels 1 and 2. One host input now gives a patch its sound and its sidechains, where you needed a module for each. Its port setting is gone. Patches saved before are converted as they load and sound as they did. A patch saved now is format 15, which earlier versions do not read.
 * **Sidechains on the multiband and three-band compressors:** each has a sidechain setting and a sidechain input, as the compressor has. Each band is turned down by the same band of the sidechain, so a kick ducks the lows and leaves the highs alone. Quiet bands are still brought up by their own level.
 * **The safety dialog is on Alt+Shift+L**, where it was Alt+L.
 * **Fixed:** Shift+Tab out of the tree from a setting said "Settings can't be modulated." That is now said when you release Shift in the tree, so not when Shift was for Shift+Tab. Shift+Tab into the tree could also finish a connection begun there earlier, or refuse one; it no longer does.

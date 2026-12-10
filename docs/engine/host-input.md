@@ -18,7 +18,7 @@ The renderer takes the input as whole channels from the start (`render_with_inpu
 
 ## 3. The module
 
-The host input's settings are the port, main, sidechain 1 to 3, or channels 1 and 2, and the channels: stereo, the left or the right alone on both sides, or the mid, (left + right) / 2, or the side, (left - right) / 2, on both sides, as the mid side split has them. They are settings and not inputs: which wire comes in is a choice, and an input would want a crossfade between wires. It is not late. A patch may have as many as it likes.
+The host input has an output for every port, main, sidechain 1 to 3, and channels 1 and 2, so that one module gives a patch its sound and its sidechains (Rory, 10 December 2026: "it should just have all the outputs it can, so you don't have to make a new one for a sidechain"); until patch format 15 it gave one port, chosen by a setting, from an output called "audio" (docs/files/patchfile.md, section 4). Its one setting is the channels, for every port alike: stereo, the left or the right alone on both sides, or the mid, (left + right) / 2, or the side, (left - right) / 2, on both sides, as the mid side split has them. It is a setting and not an input: which wire comes in is a choice, and an input would want a crossfade between wires. It is not late. A patch may have as many as it likes.
 
 Its voicing is global, and fixed: the host sends one signal, whatever the keys. So where it goes decides when it is heard:
 
@@ -32,7 +32,7 @@ The plugin file holds a second plugin, CalmSynth Effect, the same code with feat
 
 ## 5. What is arriving
 
-The audio thread keeps the loudest sample of each port since the link last read (`Running::count_inputs`), and `info` carries them once a second (`inputs`, protocol version 54). The controller offers the host input's ports each with what arrived on it in the last second, "main, peak -12 dB" or "sidechain 2, silent", and Instance information has a line of them (docs/controller/tree.md, section 9).
+The audio thread keeps the loudest sample of each port since the link last read (`Running::count_inputs`), and `info` carries them once a second (`inputs`, protocol version 54). Instance information has a line of what arrived on each in the last second, "main, peak -12 dB" or "sidechain 2, silent"; the controller said the same beside each choice of the port setting while there was one (docs/controller/tree.md, section 9).
 
 ## 6. Tests
 

@@ -1,14 +1,17 @@
 //! The host input: what the host sends into the plugin, as sound. The plugin has five stereo
 //! ports, the main, three sidechains, and the track's channels 1 and 2 (plugin/src/lib.rs); a host
-//! input gives one of them, its two channels, either alone, or their mid or side. With it CalmSynth is an effect, a vocoder's
+//! input gives every one of them, an output to each (Rory, 10 December 2026: "it should just have
+//! all the outputs it can, so you don't have to make a new one for a sidechain"), its two
+//! channels, either alone, or their mid or side. With it CalmSynth is an effect, a vocoder's
 //! modulator, or anything else that works on sound from outside (docs/engine/host-input.md).
+//! Until format 15 it gave one port, chosen by a setting, from an output called "audio".
 //!
 //! Its voicing is global, and fixed: the host sends one signal, whatever the keys. Into the voice
 //! sum or after it, it sounds whether or not a key is held; into a module per voice, every voice
 //! hears it, and it sounds through the voices while they sound.
 //!
-//! The port and the channels are settings, not inputs: which wire comes in is a choice, and an
-//! input would want a crossfade between wires. Mid is (left + right) / 2 and side
+//! The channels are a setting, not an input: which wire comes in is a choice, and an input would
+//! want a crossfade between wires; it is one choice for every port. Mid is (left + right) / 2 and side
 //! (left - right) / 2, as the mid side split has them, each heard on both sides.
 //!
 //! Where the host sends nothing on the port, or the patch runs where the host is not (rendered
@@ -36,9 +39,7 @@ pub const HOST_INPUT_CHANNELS_TAKEN: &[&str] = &["stereo", "left", "right", "mid
 /// A host input.
 #[derive(Clone, Copy, Debug, Default, PartialEq)]
 pub struct HostInputSignals {
-    /// Which port, by its place in [`HOST_INPUT_PORTS`].
-    pub port: usize,
-    /// What of its channels, by its place in [`HOST_INPUT_CHANNELS_TAKEN`].
+    /// What of each port's channels, by its place in [`HOST_INPUT_CHANNELS_TAKEN`].
     pub channels: usize,
 }
 
@@ -48,24 +49,16 @@ impl ModuleSpec for HostInputSignals {
     }
 
     fn settings(&self) -> Vec<Setting> {
-        vec![
-            Setting {
-                category: "",
-                name: "port",
-                value: SettingValue::Choice { chosen: self.port, options: HOST_INPUT_PORTS },
-            },
-            Setting {
-                category: "",
-                name: "channels",
-                value: SettingValue::Choice { chosen: self.channels, options: HOST_INPUT_CHANNELS_TAKEN },
-            },
-        ]
+        vec![Setting {
+            category: "",
+            name: "channels",
+            value: SettingValue::Choice { chosen: self.channels, options: HOST_INPUT_CHANNELS_TAKEN },
+        }]
     }
 
     fn with_setting(&self, name: &str, change: &SettingChange) -> Result<Arc<dyn ModuleSpec>, EditError> {
         match name {
-            "port" => Ok(Arc::new(Self { port: change.choice(HOST_INPUT_PORTS)?, ..*self })),
-            "channels" => Ok(Arc::new(Self { channels: change.choice(HOST_INPUT_CHANNELS_TAKEN)?, ..*self })),
+            "channels" => Ok(Arc::new(Self { channels: change.choice(HOST_INPUT_CHANNELS_TAKEN)? })),
             _ => Err(EditError::NoSuchSetting),
         }
     }
@@ -75,7 +68,7 @@ impl ModuleSpec for HostInputSignals {
     }
 
     fn outputs(&self) -> Vec<Output> {
-        vec![Output::audio("audio")]
+        HOST_INPUT_PORTS.iter().map(|&port| Output::audio(port)).collect()
     }
 
     fn voicing(&self) -> Voicing {
@@ -95,31 +88,32 @@ impl ModuleSpec for HostInputSignals {
     }
 
     fn build(&self, _: &EngineConfig, _: Numbering) -> Box<dyn Module> {
-        Box::new(HostInputModule { first: self.port * 2, channels: self.channels })
+        Box::new(HostInputModule { channels: self.channels })
     }
 }
 
 struct HostInputModule {
-    /// The host's channel the port's left is.
-    first: usize,
     channels: usize,
 }
 
 impl Module for HostInputModule {
     fn process(&mut self, voices: &Voices<'_>, _: Inputs<'_>, mut outputs: Outputs<'_>) {
         for &voice in voices.sounding() {
-            let [left, right] = outputs.stereo(0, voice);
-            let span = left.len();
-            let [l, r] = [self.first, self.first + 1].map(|channel| voices.host_input(channel, span));
-            for n in 0..span {
-                let (a, b) = (l.map_or(0.0, |l| l[n]), r.map_or(0.0, |r| r[n]));
-                (left[n], right[n]) = match self.channels {
-                    1 => (a, a),
-                    2 => (b, b),
-                    3 => ((a + b) * 0.5, (a + b) * 0.5),
-                    4 => ((a - b) * 0.5, (a - b) * 0.5),
-                    _ => (a, b),
-                };
+            // An output to a port: the host's channels two by two.
+            for port in 0..HOST_INPUT_PORTS.len() {
+                let [left, right] = outputs.stereo(port, voice);
+                let span = left.len();
+                let [l, r] = [port * 2, port * 2 + 1].map(|channel| voices.host_input(channel, span));
+                for n in 0..span {
+                    let (a, b) = (l.map_or(0.0, |l| l[n]), r.map_or(0.0, |r| r[n]));
+                    (left[n], right[n]) = match self.channels {
+                        1 => (a, a),
+                        2 => (b, b),
+                        3 => ((a + b) * 0.5, (a + b) * 0.5),
+                        4 => ((a - b) * 0.5, (a - b) * 0.5),
+                        _ => (a, b),
+                    };
+                }
             }
         }
     }

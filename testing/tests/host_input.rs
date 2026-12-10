@@ -23,13 +23,14 @@ fn sent() -> Vec<Vec<f32>> {
         .collect()
 }
 
-/// A host input straight into the voice sum, at an amplitude of 1, into the output.
-fn into_the_sum(input: HostInputSignals) -> (Document, ModuleId) {
+/// A host input's output of a port straight into the voice sum, at an amplitude of 1, into the
+/// output.
+fn into_the_sum(port: usize, input: HostInputSignals) -> (Document, ModuleId) {
     let mut patch = Document::new();
     let host = patch.add(input);
     let sum = patch.add(SummedVoices { amplitude: 1.0 });
     let output = patch.output();
-    patch.connect(host.port(0), sum.port(SummedVoices::AUDIO)).unwrap();
+    patch.connect(host.port(port), sum.port(SummedVoices::AUDIO)).unwrap();
     patch.connect(sum.port(0), output.port(0)).unwrap();
     (patch, host)
 }
@@ -51,7 +52,7 @@ fn through_the_voices() -> Document {
 #[test]
 fn the_main_input_into_the_voice_sum_is_heard_as_sent_with_no_key_held() {
     let input = sent();
-    let (patch, _) = into_the_sum(HostInputSignals::default());
+    let (patch, _) = into_the_sum(0, HostInputSignals::default());
     let heard = render_with_input(&patch, CONFIG, &[LENGTH], &[], &input);
     assert_same_bits(&heard.left, &input[0]);
     assert_same_bits(&heard.right, &input[1]);
@@ -71,7 +72,7 @@ fn each_port_and_choice_of_channels_gives_what_it_says() {
         let side: Vec<f32> = l.iter().zip(r).map(|(a, b)| (a - b) * 0.5).collect();
         let wanted = [(l, r), (l, l), (r, r), (&mid, &mid), (&side, &side)];
         for (channels, (left, right)) in wanted.into_iter().enumerate() {
-            let (patch, _) = into_the_sum(HostInputSignals { port, channels });
+            let (patch, _) = into_the_sum(port, HostInputSignals { channels });
             let heard = render_with_input(&patch, CONFIG, &[LENGTH], &[], &input);
             assert_same_bits(&heard.left, left);
             assert_same_bits(&heard.right, right);
@@ -82,10 +83,10 @@ fn each_port_and_choice_of_channels_gives_what_it_says() {
 #[test]
 fn nothing_sent_is_silence() {
     // Nothing at all, and the main input alone for a sidechain.
-    let (patch, _) = into_the_sum(HostInputSignals::default());
+    let (patch, _) = into_the_sum(0, HostInputSignals::default());
     let heard = render_with_input(&patch, CONFIG, &[LENGTH], &[], &[]);
     assert!(heard.both().iter().all(|&sample| sample == 0.0));
-    let (patch, _) = into_the_sum(HostInputSignals { port: 2, channels: 0 });
+    let (patch, _) = into_the_sum(2, HostInputSignals { channels: 0 });
     let heard = render_with_input(&patch, CONFIG, &[LENGTH], &[], &sent()[..2]);
     assert!(heard.both().iter().all(|&sample| sample == 0.0));
 }
@@ -115,7 +116,7 @@ fn it_is_the_same_in_any_blocks_as_the_reference() {
         Event { at: 500, played: Played::Pressed { key: 64, velocity: 0.5 } },
         Event { at: 1500, played: Played::Released { key: 60 } },
     ];
-    for patch in [into_the_sum(HostInputSignals { port: 1, channels: 3 }).0, through_the_voices()] {
+    for patch in [into_the_sum(1, HostInputSignals { channels: 3 }).0, through_the_voices()] {
         let [left, right] = render_one_sample_at_a_time_with_input(&patch, CONFIG, LENGTH, &played, &refs);
         for blocks in [vec![LENGTH], vec![1; LENGTH], vec![7, 64, 129, 2800]] {
             let heard = render_as_planned_with_input(&patch, CONFIG, &blocks, &played, &input);
@@ -123,4 +124,68 @@ fn it_is_the_same_in_any_blocks_as_the_reference() {
             assert_same_bits(&heard.right, &right);
         }
     }
+}
+
+/// One host input gives every port at once, each on its own output.
+#[test]
+fn every_port_is_an_output_of_the_one_module() {
+    let input = sent();
+    let mut patch = Document::new();
+    let host = patch.add(HostInputSignals::default());
+    let sum = patch.add(SummedVoices { amplitude: 1.0 });
+    let output = patch.output();
+    patch.connect(host.port(0), sum.port(SummedVoices::AUDIO)).unwrap();
+    patch.connect(host.port(2), sum.port(SummedVoices::AUDIO)).unwrap();
+    patch.connect(sum.port(0), output.port(0)).unwrap();
+    let heard = render_with_input(&patch, CONFIG, &[LENGTH], &[], &input);
+    let both: Vec<f32> = input[0].iter().zip(&input[4]).map(|(main, side)| main + side).collect();
+    assert_same_bits(&heard.left, &both);
+}
+
+/// A patch saved before format 15, whose host input gave the one port its "port" setting chose
+/// from an output called "audio", is heard as it was: the connection is from that port's output.
+#[test]
+fn a_patch_from_before_every_port_was_an_output_plays_the_port_it_chose() {
+    use calmsynth_patchfile::{from_text, load, save, to_text};
+    let input = sent();
+    let (patch, _) = into_the_sum(2, HostInputSignals { channels: 3 });
+    let now = render_with_input(&patch, CONFIG, &[LENGTH], &[], &input);
+    // The file as format 14 had it.
+    let mut file: serde_json::Value = serde_json::from_str(&to_text(&save(&patch, None))).unwrap();
+    file["calmsynth"] = 14.into();
+    let host = file["modules"].as_array_mut().unwrap().iter_mut().find(|m| m["kind"] == "host input").unwrap();
+    host["settings"]["port"] = "sidechain 2".into();
+    let name = host["name"].clone();
+    let mut renamed = 0;
+    for connection in file["connections"].as_array_mut().unwrap() {
+        if connection["from"][0] == name {
+            assert_eq!(connection["from"][1], "sidechain 2");
+            connection["from"][1] = "audio".into();
+            renamed += 1;
+        }
+    }
+    assert_eq!(renamed, 1);
+    let loaded = load(&from_text(&file.to_string()).unwrap()).unwrap();
+    let before = render_with_input(&loaded, CONFIG, &[LENGTH], &[], &input);
+    assert_same_bits(&before.left, &now.left);
+    assert_same_bits(&before.right, &now.right);
+    // And one that said no port had the main.
+    host_without_a_port_is_the_main(&input);
+}
+
+fn host_without_a_port_is_the_main(input: &[Vec<f32>]) {
+    use calmsynth_patchfile::{from_text, load, save, to_text};
+    let (patch, _) = into_the_sum(0, HostInputSignals::default());
+    let mut file: serde_json::Value = serde_json::from_str(&to_text(&save(&patch, None))).unwrap();
+    file["calmsynth"] = 14.into();
+    let host = file["modules"].as_array().unwrap().iter().find(|m| m["kind"] == "host input").unwrap();
+    let name = host["name"].clone();
+    for connection in file["connections"].as_array_mut().unwrap() {
+        if connection["from"][0] == name {
+            connection["from"][1] = "audio".into();
+        }
+    }
+    let loaded = load(&from_text(&file.to_string()).unwrap()).unwrap();
+    let heard = render_with_input(&loaded, CONFIG, &[LENGTH], &[], input);
+    assert_same_bits(&heard.left, &input[0]);
 }

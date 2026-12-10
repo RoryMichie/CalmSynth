@@ -39,12 +39,12 @@ fn dark(seed: u32) -> Vec<f32> {
 /// rests given.
 fn matching(spec: SpectralMatch, rests: &[(usize, f32)]) -> Document {
     let mut patch = Document::new();
-    let b = patch.add(HostInputSignals::default());
-    let a = patch.add(HostInputSignals { port: 1, ..HostInputSignals::default() });
+    // One host input: its main output and its sidechain 1.
+    let host = patch.add(HostInputSignals::default());
     let matched = patch.add(spec);
     let output = patch.output();
-    patch.connect(b.port(0), matched.port(SpectralMatch::AUDIO)).unwrap();
-    patch.connect(a.port(0), matched.port(SpectralMatch::REFERENCE)).unwrap();
+    patch.connect(host.port(0), matched.port(SpectralMatch::AUDIO)).unwrap();
+    patch.connect(host.port(1), matched.port(SpectralMatch::REFERENCE)).unwrap();
     patch.connect(matched.port(0), output.port(0)).unwrap();
     for &(port, rest) in rests {
         patch.set_rest(matched.port(port), rest).unwrap();
