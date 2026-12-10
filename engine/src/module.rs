@@ -338,6 +338,51 @@ pub fn lasting(text: &str) -> &'static str {
     name
 }
 
+/// What `make` makes of a module's spec, kept from the last time it was asked of a spec that is
+/// the same: for a kind whose inputs are many and named at run time, as a kit's or the
+/// superfilter's, which made them anew at every asking, and a patch's loading and planning ask
+/// at every rest, setting and connection (Rory, 11 December 2026: a tree slow to the point of
+/// being unusable with such modules in a patch, each edit planning the whole patch again; the
+/// sound script cost 4 ms of every edit, and the superfilter 2). Kept for each thread, by where
+/// the spec is, and given only where the spec kept with it equals the one asked of, so that
+/// nothing kept is ever given for a spec that has changed or for another at the same place.
+/// For the editing side; never called on the audio thread.
+pub fn kept<S, T>(spec: &S, make: impl Fn(&S) -> T) -> T
+where
+    S: Clone + PartialEq + 'static,
+    T: Clone + PartialEq + 'static,
+{
+    use std::any::{Any, TypeId};
+    use std::cell::RefCell;
+    use std::collections::HashMap;
+    thread_local! {
+        static KEPT: RefCell<HashMap<(TypeId, usize), Box<dyn Any>>> = RefCell::new(HashMap::new());
+    }
+    let key = (TypeId::of::<(S, T)>(), std::ptr::from_ref(spec) as usize);
+    let found = KEPT.with(|kept| {
+        kept.borrow()
+            .get(&key)
+            .and_then(|entry| entry.downcast_ref::<(S, T)>())
+            .filter(|(of, _)| of == spec)
+            .map(|(_, made)| made.clone())
+    });
+    if let Some(found) = found {
+        // In a build that checks itself, as every test is: what was kept is what would be made.
+        debug_assert!(found == make(spec), "what was kept of a spec is not what it makes");
+        return found;
+    }
+    let made = make(spec);
+    KEPT.with(|kept| {
+        let mut kept = kept.borrow_mut();
+        // Specs come and go as a patch is edited; what was kept of those gone is let go whole.
+        if kept.len() >= 256 {
+            kept.clear();
+        }
+        kept.insert(key, Box::new((spec.clone(), made.clone())));
+    });
+    made
+}
+
 /// A list of options made at run time and kept for good, as [`lasting`] keeps a name: the same
 /// list gives the same slice every time. For a setting whose choices depend on another setting,
 /// as what an operator of the FM kit feeds depends on how many operators there are.
