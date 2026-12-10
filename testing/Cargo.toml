@@ -5,6 +5,13 @@ version.workspace = true
 edition.workspace = true
 publish.workspace = true
 license.workspace = true
+# One test program, tests/suite.rs, with every file of tests a module of it, and not a program
+# to each file.
+autotests = false
+
+[[test]]
+name = "suite"
+path = "tests/suite.rs"
 
 [dependencies]
 calmsynth-dsp.workspace = true

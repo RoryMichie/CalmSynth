@@ -24,6 +24,13 @@ proptest = "1"
 [profile.bench]
 debug = true
 
+# Debug information is line numbers and no more (Rory, 10 December 2026: "it's honestly absurd
+# how much disk space CS uses"): a panic still says its file and line, and target\debug, which
+# was 51 GB, 26 of them the full debug information of every test program, is not. A debugger
+# that is to show variables wants `debug = true` for the while.
+[profile.dev]
+debug = "line-tables-only"
+
 # Tests run optimised: unoptimised, the property tests that render random patches took 471 s of
 # the suite's run, and 44 s optimised (5 October 2026). Optimising changes no sample, as Rust's
 # floating point means the same at every level, and debug assertions and overflow checks stay on.
