@@ -125,6 +125,20 @@ pub fn render_one_sample_at_a_time_with_input(
     input: &[&[f32]],
 ) -> [Vec<f32>; 2] {
     let host_input = calmsynth_engine::HostInput { start: 0, channels: input };
+    // A note its host numbered is its key here, which is the same wherever no two notes hold
+    // one key at once; where they do is held by the engine's own tests (docs/testing.md,
+    // section 1).
+    let played = &played
+        .iter()
+        .map(|event| Event {
+            at: event.at,
+            played: match event.played {
+                Played::PressedNote { key, velocity, .. } => Played::Pressed { key, velocity },
+                Played::ReleasedNote { key, .. } => Played::Released { key },
+                played => played,
+            },
+        })
+        .collect::<Vec<_>>()[..];
     let up_at_presses = up_at_presses(played);
     // Metamodules, a warper played by connections to what it governs, as the planner has them.
     let warped = document.with_metas();
@@ -1290,6 +1304,7 @@ pub fn render_one_sample_at_a_time_with_input(
                                 continue;
                             }
                             Played::Released { key } => here.chords.release(key),
+                            Played::PressedNote { .. } | Played::ReleasedNote { .. } => unreachable!("made keys"),
                             Played::Macro { .. }
                             | Played::Rest { .. }
                             | Played::Pedal { .. }
@@ -1572,6 +1587,7 @@ pub fn render_one_sample_at_a_time_with_input(
                         Played::Position { beats, bar_start, bar_length, playing } if group == 0 => {
                             transport.told(time as u64, beats, bar_start, bar_length, playing, config.sample_rate);
                         }
+                        Played::PressedNote { .. } | Played::ReleasedNote { .. } => unreachable!("made keys"),
                         Played::Macro { .. }
                         | Played::Rest { .. }
                         | Played::Tempo { .. }
@@ -1995,6 +2011,7 @@ fn hold_back(played: &[Event], hold: usize) -> Vec<Event> {
             | Played::Bend { .. }
             | Played::Aftertouch { .. }
             | Played::KeyPressure { .. } => {}
+            Played::PressedNote { .. } | Played::ReleasedNote { .. } => unreachable!("made keys"),
         }
     }
     due_by(usize::MAX, &mut pending, &mut heard);

@@ -734,3 +734,114 @@ fn an_envelope_told_to_begins_again_when_its_note_glides() {
     assert!(carries_on[2000..2200].iter().all(|&level| (level - 0.5).abs() < 0.01));
     assert!(begins_again[2000..2200].iter().any(|&level| level > 0.99));
 }
+
+fn note_on(at: usize, key: u8, note: u32) -> Event {
+    Event { at, played: Played::PressedNote { key, velocity: 0.8, note } }
+}
+
+fn note_off(at: usize, key: u8, note: u32) -> Event {
+    Event { at, played: Played::ReleasedNote { key, note } }
+}
+
+/// Two renderings added together, sample by sample.
+fn added(one: &[f32], other: &[f32]) -> Vec<f32> {
+    one.iter().zip(other).map(|(a, b)| a + b).collect()
+}
+
+fn assert_close(heard: &[f32], wanted: &[f32]) {
+    assert!(wanted.iter().any(|&sample| sample.abs() > 0.25));
+    for (sample, (&heard, &wanted)) in heard.iter().zip(wanted).enumerate() {
+        assert!((heard - wanted).abs() < 1e-4, "sample {sample}: heard {heard}, wanted {wanted}");
+    }
+}
+
+/// Two notes on one key, each known by the number its host gave it (CLAP's note id): the one
+/// ending lets go its own voice and leaves the other's sounding, so the two are each as it
+/// would be alone. A key knows nothing of which note is which, and until 10 December 2026 the
+/// first note's end let go both (Rory: "a more intimate system than midi ... so that we can
+/// send note offs for our notes but not others").
+#[test]
+fn a_numbered_note_ending_lets_go_its_own_voice_and_not_another_on_its_key() {
+    let patch = voice_patch(Voicing::Follow);
+    let two = [note_on(0, 57, 1), note_on(500, 57, 2), note_off(1000, 57, 1), note_off(3000, 57, 2)];
+    let first = render(&patch, CONFIG, &[6000], &[pressed(0, 57), released(1000, 57)]).both();
+    let second = render(&patch, CONFIG, &[6000], &[pressed(500, 57), released(3000, 57)]).both();
+    assert_close(&render(&patch, CONFIG, &[6000], &two).both(), &added(&first, &second));
+    // The later note ending first leaves the earlier.
+    let two = [note_on(0, 57, 1), note_on(500, 57, 2), note_off(1000, 57, 2), note_off(3000, 57, 1)];
+    let first = render(&patch, CONFIG, &[6000], &[pressed(0, 57), released(3000, 57)]).both();
+    let second = render(&patch, CONFIG, &[6000], &[pressed(500, 57), released(1000, 57)]).both();
+    assert_close(&render(&patch, CONFIG, &[6000], &two).both(), &added(&first, &second));
+    // By keys alone, the first end is the end of both.
+    let keys = [pressed(0, 57), pressed(500, 57), released(1000, 57), released(3000, 57)];
+    let both = added(
+        &render(&patch, CONFIG, &[6000], &[pressed(0, 57), released(1000, 57)]).both(),
+        &render(&patch, CONFIG, &[6000], &[pressed(500, 57), released(1000, 57)]).both(),
+    );
+    assert_close(&render(&patch, CONFIG, &[6000], &keys).both(), &both);
+}
+
+/// A numbered note beside the key pressed with no number, as one played by hand over one a
+/// host plays: each ends by itself, whichever is first.
+#[test]
+fn a_numbered_note_and_its_key_pressed_with_no_number_end_apart() {
+    let patch = voice_patch(Voicing::Follow);
+    let short = render(&patch, CONFIG, &[6000], &[pressed(0, 57), released(1000, 57)]).both();
+    let long = render(&patch, CONFIG, &[6000], &[pressed(500, 57), released(3000, 57)]).both();
+    let wanted = added(&short, &long);
+    let numbered_first = [note_on(0, 57, 9), pressed(500, 57), note_off(1000, 57, 9), released(3000, 57)];
+    assert_close(&render(&patch, CONFIG, &[6000], &numbered_first).both(), &wanted);
+    let key_first = [pressed(0, 57), note_on(500, 57, 9), released(1000, 57), note_off(3000, 57, 9)];
+    assert_close(&render(&patch, CONFIG, &[6000], &key_first).both(), &wanted);
+}
+
+/// Where no two notes hold one key, a numbered note is its key going down and coming up, to
+/// the bit; and so is a number that began no note, ending the key pressed with none.
+#[test]
+fn numbered_notes_alone_on_their_keys_are_their_keys() {
+    let patch = voice_patch(Voicing::Follow);
+    let numbered = [note_on(0, 57, 1), note_on(200, 61, 2), note_off(1000, 57, 1), note_off(1500, 61, 2)];
+    let keys = [pressed(0, 57), pressed(200, 61), released(1000, 57), released(1500, 61)];
+    let wanted = render(&patch, CONFIG, &[4000], &keys).both();
+    assert_same_bits(&render(&patch, CONFIG, &[80; 50], &numbered).both(), &wanted);
+    let unknown = [pressed(0, 57), pressed(200, 61), note_off(1000, 57, 77), note_off(1500, 61, 78)];
+    assert_same_bits(&render(&patch, CONFIG, &[4000], &unknown).both(), &wanted);
+    // The same number on another key is another note.
+    let same = [note_on(0, 57, 1), note_on(200, 61, 1), note_off(1000, 57, 1), note_off(1500, 61, 1)];
+    assert_same_bits(&render(&patch, CONFIG, &[4000], &same).both(), &wanted);
+}
+
+/// The one note's end is held back by the release hold, and kept under the pedal, as a key's.
+#[test]
+fn a_numbered_note_ending_beside_another_is_held_back_and_kept_under_the_pedal() {
+    let plain = voice_patch(Voicing::Follow);
+    let alone = |up: usize| render(&plain, CONFIG, &[9000], &[pressed(0, 57), released(up, 57)]).both();
+    let other = |up: usize| render(&plain, CONFIG, &[9000], &[pressed(500, 57), released(up, 57)]).both();
+    let two = [note_on(0, 57, 1), note_on(500, 57, 2), note_off(1000, 57, 1), note_off(4000, 57, 2)];
+    // A hold of 0.05 seconds is 2400 samples.
+    let mut holding = plain.clone();
+    holding.set_release_hold(0.05).unwrap();
+    assert_close(&render(&holding, CONFIG, &[60; 150], &two).both(), &added(&alone(3400), &other(6400)));
+    // Under the pedal from 800 to 2500, the first ends as the pedal comes up.
+    let pedalled = [two[0], two[1], pedal(800, true), two[2], pedal(2500, false), two[3]];
+    assert_close(&render(&plain, CONFIG, &[9000], &pedalled).both(), &added(&alone(2500), &other(4000)));
+    // And both: due at 3400 under the pedal, heard at 5000 when it comes up; the other's, the
+    // key's own, is due at 6400, after it.
+    let both = [two[0], two[1], pedal(800, true), two[2], two[3], pedal(5000, false)];
+    assert_close(&render(&holding, CONFIG, &[9000], &both).both(), &added(&alone(5000), &other(6400)));
+}
+
+/// A mono patch plays the key, which is held while any note holds it: one of two notes on it
+/// ending changes nothing, to the bit.
+#[test]
+fn in_a_mono_patch_a_key_is_held_while_any_numbered_note_holds_it() {
+    use calmsynth_engine::polyphony::Polyphony;
+    let mut patch = voice_patch(Voicing::Follow);
+    patch.set_polyphony(Polyphony::MonoGlide).unwrap();
+    let two = [note_on(0, 57, 1), note_on(500, 57, 2), note_off(1000, 57, 1), note_off(3000, 57, 2)];
+    let keys = [pressed(0, 57), pressed(500, 57), released(3000, 57)];
+    assert_same_bits(
+        &render(&patch, CONFIG, &[6000], &two).both(),
+        &render(&patch, CONFIG, &[6000], &keys).both(),
+    );
+}

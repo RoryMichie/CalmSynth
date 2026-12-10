@@ -863,15 +863,25 @@ impl<'a> PluginAudioProcessor<'a, Instance, MainThread<'a>> for Processor<'a> {
                     _ => continue,
                 },
                 // A note for every key at once is not something a key can play, and is left.
-                Some(CoreEventSpace::NoteOn(note)) => match note.key() {
-                    Match::Specific(key) if key < 128 => Played::Pressed {
+                // A note the host numbered is known by its number: its ending lets go that note,
+                // and not another on its key.
+                Some(CoreEventSpace::NoteOn(note)) => match (note.key(), note.note_id()) {
+                    (Match::Specific(key), Match::Specific(id)) if key < 128 => Played::PressedNote {
+                        key: key as u8,
+                        velocity: with_velocity_added(note.velocity() as f32, velocity_add),
+                        note: id,
+                    },
+                    (Match::Specific(key), _) if key < 128 => Played::Pressed {
                         key: key as u8,
                         velocity: with_velocity_added(note.velocity() as f32, velocity_add),
                     },
                     _ => continue,
                 },
-                Some(CoreEventSpace::NoteOff(note)) => match note.key() {
-                    Match::Specific(key) if key < 128 => Played::Released { key: key as u8 },
+                Some(CoreEventSpace::NoteOff(note)) => match (note.key(), note.note_id()) {
+                    (Match::Specific(key), Match::Specific(id)) if key < 128 => {
+                        Played::ReleasedNote { key: key as u8, note: id }
+                    }
+                    (Match::Specific(key), _) if key < 128 => Played::Released { key: key as u8 },
                     _ => continue,
                 },
                 // The host's pressure on one note, where it says which key.

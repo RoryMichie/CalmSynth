@@ -7,6 +7,7 @@ How notes become voices: what is played, which modules have a voice for every no
 What a player does reaches the engine as `Played` events, each at a sample of its block (`Event`):
 
 * **Pressed** a key, MIDI-numbered, with a velocity from 0 to 1; **Released** a key.
+* **PressedNote** and **ReleasedNote:** a note on a key, known by a number its host gave it, as CLAP's note id is (section 1.1).
 * **Macro:** the host set one of 1024 macros (`MACROS`) to a value, clamped to 0 to 1. The engine keeps the latest value of each, four bytes apiece; a macro module reads one (engine/src/modules/modulators/host_macro.rs).
 * **Rest:** where an input rests was set (docs/engine/state.md, section 4).
 * **Pedal:** the sustain pedal down or up (section 6.2).
@@ -25,6 +26,18 @@ A module is told of notes without connections. Each voice has a `Note`: its freq
 * `voice_ended(voice)`: the voice has been let go (section 4).
 
 The note module gives a voice's note as signals, for sending velocity or the key where a connection can take it (engine/src/modules/core/note.rs).
+
+### 1.1. Notes their host numbered
+
+A key knows nothing of which note is which: two notes on one key are one key, and the first to end lets go both. A host that numbers its notes can end one of them (Rory, 10 December 2026: "a more intimate system than midi ... so that we can send note offs for our notes but not others"; CalmDAW gives each note of a song its own number, and lets go one edited while it sounds).
+
+* **A note beginning** is its key going down. The voice it takes is known by the number (`VoiceBoard::tags`); the engine keeps the notes held, key and number, up to 256 (`Host::held_notes`), and a note past them is a key with no number.
+* **A note ending while nothing else holds its key** is the key coming up, exactly: where no two notes hold one key, numbered notes are their keys, to the bit.
+* **A note ending while another holds its key**, another numbered note or the key pressed with no number, lets go only the voices playing that note (`VoiceBoard::release_note`): after the group's release hold, and kept under the pedal, as a key's release is, each voice by itself. The key is still held: MIDI notes, a mono group, and smart glide's chords, which know keys, hear nothing. A key with no number coming up beside numbered notes likewise lets go only the voices pressed with none.
+* **A number that began no note** ending is a key with no number coming up.
+* A note that begins later than it is played, as one waiting for smart glide's chord, is not known by its number; nor is one that took a voice another note of its key was sounding (reusing old voices). Its end beside another note does nothing, and the last note to leave the key lets it go.
+
+The reference scheduler takes a numbered note as its key (testing/src/reference.rs); two notes on one key are held by testing/tests/voices.rs.
 
 ## 2. Per voice, global, or follow
 

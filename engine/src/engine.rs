@@ -21,6 +21,16 @@ pub enum Played {
     Pressed { key: u8, velocity: f32 },
     /// A key came up.
     Released { key: u8 },
+    /// A note began on a key, known by a number its host gave it, as CLAP's note id is: a key
+    /// pressed, whose voice is that note's. Several notes may hold one key, each by its own
+    /// number, beside the key pressed with none.
+    PressedNote { key: u8, velocity: f32, note: u32 },
+    /// The note of that number ended. While another note holds its key, or the key is held
+    /// with no number, only the voices playing that note are let go, after the group's release
+    /// hold and under the pedal as a key's are; the key itself, as MIDI notes, a mono group
+    /// and smart glide know it, is still held. The last note to leave a key is the key coming
+    /// up. A number that began no note is a key with no number coming up.
+    ReleasedNote { key: u8, note: u32 },
     /// The host set a macro, one of [`MACROS`], to a value from 0 to 1.
     Macro { index: usize, value: f32 },
     /// Where an input rests was set, in the input's units: it moves there in a straight line
@@ -180,6 +190,11 @@ struct Host {
     /// the clock for a patch that says by time, which whoever makes the engine gives.
     note_seed: crate::module::NoteSeed,
     time_seed: u64,
+    /// The notes held that their host numbered, each its key and number, in the first
+    /// `held_count` places; and the keys held with no number.
+    held_notes: [(u8, u32); MOST_HELD_NOTES],
+    held_count: usize,
+    plain: [bool; 256],
 }
 
 impl Host {
@@ -198,6 +213,9 @@ impl Host {
             transport: crate::module::Transport::START,
             note_seed: crate::module::NoteSeed::Fixed(0),
             time_seed: 0,
+            held_notes: [(0, 0); MOST_HELD_NOTES],
+            held_count: 0,
+            plain: [false; 256],
         }
     }
 
@@ -266,10 +284,73 @@ impl Host {
                 }
             }
             // The keys and the pedal are each group's (Engine::play).
-            Played::Pressed { .. } | Played::Released { .. } | Played::Pedal { .. } => {}
+            Played::Pressed { .. }
+            | Played::Released { .. }
+            | Played::PressedNote { .. }
+            | Played::ReleasedNote { .. }
+            | Played::Pedal { .. } => {}
+        }
+    }
+
+    /// How many hold a key: its notes by number, and the key pressed with none.
+    fn holders(&self, key: u8) -> usize {
+        self.held_notes[..self.held_count].iter().filter(|held| held.0 == key).count()
+            + usize::from(self.plain[usize::from(key)])
+    }
+
+    /// A key played, as the keys and the groups are to hear it: the key going down or coming
+    /// up, with the number its voices are known by; or, for a note ending while its key is
+    /// still held, the number whose voices alone are let go.
+    fn told(&mut self, played: Played) -> (Played, Option<u32>, Option<(u8, Option<u32>)>) {
+        match played {
+            Played::Pressed { key, .. } => {
+                self.plain[usize::from(key)] = true;
+                (played, None, None)
+            }
+            Played::PressedNote { key, velocity, note } => {
+                let held = &mut self.held_notes[..self.held_count];
+                let known = held.contains(&(key, note));
+                // More notes held than are kept count of: a key with no number.
+                let tag = if known {
+                    Some(note)
+                } else if self.held_count < MOST_HELD_NOTES {
+                    self.held_notes[self.held_count] = (key, note);
+                    self.held_count += 1;
+                    Some(note)
+                } else {
+                    self.plain[usize::from(key)] = true;
+                    None
+                };
+                (Played::Pressed { key, velocity }, tag, None)
+            }
+            Played::Released { .. } | Played::ReleasedNote { .. } => {
+                let (key, tag) = match played {
+                    Played::ReleasedNote { key, note } => {
+                        match self.held_notes[..self.held_count].iter().position(|held| *held == (key, note)) {
+                            Some(place) => {
+                                self.held_count -= 1;
+                                self.held_notes[place] = self.held_notes[self.held_count];
+                                (key, Some(note))
+                            }
+                            None => (key, None),
+                        }
+                    }
+                    Played::Released { key } => (key, None),
+                    _ => unreachable!(),
+                };
+                if tag.is_none() {
+                    self.plain[usize::from(key)] = false;
+                }
+                let only = (self.holders(key) > 0).then_some((key, tag));
+                (Played::Released { key }, None, only)
+            }
+            played => (played, None, None),
         }
     }
 }
+
+/// The most notes held by their numbers at once; a note past them is a key with no number.
+const MOST_HELD_NOTES: usize = 256;
 
 /// The keys held, a channel for each key, as MIDI notes gives them (docs/ideas.md, section 2.3):
 /// each held key's note, its number counted over every key from 1, and none of them ringing on,
@@ -587,6 +668,17 @@ struct VoiceBoard {
     gone_count: usize,
     notes: [Note; MOST_RUNNING_VOICES],
     keys: [u8; MOST_RUNNING_VOICES],
+    /// For each voice, the number its note's host knows the note by, where it gave one; and
+    /// the number of the note being pressed now.
+    tags: [Option<u32>; MOST_RUNNING_VOICES],
+    pressing: Option<u32>,
+    /// One note of a key let go while the key is still held ([`Played::ReleasedNote`]): for
+    /// each voice, when its release held back is due, with how many are; and whether the pedal
+    /// keeps its release, with whether any is kept.
+    parting: [Option<u64>; MOST_RUNNING_VOICES],
+    partings: usize,
+    kept_voice: [bool; MOST_RUNNING_VOICES],
+    keeping_voices: bool,
     /// For each voice, how many keys had been pressed before the one it plays.
     began: [u64; MOST_RUNNING_VOICES],
     /// For each voice taken from the group and fading out, how many samples it has faded; and
@@ -658,6 +750,12 @@ impl VoiceBoard {
             gone_count: 0,
             notes: [Note::NONE; MOST_RUNNING_VOICES],
             keys: [0; MOST_RUNNING_VOICES],
+            tags: [None; MOST_RUNNING_VOICES],
+            pressing: None,
+            parting: [None; MOST_RUNNING_VOICES],
+            partings: 0,
+            kept_voice: [false; MOST_RUNNING_VOICES],
+            keeping_voices: false,
             began: [0; MOST_RUNNING_VOICES],
             fades: [None; MOST_RUNNING_VOICES],
             fade_length: 1,
@@ -973,6 +1071,11 @@ impl VoiceBoard {
         };
         self.notes[voice] = note;
         self.keys[voice] = key;
+        self.tags[voice] = self.pressing;
+        if self.parting[voice].take().is_some() {
+            self.partings -= 1;
+        }
+        self.kept_voice[voice] = false;
         self.began[voice] = self.pressed;
         self.pressed += 1;
         self.global[0] = note;
@@ -986,6 +1089,67 @@ impl VoiceBoard {
         for place in 0..self.count {
             let voice = self.sounding[place];
             if self.keys[voice] == key {
+                self.notes[voice].gate = false;
+            }
+        }
+        self.global[0].gate = self.sounding().iter().any(|&voice| self.notes[voice].gate);
+    }
+
+    /// One note of a key ended while the key is still held: the voices playing it, by its
+    /// number, or those of the key pressed with none, are let go, after the release hold and
+    /// under the pedal. A mono group plays the key, which is still held.
+    fn release_note(&mut self, key: u8, tag: Option<u32>, now: u64) {
+        if self.polyphony.is_mono() {
+            return;
+        }
+        for place in 0..self.count {
+            let voice = self.sounding[place];
+            if self.keys[voice] != key
+                || self.tags[voice] != tag
+                || !self.notes[voice].gate
+                || self.fades[voice].is_some()
+            {
+                continue;
+            }
+            if self.hold > 0 {
+                if self.parting[voice].replace(now + self.hold).is_none() {
+                    self.partings += 1;
+                }
+            } else {
+                self.part(voice);
+            }
+        }
+    }
+
+    /// A voice's own release, as the group is to hear it now: kept while the pedal is down.
+    fn part(&mut self, voice: usize) {
+        if self.pedal.down {
+            self.kept_voice[voice] = true;
+            self.keeping_voices = true;
+        } else {
+            self.notes[voice].gate = false;
+            self.global[0].gate = self.sounding().iter().any(|&voice| self.notes[voice].gate);
+        }
+    }
+
+    /// The voices' own releases held back and due.
+    fn part_due(&mut self, now: u64) {
+        for voice in 0..MOST_RUNNING_VOICES {
+            if self.parting[voice].is_some_and(|due| due <= now) {
+                self.parting[voice] = None;
+                self.partings -= 1;
+                self.part(voice);
+            }
+        }
+    }
+
+    /// The pedal came up: the voices' own releases it kept.
+    fn part_kept(&mut self) {
+        if !std::mem::take(&mut self.keeping_voices) {
+            return;
+        }
+        for voice in 0..MOST_RUNNING_VOICES {
+            if std::mem::take(&mut self.kept_voice[voice]) {
                 self.notes[voice].gate = false;
             }
         }
@@ -1329,6 +1493,9 @@ impl Engine {
             // A group playing its cables' notes hears its releases held back where a chunk begins.
             let chunk_begins = self.into_chunk == 0;
             for (group, board) in self.boards[..groups].iter_mut().enumerate() {
+                if board.partings > 0 {
+                    board.part_due(self.now);
+                }
                 if board.holding > 0 && (!board.cabled || chunk_begins) {
                     for key in 0..=u8::MAX {
                         if board.held_back[usize::from(key)].is_some_and(|due| due <= self.now) {
@@ -1355,6 +1522,12 @@ impl Engine {
                 .iter()
                 .filter(|board| board.holding > 0 && !board.cabled)
                 .flat_map(|board| board.held_back.iter().flatten())
+                .chain(
+                    self.boards[..groups]
+                        .iter()
+                        .filter(|board| board.partings > 0)
+                        .flat_map(|board| board.parting.iter().flatten()),
+                )
                 .min()
                 .copied();
             let to_held_back =
@@ -1783,6 +1956,21 @@ fn hear(
     now: u64,
 ) {
     let notes_group = sources.keys;
+    // A note its host numbered is its key going down, the voices it takes known by the number;
+    // and its ending is its key coming up only when nothing else holds the key.
+    let (played, tag, only) = host.told(played);
+    let plays = |group: usize, board: &VoiceBoard| {
+        Some(group) != notes_group && sources.channels[group] == 0 && !sources.stack[group] && !board.cabled
+    };
+    if let Some((key, tag)) = only {
+        for (_, board) in boards.iter_mut().enumerate().filter(|(group, board)| plays(*group, board)) {
+            board.release_note(key, tag, now);
+        }
+        return;
+    }
+    for board in boards.iter_mut() {
+        board.pressing = tag;
+    }
     match played {
         Played::Pressed { .. } | Played::Released { .. } | Played::Pedal { .. } => {
             // The keys first, as MIDI notes gives them, before any group's release hold or the
@@ -1836,6 +2024,10 @@ fn hear(
                 if pedal || !board.cabled {
                     hold_back(board, group, host, running, played, now);
                 }
+            }
+            // A note that begins later, as smart glide's wait, is not known by this number.
+            for board in boards.iter_mut() {
+                board.pressing = None;
             }
         }
         played => {
@@ -1907,6 +2099,9 @@ fn pedal_play(board: &mut VoiceBoard, group: usize, host: &mut Host, running: &m
                         play(board, group, host, running, Played::Released { key }, now);
                     }
                 }
+            }
+            if !down {
+                board.part_kept();
             }
         }
         _ => {}
