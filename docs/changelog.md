@@ -4,6 +4,8 @@ What each release brought, for the players who test it. A release's heading is i
 
 ## 1. Since Alpha1
 
+* **Patches load much faster,** most of all ones with an object-based kit: one that took 80 milliseconds takes 6. A project with many of them opens accordingly.
+* **Closing a project no longer waits** a tenth of a second for each instance of CalmSynth in it.
 * **Two notes on one key end separately** where the host numbers its notes, as CLAP hosts can: ending one note lets go that note and leaves another on the same key sounding. Before, the first to end cut both. A mono patch still plays the key, held while any note holds it. Hosts that send plain MIDI are as they were.
 * **Fixed:** with the voice sum's own minimixer in use, a chord was far too loud: four notes together came out sixteen times as loud as one, where they should be four times. It showed as clipping and clicks under chords. Any patch that moved or modulated the voice sum's minimixer was affected, and now sounds quieter under chords, as it should.
 * **The host input has an output for every input of the plugin:** main, sidechain 1, 2 and 3, and channels 1 and 2. One host input now gives a patch its sound and its sidechains, where you needed a module for each. Its port setting is gone. Patches saved before are converted as they load and sound as they did. A patch saved now is format 15, which earlier versions do not read.

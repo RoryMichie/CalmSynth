@@ -2361,10 +2361,16 @@ impl Document {
             return Err(EditError::NoSuchPort);
         }
         // A rest may move an output's range, as a map's entries do: the modulations from the
-        // module take the new ends.
-        let before = self.ranges_of(input.module);
+        // module take the new ends. Where nothing is connected from the module there is none
+        // to take them, and its ranges are not worked out: a patch loading sets every rest of
+        // every module before it makes a connection, and a kit's ranges are some hundreds of
+        // inputs read for each.
+        let leads = self.connections.values().any(|connection| connection.from.module == input.module);
+        let before = if leads { self.ranges_of(input.module) } else { Vec::new() };
         self.rests.insert((input.module, input.port), value);
-        self.ranges_moved(input.module, &before, false);
+        if leads {
+            self.ranges_moved(input.module, &before, false);
+        }
         Ok(())
     }
 

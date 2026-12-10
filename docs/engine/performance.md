@@ -127,7 +127,17 @@ What was left, on the pad at 91 before these: the engine's taking of inputs, fil
 * **Keeping an input that stood still and heard nothing new,** its buffer filled whole once and left: asking each channel of each voice whether all it hears stands still cost more than the filling it saved, a fill of 32 samples being a few stores. Sprawl 105 to 132, the modulation tower 100 to 115, the pad a point or two worse. In a clean chain of gains the span's way costs about 1.3 nanoseconds a gain a voice a sample, the filling, taking up, and multiplying in three passes; a gain reading its sound straight from where it was made would need inputs that are not copied, and a rest of 0 that is not added, which is the sign of a zero.
 * **One shard a voice on one thread,** so that a voice's buffers fit the second cache: slower with every shard more, 92 at one, 166 at sixteen. The plumbing's cost is not the cache.
 
-## 11. Open
+## 11. Loading a patch
+
+How long a patch takes to load, as a host opens a project, was first measured on 11 December 2026 (Rory, of Music Editor: a project of many heavy patches opened slowly). A patch of one object-based kit, testing/patches/objects/objects kalimba smash.calmsynth, took 80 ms, 52 to make the document and 27 to plan it, in a million allocations of 583 MB between them; and eight loaded at once on eight threads took 1133 ms, twice as long as one after another. Three things, in the order found:
+
+* **A name made at run time was found under one lock** (`module::lasting`), some thousands of times a patch, so threads loading patches waited on one another at every name. A thread now finds the names it has asked for before without the lock. Eight at once: 1133 ms to 313.
+* **The kit made its 420 inputs anew each time they were asked for,** 831 allocations and 63 microseconds, and a patch loading asks at every rest it sets and every setting, as the planner does at every connection. The kit keeps them once made (`ObjectKit::inputs`, a `Made`, which a copy of the kit starts without; a build that checks itself compares what is kept with what would be made). One: 80 ms to 10.
+* **Setting a rest worked out the module's output ranges twice,** for modulations from it to take new ends, though a patch loading sets every rest before it makes a connection. `Document::set_rest` works them out only where something is connected from the module. One: 10 ms to 6. Eight at once: 29 ms.
+
+Not done: a module's inputs are still copied whole at each asking, some hundred megabytes for this patch; the sound script (200 inputs) and the superfilter (110) make theirs anew each time as the kit did, an estimated 12 and 6 ms a module; and `settings()` is asked for at every setting loaded.
+
+## 12. Open
 
 * A cycle with a delay of at least a chunk on it could run a chunk at a time: RMPx's string is about a sixth of the pad.
 * A per-sample way in for a module on a cycle, or a cycle run a chunk at a time through a delay (docs/engine/planning.md, section 11).

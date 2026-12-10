@@ -274,6 +274,23 @@ pub struct ObjectKit {
     pub most_objects: usize,
     /// Where each input rests, in the order of the inputs.
     rests: Vec<f32>,
+    /// The inputs, made the first time they are asked for: there are some hundreds, each named
+    /// by its object or launcher, and a patch loading asks for them at every rest it sets and
+    /// every setting, which was most of the time a kit took to load (Rory, 11 December 2026:
+    /// 52 ms of a patch's 80, in two thirds of a million allocations). A copy starts without
+    /// them, a kit being changed only as a copy of itself.
+    inputs: Made<Vec<Input>>,
+}
+
+/// Something worked out from a value the first time it is asked for, which a copy of the value
+/// works out again: the copy is made to be changed.
+#[derive(Default)]
+struct Made<T>(std::sync::OnceLock<T>);
+
+impl<T> Clone for Made<T> {
+    fn clone(&self) -> Self {
+        Self(std::sync::OnceLock::new())
+    }
 }
 
 impl std::fmt::Debug for ObjectKit {
@@ -443,6 +460,7 @@ impl ObjectKit {
             postprocessing: Postprocessing::LimitedSoftened,
             most_objects: 32,
             rests: Self::defaults(),
+            inputs: Made::default(),
         }
     }
 
@@ -502,6 +520,7 @@ impl ObjectKit {
 
     /// The same kit, an input resting elsewhere, for building patches in code.
     pub fn resting(mut self, port: usize, rest: f32) -> Self {
+        self.inputs = Made::default();
         if let Some(r) = self.rests.get_mut(port) {
             *r = rest;
         }
@@ -518,6 +537,7 @@ impl ObjectKit {
         modes: usize,
         tuned: bool,
     ) -> Self {
+        self.inputs = Made::default();
         if k < OBJECTS {
             let old = self.objects[k].clone();
             self.objects[k] =
@@ -528,16 +548,223 @@ impl ObjectKit {
 
     /// The same kit, postprocessed so.
     pub fn with_postprocessing(mut self, postprocessing: Postprocessing) -> Self {
+        self.inputs = Made::default();
         self.postprocessing = postprocessing;
         self
     }
 
     /// The same kit, a launcher's settings changed.
     pub fn with_launcher(mut self, j: usize, launcher: LauncherSettings) -> Self {
+        self.inputs = Made::default();
         if j < LAUNCHERS {
             self.launchers[j] = launcher;
         }
         self
+    }
+
+    /// The inputs, made: [`ModuleSpec::own_inputs`] keeps them.
+    fn make_inputs(&self) -> Vec<Input> {
+        let r = &self.rests;
+        let number =
+            |name: &'static str, port: usize, unit: &'static str, range: (f32, f32), depth: f32, nudge: f32| {
+                Input::parameter(name, r[port], Combines::Adds)
+                    .unit(unit)
+                    .range(range.0, range.1)
+                    .depth(0.0, depth)
+                    .nudged_by(nudge)
+            };
+        let db = |name: &'static str, port: usize| number(name, port, "dB", (-60.0, 24.0), 6.0, 1.0);
+        let metres = |name: &'static str, port: usize| number(name, port, "metres", (0.0, 30.0), 0.5, 0.1);
+        let mut inputs = vec![
+            db("level", port::LEVEL),
+            number("width", port::WIDTH, "metres", (1.0, 30.0), 1.0, 0.5).in_category("room"),
+            number("depth", port::DEPTH, "metres", (1.0, 30.0), 1.0, 0.5).in_category("room"),
+            number("height", port::HEIGHT, "metres", (1.0, 30.0), 1.0, 0.5).in_category("room"),
+            metres("listener x", port::LISTENER_X).in_category("listener"),
+            metres("listener y", port::LISTENER_Y).in_category("listener"),
+            metres("listener z", port::LISTENER_Z).in_category("listener"),
+            number("listener facing", port::FACING, "degrees", (-180.0, 180.0), 30.0, 15.0).in_category("listener"),
+            number("microphone spacing", port::SPACING, "metres", (0.0, 3.0), 0.2, 0.05).in_category("listener"),
+            db("reflections", port::REFLECTIONS).in_category("room"),
+            db("reverb", port::REVERB).in_category("room"),
+            number("gravity", port::GRAVITY, "metres a second squared", (-30.0, 30.0), 5.0, 1.0).in_category("room"),
+            number("distance falloff", port::FALLOFF, "percent", (0.0, 100.0), 50.0, 10.0).in_category("listener"),
+            number("doppler", port::DOPPLER, "times", (0.0, 10.0), 2.0, 0.5).in_category("listener"),
+            number("heaviest", port::HEAVIEST, "kilograms", (0.01, 1000.0), 10.0, 1.0).in_category("room"),
+            Input::gate("repair", 0.0, Combines::Adds),
+            number("variation", port::VARIATION, "", (0.0, 1.0), 0.25, 0.05),
+        ];
+        for (face, name) in SURFACE_NAMES.iter().enumerate() {
+            let at = |field: usize| port::of_surface(face, field);
+            let on = self.surfaces[face].is_some();
+            let named = |part: &str| lasting(&format!("{name} {part}"));
+            inputs.extend(
+                [
+                    number(named("pitch"), at(port::SURFACE_PITCH), "semitones", (-48.0, 48.0), 12.0, 1.0).used(on),
+                    number(named("decay"), at(port::SURFACE_DECAY), "seconds", (0.0, 30.0), 1.0, 0.1).used(on),
+                    db(named("level"), at(port::SURFACE_LEVEL)).used(on),
+                ]
+                .map(|input| input.in_category("room")),
+            );
+        }
+        for (k, object) in self.objects.iter().enumerate() {
+            let category = Self::object_category(k);
+            let name = |part: &str| Self::object_name(k, part);
+            let at = |field: usize| port::of_object(k, field);
+            let on = object.role != Role::Off;
+            let in_room = matches!(object.role, Role::Placed | Role::Loose | Role::Keys);
+            let keys = object.role == Role::Keys;
+            let sized = !object.tuned;
+            let thin = object.shape != Shape::Ball;
+            let mut block = vec![
+                metres(name("x"), at(port::X)).used(in_room),
+                metres(name("y"), at(port::Y)).used(in_room),
+                metres(name("z"), at(port::Z)).used(in_room),
+                number(name("size"), at(port::SIZE), "centimetres", (0.1, 200.0), 10.0, 1.0).used(on && sized),
+                number(name("thickness"), at(port::THICKNESS), "centimetres", (0.01, 20.0), 0.5, 0.1).used(on && thin),
+                number(name("pitch"), at(port::PITCH), "semitones", (-48.0, 48.0), 12.0, 1.0).used(on),
+                db(name("level"), at(port::OBJECT_LEVEL)).used(on),
+                number(name("decay"), at(port::DECAY), "seconds", (0.0, 30.0), 1.0, 0.1).used(on),
+                number(name("top decay"), at(port::TOP_DECAY), "seconds", (0.0, 30.0), 0.5, 0.05).used(on),
+                number(name("spacing"), at(port::KEY_SPACING), "centimetres", (-20.0, 20.0), 1.0, 0.5).used(keys),
+                number(name("strength"), at(port::STRENGTH), "metres a second", (0.0, 100.0), 5.0, 1.0).used(on),
+                number(name("glide"), at(port::GLIDE), "semitones", (-24.0, 24.0), 2.0, 0.5).used(on),
+                number(name("wobble"), at(port::WOBBLE), "semitones", (0.0, 24.0), 1.0, 0.25).used(on),
+                number(name("wobble rate"), at(port::WOBBLE_RATE), "Hz", (0.0, 60.0), 4.0, 0.5).used(on),
+                number(name("bend"), at(port::BEND), "semitones", (-24.0, 24.0), 2.0, 0.5).used(on),
+                number(name("rattle"), at(port::RATTLE), "", (0.0, 1.0), 0.25, 0.05).used(on),
+                number(name("coupling"), at(port::COUPLING), "Hz", (0.0, 50.0), 2.0, 0.5).used(on),
+                number(name("spin"), at(port::SPIN), "seconds", (0.0, 10.0), 1.0, 0.25).used(on),
+                db(name("knock"), at(port::KNOCK)).used(on),
+                number(name("shards"), at(port::SHARDS), "", (1.0, 8.0), 1.0, 1.0).used(on),
+                Input::audio(name("audio")).used(on && object.sound != Sound::Modes),
+            ];
+            for m in 0..OWN_MODES {
+                let modes = on && m < object.modes;
+                block.push(
+                    Input::parameter(
+                        name(&format!("mode {} level", m + 1)),
+                        r[at(port::MODE_LEVELS + m)],
+                        Combines::Multiplies,
+                    )
+                    .range(0.0, 4.0)
+                    .depth(0.0, 1.0)
+                    .nudged_by(0.1)
+                    .across(lasting(&format!("mode {} level", m + 1)))
+                    .used(modes),
+                );
+            }
+            for m in 0..OWN_MODES {
+                let modes = on && m < object.modes;
+                block.push(
+                    number(
+                        name(&format!("mode {} pitch", m + 1)),
+                        at(port::MODE_PITCHES + m),
+                        "semitones",
+                        (-24.0, 24.0),
+                        1.0,
+                        0.1,
+                    )
+                    .across(lasting(&format!("mode {} pitch", m + 1)))
+                    .used(modes),
+                );
+            }
+            for (part, field) in [
+                ("density", port::DENSITY),
+                ("stiffness", port::STIFFNESS),
+                ("bounce", port::BOUNCE),
+                ("friction", port::FRICTION),
+            ] {
+                block.push(
+                    Input::parameter(name(part), r[at(field)], Combines::Multiplies)
+                        .unit("times")
+                        .range(0.01, 100.0)
+                        .depth(0.0, 1.0)
+                        .nudged_by(0.1)
+                        .across(lasting(part))
+                        .used(on),
+                );
+            }
+            block.push(
+                number(name("wobble quickening"), at(port::WOBBLE_QUICKENING), "semitones", (0.0, 24.0), 1.0, 0.1)
+                    .used(on),
+            );
+            block.push(number(name("drive"), at(port::DRIVE), "times", (0.0, 1000.0), 1.0, 0.1).used(on));
+            let bowl = on && object.shape == Shape::Bowl;
+            block.push(
+                number(name("mouth elevation"), at(port::MOUTH_ELEVATION), "degrees", (-90.0, 90.0), 15.0, 5.0)
+                    .used(bowl),
+            );
+            block.push(
+                number(name("mouth direction"), at(port::MOUTH_DIRECTION), "degrees", (-180.0, 360.0), 30.0, 15.0)
+                    .used(bowl),
+            );
+            block.push(number(name("rim gap"), at(port::RIM_GAP), "millimetres", (0.0, 50.0), 5.0, 0.5).used(bowl));
+            block.push(
+                number(name("count"), at(port::COUNT), "", (0.0, 16.0), 4.0, 1.0).used(object.role == Role::Inside),
+            );
+            block.push(
+                number(name("solidity"), at(port::SOLIDITY), "", (0.0, 1.0), 0.5, 0.05)
+                    .used(on && object.shape == Shape::Ball),
+            );
+            block.push(number(name("roundness"), at(port::ROUNDNESS), "", (0.0, 1.0), 0.5, 0.05).used(on));
+            block.push(
+                number(name("grains"), at(port::GRAINS), "", (0.0, 5000.0), 100.0, 10.0)
+                    .used(object.role == Role::Inside),
+            );
+            block.push(
+                number(name("end"), at(port::END), "", (0.0, 0.9), 0.5, 0.05).used(on && object.shape == Shape::Tube),
+            );
+            inputs.extend(block.into_iter().map(|input| input.in_category(category)));
+        }
+        for (j, launcher) in self.launchers.iter().enumerate() {
+            let category = Self::launcher_category(j);
+            let name = |part: &str| Self::launcher_name(j, part);
+            let at = |field: usize| port::of_launcher(j, field);
+            let on = launcher.mode != LaunchMode::Off;
+            let strike = launcher.mode == LaunchMode::Strike;
+            let throw = launcher.mode == LaunchMode::Throw;
+            // A launched-only object struck is made at the launcher's place, to be struck away.
+            let placed = throw || strike && self.objects[launcher.object.min(OBJECTS - 1)].role == Role::Launched;
+            let rubs = strike && matches!(launcher.hand, Hand::Rubs | Hand::Damps);
+            let holds = strike && launcher.hand == Hand::Holds;
+            // Only a bar, a tine, a rod, a plate, or a box has modes still in places; a ball's,
+            // a shell's, a tube's, and a bowl's are met wherever they are struck.
+            let placed_along = self.objects[launcher.object.min(OBJECTS - 1)].shape.has_places();
+            // Only a free body slides in the hand; a placed one goes with it wherever it is held.
+            let free = matches!(self.objects[launcher.object.min(OBJECTS - 1)].role, Role::Loose | Role::Launched);
+            let own = strike && !holds && !rubs && !matches!(launcher.striker, Striker::Object(_));
+            let strikes = strike && !holds && !rubs;
+            let block = [
+                number(name("slowest"), at(port::SLOWEST), "metres a second", (0.0, 50.0), 1.0, 0.25).used(on),
+                number(name("fastest"), at(port::FASTEST), "metres a second", (0.0, 50.0), 2.0, 0.5).used(on),
+                number(name("distance"), at(port::DISTANCE), "metres", (0.0, 10.0), 0.2, 0.05)
+                    .used(strikes || throw && launcher.short_of),
+                number(name("strike point"), at(port::POINT), "", (0.0, 1.0), 0.1, 0.01).used(strike && placed_along),
+                number(name("striker size"), at(port::STRIKER_SIZE), "centimetres", (0.5, 100.0), 2.0, 0.5).used(own),
+                number(name("striker mass"), at(port::STRIKER_MASS), "grams", (0.0, 10_000.0), 50.0, 5.0).used(strikes),
+                metres(name("x"), at(port::FROM_X)).used(placed),
+                metres(name("y"), at(port::FROM_Y)).used(placed),
+                metres(name("z"), at(port::FROM_Z)).used(placed),
+                number(name("direction"), at(port::DIRECTION), "degrees", (-180.0, 360.0), 30.0, 15.0).used(on),
+                number(name("elevation"), at(port::ELEVATION), "degrees", (-90.0, 90.0), 15.0, 5.0).used(on),
+                number(name("spread"), at(port::SPREAD), "degrees", (0.0, 180.0), 10.0, 5.0).used(on),
+                number(name("topspin"), at(port::TOPSPIN), "turns a second", (-200.0, 200.0), 20.0, 5.0)
+                    .used(on && !holds && !rubs),
+                number(name("sidespin"), at(port::SIDESPIN), "turns a second", (-200.0, 200.0), 20.0, 5.0)
+                    .used(on && !holds && !rubs),
+                number(name("lifting"), at(port::LIFTING), "metres a second", (0.0, 20.0), 2.0, 0.25).used(strikes),
+                number(name("stroke"), at(port::STROKE), "centimetres", (0.0, 100.0), 1.0, 0.5).used(holds),
+                number(name("hand rate"), at(port::SHAKE_RATE), "Hz", (0.0, 64.0), 2.0, 0.5)
+                    .used(holds && launcher.motion == Motion::OnAndOn || strike && launcher.hand == Hand::Rolls),
+                number(name("grip play"), at(port::PLAY), "millimetres", (0.0, 100.0), 2.0, 0.5).used(holds && free),
+                number(name("pressure"), at(port::PRESSURE), "newtons", (0.0, 100.0), 1.0, 0.25)
+                    .used(strike && launcher.hand == Hand::Rubs),
+            ];
+            inputs.extend(block.into_iter().map(|input| input.in_category(category)));
+        }
+        debug_assert_eq!(inputs.len(), port::ALL);
+        inputs
     }
 
     fn object_name(k: usize, part: &str) -> &'static str {
@@ -967,207 +1194,10 @@ impl ModuleSpec for ObjectKit {
     }
 
     fn own_inputs(&self) -> Vec<Input> {
-        let r = &self.rests;
-        let number =
-            |name: &'static str, port: usize, unit: &'static str, range: (f32, f32), depth: f32, nudge: f32| {
-                Input::parameter(name, r[port], Combines::Adds)
-                    .unit(unit)
-                    .range(range.0, range.1)
-                    .depth(0.0, depth)
-                    .nudged_by(nudge)
-            };
-        let db = |name: &'static str, port: usize| number(name, port, "dB", (-60.0, 24.0), 6.0, 1.0);
-        let metres = |name: &'static str, port: usize| number(name, port, "metres", (0.0, 30.0), 0.5, 0.1);
-        let mut inputs = vec![
-            db("level", port::LEVEL),
-            number("width", port::WIDTH, "metres", (1.0, 30.0), 1.0, 0.5).in_category("room"),
-            number("depth", port::DEPTH, "metres", (1.0, 30.0), 1.0, 0.5).in_category("room"),
-            number("height", port::HEIGHT, "metres", (1.0, 30.0), 1.0, 0.5).in_category("room"),
-            metres("listener x", port::LISTENER_X).in_category("listener"),
-            metres("listener y", port::LISTENER_Y).in_category("listener"),
-            metres("listener z", port::LISTENER_Z).in_category("listener"),
-            number("listener facing", port::FACING, "degrees", (-180.0, 180.0), 30.0, 15.0).in_category("listener"),
-            number("microphone spacing", port::SPACING, "metres", (0.0, 3.0), 0.2, 0.05).in_category("listener"),
-            db("reflections", port::REFLECTIONS).in_category("room"),
-            db("reverb", port::REVERB).in_category("room"),
-            number("gravity", port::GRAVITY, "metres a second squared", (-30.0, 30.0), 5.0, 1.0).in_category("room"),
-            number("distance falloff", port::FALLOFF, "percent", (0.0, 100.0), 50.0, 10.0).in_category("listener"),
-            number("doppler", port::DOPPLER, "times", (0.0, 10.0), 2.0, 0.5).in_category("listener"),
-            number("heaviest", port::HEAVIEST, "kilograms", (0.01, 1000.0), 10.0, 1.0).in_category("room"),
-            Input::gate("repair", 0.0, Combines::Adds),
-            number("variation", port::VARIATION, "", (0.0, 1.0), 0.25, 0.05),
-        ];
-        for (face, name) in SURFACE_NAMES.iter().enumerate() {
-            let at = |field: usize| port::of_surface(face, field);
-            let on = self.surfaces[face].is_some();
-            let named = |part: &str| lasting(&format!("{name} {part}"));
-            inputs.extend(
-                [
-                    number(named("pitch"), at(port::SURFACE_PITCH), "semitones", (-48.0, 48.0), 12.0, 1.0).used(on),
-                    number(named("decay"), at(port::SURFACE_DECAY), "seconds", (0.0, 30.0), 1.0, 0.1).used(on),
-                    db(named("level"), at(port::SURFACE_LEVEL)).used(on),
-                ]
-                .map(|input| input.in_category("room")),
-            );
-        }
-        for (k, object) in self.objects.iter().enumerate() {
-            let category = Self::object_category(k);
-            let name = |part: &str| Self::object_name(k, part);
-            let at = |field: usize| port::of_object(k, field);
-            let on = object.role != Role::Off;
-            let in_room = matches!(object.role, Role::Placed | Role::Loose | Role::Keys);
-            let keys = object.role == Role::Keys;
-            let sized = !object.tuned;
-            let thin = object.shape != Shape::Ball;
-            let mut block = vec![
-                metres(name("x"), at(port::X)).used(in_room),
-                metres(name("y"), at(port::Y)).used(in_room),
-                metres(name("z"), at(port::Z)).used(in_room),
-                number(name("size"), at(port::SIZE), "centimetres", (0.1, 200.0), 10.0, 1.0).used(on && sized),
-                number(name("thickness"), at(port::THICKNESS), "centimetres", (0.01, 20.0), 0.5, 0.1).used(on && thin),
-                number(name("pitch"), at(port::PITCH), "semitones", (-48.0, 48.0), 12.0, 1.0).used(on),
-                db(name("level"), at(port::OBJECT_LEVEL)).used(on),
-                number(name("decay"), at(port::DECAY), "seconds", (0.0, 30.0), 1.0, 0.1).used(on),
-                number(name("top decay"), at(port::TOP_DECAY), "seconds", (0.0, 30.0), 0.5, 0.05).used(on),
-                number(name("spacing"), at(port::KEY_SPACING), "centimetres", (-20.0, 20.0), 1.0, 0.5).used(keys),
-                number(name("strength"), at(port::STRENGTH), "metres a second", (0.0, 100.0), 5.0, 1.0).used(on),
-                number(name("glide"), at(port::GLIDE), "semitones", (-24.0, 24.0), 2.0, 0.5).used(on),
-                number(name("wobble"), at(port::WOBBLE), "semitones", (0.0, 24.0), 1.0, 0.25).used(on),
-                number(name("wobble rate"), at(port::WOBBLE_RATE), "Hz", (0.0, 60.0), 4.0, 0.5).used(on),
-                number(name("bend"), at(port::BEND), "semitones", (-24.0, 24.0), 2.0, 0.5).used(on),
-                number(name("rattle"), at(port::RATTLE), "", (0.0, 1.0), 0.25, 0.05).used(on),
-                number(name("coupling"), at(port::COUPLING), "Hz", (0.0, 50.0), 2.0, 0.5).used(on),
-                number(name("spin"), at(port::SPIN), "seconds", (0.0, 10.0), 1.0, 0.25).used(on),
-                db(name("knock"), at(port::KNOCK)).used(on),
-                number(name("shards"), at(port::SHARDS), "", (1.0, 8.0), 1.0, 1.0).used(on),
-                Input::audio(name("audio")).used(on && object.sound != Sound::Modes),
-            ];
-            for m in 0..OWN_MODES {
-                let modes = on && m < object.modes;
-                block.push(
-                    Input::parameter(
-                        name(&format!("mode {} level", m + 1)),
-                        r[at(port::MODE_LEVELS + m)],
-                        Combines::Multiplies,
-                    )
-                    .range(0.0, 4.0)
-                    .depth(0.0, 1.0)
-                    .nudged_by(0.1)
-                    .across(lasting(&format!("mode {} level", m + 1)))
-                    .used(modes),
-                );
-            }
-            for m in 0..OWN_MODES {
-                let modes = on && m < object.modes;
-                block.push(
-                    number(
-                        name(&format!("mode {} pitch", m + 1)),
-                        at(port::MODE_PITCHES + m),
-                        "semitones",
-                        (-24.0, 24.0),
-                        1.0,
-                        0.1,
-                    )
-                    .across(lasting(&format!("mode {} pitch", m + 1)))
-                    .used(modes),
-                );
-            }
-            for (part, field) in [
-                ("density", port::DENSITY),
-                ("stiffness", port::STIFFNESS),
-                ("bounce", port::BOUNCE),
-                ("friction", port::FRICTION),
-            ] {
-                block.push(
-                    Input::parameter(name(part), r[at(field)], Combines::Multiplies)
-                        .unit("times")
-                        .range(0.01, 100.0)
-                        .depth(0.0, 1.0)
-                        .nudged_by(0.1)
-                        .across(lasting(part))
-                        .used(on),
-                );
-            }
-            block.push(
-                number(name("wobble quickening"), at(port::WOBBLE_QUICKENING), "semitones", (0.0, 24.0), 1.0, 0.1)
-                    .used(on),
-            );
-            block.push(number(name("drive"), at(port::DRIVE), "times", (0.0, 1000.0), 1.0, 0.1).used(on));
-            let bowl = on && object.shape == Shape::Bowl;
-            block.push(
-                number(name("mouth elevation"), at(port::MOUTH_ELEVATION), "degrees", (-90.0, 90.0), 15.0, 5.0)
-                    .used(bowl),
-            );
-            block.push(
-                number(name("mouth direction"), at(port::MOUTH_DIRECTION), "degrees", (-180.0, 360.0), 30.0, 15.0)
-                    .used(bowl),
-            );
-            block.push(number(name("rim gap"), at(port::RIM_GAP), "millimetres", (0.0, 50.0), 5.0, 0.5).used(bowl));
-            block.push(
-                number(name("count"), at(port::COUNT), "", (0.0, 16.0), 4.0, 1.0).used(object.role == Role::Inside),
-            );
-            block.push(
-                number(name("solidity"), at(port::SOLIDITY), "", (0.0, 1.0), 0.5, 0.05)
-                    .used(on && object.shape == Shape::Ball),
-            );
-            block.push(number(name("roundness"), at(port::ROUNDNESS), "", (0.0, 1.0), 0.5, 0.05).used(on));
-            block.push(
-                number(name("grains"), at(port::GRAINS), "", (0.0, 5000.0), 100.0, 10.0)
-                    .used(object.role == Role::Inside),
-            );
-            block.push(
-                number(name("end"), at(port::END), "", (0.0, 0.9), 0.5, 0.05).used(on && object.shape == Shape::Tube),
-            );
-            inputs.extend(block.into_iter().map(|input| input.in_category(category)));
-        }
-        for (j, launcher) in self.launchers.iter().enumerate() {
-            let category = Self::launcher_category(j);
-            let name = |part: &str| Self::launcher_name(j, part);
-            let at = |field: usize| port::of_launcher(j, field);
-            let on = launcher.mode != LaunchMode::Off;
-            let strike = launcher.mode == LaunchMode::Strike;
-            let throw = launcher.mode == LaunchMode::Throw;
-            // A launched-only object struck is made at the launcher's place, to be struck away.
-            let placed = throw || strike && self.objects[launcher.object.min(OBJECTS - 1)].role == Role::Launched;
-            let rubs = strike && matches!(launcher.hand, Hand::Rubs | Hand::Damps);
-            let holds = strike && launcher.hand == Hand::Holds;
-            // Only a bar, a tine, a rod, a plate, or a box has modes still in places; a ball's,
-            // a shell's, a tube's, and a bowl's are met wherever they are struck.
-            let placed_along = self.objects[launcher.object.min(OBJECTS - 1)].shape.has_places();
-            // Only a free body slides in the hand; a placed one goes with it wherever it is held.
-            let free = matches!(self.objects[launcher.object.min(OBJECTS - 1)].role, Role::Loose | Role::Launched);
-            let own = strike && !holds && !rubs && !matches!(launcher.striker, Striker::Object(_));
-            let strikes = strike && !holds && !rubs;
-            let block = [
-                number(name("slowest"), at(port::SLOWEST), "metres a second", (0.0, 50.0), 1.0, 0.25).used(on),
-                number(name("fastest"), at(port::FASTEST), "metres a second", (0.0, 50.0), 2.0, 0.5).used(on),
-                number(name("distance"), at(port::DISTANCE), "metres", (0.0, 10.0), 0.2, 0.05)
-                    .used(strikes || throw && launcher.short_of),
-                number(name("strike point"), at(port::POINT), "", (0.0, 1.0), 0.1, 0.01).used(strike && placed_along),
-                number(name("striker size"), at(port::STRIKER_SIZE), "centimetres", (0.5, 100.0), 2.0, 0.5).used(own),
-                number(name("striker mass"), at(port::STRIKER_MASS), "grams", (0.0, 10_000.0), 50.0, 5.0).used(strikes),
-                metres(name("x"), at(port::FROM_X)).used(placed),
-                metres(name("y"), at(port::FROM_Y)).used(placed),
-                metres(name("z"), at(port::FROM_Z)).used(placed),
-                number(name("direction"), at(port::DIRECTION), "degrees", (-180.0, 360.0), 30.0, 15.0).used(on),
-                number(name("elevation"), at(port::ELEVATION), "degrees", (-90.0, 90.0), 15.0, 5.0).used(on),
-                number(name("spread"), at(port::SPREAD), "degrees", (0.0, 180.0), 10.0, 5.0).used(on),
-                number(name("topspin"), at(port::TOPSPIN), "turns a second", (-200.0, 200.0), 20.0, 5.0)
-                    .used(on && !holds && !rubs),
-                number(name("sidespin"), at(port::SIDESPIN), "turns a second", (-200.0, 200.0), 20.0, 5.0)
-                    .used(on && !holds && !rubs),
-                number(name("lifting"), at(port::LIFTING), "metres a second", (0.0, 20.0), 2.0, 0.25).used(strikes),
-                number(name("stroke"), at(port::STROKE), "centimetres", (0.0, 100.0), 1.0, 0.5).used(holds),
-                number(name("hand rate"), at(port::SHAKE_RATE), "Hz", (0.0, 64.0), 2.0, 0.5)
-                    .used(holds && launcher.motion == Motion::OnAndOn || strike && launcher.hand == Hand::Rolls),
-                number(name("grip play"), at(port::PLAY), "millimetres", (0.0, 100.0), 2.0, 0.5).used(holds && free),
-                number(name("pressure"), at(port::PRESSURE), "newtons", (0.0, 100.0), 1.0, 0.25)
-                    .used(strike && launcher.hand == Hand::Rubs),
-            ];
-            inputs.extend(block.into_iter().map(|input| input.in_category(category)));
-        }
-        debug_assert_eq!(inputs.len(), port::ALL);
-        inputs
+        let inputs = self.inputs.0.get_or_init(|| self.make_inputs());
+        // In a build that checks itself, as every test is: what was kept is what would be made.
+        debug_assert!(*inputs == self.make_inputs(), "a kit was changed after its inputs were made");
+        inputs.clone()
     }
 
     fn outputs(&self) -> Vec<Output> {

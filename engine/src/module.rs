@@ -313,12 +313,28 @@ pub fn lasting(text: &str) -> &'static str {
     use std::collections::HashSet;
     use std::sync::{Mutex, OnceLock};
     static NAMES: OnceLock<Mutex<HashSet<&'static str>>> = OnceLock::new();
-    let mut names = NAMES.get_or_init(Default::default).lock().unwrap_or_else(|poisoned| poisoned.into_inner());
-    if let Some(name) = names.get(text) {
+    thread_local! {
+        /// The names this thread has asked for before, found without the lock all threads
+        /// share: a kit names its settings and ports some thousands of times as a patch is
+        /// built, and patches built on several threads at once (a host opening a project)
+        /// otherwise wait on one another at every name.
+        static SEEN: std::cell::RefCell<HashSet<&'static str>> = std::cell::RefCell::new(HashSet::new());
+    }
+    if let Some(name) = SEEN.with(|seen| seen.borrow().get(text).copied()) {
         return name;
     }
-    let name: &'static str = Box::leak(text.to_owned().into_boxed_str());
-    names.insert(name);
+    let name = {
+        let mut names = NAMES.get_or_init(Default::default).lock().unwrap_or_else(|poisoned| poisoned.into_inner());
+        match names.get(text) {
+            Some(name) => *name,
+            None => {
+                let name: &'static str = Box::leak(text.to_owned().into_boxed_str());
+                names.insert(name);
+                name
+            }
+        }
+    };
+    SEEN.with(|seen| seen.borrow_mut().insert(name));
     name
 }
 
