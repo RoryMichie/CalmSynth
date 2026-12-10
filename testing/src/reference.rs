@@ -229,7 +229,16 @@ pub fn render_one_sample_at_a_time_with_input(
                 half,
                 per_voice,
                 group,
-                sums: mixer_spec.is_none() && spec.sums_voices() && !past,
+                // Where the voices are summed: the sum's own body, or where its minimixer's
+                // output is in use the body after it, which is where its sound then leaves; into
+                // that body the sum's sound goes voice for voice.
+                sums: spec.sums_voices()
+                    && !past
+                    && if mixer.as_ref().is_some_and(|mixer| mixer.output.is_some()) {
+                        half == Half::MixerOut
+                    } else {
+                        mixer_spec.is_none()
+                    },
                 voices,
                 rests: ports
                     .input_index

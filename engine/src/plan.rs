@@ -4163,7 +4163,23 @@ impl Planner {
             let tap = taps[slot_of[from]][from_port];
             let port = destination.ports.start + to_port;
             let channels = ports[port].channels;
-            let summed = source.per_voice && body_spec(from).sums_voices();
+            // Where the voices are summed: a sum's own body, or where its minimixer is in use the
+            // body after it, which is then where its sound leaves. Into that body the sum's own
+            // sound goes voice for voice, as any hidden connection of a minimixer does: taken
+            // there as already summed, every voice of the body after heard all of them, and the
+            // body's own voices were then summed again, so that a chord of n notes was n times as
+            // loud again (Rory, 10 December 2026, a sampler whose velocity went to the sum's
+            // minimixer: "clicks and other nasties ... an extra sum somewhere").
+            let sums = {
+                let of = &bodies[from];
+                specs[of.module].sums_voices()
+                    && match of.half {
+                        Half::MixerOut => true,
+                        Half::MixerIn => false,
+                        _ => !matches!(connection.key, RingKey::Mixer(..)),
+                    }
+            };
+            let summed = source.per_voice && sums;
             // What a sum's body for sound that is already one signal hears at its amplitude and
             // dB from every voice is the newest voice's, whatever brings it, as it is that voice's
             // gain the sound is to go through; a sum of the voices' would be a gain for each note.

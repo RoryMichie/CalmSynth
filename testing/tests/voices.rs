@@ -98,6 +98,31 @@ fn a_chord_is_the_sum_of_its_notes() {
     }
 }
 
+/// The sum's own minimixer in use, its input turned down or moved by a modulation for every
+/// voice, as velocity: the chord is still its notes added together. Until 10 December 2026 a
+/// chord of n notes was n times as loud again, sixteen times one note for four (Rory heard it
+/// as clicks and "an extra sum somewhere" in a sampler whose velocity went to the sum's input).
+#[test]
+fn a_chord_is_the_sum_of_its_notes_with_the_sums_minimixer_in_use() {
+    use calmsynth_engine::minimixer::Role;
+    let mut patch = voice_patch(Voicing::Follow);
+    let sum = patch.modules().find(|(_, spec)| spec.sums_voices()).map(|(id, _)| id).unwrap();
+    let port = patch.module(sum).unwrap().minimixer().unwrap().port(Role::InputAmplitude).unwrap();
+    patch.set_rest(sum.port(port), 0.5).unwrap();
+    assert!(patch.minimixer_in_use(sum).is_some());
+    let (together, apart) = together_and_apart(&patch);
+    assert!(together.iter().any(|&sample| sample.abs() > 0.25));
+    for (sample, (&chord, &notes)) in together.iter().zip(&apart).enumerate() {
+        assert!((chord - notes).abs() < 1e-4, "sample {sample}: the chord {chord}, its notes {notes}");
+    }
+    // And the reference, which plays a sample at a time, agrees.
+    let chord: Vec<Event> = [57, 61, 64].iter().map(|&key| pressed(100, key)).collect();
+    let [left, right] = calmsynth_testing::reference::render_one_sample_at_a_time(&patch, CONFIG, 3000, &chord);
+    let planned = render(&patch, CONFIG, &[3000], &chord);
+    assert_same_bits(&planned.left, &left);
+    assert_same_bits(&planned.right, &right);
+}
+
 #[test]
 fn a_gain_told_to_be_global_before_the_sum_gives_one_signal_which_the_sum_adds_once() {
     // The fault Rory heard in the first chords example: told to be global, the gain hears every
