@@ -372,6 +372,13 @@ pub(crate) mod options {
     /// How a filter clasp's low pass and high pass are joined, in the order of
     /// calmsynth_dsp::clasp::Wiring.
     pub const CLASP_WIRINGS: &[&str] = &["side by side", "in a row"];
+    /// Where an Ultracomb's combs lie, how they move, and the signs they are added up with, in
+    /// the order of calmsynth_dsp::ultracomb's Pattern, Motion, and Signs.
+    pub const ULTRACOMB_PATTERNS: &[&str] = &["scattered", "even", "geometric", "harmonic"];
+    pub const ULTRACOMB_MOTIONS: &[&str] = &["drift", "sines", "wave", "sweep", "still"];
+    pub const ULTRACOMB_SIGNS: &[&str] = &["alternating", "same"];
+    /// The spectral waves' modes, in the order of calmsynth_dsp::spectral_waves::Mode.
+    pub const SPECTRAL_WAVES_MODES: &[&str] = &["pan wave", "shimmer", "phaser", "flanger", "chorus"];
     pub const CHAMBERLIN_RESPONSES: &[&str] = &[
         "low pass",
         "band pass",

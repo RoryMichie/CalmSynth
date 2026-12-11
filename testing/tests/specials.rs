@@ -1,10 +1,13 @@
 //! Rory's Specials: the sample interleaver's turns, its follower, and its smoothing, polyBLEP and fade;
 //! the filter wheel's weights and its silent wraps; the whipcrack's sound at the time, its sweep, and its hold;
-//! the filter clasp open and closed, and its downsampler's folds on the harmonics.
+//! the filter clasp open and closed, and its downsampler's folds on the harmonics; the Ultracomb's level,
+//! its width, and its combs by cycles of the note; the spectral waves' lateness, its pan wave's power, and
+//! its flanger's notches by harmonics.
 
 use calmsynth_engine::modules::{
-    ClaspSlope, ClaspWiring, Constant, Delay, FilterClasp, FilterWheel, Harmonics, InterleaverSmoothing, Math,
-    MathOperator, Noise, NoiseColour, NoteSignals, Oversampler, Render, SampleInterleaver, WheelKind, Whipcrack,
+    ClaspSlope, ClaspWiring, CombMotion, CombPattern, CombSigns, Constant, Delay, FilterClasp, FilterWheel, Harmonics,
+    InterleaverSmoothing, Math, MathOperator, Noise, NoiseColour, NoteSignals, Oversampler, Render, SampleInterleaver,
+    SpectralWaves, Ultracomb, WavesComb, WavesMode, WheelKind, Whipcrack,
 };
 use calmsynth_engine::settings::SettingChange;
 use calmsynth_engine::{Document, EngineConfig, Event, ModuleSpec, Played, Voicing};
@@ -387,4 +390,160 @@ fn the_filter_clasp_is_late_only_by_its_downsampler() {
     assert!(used(on, "downsampler start") && used(on, "downsampler offset") && !used(on, "downsampler frequency"));
     assert!(used(FilterClasp { follows: false, ..on }, "downsampler frequency"));
     assert!(used(on, "Q") && !used(FilterClasp { slope: ClaspSlope::Six, ..on }, "Q"));
+}
+
+/// A saw of every harmonic through a module, a key held for a second and a half: both channels,
+/// and how late the rendering says it is.
+fn sawn(spec: impl ModuleSpec + 'static, key: u8) -> ([Vec<f32>; 2], usize) {
+    let mut patch = Document::new();
+    let source = patch.add(Harmonics::default());
+    let renderer = patch.add(Render::default());
+    let module = patch.add(spec);
+    let output = patch.output();
+    patch.connect(source.port(0), renderer.port(Render::PARTIALS)).unwrap();
+    patch.connect(renderer.port(0), module.port(0)).unwrap();
+    patch.connect(module.port(0), output.port(0)).unwrap();
+    let played = [Event { at: 0, played: Played::Pressed { key, velocity: 1.0 } }];
+    let made = render(&patch, CONFIG, &[72_000], &played);
+    ([made.left, made.right], made.latency)
+}
+
+/// The power of the last second of a sound, in dB.
+fn power_of(sound: &[f32]) -> f64 {
+    let last = &sound[sound.len() - 48_000..];
+    10.0 * (last.iter().map(|&y| f64::from(y).powi(2)).sum::<f64>() / last.len() as f64).log10()
+}
+
+#[test]
+fn the_ultracomb_is_as_loud_as_the_sound_it_combs_and_its_width_parts_the_channels() {
+    // C1, 32.7 Hz: every harmonic above the split at 90 Hz is combed at 32 delays within 30 ms.
+    let dry = power_of(&clasped(None, 24, None));
+    for (pattern, signs) in [
+        (CombPattern::Scattered, CombSigns::Alternating),
+        (CombPattern::Scattered, CombSigns::Same),
+        (CombPattern::Geometric, CombSigns::Alternating),
+    ] {
+        for taps in [32.0, 8.0, 2.5] {
+            let ([left, right], late) = sawn(Ultracomb { pattern, signs, taps, ..Ultracomb::default() }, 24);
+            assert_eq!(late, 0);
+            for side in [&left, &right] {
+                let change = power_of(side) - dry;
+                assert!(change.abs() < 2.0, "{pattern:?}, {signs:?}, {taps} taps: {change} dB");
+            }
+            assert_ne!(left, right, "{pattern:?}, {signs:?}, {taps} taps");
+        }
+    }
+    let ([left, right], _) = sawn(Ultracomb { width: 0.0, ..Ultracomb::default() }, 24);
+    assert_eq!(left, right);
+    // Mixed to nothing with no split, the sound itself.
+    let ([left, _], _) = sawn(Ultracomb { mix: 0.0, from: 0.0, ..Ultracomb::default() }, 24);
+    assert_eq!(left, clasped(None, 24, None));
+}
+
+#[test]
+fn the_ultracombs_even_combs_by_cycles_of_the_note_pick_a_harmonic_whatever_the_key() {
+    // Eight combs of one sign from an eighth of a cycle of the note to a whole one, still: an
+    // eighth of a cycle apart, so a comb whose teeth are on the note's 8th harmonic and its
+    // multiples, each sqrt(8) of the sound, 9 dB, and next to nothing of the harmonics between.
+    let picks = Ultracomb {
+        pattern: CombPattern::Even,
+        motion: CombMotion::Still,
+        signs: CombSigns::Same,
+        tracking: true,
+        taps: 8.0,
+        shortest_cycles: 0.125,
+        longest_cycles: 1.0,
+        from: 0.0,
+        ..Ultracomb::default()
+    };
+    for key in [45, 57] {
+        let pitch = 440.0 * 2f64.powf((f64::from(key) - 69.0) / 12.0);
+        let dry = harmonics_of(&clasped(None, key, None), pitch, 16);
+        let ([left, _], _) = sawn(picks, key);
+        let combed = harmonics_of(&left, pitch, 16);
+        let change = |h: usize| 20.0 * (combed[h - 1] / dry[h - 1]).log10();
+        assert!(
+            (change(8) - 9.03).abs() < 0.5 && (change(16) - 9.03).abs() < 1.0,
+            "key {key}: {} {}",
+            change(8),
+            change(16)
+        );
+        for h in [1, 2, 3, 4, 5, 6, 7, 9, 10, 11, 12] {
+            assert!(change(h) < -18.0, "key {key}, harmonic {h}: {}", change(h));
+        }
+    }
+    // Its times are in cycles only with key tracking, the harmonic pattern has no shortest, and
+    // a still one neither depth nor rate.
+    let used = |comb: Ultracomb, name: &str| comb.inputs().iter().find(|input| input.name == name).unwrap().used;
+    let plain = Ultracomb::default();
+    assert!(used(plain, "shortest") && used(plain, "longest") && !used(plain, "longest cycles"));
+    assert!(used(picks, "shortest cycles") && used(picks, "longest cycles") && !used(picks, "longest"));
+    assert!(!used(picks, "depth") && !used(picks, "rate") && used(plain, "depth") && used(plain, "rate"));
+    let harmonic = Ultracomb { pattern: CombPattern::Harmonic, ..plain };
+    assert!(!used(harmonic, "shortest") && used(harmonic, "longest"));
+    assert!(!used(Ultracomb { tracking: true, ..harmonic }, "shortest cycles"));
+}
+
+#[test]
+fn the_spectral_waves_are_late_by_their_window_and_a_hop_and_the_pan_wave_keeps_the_sounds_power() {
+    assert_eq!(SpectralWaves::default().latency(&CONFIG), 2048 + 256 - 1);
+    assert_eq!(SpectralWaves { bits: 9, ..SpectralWaves::default() }.latency(&CONFIG), 512 + 64 - 1);
+    assert_eq!(SpectralWaves { overlap: 4, ..SpectralWaves::default() }.latency(&CONFIG), 2048 + 512 - 1);
+    // C2: the pan wave takes from one channel what it gives the other.
+    let dry = power_of(&clasped(None, 36, None));
+    let ([left, right], late) = sawn(SpectralWaves::default(), 36);
+    assert_eq!(late, 2303);
+    let both = 10.0 * ((10f64.powf(power_of(&left) / 10.0) + 10f64.powf(power_of(&right) / 10.0)) / 2.0).log10();
+    assert!((both - dry).abs() < 0.3, "{} dB", both - dry);
+    assert_ne!(left, right);
+    // Every mode's sound is finite and heard, and nothing louder than the sound by more than
+    // its copies can add to.
+    for mode in [WavesMode::Shimmer, WavesMode::Phaser, WavesMode::Flanger, WavesMode::Chorus] {
+        let ([left, right], _) = sawn(SpectralWaves { mode, ..SpectralWaves::default() }, 36);
+        for side in [&left, &right] {
+            assert!(side.iter().all(|y| y.is_finite()), "{mode:?}");
+            let change = power_of(side) - dry;
+            assert!(change > -8.0 && change < 4.0, "{mode:?}: {change} dB");
+        }
+    }
+    // A mode's inputs are used in that mode alone; the flanger's delay is in milliseconds, or
+    // with key tracking in cycles; and the chorus alone has voices.
+    let used = |waves: SpectralWaves, name: &str| waves.inputs().iter().find(|input| input.name == name).unwrap().used;
+    let pan = SpectralWaves::default();
+    assert!(used(pan, "pan wave rate") && !used(pan, "phaser rate") && used(pan, "offset") && used(pan, "from"));
+    let flanger = SpectralWaves { mode: WavesMode::Flanger, ..pan };
+    assert!(used(flanger, "flanger delay") && !used(flanger, "flanger cycles") && !used(flanger, "pan wave rate"));
+    let tracked = SpectralWaves { tracking: true, ..flanger };
+    assert!(!used(tracked, "flanger delay") && used(tracked, "flanger cycles"));
+    assert_eq!(pan.unused_settings(), ["voices"]);
+    assert_eq!(SpectralWaves { mode: WavesMode::Chorus, ..pan }.unused_settings(), ["key tracking"]);
+}
+
+#[test]
+fn the_spectral_flanger_by_cycles_of_the_note_takes_out_every_other_harmonic() {
+    // Half a cycle of the note, still, at full depth: the copy is half a cycle late, so the odd
+    // harmonics, turned half round, are taken out, and the even ones are as they were: the
+    // sound an octave up, whatever the key.
+    let halved = SpectralWaves {
+        mode: WavesMode::Flanger,
+        tracking: true,
+        from: 0.0,
+        flanger: WavesComb { rate: 0.0, cycles: 0.5, feedback: 0.0, stereo: 0.0, ..SpectralWaves::default().flanger },
+        ..SpectralWaves::default()
+    };
+    for key in [45, 57] {
+        let pitch = 440.0 * 2f64.powf((f64::from(key) - 69.0) / 12.0);
+        let dry = harmonics_of(&clasped(None, key, None), pitch, 8);
+        let ([left, _], _) = sawn(halved, key);
+        let waved = harmonics_of(&left, pitch, 8);
+        let change = |h: usize| 20.0 * (waved[h - 1] / dry[h - 1]).log10();
+        // The lowest least, 29 dB at 110 Hz, where a bin of 23 Hz is a fifth of the way to
+        // the next harmonic.
+        for h in [1, 3, 5, 7] {
+            assert!(change(h) < -25.0, "key {key}, harmonic {h}: {}", change(h));
+        }
+        for h in [2, 4, 6, 8] {
+            assert!(change(h).abs() < 0.5, "key {key}, harmonic {h}: {}", change(h));
+        }
+    }
 }
