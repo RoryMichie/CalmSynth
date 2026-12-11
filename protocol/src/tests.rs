@@ -44,6 +44,7 @@ fn sample_patch() -> Patch {
         pinned: name == "pitch",
         options: Vec::new(),
         label: String::new(),
+        follows: String::new(),
         partials: false,
         takes: String::new(),
     };

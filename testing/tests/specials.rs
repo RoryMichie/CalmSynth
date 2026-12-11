@@ -1,7 +1,8 @@
 //! Rory's Specials: the sample interleaver's turns, its follower, and its smoothing, polyBLEP and fade;
 //! the filter wheel's weights and its silent wraps; the whipcrack's sound at the time, its sweep, and its hold;
 //! the filter clasp open and closed, and its downsampler's folds on the harmonics; the Ultracomb's level,
-//! its width, and its combs by cycles of the note; the spectral waves' lateness, its pan wave's power, and
+//! its width, and its combs by cycles of the note; the spectral waves' lateness, its pan wave's power, its
+//! water's level, window and inputs, and
 //! its flanger's notches by harmonics.
 
 use calmsynth_engine::modules::{
@@ -517,6 +518,47 @@ fn the_spectral_waves_are_late_by_their_window_and_a_hop_and_the_pan_wave_keeps_
     assert!(!used(tracked, "flanger delay") && used(tracked, "flanger cycles"));
     assert_eq!(pan.unused_settings(), ["voices"]);
     assert_eq!(SpectralWaves { mode: WavesMode::Chorus, ..pan }.unused_settings(), ["key tracking"]);
+}
+
+#[test]
+fn the_water_keeps_a_saw_as_loud_as_it_came_in_and_its_inputs_follow_the_mode() {
+    // C1 through the water as it is made, at a window of 8192: sixteen paths within 12 ms, each
+    // octave's power kept, so the whole is as loud as the saw.
+    let water = SpectralWaves { mode: WavesMode::Water, bits: 13, ..SpectralWaves::default() };
+    assert_eq!(water.latency(&CONFIG), 8192 + 1024 - 1);
+    let dry = power_of(&sawn(SpectralWaves { mix: 0.0, ..water }, 24).0[0]);
+    let ([left, right], _) = sawn(water, 24);
+    for side in [&left, &right] {
+        let change = power_of(side) - dry;
+        assert!(change.abs() < 1.0, "{change} dB");
+    }
+    assert!(left.iter().zip(&right).any(|(l, r)| (l - r).abs() > 0.01));
+    // Chosen at a window under 4096 it is given one of 8192, and at a longer one keeps it.
+    let bits_of = |waves: SpectralWaves| {
+        let chosen = waves.with_setting("mode", &SettingChange::Choice(5)).unwrap();
+        chosen.latency(&CONFIG) * 8 / 9 + 1
+    };
+    assert_eq!(bits_of(SpectralWaves::default()), 8192);
+    assert_eq!(bits_of(SpectralWaves { bits: 12, ..SpectralWaves::default() }), 4096);
+    assert_eq!(bits_of(SpectralWaves { bits: 14, ..SpectralWaves::default() }), 16_384);
+    // Every mode's inputs follow the mode, each called by what it is, and none is in a
+    // category; what every mode has follows nothing.
+    for input in water.own_inputs() {
+        assert_eq!(input.category, "", "{}", input.name);
+        let own = ["pan wave ", "shimmer ", "phaser ", "flanger ", "chorus ", "water "]
+            .iter()
+            .find_map(|mode| input.name.strip_prefix(mode));
+        match own {
+            Some(label) => assert_eq!((input.follows, input.label), ("mode", label), "{}", input.name),
+            None => assert_eq!((input.follows, input.label), ("", ""), "{}", input.name),
+        }
+    }
+    let used = |waves: SpectralWaves, name: &str| waves.inputs().iter().find(|input| input.name == name).unwrap().used;
+    assert!(used(water, "water spread") && !used(water, "water cycles") && used(water, "water keep power"));
+    assert!(!used(water, "pan wave rate") && !used(SpectralWaves::default(), "water rate"));
+    let tracked = SpectralWaves { tracking: true, ..water };
+    assert!(!used(tracked, "water spread") && used(tracked, "water cycles"));
+    assert_eq!(water.unused_settings(), ["voices"]);
 }
 
 #[test]

@@ -466,6 +466,11 @@ pub struct Input {
     /// patch and the host keep, cannot: Twist's harmonics is "detune" in one engine and "bank"
     /// in another, as Surge labels it. Empty to be called by its name.
     pub label: &'static str,
+    /// The setting it is shown after, by the setting's name, or empty for none: that setting is
+    /// then shown among the inputs, straight before the first input in use that follows it, and
+    /// not among the settings, so that a mode is read with what the mode has (Rory, 12 December
+    /// 2026, of the spectral waves: "putting the modes' parameters next to the mode list").
+    pub follows: &'static str,
     /// What it is, where that changes with a setting, in place of what engine/src/about.rs says
     /// of it by its name. Empty for that.
     pub about: &'static str,
@@ -569,6 +574,7 @@ impl Input {
             options: &[],
             pitched: false,
             label: "",
+            follows: "",
             about: "",
             lane: None,
         }
@@ -614,6 +620,7 @@ impl Input {
             options: &[],
             pitched: false,
             label: "",
+            follows: "",
             about: "",
             lane: None,
         }
@@ -741,6 +748,11 @@ impl Input {
     /// [`Input::label`].
     pub const fn shown_as(self, label: &'static str, about: &'static str) -> Self {
         Self { label, about, ..self }
+    }
+
+    /// The same input, shown after the setting `setting` ([`Input::follows`]).
+    pub const fn following(self, setting: &'static str) -> Self {
+        Self { follows: setting, ..self }
     }
 
     /// The same input, a rest set while playing heard at once ([`Input::steps`]).

@@ -105,7 +105,7 @@ A module's line is its name, then " (x8)" where its autostack setting is above 1
 5. Its categories (section 4.1).
 6. Its meta ports, last, after the minimixer (Rory, 29 November 2026; docs/engine/metamodules.md): a metamodule has "meta out", with the modules it governs inside, each by its name, ", delayed" where it is; every other module but those every patch has and modulations has "meta in", with the metamodules that govern it inside, empty until one does. Right on either's connection leads to the other end; Delete takes the governing away. A metamodule is placed above what it governs, as a modulator is.
 
-Inputs come before settings within a module and within a category.
+Inputs come before settings within a module and within a category, but for a setting some input follows (`follows` in the protocol, `Input::following` in the engine; Rory, 12 December 2026, of the spectral waves: "I wouldn't like a category, I just want them next to each other"): that setting is among the inputs, straight before the first input in use that follows it, and not among the settings. So a spectral waves reads "mix 1", "mode water", "rate 0.5 Hz", "drift 0.25 Hz", and on through what the water has, each input by its label, then the voicing and the other settings. A setting no input in use follows is among the settings as ever. `ASettingItsInputsFollowIsAmongTheInputsStraightBeforeThem` holds it.
 
 ### 4.1. Categories
 

@@ -287,6 +287,7 @@ fn message(
                         pinned: document.pinned(id, &calmsynth_engine::PinPart::Input(input.name.to_string())),
                         options: input.options.iter().map(|option| (*option).to_string()).collect(),
                         label: input.label.to_string(),
+                        follows: input.follows.to_string(),
                         partials: input.signal == Signal::Partials,
                         takes: calmsynth_engine::kinds::giving(input.signal).unwrap_or_default().to_string(),
                     })

@@ -6,7 +6,11 @@
 //! calmsynth_dsp::stft.
 //!
 //! Its modes, each with inputs of its own, which keep their rests and connections while another
-//! mode is chosen:
+//! mode is chosen. A mode's inputs are shown straight after the mode, each by what it is, "rate",
+//! and not in a category of the mode's name at the module's end (Rory, 12 December 2026: "I
+//! wouldn't like a category, I just want them next to each other", there being few of them): an
+//! input says the setting it follows ([`Input::following`]) and has a label, its name, which
+//! files and hosts keep, still being "pan wave rate".
 //!
 //! * pan wave: a sine along the octaves that takes from one channel what it gives the other, each
 //!   bin's power kept, and rises for ever (Rory, of a render of it: "its slow barber-pole movement
@@ -24,6 +28,31 @@
 //!   between every two a comb moving at its own pace, some up and some down, every partial
 //!   beating at the same few rates whatever its frequency, and the whole as loud as the sound
 //!   however many voices.
+//! * water (Rory, 12 December 2026, of five choruses of fifteen copies in a row on a saw at C1,
+//!   with a compressor after them, "because my version necessitates it, but a custom one may
+//!   not"; "with more control and less dynamic range from all those chorus voices phasing in and
+//!   out"): what that many copies come to, sixteen paths within its spread whose sum has every
+//!   partial coming and going on its own, and three things the choruses have not. Its depth is
+//!   how deep that goes, from none to the paths as they are and past; its phase is how much of
+//!   the paths' turn is given, from levels alone, the wave's cycle kept, to the smear of a
+//!   small reverb; and keep power puts each octave's loudness back to what it came in at, in
+//!   each window, which is the compressor it does not need. Its rate turns the paths, every
+//!   partial at the same few paces; its drift moves their delays, the higher partials the
+//!   faster, as under a chorus. With key tracking its spread is in cycles of the note and its
+//!   octaves are laid from the note. Choosing it makes a window under 4096 one of 8192: the
+//!   detail of 12 ms of paths is 80 Hz, and a window of 2048 has bins of 23 Hz four of which
+//!   blur together. As made it is set by Rory's recording: a rate of 1 Hz and a drift of a
+//!   half, for harmonics that come and go a few times in ten seconds at the bottom and twice
+//!   as often at the top, and a spread of 12 ms, by how far apart harmonics moved together.
+//!
+//! Every number's range is wide, far past what is usual (Rory, 12 December 2026: "if the ranges
+//! for the controls are narrow, they should be wider. That's just a golden rule of these kinds of
+//! modules", "by a LOT"): rates to 100 Hz, densities to 64 an octave, the pan wave's and the
+//! shimmer's depth to 16 and the water's to 8, delays and spreads to 200 ms or 16 cycles, feedback
+//! to 0.99, `from` to 20 kHz, and the chorus to 16 voices. What the window cannot follow or hold is
+//! then smeared or comes round before the sound, as the measurements below say, and is the
+//! player's to find. The water's keep power goes from -1 to 2: past 1 an octave the pattern had
+//! made quiet is made loud, and under nothing what the pattern does to the loudness is done again.
 //!
 //! Every mode's pattern moves at its rate added up over time, to which the offset is added: at a
 //! rate of nothing the offset is where the pattern is, for an envelope or a slow modulation to
@@ -32,7 +61,7 @@
 //! key tracking from the note, so that each harmonic keeps its place in it whatever the key.
 //!
 //! It is late by the window and a hop less a sample, 2303 samples at 48 kHz at the defaults, 48
-//! ms; at a window of 512, 575. It is global when made, as the spectral compressor is: per voice,
+//! ms; at a window of 512, 575; at 8192, 9215, 192 ms; at 16384, 18431, 384 ms. It is global when made, as the spectral compressor is: per voice,
 //! each voice pays for a whole transform, and each has a noise of its own for the shimmer and
 //! copies of its own for the chorus. For all voices the note its key tracking goes by is the
 //! newest key's.
@@ -65,6 +94,18 @@
 //! the shimmer's stereo, the phaser's notches and origin, the flanger as a copy its delay late,
 //! the chorus's level and its combs' pace), and testing/tests/specials.rs.
 //!
+//! The water on a saw at C1 at a window of 8192, renders of which are in the KB's
+//! fileshare/water, against Rory's recording of his choruses and compressor. Its harmonics
+//! from 130 Hz up come and go by 13 to 15 dB for nine tenths of the time, what sixteen paths
+//! give, where his go by 20 to 30; at a depth of 2, 18 to 27, and at a half, 9. They do so at
+//! 0.4 Hz at the bottom, 0.6 in the middle, and 1 at the top, where his are 0.3, 0.9, and 1.2.
+//! Harmonics 33 Hz apart move together 0.45 of the time, his 0.7. Its two channels' harmonics
+//! are each their own, as his. With `from` at nothing, so that the first harmonics are in it,
+//! its level over a twentieth of a second wanders 7.5 dB for nine tenths of the time with no
+//! power kept and 1.7 with it, the saw itself reading 1.9 so measured, and the first four
+//! harmonics still come and go by 5 dB. With no phase its peaks are 6 dB over its level, as
+//! the saw's are, and with all of it 11.
+//!
 //! Open: a wave in the phase between the channels in place of their levels; a chorus's copies
 //! each with a pan; the spectral compressor on calmsynth_dsp::stft, which was lifted out of it.
 
@@ -81,9 +122,11 @@ use crate::module::{
 use crate::settings::{Setting, SettingChange, SettingValue, options};
 
 /// The modes, in the order of [`options::SPECTRAL_WAVES_MODES`].
-const MODES: [Mode; 5] = [Mode::PanWave, Mode::Shimmer, Mode::Phaser, Mode::Flanger, Mode::Chorus];
+const MODES: [Mode; 6] = [Mode::PanWave, Mode::Shimmer, Mode::Phaser, Mode::Flanger, Mode::Chorus, Mode::Water];
 /// The windows it may have, in samples, the first of 2^8, and its overlaps, the first 4.
-const WINDOWS: &[&str] = &["256", "512", "1024", "2048", "4096", "8192"];
+const WINDOWS: &[&str] = &["256", "512", "1024", "2048", "4096", "8192", "16384"];
+/// The window the water is given where it is chosen at one under 4096, as bits.
+const WATER_BITS: u32 = 13;
 const OVERLAPS: &[&str] = &["4", "8", "16"];
 const LEAST_BITS: u32 = 8;
 
@@ -106,6 +149,22 @@ pub struct Comb {
     pub cycles: f32,
     pub depth: f32,
     pub feedback: f32,
+    pub stereo: f32,
+}
+
+/// What the water has: the most hertz a path is turned; the most a partial at 1 kHz is turned by
+/// the paths' delays moving; how far apart in time the paths are, in milliseconds, or with key
+/// tracking in cycles of the note; its depth, phase, and how far each octave's power is kept;
+/// and how far the right's paths are from the left's.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct Water {
+    pub rate: f32,
+    pub drift: f32,
+    pub spread: f32,
+    pub cycles: f32,
+    pub depth: f32,
+    pub phase: f32,
+    pub keep: f32,
     pub stereo: f32,
 }
 
@@ -133,6 +192,7 @@ pub struct SpectralWaves {
     pub chorus_rate: f32,
     pub chorus_delay: f32,
     pub chorus_stereo: f32,
+    pub water: Water,
 }
 
 impl Default for SpectralWaves {
@@ -161,6 +221,16 @@ impl Default for SpectralWaves {
             chorus_rate: 1.0,
             chorus_delay: 4.0,
             chorus_stereo: 1.0,
+            water: Water {
+                rate: 1.0,
+                drift: 0.5,
+                spread: 12.0,
+                cycles: 0.5,
+                depth: 1.0,
+                phase: 1.0,
+                keep: 1.0,
+                stereo: 1.0,
+            },
         }
     }
 }
@@ -192,6 +262,14 @@ impl SpectralWaves {
     pub const CHORUS_RATE: usize = 23;
     pub const CHORUS_DELAY: usize = 24;
     pub const CHORUS_STEREO: usize = 25;
+    pub const WATER_RATE: usize = 26;
+    pub const WATER_DRIFT: usize = 27;
+    pub const WATER_SPREAD: usize = 28;
+    pub const WATER_CYCLES: usize = 29;
+    pub const WATER_DEPTH: usize = 30;
+    pub const WATER_PHASE: usize = 31;
+    pub const WATER_KEEP: usize = 32;
+    pub const WATER_STEREO: usize = 33;
 }
 
 struct WavesVoice {
@@ -237,7 +315,14 @@ impl ModuleSpec for SpectralWaves {
     fn with_setting(&self, name: &str, change: &SettingChange) -> Result<Arc<dyn ModuleSpec>, EditError> {
         let mut changed = *self;
         match name {
-            "mode" => changed.mode = MODES[change.choice(options::SPECTRAL_WAVES_MODES)?],
+            "mode" => {
+                changed.mode = MODES[change.choice(options::SPECTRAL_WAVES_MODES)?];
+                // The water's detail is finer than a short window has: chosen at one, it is
+                // given a long one, which the player may then make what they like.
+                if changed.mode == Mode::Water && self.mode != Mode::Water && changed.bits < 12 {
+                    changed.bits = WATER_BITS;
+                }
+            }
             "window" => changed.bits = change.choice(WINDOWS)? as u32 + LEAST_BITS,
             "overlap" => changed.overlap = 4 << change.choice(OVERLAPS)?,
             "key tracking" => changed.tracking = change.switch()?,
@@ -248,13 +333,16 @@ impl ModuleSpec for SpectralWaves {
     }
 
     fn own_inputs(&self) -> Vec<Input> {
-        let of = |mode: Mode, category: &'static str, input: Input| input.in_category(category).used(self.mode == mode);
+        // A mode's inputs come straight after the mode, each called by what it is.
+        let of = |mode: Mode, label: &'static str, input: Input| {
+            input.shown_as(label, "").following("mode").used(self.mode == mode)
+        };
         let rate = |name, rest, most: f32| {
             Input::parameter(name, rest, Combines::Adds).unit("Hz").range(-most, most).depth(0.0, 0.25).nudged_by(0.05)
         };
         let density = |name, rest| {
             Input::parameter(name, rest, Combines::Adds)
-                .range(0.0, 8.0)
+                .range(0.0, 64.0)
                 .depth(0.0, 1.0)
                 .nudged_by(0.25)
                 .random(0.25, 6.0)
@@ -267,11 +355,12 @@ impl ModuleSpec for SpectralWaves {
         let milliseconds = |name, rest| {
             Input::parameter(name, rest, Combines::Adds)
                 .unit("milliseconds")
-                .range(0.0, 20.0)
+                .range(0.0, 200.0)
                 .depth(0.0, 1.0)
                 .nudged_by(0.25)
         };
-        let (pan, shimmer, phaser, flanger) = (self.pan_wave, self.shimmer, self.phaser, self.flanger);
+        let (pan, shimmer, phaser, flanger, water) =
+            (self.pan_wave, self.shimmer, self.phaser, self.flanger, self.water);
         vec![
             Input::audio("audio"),
             turns("offset", self.offset),
@@ -279,34 +368,44 @@ impl ModuleSpec for SpectralWaves {
             Input::parameter("from", self.from, Combines::Adds)
                 .unit("Hz")
                 .pitched()
-                .range(0.0, 1000.0)
+                .range(0.0, 20_000.0)
                 .depth(0.0, 100.0)
                 .nudged_by(10.0),
             Input::parameter("mix", self.mix, Combines::Adds),
-            of(Mode::PanWave, "pan wave", rate("pan wave rate", pan.rate, 2.0)),
-            of(Mode::PanWave, "pan wave", density("pan wave density", pan.density)),
-            of(Mode::PanWave, "pan wave", share("pan wave depth", pan.depth, 0.0, 4.0)),
-            of(Mode::PanWave, "pan wave", turns("pan wave stereo", pan.stereo)),
-            of(Mode::Shimmer, "shimmer", rate("shimmer rate", shimmer.rate, 20.0).depth(0.0, 1.0).nudged_by(0.25)),
-            of(Mode::Shimmer, "shimmer", density("shimmer density", shimmer.density)),
-            of(Mode::Shimmer, "shimmer", share("shimmer depth", shimmer.depth, 0.0, 4.0)),
-            of(Mode::Shimmer, "shimmer", share("shimmer stereo", shimmer.stereo, -1.0, 1.0)),
-            of(Mode::Phaser, "phaser", rate("phaser rate", phaser.rate, 2.0)),
-            of(Mode::Phaser, "phaser", density("phaser density", phaser.density)),
-            of(Mode::Phaser, "phaser", share("phaser depth", phaser.depth, 0.0, 1.0)),
-            of(Mode::Phaser, "phaser", share("phaser feedback", phaser.feedback, -0.95, 0.95)),
-            of(Mode::Phaser, "phaser", turns("phaser stereo", phaser.stereo)),
-            of(Mode::Flanger, "flanger", rate("flanger rate", flanger.rate, 2.0)),
-            of(Mode::Flanger, "flanger", milliseconds("flanger delay", flanger.delay))
+            of(Mode::PanWave, "rate", rate("pan wave rate", pan.rate, 100.0)),
+            of(Mode::PanWave, "density", density("pan wave density", pan.density)),
+            of(Mode::PanWave, "depth", share("pan wave depth", pan.depth, 0.0, 16.0)),
+            of(Mode::PanWave, "stereo", turns("pan wave stereo", pan.stereo)),
+            of(Mode::Shimmer, "rate", rate("shimmer rate", shimmer.rate, 100.0).depth(0.0, 1.0).nudged_by(0.25)),
+            of(Mode::Shimmer, "density", density("shimmer density", shimmer.density)),
+            of(Mode::Shimmer, "depth", share("shimmer depth", shimmer.depth, 0.0, 16.0)),
+            of(Mode::Shimmer, "stereo", share("shimmer stereo", shimmer.stereo, -1.0, 1.0)),
+            of(Mode::Phaser, "rate", rate("phaser rate", phaser.rate, 100.0)),
+            of(Mode::Phaser, "density", density("phaser density", phaser.density)),
+            of(Mode::Phaser, "depth", share("phaser depth", phaser.depth, 0.0, 1.0)),
+            of(Mode::Phaser, "feedback", share("phaser feedback", phaser.feedback, -0.99, 0.99)),
+            of(Mode::Phaser, "stereo", turns("phaser stereo", phaser.stereo)),
+            of(Mode::Flanger, "rate", rate("flanger rate", flanger.rate, 100.0)),
+            of(Mode::Flanger, "delay", milliseconds("flanger delay", flanger.delay))
                 .used(self.mode == Mode::Flanger && !self.tracking),
-            of(Mode::Flanger, "flanger", turns("flanger cycles", flanger.cycles).range(0.0, 2.0))
+            of(Mode::Flanger, "cycles", turns("flanger cycles", flanger.cycles).range(0.0, 16.0))
                 .used(self.mode == Mode::Flanger && self.tracking),
-            of(Mode::Flanger, "flanger", share("flanger depth", flanger.depth, 0.0, 1.0)),
-            of(Mode::Flanger, "flanger", share("flanger feedback", flanger.feedback, -0.95, 0.95)),
-            of(Mode::Flanger, "flanger", turns("flanger stereo", flanger.stereo)),
-            of(Mode::Chorus, "chorus", rate("chorus rate", self.chorus_rate, 10.0).range(0.0, 10.0).nudged_by(0.25)),
-            of(Mode::Chorus, "chorus", milliseconds("chorus delay", self.chorus_delay)),
-            of(Mode::Chorus, "chorus", share("chorus stereo", self.chorus_stereo, 0.0, 1.0)),
+            of(Mode::Flanger, "depth", share("flanger depth", flanger.depth, 0.0, 1.0)),
+            of(Mode::Flanger, "feedback", share("flanger feedback", flanger.feedback, -0.99, 0.99)),
+            of(Mode::Flanger, "stereo", turns("flanger stereo", flanger.stereo)),
+            of(Mode::Chorus, "rate", rate("chorus rate", self.chorus_rate, 100.0).range(0.0, 100.0).nudged_by(0.25)),
+            of(Mode::Chorus, "delay", milliseconds("chorus delay", self.chorus_delay)),
+            of(Mode::Chorus, "stereo", share("chorus stereo", self.chorus_stereo, 0.0, 1.0)),
+            of(Mode::Water, "rate", rate("water rate", water.rate, 100.0).range(0.0, 100.0).nudged_by(0.1)),
+            of(Mode::Water, "drift", rate("water drift", water.drift, 50.0).range(0.0, 50.0).nudged_by(0.05)),
+            of(Mode::Water, "spread", milliseconds("water spread", water.spread).nudged_by(1.0))
+                .used(self.mode == Mode::Water && !self.tracking),
+            of(Mode::Water, "cycles", turns("water cycles", water.cycles).range(0.0, 16.0))
+                .used(self.mode == Mode::Water && self.tracking),
+            of(Mode::Water, "depth", share("water depth", water.depth, 0.0, 8.0)),
+            of(Mode::Water, "phase", share("water phase", water.phase, 0.0, 1.0)),
+            of(Mode::Water, "keep power", share("water keep power", water.keep, -1.0, 2.0)),
+            of(Mode::Water, "stereo", share("water stereo", water.stereo, 0.0, 1.0)),
         ]
     }
 
@@ -323,7 +422,7 @@ impl ModuleSpec for SpectralWaves {
     }
 
     fn memory(&self, _: &EngineConfig, voices: usize) -> usize {
-        Each::<WavesVoice>::memory(voices) + voices * Core::memory(self.bits)
+        Each::<WavesVoice>::memory(voices) + voices * Core::memory(self.mode, self.bits)
     }
 
     fn build(&self, config: &EngineConfig, numbering: Numbering) -> Box<dyn Module> {
@@ -396,12 +495,22 @@ impl Voice for WavesVoice {
                 S::CHORUS_STEREO,
                 S::CHORUS_DELAY,
             ],
+            Mode::Water => [
+                S::WATER_RATE,
+                S::PHASER_DENSITY,
+                S::WATER_DEPTH,
+                S::PHASER_FEEDBACK,
+                S::WATER_STEREO,
+                if self.tracking { S::WATER_CYCLES } else { S::WATER_SPREAD },
+            ],
         }
         .map(at_each);
-        // A delay is in milliseconds, or the flanger's with key tracking in cycles of the note.
+        let [drift, phase, keep] = [S::WATER_DRIFT, S::WATER_PHASE, S::WATER_KEEP].map(at_each);
+        // A delay is in milliseconds, or the flanger's and the water's with key tracking in
+        // cycles of the note.
         let pitch = note.frequency.max(1.0) as f32;
         let (unit, origin) = match (self.tracking, self.mode) {
-            (true, Mode::Flanger) => (1.0 / pitch, pitch),
+            (true, Mode::Flanger | Mode::Water) => (1.0 / pitch, pitch),
             (true, _) => (0.001, pitch),
             (false, _) => (0.001, ORIGIN),
         };
@@ -412,6 +521,9 @@ impl Voice for WavesVoice {
                 density: density[at],
                 depth: depth[at],
                 delay: delay[at] * unit,
+                drift: drift[at],
+                phase: phase[at],
+                keep: keep[at],
                 feedback: feedback[at],
                 stereo: stereo[at],
                 offset: offset[at],

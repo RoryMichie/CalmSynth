@@ -654,6 +654,42 @@ public sealed partial class PatchTreeTests
         Assert.Equal(new SetRest(7, 1, 0), link.Sent[^1]);
     }
 
+    /// <summary>A spectral waves on its pan wave: a mode with inputs of its own that follow it,
+    /// each called by what it is, the other modes' not in use.</summary>
+    private static Module Waves() => new(7, "specwave 1", "spectral waves", "", false, false, Voicing.Global, false,
+        [
+            Parameter("mix", 1),
+            Parameter("pan wave rate", 0.25f, "Hz") with { Label = "rate", Follows = "mode" },
+            Parameter("pan wave depth", 0.8f) with { Label = "depth", Follows = "mode" },
+            Parameter("water rate", 0.5f, "Hz", used: false) with { Label = "rate", Follows = "mode" },
+        ],
+        [Out("audio")],
+        [new Setting("mode", new ChoiceValue(0, ["pan wave", "water"])), new Setting("window", new ChoiceValue(3, ["256", "512", "1024", "2048"]))]);
+
+    [Fact]
+    public void ASettingItsInputsFollowIsAmongTheInputsStraightBeforeThem()
+    {
+        var (ui, _) = Start(Waves());
+        using var _ui = ui;
+        ui.Press("end");
+        ui.Press("right");
+        ui.Expect("audio out");
+        ui.Press("down");
+        ui.Expect("mix 1");
+        // The mode, and then what the mode has, each by what it is.
+        ui.Press("down");
+        ui.Expect("mode pan wave");
+        ui.Press("down");
+        ui.Expect("rate 0.25 Hz");
+        ui.Press("down");
+        ui.Expect("depth 0.8");
+        // Then the voicing and the other settings, the mode not among them again.
+        ui.Press("down");
+        ui.Expect("voicing all voices");
+        ui.Press("down");
+        ui.Expect("window 2048");
+    }
+
     [Fact]
     public void PortsInACategoryAreUnderItAndSpokenWithoutItsName()
     {

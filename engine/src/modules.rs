@@ -67,7 +67,7 @@ pub use logic::{
 pub use meta::{Compander, MidSideProcessor, Oversampler, StackFunction, Stacker, TimeMultiplier, Undersampler};
 pub use specials::{
     ClaspSlope, ClaspWiring, CombMotion, CombPattern, CombSigns, FilterClasp, FilterWheel, InterleaverSmoothing,
-    SampleInterleaver, SpectralWaves, Ultracomb, WavesComb, WavesMode, WavesWave, WheelKind, Whipcrack,
+    SampleInterleaver, SpectralWaves, Ultracomb, WavesComb, WavesMode, WavesWater, WavesWave, WheelKind, Whipcrack,
 };
 pub use surge::SurgeAlias;
 pub use surge::SurgeChorus;

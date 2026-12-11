@@ -1427,12 +1427,30 @@ internal sealed partial class PatchView(
                 }
                 return null;
             }
+            // A setting some input follows is shown among the inputs, straight before the
+            // first input in use that follows it, and not among the settings: a mode is read
+            // with what the mode has (Rory, 12 December 2026).
+            var led = new HashSet<string>();
+            void Settled(Setting setting)
+            {
+                var node = Node($"m{module.Id}s{setting.Name}", Part.Setting, module.Id,
+                    $"{Within(setting.Category, setting.Name)} {Spoken(setting.Value)}" + (setting.Pinned ? ", pinned" : ""));
+                node.Setting = setting.Name;
+                node.Said = setting.Value is WholeValue said ? Spoken(said) : null;
+                Under(setting.Category).Add(node);
+                // What an autostack's stack comes to, after how it plays it.
+                if (setting.Name == "mode" && module.Chain is { } chain)
+                    Under(setting.Category).Add(Node($"m{module.Id}chain", Part.Chain, module.Id, $"chain {chain}"));
+            }
             for (var i = 0; i < module.Inputs.Count; i++)
             {
                 var input = module.Inputs[i];
                 // Not listened to as the module is set: kept, and not shown.
                 if (!input.Used)
                     continue;
+                if (input.Follows is { Length: > 0 } follows && led.Add(follows)
+                    && module.Settings.FirstOrDefault(s => s.Name == follows) is { Unused: false } leads)
+                    Settled(leads);
                 var key = $"m{module.Id}i{i}";
                 var category = across && input.Across is { Length: > 0 } other ? other : input.Category;
                 var shown = Within(category, input.Shown);
@@ -1470,17 +1488,11 @@ internal sealed partial class PatchView(
                 root.Children.Add(Node($"m{module.Id}v", Part.Voicing, module.Id, $"voicing {Spoken(module.Voicing)}"));
             foreach (var setting in module.Settings)
             {
-                // Kept, but not in use as the module's other settings stand: not shown.
-                if (setting.Unused)
+                // Kept, but not in use as the module's other settings stand: not shown; and
+                // one shown among the inputs already is not shown again.
+                if (setting.Unused || led.Contains(setting.Name))
                     continue;
-                var node = Node($"m{module.Id}s{setting.Name}", Part.Setting, module.Id,
-                    $"{Within(setting.Category, setting.Name)} {Spoken(setting.Value)}" + (setting.Pinned ? ", pinned" : ""));
-                node.Setting = setting.Name;
-                node.Said = setting.Value is WholeValue said ? Spoken(said) : null;
-                Under(setting.Category).Add(node);
-                // What an autostack's stack comes to, after how it plays it.
-                if (setting.Name == "mode" && module.Chain is { } chain)
-                    Under(setting.Category).Add(Node($"m{module.Id}chain", Part.Chain, module.Id, $"chain {chain}"));
+                Settled(setting);
             }
             // A sound script's points go inside their parts (Rory, 7 December 2026): "part 2
             // point 3" is under "part 2", after the part's own values and settings.

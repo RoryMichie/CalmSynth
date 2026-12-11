@@ -378,7 +378,7 @@ pub(crate) mod options {
     pub const ULTRACOMB_MOTIONS: &[&str] = &["drift", "sines", "wave", "sweep", "still"];
     pub const ULTRACOMB_SIGNS: &[&str] = &["alternating", "same"];
     /// The spectral waves' modes, in the order of calmsynth_dsp::spectral_waves::Mode.
-    pub const SPECTRAL_WAVES_MODES: &[&str] = &["pan wave", "shimmer", "phaser", "flanger", "chorus"];
+    pub const SPECTRAL_WAVES_MODES: &[&str] = &["pan wave", "shimmer", "phaser", "flanger", "chorus", "water"];
     pub const CHAMBERLIN_RESPONSES: &[&str] = &[
         "low pass",
         "band pass",

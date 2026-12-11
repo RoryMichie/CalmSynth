@@ -47,6 +47,12 @@ pub trait Bins {
     /// A window is in: what its bins are changed by is taken now.
     fn begin(&mut self);
 
+    /// Bin `k` of the window, the left channel's and the right's, as it is, before any is
+    /// changed: called once for each bin from 1 to N/2 - 1, in order, after [`Bins::begin`] and
+    /// before the first [`Bins::bin`], by a transform made [`Stft::measuring`] and by no other.
+    /// For what changes a bin by the whole window, as by a band's power.
+    fn measure(&mut self, _k: usize, _sides: [Complex; 2]) {}
+
     /// Bin `k` of the window, the left channel's and the right's, changed. Called once for each
     /// bin from 1 to N/2 - 1, in order, after [`Bins::begin`].
     fn bin(&mut self, k: usize, sides: [Complex; 2]) -> [Complex; 2];
@@ -61,6 +67,8 @@ struct Shares {
     transform: usize,
     /// How many shares each pass of a transform is cut into.
     pieces: usize,
+    /// Every bin looked at before any is changed; none but for a transform that measures.
+    measure: usize,
     /// Every bin.
     bins: usize,
     /// Adding the window up into what is to come out.
@@ -69,7 +77,7 @@ struct Shares {
 
 impl Shares {
     fn total(&self) -> usize {
-        self.load + 2 * self.transform + self.bins + self.add
+        self.load + 2 * self.transform + self.measure + self.bins + self.add
     }
 }
 
@@ -116,6 +124,7 @@ impl Stft {
             load: loads,
             transform: (bits as usize + 1) * pieces,
             pieces,
+            measure: 0,
             bins: (length / 2 + 1).div_ceil(BINS_A_SHARE),
             add: loads,
         };
@@ -134,6 +143,13 @@ impl Stft {
             since: 0,
             working: false,
         }
+    }
+
+    /// The same transform, handing every bin of a window to [`Bins::measure`] before any to
+    /// [`Bins::bin`]: more work in the same hop, and no later.
+    pub fn measuring(mut self) -> Self {
+        self.shares.measure = self.shares.bins;
+        self
     }
 
     /// How many bytes [`Stft::new`] allocates.
@@ -217,6 +233,10 @@ impl Stft {
             return self.forward.pass_part(&mut self.work, pass, from, to);
         }
         at -= s.transform;
+        if at < s.measure {
+            return self.measure(at, bins);
+        }
+        at -= s.measure;
         if at < s.bins {
             return self.bins(at, bins);
         }
@@ -250,6 +270,17 @@ impl Stft {
             let w = self.window[n];
             let [l, r] = self.sound[first.wrapping_add(n) & mask];
             self.work[n] = Complex::new(l * w, r * w);
+        }
+    }
+
+    /// The bins from `piece` times [`BINS_A_SHARE`], each side handed over to be looked at.
+    fn measure(&mut self, piece: usize, bins: &mut impl Bins) {
+        let n = self.length;
+        let from = (piece * BINS_A_SHARE).max(1);
+        let to = (piece * BINS_A_SHARE + BINS_A_SHARE).min(n / 2);
+        for k in from..to {
+            let (z, m) = (self.work[k], self.work[n - k].conj());
+            bins.measure(k, [(z + m).scale(0.5), (z - m).scale(0.5).turned().scale(-1.0)]);
         }
     }
 
@@ -347,6 +378,69 @@ mod tests {
             let whole = sound.len() / stft.hop() - 1;
             assert!(untouched.bins >= whole * ((1 << (bits - 1)) - 1), "{bits} bits: {}", untouched.bins);
         }
+    }
+
+    /// Every bin's power, looked at, and then every bin scaled so that the window has one power
+    /// in each channel's bins whatever came in.
+    #[derive(Default)]
+    struct Levelled {
+        power: [f64; 2],
+        measured: usize,
+        changed: usize,
+    }
+
+    impl Bins for Levelled {
+        fn begin(&mut self) {
+            self.power = [0.0; 2];
+        }
+
+        fn measure(&mut self, _: usize, sides: [Complex; 2]) {
+            assert_eq!(self.changed % 511, 0, "no bin is changed before all are looked at");
+            self.measured += 1;
+            for c in 0..2 {
+                self.power[c] += f64::from(sides[c].re).powi(2) + f64::from(sides[c].im).powi(2);
+            }
+        }
+
+        fn bin(&mut self, _: usize, sides: [Complex; 2]) -> [Complex; 2] {
+            assert_eq!(self.measured % 511, 0, "every bin is looked at before one is changed");
+            self.changed += 1;
+            // A power of a million, beside which the two bins that are left alone are nothing.
+            [0, 1].map(|c| sides[c].scale((1e6 / self.power[c].max(1e-30)).sqrt() as f32))
+        }
+    }
+
+    #[test]
+    fn a_transform_that_measures_hands_every_bin_over_to_be_looked_at_before_any_is_changed() {
+        let (bits, overlap) = (10, 8);
+        let mut stft = Stft::new(bits, overlap).measuring();
+        let late = Stft::latency(bits, overlap);
+        let mut levelled = Levelled::default();
+        // A sound that grows a hundredfold comes out at one level: each window's bins are
+        // scaled by what the whole window had.
+        let sound = noise(late + 24 * (1 << bits), 5);
+        let mut powers = Vec::new();
+        let mut sum = 0.0f64;
+        for (n, &x) in sound.iter().enumerate() {
+            let grown = 0.01 + n as f32 / sound.len() as f32;
+            let wet = stft.next([x[0] * grown, x[1] * grown], &mut levelled);
+            sum += f64::from(wet[0]).powi(2);
+            if n % 4096 == 4095 {
+                powers.push(sum);
+                sum = 0.0;
+            }
+        }
+        assert!(levelled.measured > 20 * 511);
+        let settled = &powers[2..];
+        let (least, most) = settled.iter().fold((f64::MAX, 0.0f64), |(l, m), &p| (l.min(p), m.max(p)));
+        assert!(most / least < 1.3, "{least} to {most}");
+        // Without it, the same transform asks nothing of `measure`.
+        let mut plain = Stft::new(bits, overlap);
+        let mut unmeasured = Levelled::default();
+        for &x in &sound[..8192] {
+            plain.next(x, &mut unmeasured);
+        }
+        assert_eq!(unmeasured.measured, 0);
     }
 
     /// Each channel by a gain of its own, and the left turned a quarter.

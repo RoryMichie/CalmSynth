@@ -2382,7 +2382,7 @@ static ABOUT: &[About] = &[
     },
     About {
         name: "spectral waves",
-        text: "Moving patterns laid along the spectrum. The sound is split into narrow bands, and a pattern decides what happens to each band in each channel: how loud it is, or how it is combed. The pattern then moves. It can do what phasers and flangers do, in ways they can't: notches that rise forever and never come back down, notches spaced by octaves or by harmonics of the note, and a widener that leaves the level of the sound alone.\n\nThere are five modes, each with its own inputs. A mode's inputs keep their values and connections while another mode is selected.\n\nPan wave pans each band left or right by a wave along the octaves, which rises forever. Every band stays as loud as it was, so it widens without changing the tone. Shimmer does the same with a smooth random pattern in place of the wave, separately for each channel, so bands come and go. Phaser cuts notches at even spacing in octaves and moves them up forever. Flanger cuts notches at even spacing in hertz, like a short delay mixed with the sound, and moves them up forever. Chorus adds copies of the sound, each a few milliseconds late and shifted by a few hertz, which makes slow combs that cross each other, some rising and some falling.\n\nIt adds latency, which is reported to the host: the window plus one hop, about 48 milliseconds at the defaults. A longer window gives finer bands, which patterns spaced by octaves need in the bass, but more latency, and it blurs fast movement: at the default window a pattern keeps its full depth up to about 10 cycles a second, at 512 up to about 40, and at 8192 only up to about 2.\n\nIt applies to all voices together when first added. Set per voice, every voice runs a whole analysis of its own.",
+        text: "Moving patterns laid along the spectrum. The sound is split into narrow bands, and a pattern decides what happens to each band in each channel: how loud it is, or how it is combed. The pattern then moves. It can do what phasers and flangers do, in ways they can't: notches that rise forever and never come back down, notches spaced by octaves or by harmonics of the note, and a widener that leaves the level of the sound alone.\n\nThere are six modes, each with its own inputs, shown straight after the mode. A mode's inputs keep their values and connections while another mode is selected.\n\nPan wave pans each band left or right by a wave along the octaves, which rises forever. Every band stays as loud as it was, so it widens without changing the tone. Shimmer does the same with a smooth random pattern in place of the wave, separately for each channel, so bands come and go. Phaser cuts notches at even spacing in octaves and moves them up forever. Flanger cuts notches at even spacing in hertz, like a short delay mixed with the sound, and moves them up forever. Chorus adds copies of the sound, each a few milliseconds late and shifted by a few hertz, which makes slow combs that cross each other, some rising and some falling. Water is what several choruses in a row do to a sound: every harmonic fades in and out on its own, separately in each channel. Unlike the choruses, you set how deep that goes, whether the wave keeps its shape, and whether the loudness is held steady, so it needs no compressor after it.\n\nIt adds latency, which is reported to the host: the window plus one hop, about 48 milliseconds at the defaults. A longer window gives finer bands, which patterns spaced by octaves need in the bass, but more latency, and it blurs fast movement: at the default window a pattern keeps its full depth up to about 10 cycles a second, at 512 up to about 40, and at 8192 only up to about 2.\n\nIt applies to all voices together when first added. Set per voice, every voice runs a whole analysis of its own.",
         inputs: &[
             ("audio", PROCESSED),
             (
@@ -2431,7 +2431,7 @@ static ABOUT: &[About] = &[
             ("phaser depth", "How deep the notches are, from 0 for none to 1 for silent at their centres."),
             (
                 "phaser feedback",
-                "Sharpens the pattern, from -0.95 to 0.95. Above 0 the peaks between the notches get narrower and louder, 6 dB louder at 0.75, while the overall level stays the same. Below 0 the notches get narrower.",
+                "Sharpens the pattern, from -0.99 to 0.99. Above 0 the peaks between the notches get narrower and louder, 6 dB louder at 0.75, while the overall level stays the same. Below 0 the notches get narrower.",
             ),
             (
                 "phaser stereo",
@@ -2452,7 +2452,7 @@ static ABOUT: &[About] = &[
             ("flanger depth", "How deep the notches are, from 0 for none to 1 for silent at their centres."),
             (
                 "flanger feedback",
-                "Sharpens the pattern, from -0.95 to 0.95. Above 0 the peaks get narrower and louder, like a tuned comb, while the overall level stays the same. Below 0 the notches get narrower.",
+                "Sharpens the pattern, from -0.99 to 0.99. Above 0 the peaks get narrower and louder, like a tuned comb, while the overall level stays the same. Below 0 the notches get narrower.",
             ),
             (
                 "flanger stereo",
@@ -2470,16 +2470,48 @@ static ABOUT: &[About] = &[
                 "chorus stereo",
                 "How different the right channel's copies are from the left's, from 0 for the same to 1 for its own.",
             ),
+            (
+                "water rate",
+                "How fast the pattern churns, in hertz. Each of the sixteen paths is turned by its own share of this, so every harmonic comes and goes at the same few speeds, however high it is. At 0, with the drift at 0 too, the pattern stands still.",
+            ),
+            (
+                "water drift",
+                "How fast the paths' delays wander. It is the most a harmonic at 1 kHz is made to beat by it, in hertz, and higher harmonics beat faster in proportion, as they do under a real chorus. Keep it low: movement that is too fast for the window is blurred away, which happens in the treble first.",
+            ),
+            (
+                "water spread",
+                "How far apart in time the sixteen paths are, in milliseconds. It sets how fine the pattern is: harmonics closer together than 1000 divided by this many hertz rise and fall together, 50 Hz at 20 ms. A longer spread also smears the sound more when the phase is up. It needs to fit well inside the window.",
+            ),
+            (
+                "water cycles",
+                "The spread in cycles of the note, used with key tracking. The pattern is then the same on every key: at 1, neighbouring harmonics move mostly on their own, and at lower values several move together.",
+            ),
+            (
+                "water depth",
+                "How far harmonics rise and fall. At 1 they do what many chorus copies do: often nearly silent, sometimes 6 dB up. At 0.5 the same pattern is half as deep in dB. At 0 no levels change. Above 1 it is exaggerated, up to 8, where a few harmonics at a time stand out of near silence. The overall level is the same at every depth.",
+            ),
+            (
+                "water phase",
+                "How much the paths smear the sound in time. At 1 it is what the chorus copies do: the wave's shape is taken apart and a click is spread over the spread, like a very small reverb. At 0 only the levels change, and the wave keeps its shape, which sounds clean and close.",
+            ),
+            (
+                "water keep power",
+                "Puts back the loudness the pattern takes away. Most of a bass sound's power is in its lowest few harmonics, so when the pattern fades those, the whole sound dips, which is why a stack of choruses wants a compressor after it. At 1, every octave of each channel is kept as loud as it came in, instantly, while the harmonics inside it still trade places. At 0 nothing is put back. It goes from -1 to 2: above 1 it overcorrects, so an octave the pattern made quiet comes out loud, and below 0 it exaggerates the dips.",
+            ),
+            (
+                "water stereo",
+                "How different the right channel's paths are from the left's, from 0 for the same to 1 for its own.",
+            ),
         ],
         outputs: &[("audio", PROCESSED_OUT)],
         settings: &[
             (
                 "mode",
-                "What the pattern is and what it does: pan wave, shimmer, phaser, flanger, or chorus. Each has its own inputs.",
+                "What the pattern is and what it does: pan wave, shimmer, phaser, flanger, chorus, or water. Each has its own inputs, which are shown straight after this. Choosing water sets a window shorter than 4096 to 8192.",
             ),
             (
                 "window",
-                "How many samples each analysis uses, from 256 to 8192. Longer gives finer bands, which patterns spaced by octaves need in the bass, but blurs fast movement and adds latency: 2048, the default, is about 48 milliseconds late at 48 kHz, and 512 about 12.",
+                "How many samples each analysis uses, from 256 to 16384. Longer gives finer bands, which patterns spaced by octaves need in the bass and water needs everywhere, but blurs fast movement and adds latency: 2048, the default, is about 48 milliseconds late at 48 kHz, 512 about 12, and 8192 about 190.",
             ),
             (
                 "overlap",
@@ -2487,9 +2519,9 @@ static ABOUT: &[About] = &[
             ),
             (
                 "key tracking",
-                "On: patterns spaced by octaves start from the note being played, so every harmonic keeps its place in the pattern whatever the key, and the flanger's delay is set in cycles of the note. Off: they start from 20 Hz.",
+                "On: patterns spaced by octaves start from the note being played, so every harmonic keeps its place in the pattern whatever the key, and the flanger's delay and the water's spread are set in cycles of the note. Off: they start from 20 Hz.",
             ),
-            ("voices", "How many copies the chorus adds, from 2 to 8. The level stays the same however many."),
+            ("voices", "How many copies the chorus adds, from 2 to 16. The level stays the same however many."),
         ],
     },
     About {

@@ -20,6 +20,9 @@
 //!            H = 1 - depth + depth C(phi)
 //! flanger    phi = 2 pi (f delay - turn),       the same
 //! chorus     H = (sum over the voices v of e^(-2 pi i (f t_v - g_v turn))) / sqrt(V)
+//! water      W = (sum over 16 paths k of e^(2 pi i (c_k + g_k turn - f t_k))) / 4
+//!            H = |W|^depth / sqrt(Gamma(1 + depth)) * the way of (1 - phase) + phase W,
+//!            and then each octave's power put back towards what it was
 //!
 //! C(phi) = (1 + e^(-i phi)) / 2 * sqrt(1 - a) / (1 - a e^(-i phi)),   a the feedback
 //! ```
@@ -64,6 +67,60 @@
 //! were 3.4 dB down from 1 to 3 kHz. That chorus is the Ultracomb's work
 //! (calmsynth_dsp::ultracomb), on lines.
 //!
+//! The water is what several choruses in a row are to a sound (Rory, 12 December 2026, of five
+//! choruses of fifteen copies each, on a saw at C1: "watery"). Fifteen copies five times over are
+//! three quarters of a million paths, each late by a time of its own within some 40 ms, and at
+//! any moment that is one filter, W(f) = sum of a_k e^(-2 pi i f t_k). Paths with unrelated
+//! phases add up to a number that is as likely anywhere on the plane: its size squared is spread
+//! as e^(-x) is (Rayleigh's law for the size), so at every frequency the level is often near
+//! nothing and now and then 6 dB up, and the pattern's detail along the spectrum is one over how
+//! far apart the paths are in time. Measured on Rory's recording: each harmonic of the saw from
+//! 130 Hz up coming and going by 20 to 30 dB, at a third of a hertz at the bottom and a little
+//! over one at the top; harmonics 33 Hz apart moving together 0.7 of the time, and 65 Hz apart
+//! 0.37; the two channels each their own; the pitch moved 1 to 5 cents. Sixteen paths are enough
+//! for that law.
+//!
+//! Path k is late by t_k, a place of its own between nothing and the spread, drawn once, and
+//! turned c_k, drawn once, and g_k of the rate more each second, g_k from about -1 to 1 and
+//! nothing on average, so that the sound is not moved in pitch: every partial
+//! then comes and goes at the same few rates whatever its frequency, as the chorus's do. The
+//! drift moves the places themselves, each at its own pace back and forth between nothing and
+//! the spread: a partial at f then turns f times as fast as its path's delay moves, so the
+//! higher the faster, as under a chorus on lines, and the drift is the most hertz a partial at
+//! 1 kHz is turned by it. What turns faster than half a bin is smeared, as above, so the drift
+//! is for a long window and is small.
+//!
+//! What the chorus stack cannot do is in the three numbers after W. The depth is a power its
+//! size is raised to: at 1 the paths as they are, at nothing no change of level at all, between
+//! them the same pattern shallower, and the whole divided by sqrt(Gamma(1 + depth)), the mean of
+//! |W|^(2 depth) under that law, so that it is as loud at every depth. The phase is how much of
+//! W's turn a bin is given: all of it, the paths' own, which spread a click over the spread and
+//! take a wave's shape apart, as a reverb does; none of it, levels alone, the wave's cycle kept.
+//! Between them a bin is turned the way of (1 - phase) + phase W, the paths with so much of
+//! the sound itself beside them, which is W's way held nearer to none. And keep power puts back what the pattern took from the sound's loudness. A
+//! saw's power is nearly all in its first few harmonics, as 1 / h^2, so when the pattern has
+//! those low the whole sound is low: the 6 dB the choruses' level wandered by, and why they
+//! want a compressor after them. Here every window is looked at whole before a bin is changed
+//! (calmsynth_dsp::stft's measure): for each channel and each octave from the origin, the power
+//! that came in and the power the pattern would leave, and the octave's bins are then scaled by
+//! (in / out)^(keep / 2), an octave being from half an octave under a whole number of octaves
+//! above the origin to half an octave over, and the scale going from one's to the next's over
+//! the tenth of an octave about where they meet. At 1 each
+//! octave of each channel is as loud as it came in, at once and with nothing to attack or
+//! release: an octave with one partial in it has that partial steady, and one with many has
+//! them come and go against one another. The power counted is what will reach the sound: the
+//! window is weighed again on the way back, which along the bins is each bin less half its two
+//! neighbours, and what a pattern with fine detail puts at a window's ends is lost there.
+//!
+//! Measured on harmonics of 110 Hz as a saw has them, a rate of 1 Hz, a spread of 10 ms, and a
+//! window of 4096: without it the sound's level over a twentieth of a second wanders 7.6 dB
+//! for nine tenths of the time and 9.5 at the most; with it and no phase, 0.35 dB and 0.9;
+//! with it and all the phase, 0.5 dB and 3.3. The dips that are left are where one of the first
+//! harmonics passes through nothing: its turn goes round in no time there, the windows that
+//! overlap have it both ways, and no scale of one window puts that back. Holding how fast a
+//! bin's turn moves from window to window was tried and made it worse, a bin and its
+//! neighbours then turning apart.
+//!
 //! What the transform is to this: a pattern's detail narrower than a bin is not there, so a
 //! pattern by octaves is coarse at the bottom, where a bin is a large part of an octave; and a
 //! pattern moving faster than about half a bin's width in hertz is smeared, as each window has
@@ -75,13 +132,18 @@ use crate::stft::{Bins, Stft};
 use std::f64::consts::TAU;
 
 /// The most voices a chorus has.
-pub const MOST_VOICES: usize = 8;
+pub const MOST_VOICES: usize = 16;
 /// The most the feedback is, either way.
-pub const MOST_FEEDBACK: f32 = 0.95;
+pub const MOST_FEEDBACK: f32 = 0.99;
 /// Where a pattern by octaves is laid from with no key tracking, in hertz.
 pub const ORIGIN: f32 = 20.0;
-/// The longest a flanger's delay is, and the latest a chorus's copy, in seconds.
-pub const LONGEST: f32 = 0.05;
+/// The longest a flanger's delay is, the latest a chorus's copy, and the widest the water's
+/// spread, in seconds.
+pub const LONGEST: f32 = 0.2;
+/// How many paths the water is.
+pub const PATHS: usize = 16;
+/// How many octaves from the origin the water keeps the power of, each its own.
+const BANDS: usize = 16;
 
 /// Which pattern, and what it does.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
@@ -92,6 +154,7 @@ pub enum Mode {
     Phaser,
     Flanger,
     Chorus,
+    Water,
 }
 
 /// What a window is changed by, taken as the window is in. A mode uses those it has.
@@ -102,8 +165,14 @@ pub struct Params {
     /// Cycles, cells, or notches an octave.
     pub density: f32,
     pub depth: f32,
-    /// The flanger's delay, and the latest a chorus's copy is, in seconds.
+    /// The flanger's delay, the latest a chorus's copy is, and the water's spread, in seconds.
     pub delay: f32,
+    /// The water's: the most hertz a partial at 1 kHz is turned by its paths' places moving;
+    /// how much of the paths' turn a bin is given, from 0 to 1; and how far each octave's power
+    /// is put back to what it was, 1 being all of it, from -1 to 2.
+    pub drift: f32,
+    pub phase: f32,
+    pub keep: f32,
     pub feedback: f32,
     pub stereo: f32,
     /// Added to the turn.
@@ -123,7 +192,8 @@ fn finite_or(value: f32, otherwise: f32) -> f32 {
 /// part of the square root of the voice's prime, less 1, so that no two voices' paces are a
 /// whole-number ratio apart.
 fn pace_of(voice: usize) -> f64 {
-    const PRIMES: [f64; MOST_VOICES] = [2.0, 3.0, 5.0, 7.0, 11.0, 13.0, 17.0, 19.0];
+    const PRIMES: [f64; MOST_VOICES] =
+        [2.0, 3.0, 5.0, 7.0, 11.0, 13.0, 17.0, 19.0, 23.0, 29.0, 31.0, 37.0, 41.0, 43.0, 47.0, 53.0];
     let x = libm::sqrt(PRIMES[voice]);
     2.0 * (x - libm::floor(x)) - 1.0
 }
@@ -187,16 +257,41 @@ pub struct Waves {
     octaves: Box<[f32]>,
     /// The rate added up, in turns.
     turn: f64,
-    /// How late each of the chorus's voices is, each channel's, from 0 to 1 of the delay.
-    set: [[f64; MOST_VOICES]; 2],
+    /// How late each of the chorus's voices is, each channel's, from 0 to 1 of the delay; and
+    /// the water's paths.
+    set: [[f64; PATHS]; 2],
+    /// Of the water's paths: how far each is turned to begin with, in turns; how far of the
+    /// rate it is turned, from -1 to 1; and how far of the drift its place moves.
+    begun: [f64; PATHS],
+    paces: [f64; PATHS],
+    wanders: [f64; PATHS],
+    /// The drift added up, in spreads.
+    wander: f64,
+    /// The water's gain for each bin of the window being worked, each channel's, before its
+    /// octave is scaled; empty for another mode.
+    gains: Box<[[Complex; 2]]>,
+    /// Of that window, for each channel and octave: the power in, the power the gains would
+    /// leave, and, once every bin is looked at, what the octave is scaled by.
+    power_in: [[f64; BANDS]; 2],
+    power_out: [[f64; BANDS]; 2],
+    scales: [[f32; BANDS]; 2],
+    scaled: bool,
+    /// 1 / sqrt(Gamma(1 + depth)), for the window being worked.
+    even: f32,
+
+    /// The two bins before the one being looked at, the further first, each channel's, as each
+    /// came in and as it would be left; and the octave the nearer is in.
+    last: [[(Complex, Complex); 2]; 2],
+    last_band: usize,
+
     /// Of the window being worked: what it is changed by, held to what each may be; the turn
     /// with the offset; the octaves bin 1 is above the origin; and for each of the chorus's
     /// voices e^(-2 pi i f t) at the bin to come and from one bin to the next.
     p: Params,
     at: f64,
     lay: f64,
-    turned: [[(f64, f64); MOST_VOICES]; 2],
-    steps: [[(f64, f64); MOST_VOICES]; 2],
+    turned: [[(f64, f64); PATHS]; 2],
+    steps: [[(f64, f64); PATHS]; 2],
 }
 
 impl Waves {
@@ -205,12 +300,28 @@ impl Waves {
     pub fn new(mode: Mode, voices: usize, seed: u64, length: usize, hop: usize, rate: f64) -> Self {
         let mut octaves = Vec::with_capacity(length / 2);
         octaves.extend((0..length / 2).map(|k| libm::log2f(k.max(1) as f32)));
-        let mut set = [[0.0; MOST_VOICES]; 2];
+        let mut set = [[0.0; PATHS]; 2];
         for (channel, set) in set.iter_mut().enumerate() {
             for (voice, set) in set.iter_mut().enumerate() {
                 *set = 0.5 + 0.5 * f64::from(lattice(seed ^ 0xC0FF_EE00, voice as i64, channel as i64));
             }
         }
+        let drawn = |which: u64| {
+            let mut each = [0.0; PATHS];
+            for (path, each) in each.iter_mut().enumerate() {
+                *each = f64::from(lattice(seed ^ which, path as i64, 0));
+            }
+            each
+        };
+        // The paces come to nothing between them, so that the paths turn against one another
+        // and the sound is not moved up or down with them: a mean of a tenth of the rate was a
+        // harmonic at 100 Hz 7 cents flat at a rate of 1 Hz.
+        let mut paces = drawn(0x9ACE_0002);
+        let mean = paces.iter().sum::<f64>() / PATHS as f64;
+        for pace in &mut paces {
+            *pace -= mean;
+        }
+        let gains = if mode == Mode::Water { vec![[Complex::ZERO; 2]; length / 2] } else { Vec::new() };
         Self {
             mode,
             voices: voices.clamp(2, MOST_VOICES),
@@ -220,11 +331,26 @@ impl Waves {
             octaves: octaves.into_boxed_slice(),
             turn: 0.0,
             set,
+            begun: drawn(0xBE60_0001),
+            paces,
+            wanders: drawn(0x3A2D_0003),
+            wander: 0.0,
+            gains: gains.into_boxed_slice(),
+            power_in: [[0.0; BANDS]; 2],
+            power_out: [[0.0; BANDS]; 2],
+            scales: [[1.0; BANDS]; 2],
+            scaled: false,
+            even: 1.0,
+            last: [[(Complex::ZERO, Complex::ZERO); 2]; 2],
+            last_band: 0,
             p: Params {
                 rate: 0.0,
                 density: 0.0,
                 depth: 0.0,
                 delay: 0.0,
+                drift: 0.0,
+                phase: 0.0,
+                keep: 0.0,
                 feedback: 0.0,
                 stereo: 0.0,
                 offset: 0.0,
@@ -234,19 +360,20 @@ impl Waves {
             },
             at: 0.0,
             lay: 0.0,
-            turned: [[(1.0, 0.0); MOST_VOICES]; 2],
-            steps: [[(1.0, 0.0); MOST_VOICES]; 2],
+            turned: [[(1.0, 0.0); PATHS]; 2],
+            steps: [[(1.0, 0.0); PATHS]; 2],
         }
     }
 
     /// How many bytes [`Waves::new`] allocates for windows of `length`.
-    pub fn memory(length: usize) -> usize {
-        length / 2 * size_of::<f32>()
+    pub fn memory(mode: Mode, length: usize) -> usize {
+        length / 2 * size_of::<f32>() + if mode == Mode::Water { length / 2 * size_of::<[Complex; 2]>() } else { 0 }
     }
 
     /// The pattern where it began.
     pub fn clear(&mut self) {
         self.turn = 0.0;
+        self.wander = 0.0;
     }
 
     /// A window is in: `params` are taken, held to what each may be, and the pattern moved on a hop.
@@ -256,6 +383,9 @@ impl Waves {
             density: finite_or(params.density, 0.0).clamp(0.0, 64.0),
             depth: finite_or(params.depth, 0.0).clamp(0.0, 16.0),
             delay: finite_or(params.delay, 0.0).clamp(0.0, LONGEST),
+            drift: finite_or(params.drift, 0.0).clamp(0.0, 50.0),
+            phase: finite_or(params.phase, 0.0).clamp(0.0, 1.0),
+            keep: finite_or(params.keep, 0.0).clamp(-1.0, 2.0),
             feedback: finite_or(params.feedback, 0.0).clamp(-MOST_FEEDBACK, MOST_FEEDBACK),
             stereo: finite_or(params.stereo, 0.0).clamp(-16.0, 16.0),
             offset: finite_or(params.offset, 0.0).clamp(-1.0e6, 1.0e6),
@@ -282,7 +412,106 @@ impl Waves {
                 }
             }
         }
+        if self.mode == Mode::Water {
+            // The places move so many spreads a second: the drift is in hertz at 1 kHz, a
+            // thousandth of a second of delay for each turn.
+            let spread = f64::from(p.delay);
+            self.wander += f64::from(p.drift) * 0.001 / spread.max(1e-4) * self.hop;
+            let own = f64::from(p.stereo.clamp(0.0, 1.0));
+            for channel in 0..2 {
+                for path in 0..PATHS {
+                    let left = self.set[0][path];
+                    let placed = left + (self.set[channel][path] - left) * own + self.wanders[path] * self.wander;
+                    // Back and forth between nothing and the spread.
+                    let folded = placed - 2.0 * libm::floor(placed * 0.5);
+                    let late = if folded > 1.0 { 2.0 - folded } else { folded };
+                    let angle = -TAU * self.width * late * spread;
+                    let step = (libm::cos(angle), libm::sin(angle));
+                    let moved = self.begun[path] + self.at * self.paces[path];
+                    let begun = TAU * (moved - moved.floor());
+                    let (c, s) = (libm::cos(begun), libm::sin(begun));
+                    self.steps[channel][path] = step;
+                    self.turned[channel][path] = (c * step.0 - s * step.1, c * step.1 + s * step.0);
+                }
+            }
+            let depth = p.depth.min(8.0);
+            self.even = 1.0 / libm::sqrtf(libm::tgammaf(1.0 + depth));
+            self.power_in = [[0.0; BANDS]; 2];
+            self.power_out = [[0.0; BANDS]; 2];
+            self.last = [[(Complex::ZERO, Complex::ZERO); 2]; 2];
+            self.scaled = false;
+        }
         self.p = p;
+    }
+
+    /// How far bin `k` is into the pattern's octaves, for the water's bands: the octave it is
+    /// in, and how far from that octave's middle towards the next's, from 0 to 1.
+    #[inline]
+    fn band(&self, k: usize) -> (usize, f32) {
+        let octaves = (f64::from(self.octaves[k]) + self.lay).clamp(0.0, (BANDS - 1) as f64);
+        let whole = libm::floor(octaves);
+        (whole as usize, (octaves - whole) as f32)
+    }
+
+    /// How much of the pattern bin `k` is given: nothing below `from`, all of the mix from
+    /// three times it up.
+    #[inline]
+    fn amount(&self, k: usize) -> f32 {
+        let (p, hertz) = (self.p, (k as f64 * self.width) as f32);
+        let low = if p.from > 0.0 { ((hertz - p.from) / (2.0 * p.from)).clamp(0.0, 1.0) } else { 1.0 };
+        p.mix * low
+    }
+
+    /// Bin `k` of the window as it is, looked at before any is changed: the water's gain for
+    /// it is worked out and kept, and its power, before and after, added to its octave's. The
+    /// paths keep their place from bin to bin, so the bins come in order from 1.
+    #[inline]
+    pub fn measure(&mut self, k: usize, sides: [Complex; 2]) {
+        if self.mode != Mode::Water {
+            return;
+        }
+        let p = self.p;
+        let amount = self.amount(k);
+        let depth = p.depth.min(8.0);
+        // The octave nearest: a bin past an octave's middle counts to the next.
+        let (band, along) = self.band(k);
+        let band = (band + usize::from(along >= 0.5)).min(BANDS - 1);
+        for channel in 0..2 {
+            let (mut re, mut im) = (0.0, 0.0);
+            for path in 0..PATHS {
+                let turned = &mut self.turned[channel][path];
+                re += turned.0;
+                im += turned.1;
+                let step = self.steps[channel][path];
+                *turned = (turned.0 * step.0 - turned.1 * step.1, turned.0 * step.1 + turned.1 * step.0);
+            }
+            let (re, im) = (re as f32 * 0.25, im as f32 * 0.25);
+            let size = libm::sqrtf(re * re + im * im);
+            let level = libm::powf(size, depth) * self.even;
+            // The paths' own turn, held towards none: the way of what the paths come to with
+            // so much of the sound itself beside them.
+            let (to_re, to_im) = (1.0 - p.phase + p.phase * re, p.phase * im);
+            let to = libm::sqrtf(to_re * to_re + to_im * to_im);
+            let (turn_re, turn_im) = if to > 1e-6 { (to_re / to, to_im / to) } else { (1.0, 0.0) };
+            let gain = Complex::new(1.0 + amount * (level * turn_re - 1.0), amount * level * turn_im);
+            self.gains[k][channel] = gain;
+            // The power that reaches the sound is the window's after it is weighed again on
+            // the way back, which along the bins is each less half its two neighbours: so the
+            // bin before this one can now be counted, as it came in and as it would be left.
+            let (side, changed) = (sides[channel], sides[channel] * gain);
+            let [(in_far, out_far), (in_near, out_near)] = self.last[channel];
+            if k >= 2 {
+                let weighed = |near: Complex, far: Complex, next: Complex| {
+                    let (re, im) =
+                        (0.5 * near.re - 0.25 * (far.re + next.re), 0.5 * near.im - 0.25 * (far.im + next.im));
+                    f64::from(re).powi(2) + f64::from(im).powi(2)
+                };
+                self.power_in[channel][self.last_band] += weighed(in_near, in_far, side);
+                self.power_out[channel][self.last_band] += weighed(out_near, out_far, changed);
+            }
+            self.last[channel] = [(in_near, out_near), (side, changed)];
+        }
+        self.last_band = band;
     }
 
     /// Bin `k` of the window, each side changed. The chorus keeps its place from bin to bin, so
@@ -291,8 +520,36 @@ impl Waves {
     pub fn bin(&mut self, k: usize, [left, right]: [Complex; 2]) -> [Complex; 2] {
         let p = self.p;
         let hertz = (k as f64 * self.width) as f32;
-        let low = if p.from > 0.0 { ((hertz - p.from) / (2.0 * p.from)).clamp(0.0, 1.0) } else { 1.0 };
-        let amount = p.mix * low;
+        let amount = self.amount(k);
+        if self.mode == Mode::Water {
+            if !self.scaled {
+                // Every bin has been looked at: what each octave is scaled by.
+                self.scaled = true;
+                for channel in 0..2 {
+                    for band in 0..BANDS {
+                        let (was, left) = (self.power_in[channel][band], self.power_out[channel][band]);
+                        self.scales[channel][band] = if was > 1e-30 && left > 1e-30 {
+                            libm::powf((was / left) as f32, 0.5 * p.keep).clamp(1.0 / 64.0, 64.0)
+                        } else {
+                            1.0
+                        };
+                    }
+                }
+            }
+            // An octave's scale is its own but for the tenth of an octave about where it meets
+            // the next, over which the scale goes from the one's to the other's, in dB: no step
+            // for the sound to ring at, and a partial near an octave's middle, with the few bins
+            // the window spreads it over, wholly by its own octave's.
+            let (band, along) = self.band(k);
+            let along = ((along - 0.45) * 10.0).clamp(0.0, 1.0);
+            let next = (band + 1).min(BANDS - 1);
+            let scaled = |channel: usize| {
+                let (a, b) = (self.scales[channel][band], self.scales[channel][next]);
+                let scale = if a == b { a } else { a * libm::powf(b / a, along) };
+                self.gains[k][channel].scale(scale)
+            };
+            return [left * scaled(0), right * scaled(1)];
+        }
         let octaves = f64::from(self.octaves[k]) + self.lay;
         let gains = match self.mode {
             Mode::PanWave => {
@@ -337,6 +594,7 @@ impl Waves {
                 }
                 gains
             }
+            Mode::Water => unreachable!(),
         };
         let blend = |gain: Complex| Complex::new(1.0 + amount * (gain.re - 1.0), amount * gain.im);
         [left * blend(gains[0]), right * blend(gains[1])]
@@ -354,6 +612,10 @@ impl Bins for Shaped<'_> {
         self.waves.begin(self.params);
     }
 
+    fn measure(&mut self, k: usize, sides: [Complex; 2]) {
+        self.waves.measure(k, sides);
+    }
+
     fn bin(&mut self, k: usize, sides: [Complex; 2]) -> [Complex; 2] {
         self.waves.bin(k, sides)
     }
@@ -369,15 +631,16 @@ impl SpectralWaves {
     /// Windows of 2^`bits` samples overlapping `overlap` times at `rate`, a chorus of `voices`,
     /// drawing from `seed`.
     pub fn new(mode: Mode, bits: u32, overlap: usize, voices: usize, seed: u64, rate: f64) -> Self {
-        let stft = Stft::new(bits, overlap);
+        // The water looks at each window whole before it changes a bin.
+        let stft = if mode == Mode::Water { Stft::new(bits, overlap).measuring() } else { Stft::new(bits, overlap) };
         let waves = Waves::new(mode, voices, seed, stft.len(), stft.hop(), rate);
         Self { stft, waves }
     }
 
     /// How many bytes [`SpectralWaves::new`] allocates.
-    pub fn memory(bits: u32) -> usize {
+    pub fn memory(mode: Mode, bits: u32) -> usize {
         let length = 1usize << bits.clamp(crate::stft::LEAST_BITS, crate::stft::MOST_BITS);
-        Stft::memory(bits) + Waves::memory(length)
+        Stft::memory(bits) + Waves::memory(mode, length)
     }
 
     /// How many samples late the sound comes out.
@@ -411,6 +674,9 @@ mod tests {
             density: 1.5,
             depth: 0.8,
             delay: 0.002,
+            drift: 0.0,
+            phase: 1.0,
+            keep: 0.0,
             feedback: 0.0,
             stereo: 0.5,
             offset: 0.0,
@@ -479,7 +745,7 @@ mod tests {
     #[test]
     fn at_no_mix_and_below_its_from_the_sound_is_as_it_went_in() {
         let sound = noise_sound(24_000, 3);
-        for mode in [Mode::PanWave, Mode::Shimmer, Mode::Phaser, Mode::Flanger, Mode::Chorus] {
+        for mode in [Mode::PanWave, Mode::Shimmer, Mode::Phaser, Mode::Flanger, Mode::Chorus, Mode::Water] {
             let [left, _] = waved(mode, 11, &sound, &Params { mix: 0.0, ..params() });
             let apart = left.iter().zip(&sound).map(|(a, b)| (a - b).abs()).fold(0.0, f32::max);
             assert!(apart < 1e-4, "{mode:?}: {apart}");
@@ -628,6 +894,175 @@ mod tests {
         assert!((between - 31.6).abs() < 1.5, "{between}");
     }
 
+    /// The water's params: still, the paths as they are, within 10 ms, nothing put back.
+    fn water() -> Params {
+        Params {
+            rate: 0.0,
+            drift: 0.0,
+            delay: 0.01,
+            depth: 1.0,
+            phase: 1.0,
+            keep: 0.0,
+            stereo: 1.0,
+            from: 0.0,
+            ..params()
+        }
+    }
+
+    /// The levels, in dB, of sines through the water at 60 frequencies from 300 Hz, 97 Hz apart,
+    /// lowest first.
+    fn water_levels(p: &Params) -> Vec<f64> {
+        let mut levels: Vec<f64> = (0..60)
+            .map(|n| {
+                let hertz = 300.0 + 97.0 * f64::from(n);
+                let [left, _] = waved(Mode::Water, 12, &sine(40_000, hertz), p);
+                level_at(&left[12_000..36_000], hertz)
+            })
+            .collect();
+        levels.sort_by(f64::total_cmp);
+        levels
+    }
+
+    #[test]
+    fn the_waters_levels_are_spread_as_many_paths_are_and_its_depth_is_a_power() {
+        // Sixteen paths with unrelated phases: a level's power is spread as e^(-x) is, a
+        // twentieth of them under -12.9 dB and a twentieth over 4.8, and 1 on average.
+        let levels = water_levels(&water());
+        let (low, high) = (levels[3], levels[56]);
+        assert!(low < -8.0 && high > 2.5 && high < 8.0, "{low} to {high}");
+        let mean = db(levels.iter().map(|l| 10f64.powf(l / 10.0)).sum::<f64>() / 60.0);
+        assert!(mean.abs() < 1.5, "{mean}");
+        // At half the depth the same pattern is half as deep in dB, and as loud; at none it
+        // is no pattern.
+        let half = water_levels(&Params { depth: 0.5, ..water() });
+        let (ratio, mean) =
+            ((half[56] - half[3]) / (high - low), db(half.iter().map(|l| 10f64.powf(l / 10.0)).sum::<f64>() / 60.0));
+        assert!((ratio - 0.5).abs() < 0.08 && mean.abs() < 1.5, "{ratio} of it, {mean} dB");
+        let none = water_levels(&Params { depth: 0.0, phase: 0.0, ..water() });
+        assert!(none[0] > -0.1 && none[59] < 0.1, "{} to {}", none[0], none[59]);
+        // The paths' turn alone leaves the levels nearly alone: a partial whose bins are
+        // turned different ways by the window's width is a little down, 3.5 dB at the worst.
+        let turned = water_levels(&Params { depth: 0.0, ..water() });
+        assert!(turned[0] > -4.5 && turned[59] < 0.5, "{} to {}", turned[0], turned[59]);
+    }
+
+    #[test]
+    fn the_waters_phase_goes_from_levels_alone_to_the_paths_own_turn() {
+        // With no depth and no phase nothing is changed; with no depth and all the phase every
+        // level is kept and the wave is another.
+        let sound = noise_sound(48_000, 29);
+        let [left, _] = waved(Mode::Water, 12, &sound, &Params { depth: 0.0, phase: 0.0, ..water() });
+        assert!(apart(&left, &sound) < 1e-3, "{}", apart(&left, &sound));
+        let [left, _] = waved(Mode::Water, 12, &sound, &Params { depth: 0.0, ..water() });
+        assert!(apart(&left, &sound) > 0.2);
+        let change = db(power(&left[8192..40_000]) / power(&sound[8192..40_000]));
+        assert!(change.abs() < 0.3, "{change} dB");
+        // A click through levels alone is as much before itself as after; through the paths'
+        // turn it is late, spread over the 10 ms, and next to none of it is early.
+        let mut click = vec![0.0; 16_384];
+        click[8192] = 1.0;
+        let energy = |sound: &[f32]| sound.iter().map(|&y| f64::from(y).powi(2)).sum::<f64>();
+        let [levels, _] = waved(Mode::Water, 12, &click, &Params { phase: 0.0, ..water() });
+        let early = energy(&levels[..8192]) / (energy(&levels) - f64::from(levels[8192]).powi(2));
+        assert!((early - 0.5).abs() < 0.05, "{early}");
+        let [paths, _] = waved(Mode::Water, 12, &click, &water());
+        let early = energy(&paths[..8192]) / energy(&paths);
+        assert!(early < 0.01, "{early}");
+        let within = energy(&paths[8192..8192 + 490]) / energy(&paths);
+        assert!(within > 0.97, "{within}");
+    }
+
+    /// A sound of harmonics of 110 Hz to 5 kHz, each 1 / h, as a saw has them.
+    fn sawn(samples: usize) -> Vec<f32> {
+        (0..samples)
+            .map(|n| {
+                (1..=45).map(|h| (TAU * 110.0 * f64::from(h) * n as f64 / RATE).sin() / f64::from(h)).sum::<f64>()
+                    as f32
+                    * 0.5
+            })
+            .collect()
+    }
+
+    /// How far apart, in dB, the quietest and loudest twentieths of a second of `sound` are.
+    fn swing(sound: &[f32]) -> f64 {
+        let powers: Vec<f64> = sound.chunks_exact(2400).map(power).collect();
+        let (least, most) = powers.iter().fold((f64::MAX, 0.0f64), |(l, m), &p| (l.min(p), m.max(p)));
+        db(most / least)
+    }
+
+    #[test]
+    fn keeping_the_power_holds_a_saw_as_loud_as_it_came_in_while_its_harmonics_come_and_go() {
+        // A saw's power is in its first few harmonics, so as the pattern moves the whole comes
+        // and goes; with each octave's power put back it does not, and the harmonics still do.
+        let sound = sawn(10 * 48_000);
+        let moving = Params { rate: 1.0, origin: 110.0, ..water() };
+        let through = |p: &Params| {
+            let mut waves = SpectralWaves::new(Mode::Water, 12, 8, 4, 7, RATE);
+            sound.iter().map(|&x| waves.next([x, x], p)[0]).collect::<Vec<f32>>()
+        };
+        let loose = through(&Params { phase: 0.0, ..moving });
+        let kept = through(&Params { phase: 0.0, keep: 1.0, ..moving });
+        let (loose_swing, kept_swing) = (swing(&loose[48_000..]), swing(&kept[48_000..]));
+        assert!(loose_swing > 6.0, "{loose_swing} dB");
+        assert!(kept_swing < 1.5, "{kept_swing} dB");
+        let level = db(power(&kept[48_000..]) / power(&sound[48_000..]));
+        assert!(level.abs() < 0.3, "{level} dB");
+        // The third harmonic, one of three in its octave, still comes and goes by 10 dB or more.
+        let range = |sound: &[f32], hertz: f64| {
+            let levels: Vec<f64> = sound[48_000..].chunks_exact(4800).map(|chunk| level_at(chunk, hertz)).collect();
+            levels.iter().fold((f64::MAX, f64::MIN), |(l, m), &x| (l.min(x), m.max(x)))
+        };
+        let (least, most) = range(&kept, 330.0);
+        assert!(most - least > 10.0, "{least} to {most}");
+        // And the first, alone in its octave, is steady.
+        let (least, most) = range(&kept, 110.0);
+        assert!(most - least < 1.5, "{least} to {most}");
+        // With the paths' own turn a partial that passes through nothing turns over as it
+        // does, and the windows that overlap there have it both ways: the whole is steady but
+        // for a dip of 3 or 4 dB as one of the first harmonics does, where it wandered by 9.
+        let loose = through(&moving);
+        let kept = through(&Params { keep: 1.0, ..moving });
+        let (loose_swing, kept_swing) = (swing(&loose[48_000..]), swing(&kept[48_000..]));
+        assert!(loose_swing > 7.0 && kept_swing < 4.5, "{loose_swing} dB and {kept_swing} dB");
+        let mut powers: Vec<f64> = kept[48_000..].chunks_exact(2400).map(power).collect();
+        powers.sort_by(f64::total_cmp);
+        let most_of_it = db(powers[powers.len() * 95 / 100] / powers[powers.len() * 5 / 100]);
+        assert!(most_of_it < 1.0, "{most_of_it} dB");
+    }
+
+    #[test]
+    fn the_water_is_still_at_no_rate_and_each_channel_has_paths_of_its_own() {
+        let sound = sawn(4 * 48_000);
+        let through = |p: &Params| {
+            let mut waves = SpectralWaves::new(Mode::Water, 12, 8, 4, 7, RATE);
+            let (mut left, mut right) = (Vec::new(), Vec::new());
+            for &x in &sound {
+                let [l, r] = waves.next([x, x], p);
+                left.push(l);
+                right.push(r);
+            }
+            [left, right]
+        };
+        let [left, right] = through(&Params { origin: 110.0, ..water() });
+        assert!(swing(&left[48_000..]) < 0.5, "{}", swing(&left[48_000..]));
+        assert!(apart(&left[48_000..], &right[48_000..]) > 0.05);
+        let [left, right] = through(&Params { stereo: 0.0, origin: 110.0, ..water() });
+        assert!(apart(&left, &right) < 1e-5);
+        // The drift moves it too, the higher the faster: a partial at 4 kHz comes and goes more
+        // times than one at 500 Hz.
+        let turns = |hertz: f64| {
+            let sound = sine(8 * 48_000, hertz);
+            let mut waves = SpectralWaves::new(Mode::Water, 12, 8, 4, 7, RATE);
+            let p = Params { drift: 1.0, ..water() };
+            let out: Vec<f32> = sound.iter().map(|&x| waves.next([x, x], &p)[0]).collect();
+            let levels: Vec<f64> = out[48_000..].chunks_exact(1200).map(power).collect();
+            let mean = levels.iter().sum::<f64>() / levels.len() as f64;
+            levels.windows(2).filter(|pair| (pair[0] < mean) != (pair[1] < mean)).count()
+        };
+        let (low, high) = (turns(500.0), turns(4000.0));
+        assert!(low >= 1 && high > 2 * low, "{low} and {high}");
+    }
+
     #[test]
     fn everything_stays_finite_at_its_ends() {
         let sound = noise_sound(12_000, 17);
@@ -636,6 +1071,9 @@ mod tests {
             density: 1e9,
             depth: f32::INFINITY,
             delay: 9.0,
+            drift: f32::INFINITY,
+            phase: f32::NAN,
+            keep: -3.0,
             feedback: -7.0,
             stereo: f32::NAN,
             offset: f32::INFINITY,
@@ -643,7 +1081,7 @@ mod tests {
             mix: 4.0,
             origin: 0.0,
         };
-        for mode in [Mode::PanWave, Mode::Shimmer, Mode::Phaser, Mode::Flanger, Mode::Chorus] {
+        for mode in [Mode::PanWave, Mode::Shimmer, Mode::Phaser, Mode::Flanger, Mode::Chorus, Mode::Water] {
             let [left, right] = waved(mode, 9, &sound, &wild);
             assert!(left.iter().chain(&right).all(|y| y.is_finite() && y.abs() < 100.0), "{mode:?}");
         }
