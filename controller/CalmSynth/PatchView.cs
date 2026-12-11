@@ -2616,6 +2616,37 @@ internal sealed partial class PatchView(
         return true;
     }
 
+    /// <summary>For a program the controller is built into: the patch's
+    /// samplers that have their sample, each its module's number, its
+    /// sample's name, and where its file is, if the patch says. None
+    /// until the patch has arrived.</summary>
+    public IReadOnlyList<(uint Module, string Name, string? Path)> SamplerSamples()
+    {
+        var found = new List<(uint, string, string?)>();
+        foreach (var module in _patch?.Modules.Where(m => m.Kind == "sampler") ?? [])
+            if (module.Settings.FirstOrDefault(s => s.Name == "sample") is { Value: SampleValue { Missing: false } sample })
+                found.Add((module.Id, sample.Name, sample.Absolute is { } path
+                    ? path.StartsWith('~') ? Environment.GetFolderPath(Environment.SpecialFolder.UserProfile) + path[1..] : path
+                    : null));
+        return found;
+    }
+
+    /// <summary>For a program the controller is built into: gives a
+    /// sampler audio in place of what it is playing, as when another
+    /// program has edited it (Rory, 11 December 2026). It is not a
+    /// sample newly chosen: the sampler's points and root stay, where
+    /// its file is said to be stays <paramref name="path"/>, and the
+    /// plugin takes it with no note cut (docs/engine/state.md, section
+    /// 10). False until the patch has arrived, or where it has no such
+    /// sampler.</summary>
+    public bool SupplyPlaying(uint module, string path, Srui.Audio.DecodedAudio audio)
+    {
+        if (_patch?.Modules.Any(m => m.Id == module && m.Kind == "sampler") != true)
+            return false;
+        Send(Samples.Supply(module, path, audio, settings.SampleFolder, fresh: false));
+        return true;
+    }
+
     // ── Samples ──
 
     /// <summary>Decodes finished on their own thread, taken up on the

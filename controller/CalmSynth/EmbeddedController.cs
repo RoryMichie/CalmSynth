@@ -147,6 +147,20 @@ public sealed class EmbeddedController
     /// the patch has no sampler; ask again then.</summary>
     public bool ChooseSample(string instance, bool findRoot) => _instance.ChooseSample(instance, findRoot);
 
+    /// <summary>The samplers of an instance's patch that have their
+    /// sample: each its module's number, its sample's name, and where
+    /// its file is, if the patch says. None until the patch has arrived.</summary>
+    public IReadOnlyList<(uint Module, string Name, string? Path)> SamplerSamples(string instance) =>
+        _instance.SamplerSamples(instance);
+
+    /// <summary>Gives a sampler of an instance audio in place of what it
+    /// is playing, with no note cut: the host's own editing of a sample
+    /// (Rory, 11 December 2026). <paramref name="path"/> is where the
+    /// sample's file is said to be, which stays the file it was read
+    /// from. False until the patch has arrived, or with no such sampler.</summary>
+    public bool SupplyPlaying(string instance, uint module, string path, Srui.Audio.DecodedAudio audio) =>
+        _instance.SupplyPlaying(instance, module, path, audio);
+
     /// <summary>Has every change made to the instance's patch from its
     /// trees made to the patches of <paramref name="others"/> as well, as
     /// the same requests sent to each: for a program whose instances are

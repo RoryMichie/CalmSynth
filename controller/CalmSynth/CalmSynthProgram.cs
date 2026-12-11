@@ -583,6 +583,12 @@ public static class CalmSynthProgram
         internal bool ChooseSample(string instance, bool findRoot) =>
             Named(instance) is { } found && found.View.ChooseSample(findRoot);
 
+        internal IReadOnlyList<(uint Module, string Name, string? Path)> SamplerSamples(string instance) =>
+            Named(instance)?.View.SamplerSamples() ?? [];
+
+        internal bool SupplyPlaying(string instance, uint module, string path, Srui.Audio.DecodedAudio audio) =>
+            Named(instance) is { } found && found.View.SupplyPlaying(module, path, audio);
+
         /// <summary>Whether the player is in one of an instance's trees.</summary>
         internal bool Focused(string instance) =>
             Named(instance)?.Views.Any(view => view.Tree is { IsFocused: true }) == true;

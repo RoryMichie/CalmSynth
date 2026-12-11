@@ -90,6 +90,6 @@ A sampler's audio can be put in place of what it is playing with no new plan (Ro
 
 A plan built afterwards has the sample from the document, which is the same one, and carries the module as it plays. The patch then has the audio as it was given: it is not told of as a file found changed.
 
-Not yet: a sampler inside a stack or a zone of copies is known to the plan by other numbers than the document's, and is not reached; the granular oscillator, the convolvers and the resynthesis, which hold a sample the same way, are still built anew for a new one; the controller asks for this nowhere yet, a sample chosen in it being newly chosen.
+Not yet: a sampler inside a stack or a zone of copies is known to the plan by other numbers than the document's, and is not reached; the granular oscillator, the convolvers and the resynthesis, which hold a sample the same way, are still built anew for a new one; in the controller a sample chosen is newly chosen, and the one asker is a program the controller is built into, by `EmbeddedController.SupplyPlaying` (docs/controller/embedded.md), as Music Editor does for a sample its audio editor has edited; `EmbeddedController.SamplerSamples` lists a patch's samplers for it.
 
 Tested by `a_sample_supplied_while_one_plays_is_read_on_from_where_the_note_was` (testing/tests/sampler.rs: a held note, given another sample part way, is from there on the bits of a patch that had it all along, through a plan built after too) and `a_sample_for_a_sampler_that_plays_one_goes_to_the_audio_thread_with_no_plan` (plugin/src/editing.rs).
