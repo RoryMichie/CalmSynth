@@ -1,11 +1,13 @@
 //! Rory's Specials: the sample interleaver's turns, its follower, and its smoothing, polyBLEP and fade;
-//! the filter wheel's weights and its silent wraps; the whipcrack's sound at the time, its sweep, and its hold.
+//! the filter wheel's weights and its silent wraps; the whipcrack's sound at the time, its sweep, and its hold;
+//! the filter clasp open and closed, and its downsampler's folds on the harmonics.
 
 use calmsynth_engine::modules::{
-    Constant, Delay, FilterWheel, InterleaverSmoothing, Math, MathOperator, Noise, NoiseColour, NoteSignals,
-    SampleInterleaver, WheelKind, Whipcrack,
+    ClaspSlope, ClaspWiring, Constant, Delay, FilterClasp, FilterWheel, Harmonics, InterleaverSmoothing, Math,
+    MathOperator, Noise, NoiseColour, NoteSignals, Oversampler, Render, SampleInterleaver, WheelKind, Whipcrack,
 };
-use calmsynth_engine::{Document, EngineConfig, Event, Played, Voicing};
+use calmsynth_engine::settings::SettingChange;
+use calmsynth_engine::{Document, EngineConfig, Event, ModuleSpec, Played, Voicing};
 use calmsynth_render::render;
 
 const CONFIG: EngineConfig = EngineConfig::at(48_000.0);
@@ -230,4 +232,159 @@ fn a_source_giving_on_after_its_key_lets_the_whipcracks_voice_go() {
     let heard = render(&patch, CONFIG, &[48_000], &played).left;
     assert!(heard[2400..4800].iter().any(|&s| s != 0.0));
     assert!(heard[24_000..].iter().all(|&s| s == 0.0), "the voice is let go");
+}
+
+/// A saw of every harmonic below 20 kHz on `key`, through a filter clasp where one is given, its
+/// oversampler's choice where that is: the left channel of a second and a half.
+fn clasped(clasp: Option<FilterClasp>, key: u8, oversampling: Option<usize>) -> Vec<f32> {
+    let mut patch = Document::new();
+    let source = patch.add(Harmonics::default());
+    let renderer = patch.add(Render::default());
+    let output = patch.output();
+    patch.connect(source.port(0), renderer.port(Render::PARTIALS)).unwrap();
+    match clasp {
+        Some(clasp) => {
+            let clasp = patch.add(clasp);
+            patch.connect(renderer.port(0), clasp.port(FilterClasp::AUDIO)).unwrap();
+            patch.connect(clasp.port(0), output.port(0)).unwrap();
+            if let Some(chosen) = oversampling {
+                let over = patch.add(Oversampler::default());
+                let spec = patch.spec(over).unwrap();
+                patch
+                    .replace(over, spec.with_setting("oversampling", &SettingChange::Choice(chosen)).unwrap())
+                    .unwrap();
+                patch.govern(over, clasp).unwrap();
+            }
+        }
+        None => {
+            patch.connect(renderer.port(0), output.port(0)).unwrap();
+        }
+    }
+    let played = [Event { at: 0, played: Played::Pressed { key, velocity: 1.0 } }];
+    render(&patch, CONFIG, &[72_000], &played).left
+}
+
+/// The level of each of the first `count` harmonics of `pitch`, a whole number of hertz, over the
+/// last second of a sound, which is whole cycles of each.
+fn harmonics_of(sound: &[f32], pitch: f64, count: usize) -> Vec<f64> {
+    let last = &sound[sound.len() - 48_000..];
+    (1..=count)
+        .map(|h| {
+            let w = std::f64::consts::TAU * h as f64 * pitch / 48_000.0;
+            let (mut c, mut s) = (0.0, 0.0);
+            for (n, &y) in last.iter().enumerate() {
+                c += f64::from(y) * (w * n as f64).cos();
+                s += f64::from(y) * (w * n as f64).sin();
+            }
+            2.0 * c.hypot(s) / last.len() as f64
+        })
+        .collect()
+}
+
+/// How much of the power of the last second of a sound is off the harmonics of `pitch`, in dB
+/// against the whole.
+fn off_harmonics(sound: &[f32], pitch: f64) -> f64 {
+    let last = &sound[sound.len() - 48_000..];
+    let mean = last.iter().map(|&y| f64::from(y)).sum::<f64>() / last.len() as f64;
+    let whole = last.iter().map(|&y| (f64::from(y) - mean).powi(2)).sum::<f64>() / last.len() as f64;
+    let on: f64 = harmonics_of(sound, pitch, (23_999.0 / pitch) as usize).iter().map(|level| level * level / 2.0).sum();
+    10.0 * ((whole - on).max(1e-12) / whole).log10()
+}
+
+#[test]
+fn the_filter_clasp_takes_out_the_band_between_its_ends_and_closes_on_its_midpoint() {
+    // The A at 440 Hz: its harmonics are at 440, 880, and on to 19,800.
+    let dry = harmonics_of(&clasped(None, 69, None), 440.0, 45);
+    let db = |heard: &[f64], harmonic: usize| 20.0 * (heard[harmonic - 1] / dry[harmonic - 1]).log10();
+    let through = |clasp: FilterClasp| harmonics_of(&clasped(Some(clasp), 69, None), 440.0, 45);
+    // Open, a low pass at 100 Hz beside a high pass at 3000: the first harmonics are well down
+    // and the top is as it was.
+    let open = through(FilterClasp::default());
+    assert!(db(&open, 1) < -20.0 && db(&open, 2) < -15.0, "{} {}", db(&open, 1), db(&open, 2));
+    assert!(db(&open, 30).abs() < 0.5, "{}", db(&open, 30));
+    // Clasped at 880 Hz, a section each: a notch there, the second harmonic gone and the rest
+    // by the notch's skirts.
+    let notch = through(FilterClasp { midpoint: 880.0, morph: 1.0, ..FilterClasp::default() });
+    assert!(db(&notch, 2) < -50.0, "{}", db(&notch, 2));
+    assert!(db(&notch, 1) > -6.0 && db(&notch, 30).abs() < 0.5, "{} {}", db(&notch, 1), db(&notch, 30));
+    // One-poles, and two sections each at a Q of 0.7071: the sound, every harmonic at its level.
+    for slope in [ClaspSlope::Six, ClaspSlope::TwentyFour] {
+        let whole = through(FilterClasp { midpoint: 880.0, morph: 1.0, slope, ..FilterClasp::default() });
+        for harmonic in [1, 2, 3, 10, 30] {
+            assert!(db(&whole, harmonic).abs() < 0.05, "{slope:?} {harmonic}: {}", db(&whole, harmonic));
+        }
+    }
+    // In a row and clasped it is a band pass ringing at the midpoint: Q^2 there, 9 at a Q of 3.
+    let ringing = through(FilterClasp {
+        midpoint: 880.0,
+        morph: 1.0,
+        q: 3.0,
+        wiring: ClaspWiring::InARow,
+        ..FilterClasp::default()
+    });
+    assert!((db(&ringing, 2) - 20.0 * 9f64.log10()).abs() < 0.1, "{}", db(&ringing, 2));
+    assert!(db(&ringing, 1) < 0.0 && db(&ringing, 20) < -40.0, "{} {}", db(&ringing, 1), db(&ringing, 20));
+    // Halfway, each cutoff is halfway in ratios: ends at 220 and 3520 about 880 are at 440 and
+    // 1760, as a clasp open at those is.
+    let halfway =
+        FilterClasp { low_pass: 220.0, high_pass: 3520.0, midpoint: 880.0, morph: 0.5, ..FilterClasp::default() };
+    let there = FilterClasp { low_pass: 440.0, high_pass: 1760.0, midpoint: 880.0, ..FilterClasp::default() };
+    let (halfway, there) = (through(halfway), through(there));
+    for harmonic in [1, 2, 4, 10] {
+        assert!((db(&halfway, harmonic) - db(&there, harmonic)).abs() < 0.01, "{harmonic}");
+    }
+}
+
+#[test]
+fn the_filter_clasps_downsampler_lands_what_folds_on_the_notes_harmonics_at_a_whole_multiple() {
+    let held = |start: f32, end: f32, morph: f32| FilterClasp {
+        downsampler: true,
+        start,
+        end,
+        morph,
+        ..FilterClasp::default()
+    };
+    let off = |clasp: FilterClasp, oversampling| off_harmonics(&clasped(Some(clasp), 69, oversampling), 440.0);
+    // Eight samples a cycle of the A at 440 Hz, the band from 100 to 3000 Hz taken out before:
+    // what was above 1760 Hz has folded, and the sound is harmonics of 440 still.
+    // What is off them is 28 dB under the whole, the cubic's error on the top of the saw.
+    let whole = off(held(8.0, 8.0, 0.0), None);
+    assert!(whole < -22.0, "{whole} dB");
+    // Between two whole multiples it is not: 4 dB under.
+    let between = off(held(8.5, 8.5, 0.0), None);
+    assert!(between > -10.0, "{between} dB");
+    // Whole multiples on, 8.4 is 8.
+    let rounded = FilterClasp { whole: true, ..held(8.4, 8.4, 0.0) };
+    assert_eq!(clasped(Some(rounded), 69, None), clasped(Some(held(8.0, 8.0, 0.0)), 69, None));
+    // The multiple goes from its start to its end by the morph, in ratios, as the cutoffs do:
+    // halfway from 2 to 32 is 8, and the filters there are those of ends halfway.
+    let halfway = FilterClasp { low_pass: 220.0, high_pass: 3520.0, midpoint: 880.0, ..held(2.0, 32.0, 0.5) };
+    let there = FilterClasp { low_pass: 440.0, high_pass: 1760.0, midpoint: 880.0, ..held(8.0, 8.0, 0.0) };
+    let (halfway, there) = (clasped(Some(halfway), 69, None), clasped(Some(there), 69, None));
+    let apart = halfway.iter().zip(&there).map(|(a, b)| (a - b).abs()).fold(0.0f32, f32::max);
+    assert!(apart < 1e-3, "{apart}");
+    // Its key tracking off, the multiples are of its frequency: at 440 Hz, the A's own.
+    let fixed = FilterClasp { follows: false, frequency: 440.0, ..held(8.0, 8.0, 0.0) };
+    assert_eq!(clasped(Some(fixed), 69, None), clasped(Some(held(8.0, 8.0, 0.0)), 69, None));
+    // The A an octave up is then held at 4 times its own pitch, whole still.
+    let octave = off_harmonics(&clasped(Some(fixed), 81, None), 880.0);
+    assert!(octave < -22.0, "{octave} dB");
+    // Run at four times the rate by an oversampler, the cubic reads the top of the sound well:
+    // 55 dB under, where it was 28.
+    let over = off(held(8.0, 8.0, 0.0), Some(1));
+    assert!(over < -45.0, "{over} dB oversampled, {whole} dB not");
+}
+
+#[test]
+fn the_filter_clasp_is_late_only_by_its_downsampler() {
+    assert_eq!(FilterClasp::default().latency(&CONFIG), 0);
+    assert_eq!(FilterClasp { downsampler: true, ..FilterClasp::default() }.latency(&CONFIG), 2);
+    // Its downsampler's inputs are used only with it on, its frequency only with its key tracking
+    // off, and its Q not by the one-poles.
+    let used = |clasp: FilterClasp, name: &str| clasp.inputs().iter().find(|input| input.name == name).unwrap().used;
+    assert!(!used(FilterClasp::default(), "downsampler start"));
+    let on = FilterClasp { downsampler: true, ..FilterClasp::default() };
+    assert!(used(on, "downsampler start") && used(on, "downsampler offset") && !used(on, "downsampler frequency"));
+    assert!(used(FilterClasp { follows: false, ..on }, "downsampler frequency"));
+    assert!(used(on, "Q") && !used(FilterClasp { slope: ClaspSlope::Six, ..on }, "Q"));
 }

@@ -4,6 +4,7 @@ What each release brought, for the players who test it. A release's heading is i
 
 ## 1. Since Alpha1
 
+* **The filter clasp,** a new one of Rory's Specials: a low pass and a high pass, each with its own cutoff, that both move to a shared midpoint as you turn up its morph. Side by side, the band between them is removed, and it closes to a notch at 12 dB or to the plain sound at 6 and 24 dB. In a row, it opens from near silence to a band pass that rings at the midpoint. It has a downsampler after the filters, whose rate is a multiple of the note's pitch: at a whole multiple, what folds down lands on the note's harmonics, so the removed band fills with pitched sound where a plain downsampler would fill it with noise. With the downsampler on, put an oversampler on the clasp to make bright sounds land more exactly.
 * **Patches load much faster,** most of all ones with an object-based kit: one that took 80 milliseconds takes 6. A project with many of them opens accordingly.
 * **Editing a patch with a sound script, a superfilter or an FM kit in it is quicker:** every change you made was slowed by each of them, a sound script most, and with several in a patch the tree fell behind your keys.
 * **Closing a project no longer waits** a tenth of a second for each instance of CalmSynth in it.

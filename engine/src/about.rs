@@ -2252,6 +2252,64 @@ static ABOUT: &[About] = &[
         settings: &[],
     },
     About {
+        name: "filter clasp",
+        text: "A low pass and a high pass that close on one point. Each has its own cutoff while the clasp is open, and both move to the midpoint as morph goes from 0 to 1.\n\nSide by side, the default, both filters hear the sound and are added together. With the low pass set below the high pass, the band between them is removed, and closing the clasp narrows that gap. What it closes to depends on the slope. At 12 dB it closes to a notch at the midpoint. At 6 dB, and at 24 dB with a Q of 0.71, it closes to the plain sound, so the gap disappears. In a row, the high pass filters what the low pass lets through. Open, that is nearly silent. Closed, it is a band pass that rings at the midpoint, more with a higher Q.\n\nYou can also set the low pass above the high pass. Side by side, the band they share is then twice as loud as the rest. In a row, it is a wide band pass that narrows as the clasp closes.\n\nThe downsampler is a sample and hold after the filters, so the filters decide what it folds. With a gap open, the highs above the high pass fold down into the gap and fill it again. Its rate is counted in multiples of the note's pitch, and moves from its start to its end with the same morph. At a whole multiple, everything that folds lands on a harmonic of the note, so the gap fills with pitched sound. Between whole multiples it lands between the harmonics, and glides as the multiple moves. For this the sound must be at the note's own pitch: detune, vibrato or a chord will beat against it.\n\nWith the downsampler on, the module is two samples late, which the host makes up.",
+        inputs: &[
+            ("audio", FILTERED),
+            ("low pass", "The low pass's cutoff while the clasp is open, in Hz."),
+            ("high pass", "The high pass's cutoff while the clasp is open, in Hz."),
+            ("midpoint", "Where both cutoffs meet when the clasp is closed, in Hz."),
+            (
+                "morph",
+                "How far the clasp is closed, from 0 to 1. At 0 each filter is at its own cutoff. At 1 both are at the midpoint. Each cutoff moves evenly in pitch, so at 0.5 it is halfway there in octaves.",
+            ),
+            (
+                "Q",
+                "The resonance of both filters. At 0.71 neither has a peak. Higher values ring at each cutoff, and where the two meet.",
+            ),
+            (
+                "downsampler start",
+                "The downsampler's rate while the clasp is open, as a multiple of the pitch. At 64, it takes 64 samples for every cycle of the note.",
+            ),
+            (
+                "downsampler end",
+                "The downsampler's rate when the clasp is closed, as a multiple of the pitch. The rate moves from the start to this as morph goes from 0 to 1, evenly in pitch.",
+            ),
+            (
+                "downsampler offset",
+                "Moves every sample the downsampler takes later, from 0 to 1 of the time between two samples. It changes which points of each cycle are taken, so it changes the tone of what folds and leaves its pitch alone. Modulate it slowly for movement that stays in tune.",
+            ),
+            (
+                "downsampler frequency",
+                "The pitch the downsampler's multiples are counted from, in Hz, when its key tracking is off. Connect whatever sets the pitch of the sound. At 1 Hz, the start and end are plain rates in Hz.",
+            ),
+        ],
+        outputs: &[("audio", FILTERED_OUT)],
+        settings: &[
+            (
+                "wiring",
+                "How the two filters are joined. Side by side: both hear the sound and are added. In a row: the high pass filters what the low pass lets through.",
+            ),
+            (
+                "slope",
+                "How steep both filters are: 6, 12, or 24 dB per octave. It also decides what the clasp closes to side by side: the plain sound at 6 dB, a notch at 12 dB, and the plain sound again at 24 dB with a Q of 0.71. The 6 dB filters have no Q.",
+            ),
+            (
+                "key tracking",
+                "How far the low pass, the high pass and the midpoint follow the note, from 0 to 1. What you set applies at the A at 440 Hz. At 1 all three double with every octave up.",
+            ),
+            ("downsampler", "Turns on the sample and hold after the filters."),
+            (
+                "downsampler key tracking",
+                "On: the downsampler's multiples are counted from the note's pitch. Off: they are counted from the downsampler frequency.",
+            ),
+            (
+                "whole multiples",
+                "Rounds the downsampler's multiple to a whole number, so that what folds always lands on harmonics. A morph then steps from one multiple to the next where it would glide.",
+            ),
+        ],
+    },
+    About {
         name: "filter wheel",
         text: "It sweeps several filters of one kind, evenly spaced and moving together. Each filter fades in as it starts and fades out as it ends, so the sweep rises or falls forever without a jump, like a Shepard tone. The barber-pole phaser and flanger are two examples of this kind of wheel. A filter that reaches the end of its span wraps to the start only while it is silent, so you never hear the wrap.\n\nAnything that sweeps can be used: low passes, band passes, high passes, notches, peaks, combs and vowels. Its rate is how many filters enter the wheel each second, so it sets the rhythm regardless of the count and span, and it supports tempo sync. A wheel of vowels needs a span of five octaves or more to pass through many of them.\n\nIt needs at least two filters. More filters make the wheel smoother and make the pulse of the fading less audible.",
         inputs: &[

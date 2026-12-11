@@ -22,6 +22,7 @@ pub mod autotune;
 pub mod band_reject;
 pub mod binaural;
 pub mod chamberlin;
+pub mod clasp;
 pub mod clouds;
 pub mod code;
 pub mod comb_reverb;
