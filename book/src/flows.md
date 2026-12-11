@@ -1,8 +1,10 @@
 # 8. Flows
 
-A flow is a patch inside a patch, played as one module. Its modules are inside it. From outside, you only see its controls. The flow's maker names each control, sets its range, writes its description, and sorts the controls into categories.
+A flow is a group of modules played as one module. The modules are inside it, and from outside only its controls are seen: the flow's maker chooses each one, names it, sets its range, writes its description, and sorts the controls into categories. A flow is saved as a .calmflow file, so it can be carried from patch to patch.
 
-A flow can be a complete synthesizer behind its own panel. It can also be a single knob that does the work of ten. Flows are saved as .calmflow files, so you can carry them from patch to patch.
+Flows are an advanced part of CalmSynth. They are for joining modules together and giving them an interface that suits what they are used for: a complete synthesizer behind its own panel, as the factory flows are (section 8.8), or a single knob that does the work of ten. Playing a flow that someone else made takes only sections 8.1 and 8.2.
+
+Making a flow is not a small undertaking, since every control has to be chosen, named, given a range and described. To use part of one patch in another, From a patch (section 2.3.1) is usually the better tool: it brings in the modules you choose, connected as they were, and remembers them for next time. A flow earns its work when the same modules will be played in many patches, or by other people, through fewer controls than the modules themselves have.
 
 A flow costs exactly as much processing as its modules do, and it sounds exactly the same as they would without it. It organises the modules; it does not process the sound itself.
 
