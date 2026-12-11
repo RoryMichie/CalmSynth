@@ -1328,6 +1328,20 @@ impl Engine {
         self.running.as_mut().is_some_and(|running| running.set_rest(input, value))
     }
 
+    /// Gives a module a sample in place of the one it is playing, from the next sample made,
+    /// with no new plan: no note is cut, and each voice reads on from where it was. Every
+    /// reference the module held to the sample before is handed to `was`, for the caller to
+    /// drop where it may free. Says whether the patch has the module; a plan built after has
+    /// the sample from the document, which is the same.
+    pub fn set_sample(
+        &mut self,
+        module: crate::document::ModuleId,
+        sample: &std::sync::Arc<calmsynth_dsp::sample::Prepared>,
+        was: &mut dyn FnMut(std::sync::Arc<calmsynth_dsp::sample::Prepared>),
+    ) -> bool {
+        self.running.as_mut().is_some_and(|running| running.set_sample(module, sample, was))
+    }
+
     /// How many samples late the output is.
     pub fn latency(&self) -> usize {
         self.running.as_ref().map_or(0, |running| running.plan().latency())

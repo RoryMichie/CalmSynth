@@ -306,6 +306,14 @@ impl Module for Run {
         self.inner.held(port)
     }
 
+    fn take_sample(
+        &mut self,
+        sample: &std::sync::Arc<calmsynth_dsp::sample::Prepared>,
+        was: &mut dyn FnMut(std::sync::Arc<calmsynth_dsp::sample::Prepared>),
+    ) {
+        self.inner.take_sample(sample, was);
+    }
+
     fn forget(&mut self) {
         self.inner.forget();
     }

@@ -519,3 +519,56 @@ fn a_sample_in_the_users_folder_is_saved_from_a_tilde_and_loaded_from_the_folder
         SettingValue::Sample { absolute: Some(path), .. } if path == within
     ));
 }
+
+#[test]
+fn a_sample_supplied_while_one_plays_is_read_on_from_where_the_note_was() {
+    // A note held on a second of one sine; a quarter of the way through the render the sampler
+    // is given three seconds of another, with no new plan. The note is not cut and does not
+    // start again: from there on it is the bits of a patch that had the other sample all along.
+    use base64::Engine as _;
+    use calmsynth_engine::{Engine, Planner};
+    let other = sine(500.0, 144_000);
+    let (mut patch, module) = patch_of(Sampler::playing(audio(sine(1000.0, 48_000)), reference()));
+    let played = [pressed(0, 69)];
+    let first = heard(&patch, &played, 2400);
+    let whole = heard(&patch_of(Sampler::playing(audio(other.clone()), reference())).0, &played, 12_000);
+
+    let mut planner = Planner::new(CONFIG);
+    let mut engine = Engine::new();
+    engine.install(planner.plan(&patch));
+    let (mut left, mut right) = (vec![0.0; 12_000], vec![0.0; 12_000]);
+    engine.process(&played, &mut left[..2400], &mut right[..2400]);
+
+    let supply = |fresh: bool| calmsynth_protocol::Command::SupplySample {
+        module: module.number(),
+        name: "other.wav".into(),
+        absolute: None,
+        relative: None,
+        fresh,
+        rate: 48_000.0,
+        channels: 1,
+        data: base64::engine::general_purpose::STANDARD
+            .encode(other.iter().flat_map(|s| s.to_le_bytes()).collect::<Vec<u8>>()),
+        root: None,
+        looped: None,
+    };
+    // A sample newly chosen is a setting changed, as it was: its points start again.
+    assert!(calmsynth_editing::supply_while_playing(&mut patch, &supply(true)).is_none());
+    let generation = patch.generation(module);
+    let prepared = calmsynth_editing::supply_while_playing(&mut patch, &supply(false)).unwrap().unwrap();
+    assert_eq!(patch.generation(module), generation, "the module is not built anew");
+    // Every reference to the sample before comes back, to be dropped off the audio thread.
+    let mut was = Vec::new();
+    assert!(engine.set_sample(module, &prepared, &mut |before| was.push(before)));
+    assert!(!was.is_empty());
+    engine.process(&[], &mut left[2400..9600], &mut right[2400..9600]);
+    // A plan built after has the sample from the document, and carries the module as it plays.
+    engine.install(planner.plan(&patch));
+    engine.process(&[], &mut left[9600..], &mut right[9600..]);
+
+    assert_eq!(&left[..2400], &first[..]);
+    let furthest = left[2400..].iter().zip(&whole[2400..]).fold(0.0f32, |most, (a, b)| most.max((a - b).abs()));
+    assert!(furthest < 1e-6, "{furthest}");
+    // A module that plays no sample is told nothing, and one the patch has not is said so.
+    assert!(!engine.set_sample(ModuleId::from_number(9999), &prepared, &mut |_| {}));
+}

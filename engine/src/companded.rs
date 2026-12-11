@@ -347,6 +347,14 @@ impl Module for Run {
         self.inner.chunk_begins();
     }
 
+    fn take_sample(
+        &mut self,
+        sample: &std::sync::Arc<calmsynth_dsp::sample::Prepared>,
+        was: &mut dyn FnMut(std::sync::Arc<calmsynth_dsp::sample::Prepared>),
+    ) {
+        self.inner.take_sample(sample, was);
+    }
+
     fn forget(&mut self) {
         self.in_levels.fill(0.0);
         self.out_levels.fill(0.0);

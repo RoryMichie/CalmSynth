@@ -23,9 +23,7 @@ use std::io::{Read, Write as _};
 use std::sync::atomic::{AtomicBool, AtomicI32, AtomicPtr, AtomicU32, AtomicU64, Ordering};
 use std::sync::{Arc, Mutex};
 
-use calmsynth_engine::{
-    Engine, EngineConfig, Event, Handover, MACROS, Parallel, Planner, Played, Reading, Serial, Shard,
-};
+use calmsynth_engine::{Engine, EngineConfig, Event, MACROS, Parallel, Planner, Played, Reading, Serial, Shard};
 use calmsynth_patchfile::SavedPatch;
 use clack_extensions::audio_ports::{
     AudioPortFlags, AudioPortInfo, AudioPortInfoWriter, AudioPortType, PluginAudioPorts, PluginAudioPortsImpl,
@@ -75,6 +73,11 @@ const FROM_HOST_WAITING: usize = 1024;
 
 /// How many plans may wait to come back from the audio thread.
 const PLANS_IN_FLIGHT: usize = 64;
+
+/// How many references to samples the audio thread may have handed back and the editing side
+/// not yet dropped: a sample taken while playing hands back one for each voice that held the
+/// one before.
+const SAMPLES_IN_FLIGHT: usize = 4096;
 
 /// How many plans and rests set may wait to reach the audio thread: a held nudge sends a rest
 /// many times a second.
@@ -584,7 +587,7 @@ pub struct Processor<'a> {
     tempo_sent: f32,
     /// New plans and rests set from the editing side, and old plans back to it.
     plans: rtrb::Consumer<ToAudio>,
-    finished: rtrb::Producer<Box<Handover>>,
+    finished: rtrb::Producer<editing::Finished>,
     /// What the patch's probes said, on its way to the link.
     readings: rtrb::Producer<Reading>,
     /// Modules the engine found unsound, for the link to build anew.
@@ -709,7 +712,7 @@ impl<'a> PluginAudioProcessor<'a, Instance, MainThread<'a>> for Processor<'a> {
             thread_pool: instance.thread_pool.is_some(),
         };
         let (to_audio, plans) = rtrb::RingBuffer::new(TO_AUDIO_WAITING);
-        let (finished, returned) = rtrb::RingBuffer::new(PLANS_IN_FLIGHT);
+        let (finished, returned) = rtrb::RingBuffer::new(PLANS_IN_FLIGHT + SAMPLES_IN_FLIGHT);
         let (readings, to_send) = rtrb::RingBuffer::new(READINGS_WAITING);
         let (unsound, found_unsound) = rtrb::RingBuffer::new(UNSOUND_WAITING);
         let (sends_to_play, to_play) = rtrb::RingBuffer::new(playing::MOST_WAITING);
@@ -795,12 +798,25 @@ impl<'a> PluginAudioProcessor<'a, Instance, MainThread<'a>> for Processor<'a> {
             match item {
                 ToAudio::Plan(plan) => {
                     if let Some(before) = self.engine.install(plan) {
-                        if let Err(rtrb::PushError::Full(before)) = self.finished.push(before) {
+                        if let Err(rtrb::PushError::Full(before)) = self.finished.push(editing::Finished::Plan(before))
+                        {
                             // Only if the editing side has stopped emptying the queue; kept
                             // rather than freed here.
                             std::mem::forget(before);
                         }
                     }
+                }
+                ToAudio::Sample { module, sample } => {
+                    // Every reference to the sample before goes back, and this one after
+                    // them: none is dropped here, where the last would free it.
+                    let finished = &mut self.finished;
+                    let mut back = |before| {
+                        if let Err(rtrb::PushError::Full(before)) = finished.push(editing::Finished::Sample(before)) {
+                            std::mem::forget(before);
+                        }
+                    };
+                    self.engine.set_sample(module, &sample, &mut back);
+                    back(sample);
                 }
                 ToAudio::Rest { input, value, slot } => {
                     self.engine.set_rest(input, value);

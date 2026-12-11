@@ -585,6 +585,72 @@ fn insert_from(document: &mut Document, command: protocol::Command) -> Result<Gr
     graft(document, &from, &chosen, how)
 }
 
+/// The audio a `SupplySample` request carries: 32-bit floats, least byte first, as base64, each
+/// channel whole and in turn.
+fn supplied(
+    data: &str,
+    rate: f64,
+    channels: u32,
+    root: Option<u8>,
+    looped: Option<(u64, u64)>,
+) -> Result<SampleAudio, String> {
+    use base64::Engine as _;
+    let bytes = base64::engine::general_purpose::STANDARD
+        .decode(data)
+        .map_err(|_| "the sample's audio is not base64".to_string())?;
+    let floats: Vec<f32> = bytes.chunks_exact(4).map(|b| f32::from_le_bytes([b[0], b[1], b[2], b[3]])).collect();
+    let count = channels as usize;
+    if count == 0 || floats.is_empty() || floats.len() % count != 0 || !(rate > 0.0) {
+        return Err("the sample's audio is not whole".into());
+    }
+    let frames = floats.len() / count;
+    Ok(SampleAudio::new(
+        floats.chunks_exact(frames).map(<[f32]>::to_vec).collect(),
+        rate,
+        root,
+        looped.map(|(start, end)| (start as usize, end as usize)),
+    ))
+}
+
+/// Takes a sample supplied for a module that is playing one already, and is not newly chosen,
+/// with no new plan (Rory, 11 December 2026: "otherwise it's going to make all the notes stop
+/// whenever there is an edit"): the document has the module with the new audio, its generation
+/// what it was, so nothing builds it anew, and what comes back is the sample prepared, for the
+/// engine that is playing the patch to be given (`Engine::set_sample`). None for any other
+/// request, and for a sample that is to be taken as a setting changed is, by [`edit`]: one
+/// newly chosen, or the first a module has.
+pub fn supply_while_playing(
+    document: &mut Document,
+    command: &calmsynth_protocol::Command,
+) -> Option<Result<Arc<calmsynth_dsp::sample::Prepared>, String>> {
+    let calmsynth_protocol::Command::SupplySample {
+        module: id,
+        name,
+        absolute,
+        relative,
+        fresh: false,
+        rate,
+        channels,
+        data,
+        root,
+        looped,
+    } = command
+    else {
+        return None;
+    };
+    let id = ModuleId::from_number(*id);
+    let spec = document.spec(id)?;
+    let reference =
+        SampleReference { name: name.clone(), absolute: absolute.clone(), relative: relative.clone(), hash: None };
+    let audio = match supplied(data, *rate, *channels, *root, *looped) {
+        Ok(audio) => audio,
+        Err(why) => return Some(Err(why)),
+    };
+    let change = SampleChange { audio: Some(Arc::new(audio)), reference, fresh: false };
+    let (spec, prepared) = spec.with_sample_playing(&change)?;
+    Some(document.replace_playing(id, spec).map(|()| prepared).map_err(|error| error.to_string()))
+}
+
 /// Makes the change a command asks for, or says in words why not; an insert says which module
 /// it made. Where the command plays the patch, it is played as a patch in a file is: at 48 kHz,
 /// with every macro at 0.
@@ -874,23 +940,7 @@ fn edit_waiting(
             )
         }
         Command::SupplySample { module: id, name, absolute, relative, fresh, rate, channels, data, root, looped } => {
-            use base64::Engine as _;
-            let bytes = base64::engine::general_purpose::STANDARD
-                .decode(&data)
-                .map_err(|_| "the sample's audio is not base64".to_string())?;
-            let floats: Vec<f32> =
-                bytes.chunks_exact(4).map(|b| f32::from_le_bytes([b[0], b[1], b[2], b[3]])).collect();
-            let count = channels as usize;
-            if count == 0 || floats.is_empty() || floats.len() % count != 0 || !(rate > 0.0) {
-                return Err("the sample's audio is not whole".into());
-            }
-            let frames = floats.len() / count;
-            let audio = SampleAudio::new(
-                floats.chunks_exact(frames).map(<[f32]>::to_vec).collect(),
-                rate,
-                root,
-                looped.map(|(start, end)| (start as usize, end as usize)),
-            );
+            let audio = supplied(&data, rate, channels, root, looped)?;
             let reference = SampleReference { name, absolute, relative, hash: None };
             change_setting(
                 document,
@@ -921,9 +971,7 @@ fn edit_waiting(
         Command::Preview { .. }
         | Command::PreviewSample { .. }
         | Command::SetPreviewGain { .. }
-        | Command::StopPreview => {
-            Err("a file is previewed on an instance, not a patch".into())
-        }
+        | Command::StopPreview => Err("a file is previewed on an instance, not a patch".into()),
         Command::Play { .. } | Command::StopNotes => Err("keys are played on an instance, not a patch".into()),
         Command::SetCombines { connection, combines } => done(document.set_combines(
             ConnectionId::from_number(connection),

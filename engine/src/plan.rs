@@ -1107,6 +1107,32 @@ impl Handover {
         true
     }
 
+    /// Gives every body of a module a sample in place of the one it plays
+    /// ([`Module::take_sample`]), and says whether the plan has the module.
+    pub(crate) fn set_sample(
+        &mut self,
+        module: ModuleId,
+        sample: &std::sync::Arc<calmsynth_dsp::sample::Prepared>,
+        was: &mut dyn FnMut(std::sync::Arc<calmsynth_dsp::sample::Prepared>),
+    ) -> bool {
+        let mut found = false;
+        for (place, slot) in self.plan.slots.iter().enumerate() {
+            if slot.module != module {
+                continue;
+            }
+            found = true;
+            if let Some(body) = self.main.modules.get_mut(place).and_then(Option::as_deref_mut) {
+                body.take_sample(sample, was);
+            }
+            for shard in &mut self.shards {
+                if let Some(body) = shard.modules.get_mut(place).and_then(Option::as_deref_mut) {
+                    body.take_sample(sample, was);
+                }
+            }
+        }
+        found
+    }
+
     /// Tells the module's bodies that play for all voices where one of its inputs rests
     /// ([`Module::rest_moved`]).
     fn tell_rest(&mut self, module: ModuleId, port: usize, value: f32) {

@@ -25,7 +25,7 @@ Notes sounding go on sounding through an install, unless the patch now runs a di
 
 State is of two kinds: the modules themselves, which are boxed and so never move, and the delay rings on connections. Each is built once, when what it belongs to is added, from what its spec says it starts as (a phase offset, a seed), and from then on passes from handover to handover.
 
-* **A module** is carried by its number and its half, `(ModuleId, Half)`, where it has as many voices in each shard as before, the patch runs as many voices, its voicing is unchanged (or there is one shard), and its spec has not been replaced (its generation is unchanged). Otherwise it is built anew, and whatever it held while playing is lost. A setting changed is a replaced spec.
+* **A module** is carried by its number and its half, `(ModuleId, Half)`, where it has as many voices in each shard as before, the patch runs as many voices, its voicing is unchanged (or there is one shard), and its spec has not been replaced (its generation is unchanged). Otherwise it is built anew, and whatever it held while playing is lost. A setting changed is a replaced spec. A sampler's audio changed is not, where it is taken while playing (section 10).
 * **A ring** is carried by what it is known by: the document's connection (`RingKey::Connection`), a connection played past the voice sum with the sum's own connection it follows (`RingKey::Past`), or the hidden link of a module of two halves (`RingKey::Link`); where its channels and voices, its delay, whether it is for every voice, the patch's voices, and what it does about voices are all unchanged. Padding is a ring with a longer delay, so when an edit changes a latency the padding is new and the edit is heard for as long as it takes to fill.
 * **Only within a lineage.** The planner keeps the lineage it last planned, and for a document of another lineage carries nothing, modules or rings. A patch loaded from a file is a new document numbered from 0, as the one before was; carried by number, each module of the patch loaded would take up the state of whichever module of the patch before had its number, of whatever kind, and read inputs laid out for another kind.
 
@@ -79,3 +79,17 @@ Such a module is hard to make by playing; it has been made only by abusing bugs.
 ## 9. Open
 
 * Buffers are not shared between ports whose lives do not overlap; sharing would save 128 bytes a buffer.
+
+## 10. A sample taken while playing
+
+A sampler's audio can be put in place of what it is playing with no new plan (Rory, 11 December 2026, for audio edited as it is heard: "otherwise it's going to make all the notes stop whenever there is an edit"). It goes the way a rest set while playing goes (section 4), and for the same reason.
+
+* **The editing side** (`calmsynth_editing::supply_while_playing`) takes a `SupplySample` that is not newly chosen, for a module that has a sample already. The spec makes itself again with the new audio and prepares it (`ModuleSpec::with_sample_playing`; only the sampler answers), and the document takes that spec with the module's generation as it was (`Document::replace_playing`), so no plan builds the module anew, then or after. A sample newly chosen, whose points start again, and a module's first sample, are settings changed as they always were, and a plan.
+* **The audio side** is sent the prepared sample in the queue plans and rests go by (`ToAudio::Sample`), and gives it to every body of the module (`Engine::set_sample`, `Module::take_sample`, which a module that wraps another passes on). Each voice of a sampler takes it between blocks: it reads on from the time it was at, which in a sample of another rate is another frame, held within the new sample as its points are held as it plays, so the new sample may be longer or shorter. Its speed and random start are worked out again for the new sample's rate.
+* **Nothing is freed on the audio thread.** Every reference a voice held to the sample before is handed back, and the one that was sent after them, in the queue finished plans go back by (`Finished`), which has room for 4096 of them beside the plans; the editing side drops them. Were the editing side to stop emptying it, a reference is kept rather than freed, as a plan is.
+
+A plan built afterwards has the sample from the document, which is the same one, and carries the module as it plays. The patch then has the audio as it was given: it is not told of as a file found changed.
+
+Not yet: a sampler inside a stack or a zone of copies is known to the plan by other numbers than the document's, and is not reached; the granular oscillator, the convolvers and the resynthesis, which hold a sample the same way, are still built anew for a new one; the controller asks for this nowhere yet, a sample chosen in it being newly chosen.
+
+Tested by `a_sample_supplied_while_one_plays_is_read_on_from_where_the_note_was` (testing/tests/sampler.rs: a held note, given another sample part way, is from there on the bits of a patch that had it all along, through a plan built after too) and `a_sample_for_a_sampler_that_plays_one_goes_to_the_audio_thread_with_no_plan` (plugin/src/editing.rs).

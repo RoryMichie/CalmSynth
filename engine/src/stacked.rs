@@ -305,6 +305,16 @@ impl Module for Row {
         self.instances.iter_mut().for_each(|instance| instance.chunk_begins());
     }
 
+    fn take_sample(
+        &mut self,
+        sample: &std::sync::Arc<calmsynth_dsp::sample::Prepared>,
+        was: &mut dyn FnMut(std::sync::Arc<calmsynth_dsp::sample::Prepared>),
+    ) {
+        for instance in &mut self.instances {
+            instance.take_sample(sample, was);
+        }
+    }
+
     fn forget(&mut self) {
         self.instances.iter_mut().for_each(|instance| instance.forget());
     }

@@ -2049,6 +2049,20 @@ pub trait Module: Send {
     /// The module stood still while nothing heard it, and is heard again (docs/engine/planning.md,
     /// section 9): whatever still rings in it is to be forgotten, as a voice ended forgets, so that
     /// what it held before it stood still is not heard again. Nothing is allocated.
+    /// Takes a sample in place of the one it is playing, as it plays (Rory, 11 December 2026):
+    /// a sampler's audio changed with no new plan, so that no note is cut and each voice reads
+    /// on from where it was, in a sample that may be longer or shorter. The audio thread calls
+    /// it, so it neither allocates nor frees: every reference to the sample it had is handed
+    /// to `was`, to be dropped on the editing side. A module that plays no sample does nothing,
+    /// and one that wraps another passes it on.
+    fn take_sample(
+        &mut self,
+        sample: &std::sync::Arc<calmsynth_dsp::sample::Prepared>,
+        was: &mut dyn FnMut(std::sync::Arc<calmsynth_dsp::sample::Prepared>),
+    ) {
+        let _ = (sample, was);
+    }
+
     fn forget(&mut self) {}
 }
 
@@ -2103,6 +2117,15 @@ pub trait Voice: Send {
     /// As [`Module::forget`]: what a voice ended forgets, unless the voice says otherwise.
     fn forget(&mut self) {
         self.ended();
+    }
+
+    /// As [`Module::take_sample`].
+    fn take_sample(
+        &mut self,
+        sample: &std::sync::Arc<calmsynth_dsp::sample::Prepared>,
+        was: &mut dyn FnMut(std::sync::Arc<calmsynth_dsp::sample::Prepared>),
+    ) {
+        let _ = (sample, was);
     }
 }
 
@@ -2179,6 +2202,16 @@ impl<V: Voice> Module for Each<V> {
         rest.iter()
             .all(|voice| voice.held(port).is_some_and(|other| other.to_bits() == value.to_bits()))
             .then_some(value)
+    }
+
+    fn take_sample(
+        &mut self,
+        sample: &std::sync::Arc<calmsynth_dsp::sample::Prepared>,
+        was: &mut dyn FnMut(std::sync::Arc<calmsynth_dsp::sample::Prepared>),
+    ) {
+        for voice in &mut self.voices {
+            voice.take_sample(sample, was);
+        }
     }
 
     fn forget(&mut self) {
@@ -2337,6 +2370,14 @@ impl Module for Triggered {
 
     fn held(&self, port: usize) -> Option<f32> {
         self.inner.held(port)
+    }
+
+    fn take_sample(
+        &mut self,
+        sample: &std::sync::Arc<calmsynth_dsp::sample::Prepared>,
+        was: &mut dyn FnMut(std::sync::Arc<calmsynth_dsp::sample::Prepared>),
+    ) {
+        self.inner.take_sample(sample, was);
     }
 
     fn forget(&mut self) {
@@ -2528,6 +2569,18 @@ pub trait ModuleSpec: Debug + Send + Sync {
     ) -> Result<(std::sync::Arc<dyn ModuleSpec>, Vec<Option<usize>>), crate::document::EditError> {
         let _ = (change, rests);
         Err(crate::document::EditError::NoPoints)
+    }
+
+    /// The same module with its sample's audio replaced while it plays: the spec the document
+    /// then holds, and the sample prepared, for [`Module::take_sample`]. None, as most specs
+    /// have it, and for a change that is to build the module anew: a sample newly chosen, whose
+    /// points start again, or a first sample.
+    fn with_sample_playing(
+        &self,
+        change: &crate::samples::SampleChange,
+    ) -> Option<(std::sync::Arc<dyn ModuleSpec>, std::sync::Arc<calmsynth_dsp::sample::Prepared>)> {
+        let _ = change;
+        None
     }
 
     /// The same module with one setting changed, where the change moves its inputs to other

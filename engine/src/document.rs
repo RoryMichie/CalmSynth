@@ -1989,6 +1989,21 @@ impl Document {
     /// setting such as a splitter's bands says, but not so few that a connection is left with no
     /// port; the rests of the ports it loses are forgotten. It is built anew: whatever it held
     /// while playing is lost.
+    /// Puts a spec in place of a module's that is the same module but for what it plays, as a
+    /// sampler with other audio ([`ModuleSpec::with_sample_playing`]): its ports, its rests and
+    /// its generation are as they were, so no plan builds the module anew for it, and what is
+    /// playing takes the change by [`Engine::set_sample`](crate::Engine::set_sample).
+    pub fn replace_playing(&mut self, id: ModuleId, spec: Arc<dyn ModuleSpec>) -> Result<(), EditError> {
+        let placed = self.modules.get_mut(&id).ok_or(EditError::NoSuchModule)?;
+        if placed.spec.own_inputs().len() != spec.own_inputs().len()
+            || placed.spec.outputs().len() != spec.outputs().len()
+        {
+            return Err(EditError::DifferentPorts);
+        }
+        placed.spec = spec;
+        Ok(())
+    }
+
     pub fn replace(&mut self, id: ModuleId, spec: Arc<dyn ModuleSpec>) -> Result<(), EditError> {
         if !self.modules.contains_key(&id) {
             return Err(EditError::NoSuchModule);
