@@ -51,6 +51,9 @@ pub struct Shared {
     /// Values the host set through the audio thread, each a slot and where it is from 0 to 1,
     /// for the link to put into the patch.
     pub from_host: Mutex<Option<rtrb::Consumer<(u32, f32)>>>,
+    /// The number the host gave the event space it says each note's timing in (crate::score),
+    /// or [`crate::score::NO_SCORE`] where it has none: set once, as the instance is made.
+    pub score: AtomicU32,
     /// Whether the instance is the effect, which starts from the effect's patch
     /// (`calmsynth_editing::effect_patch`) where the instrument starts from the player's init patch.
     pub effect: bool,
@@ -530,6 +533,25 @@ fn randomized(shared: &Shared, id: u64, command: &protocol::Command) -> protocol
     }
 }
 
+impl Shared {
+    /// Whether the host has the score, and says each note's timing (crate::score).
+    pub fn has_score(&self) -> bool {
+        self.score.load(Ordering::Relaxed) != crate::score::NO_SCORE
+    }
+
+    /// The kinds a controller may insert here: all of them, but those that give only what a
+    /// host with the score says where this host is not one (Rory, 15 December 2026).
+    pub fn catalogue(&self) -> Vec<protocol::Kind> {
+        let score = self.has_score();
+        calmsynth_editing::hello_catalogue()
+            .0
+            .iter()
+            .filter(|kind| score || !calmsynth_engine::kinds::needs_score(&kind.key))
+            .cloned()
+            .collect()
+    }
+}
+
 /// Talks to one connected controller until it goes or the plugin stops.
 fn converse(shared: &Shared, stream: &mut UnixStream) {
     if stream.set_read_timeout(Some(LOOK)).is_err() {
@@ -541,7 +563,7 @@ fn converse(shared: &Shared, stream: &mut UnixStream) {
         version: env!("CARGO_PKG_VERSION").into(),
         instance: shared.instance.clone(),
         name: shared.editing.lock().expect("never poisoned").as_ref().and_then(|editing| editing.name.clone()),
-        catalogue: calmsynth_editing::hello_catalogue().0.clone(),
+        catalogue: shared.catalogue(),
         tags: calmsynth_editing::hello_catalogue().1.clone(),
     });
     if stream.write_all(&protocol::frame(&hello)).is_err() {
@@ -747,6 +769,7 @@ mod tests {
             velocity_add,
             safety: Default::default(),
             tempo: Arc::clone(&tempo),
+            score: AtomicU32::new(crate::score::NO_SCORE),
             host: None,
             params: Arc::new(Params::default()),
             from_host: Mutex::new(None),
@@ -775,6 +798,14 @@ mod tests {
         assert!(
             matches!(&hello, FromPlugin::Hello(hello) if hello.instance == "test" && hello.protocol == protocol::PROTOCOL)
         );
+        // The note timing gives only what a host with the score says: this host has none, so
+        // the list leaves it out, and one that has is given it.
+        let FromPlugin::Hello(greeting) = &hello else { unreachable!() };
+        assert!(greeting.catalogue.iter().any(|kind| kind.key == "MIDI controller"));
+        assert!(!greeting.catalogue.iter().any(|kind| kind.key == "note timing"));
+        shared.score.store(1, Ordering::Relaxed);
+        assert!(shared.catalogue().iter().any(|kind| kind.key == "note timing"));
+        shared.score.store(crate::score::NO_SCORE, Ordering::Relaxed);
         let first = until(&mut stream, &mut frames, |m| matches!(m, FromPlugin::Patch(_)));
         let FromPlugin::Patch(first) = first else { unreachable!() };
         // How many voices, as the patch's note says (docs/ideas.md, section 2.6).

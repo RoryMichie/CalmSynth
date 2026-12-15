@@ -98,7 +98,7 @@ pub use mixing::{
 };
 pub use modulators::{
     Alternator, AlternatorOrder, Constant, Envelope, EnvelopeCurves, EnvelopeMode, Follower, Lorenz, Macro,
-    MidiController, StageShape,
+    MidiController, NoteTimingSignal, StageShape, TimingReads,
 };
 pub use notes::{
     ArpMode, Arpeggiator, PitchDetector, PolySequencer, Root, SequencedNote, Stack, Step, StepKind, StepSequencer,

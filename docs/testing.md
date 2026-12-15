@@ -68,7 +68,7 @@ And over random patches, built of the kinds whose interplay the engine most need
 * logic.rs: gates, the alternator, the flip-flop, sample and hold.
 * minimixer.rs: the minimixer, at rest the module to the bit, moved as the reference plays it, its dry in line with a late module, auto gain measured and static, a rest set before it was played, its ports carried through a setting, and a bypass (docs/engine/minimixer.md, section 6).
 * modulators.rs: envelope modes, modulators giving out sound, comparing, arithmetic, logic, counting, chance, chaos, the function, the map, the constant.
-* midi.rs: the pitch wheel, mod wheel, pressures, random, and order on the note, and the MIDI controller module.
+* midi.rs: the pitch wheel, mod wheel, pressures, random, and order on the note, the MIDI controller module, and the note timing, what a host's score says of a note.
 * mono.rs: mono legato with glide, and retriggering, a retriggered note fading the one before out; the glide's curve, and gliding always.
 * mseg.rs: the MSEG.
 * host_input.rs: the host input, by port and channels, into the voice sum and through the voices, nothing sent, and against the reference (docs/engine/host-input.md).

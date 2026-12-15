@@ -28,6 +28,7 @@ use calmsynth_patchfile::SavedPatch;
 use clack_extensions::audio_ports::{
     AudioPortFlags, AudioPortInfo, AudioPortInfoWriter, AudioPortType, PluginAudioPorts, PluginAudioPortsImpl,
 };
+use clack_extensions::event_registry::HostEventRegistry;
 use clack_extensions::latency::{HostLatency, PluginLatency, PluginLatencyImpl};
 use clack_extensions::note_ports::{
     NoteDialect, NoteDialects, NotePortInfo, NotePortInfoWriter, PluginNotePorts, PluginNotePortsImpl,
@@ -56,6 +57,7 @@ mod patch;
 mod playing;
 mod preview;
 mod safety;
+mod score;
 
 use editing::{Editing, ToAudio};
 use link::{Running, Setup, Shared};
@@ -401,6 +403,7 @@ impl CalmSynth {
                 velocity_add: Arc::new(AtomicI32::new(0)),
                 safety: Default::default(),
                 tempo: Arc::new(AtomicU32::new((calmsynth_engine::SYNC_TEMPO as f32).to_bits())),
+                score: AtomicU32::new(score::NO_SCORE),
                 host: Some(host_for_link),
                 params: Arc::new(Params::default()),
                 from_host: Mutex::new(None),
@@ -432,6 +435,12 @@ impl CalmSynth {
         host: HostMainThreadHandle<'a>,
         shared: &'a Instance,
     ) -> Result<MainThread<'a>, PluginError> {
+        // A host that has the score gives its event space a number; any other has none.
+        let space = host
+            .shared()
+            .get_extension::<HostEventRegistry>()
+            .and_then(|registry| registry.query::<score::ScoreEventSpace>(&host));
+        shared.link.score.store(score::kept(space), Ordering::Relaxed);
         Ok(MainThread { host, instance: shared, link: None, latency: 0 })
     }
 }
@@ -867,8 +876,16 @@ impl<'a> PluginAudioProcessor<'a, Instance, MainThread<'a>> for Processor<'a> {
         }
         // What the instance adds to the velocity of every note the host plays, for the block.
         let velocity_add = self.instance.link.velocity_add.load(Ordering::Relaxed);
+        let score = score::space_of(self.instance.link.score.load(Ordering::Relaxed));
         for event in events.input {
             let at = (event.header().time() as usize).min(block.saturating_sub(1));
+            // What the host's score says of the notes that begin from here.
+            if let Some(timing) = score.and_then(|space| event.as_event_for_space::<score::NoteTimingEvent>(space)) {
+                if self.played.len() < MOST_EVENTS {
+                    self.played.push(Event { at, played: Played::Timing { timing: timing.timing() } });
+                }
+                continue;
+            }
             let played = match event.as_core_event() {
                 Some(CoreEventSpace::Transport(transport)) => match tempo_of(transport) {
                     Some(tempo) if tempo.to_bits() != self.tempo_sent.to_bits() => {

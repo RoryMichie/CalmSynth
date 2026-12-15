@@ -363,6 +363,8 @@ pub(crate) mod options {
         &["low pass", "band pass", "high pass", "notch", "peak", "comb", "negative comb", "vowel"];
     pub const INTERLEAVER_SMOOTHING: &[&str] = &["off", "polyBLEP", "fade"];
     pub const ALTERNATOR_ORDERS: &[&str] = &["in turn", "at random"];
+    /// What the note timing gives of what the host's score says of a note.
+    pub const NOTE_TIMINGS: &[&str] = &["length", "position in song", "position in section", "time until next note"];
     pub const RESPONSES: &[&str] =
         &["low pass", "band pass", "high pass", "notch", "peak", "low pass 6 dB", "high pass 6 dB"];
     /// The part a mid side processor has its modules work on.

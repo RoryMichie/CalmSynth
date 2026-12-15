@@ -1905,6 +1905,19 @@ static ABOUT: &[About] = &[
         ],
     },
     About {
+        name: "note timing",
+        text: "What the host's score says about the note a voice plays, as a signal: how long the note is written, where it starts in the song or in its section, or how long it is until the next note. Its reads setting chooses which. Every value is in minims, so a minim is 1, a crotchet 0.5, and a quaver 0.25. That's the same scale as tempo sync, where a second lasts a minim: a time in seconds on a tempo-synced module that is given the length lasts exactly as long as the note is written, at any tempo.\n\nThe value is taken when the note starts and stays the same for as long as it sounds. Only a host that has the score can say any of this, which Music Editor does. In any other host every note counts as a crotchet at the start of the song with the next note a crotchet later, and this module isn't offered in the list of modules. In Music Editor, a key you play by hand counts as a note of the grid's length.",
+        inputs: &[],
+        outputs: &[(
+            "value",
+            "What its reads setting chooses about this voice's note, in minims.",
+        )],
+        settings: &[(
+            "reads",
+            "Which fact about the note it gives. Length is how long the note is written, however it's articulated or played. Position in song is how far into the song the note starts, counted along the way the song is played, repeats included. Position in section is how far into its section the note starts, counted from the start of the section the note is written in, and it's the position in the song for a note that isn't in a section. Time until next note is how long after this note starts the next one starts on the same track, and it's the note's own length for the last note.",
+        )],
+    },
+    About {
         name: "flip-flop",
         text: "It jumps between -1 and 1 each time its trigger opens, so it flips at half the rate of its input. When you feed it a square wave, it outputs a square an octave lower, which is how classic synthesizers made their sub-oscillators. When you feed it a clock or a gate, it halves it, opening every other time.\n\nIts jumps are smoothed by polyBLEP, like the basic waves oscillator's, so it doesn't alias and is clean enough to use as audio. The cost is one sample of latency.",
         inputs: &[("trigger", TRIGGER)],

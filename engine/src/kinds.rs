@@ -25,7 +25,8 @@ use crate::modules::{
     FilterWheel, Flanger, FlipFlop, Flow, FmKit, Follower, Formant, FrameInterpolation, FrequencyShifter, Function,
     Gain, GranularOscillator, Granulator, HallReverb, HostInputSignals, Imager, InstrumentKit, Korg35, Ladder, Logic,
     LogicOperator, LoopedLowPassFilter, Lorenz, Macro, Mallet, Map, Math, MathOperator, MidSideJoin, MidSideSplit,
-    MidiController, MidiNotes, Modulation, Morph, Mseg, Multiband, Nimbus, Noise, NoiseColour, NoteSignals, Oscillator,
+    MidiController, MidiNotes, Modulation, Morph, Mseg, Multiband, Nimbus, Noise, NoiseColour, NoteSignals, NoteTimingSignal,
+    Oscillator,
     Oversampler, Oversampling, Pan, PhaseInverter, Phaser, Pickup, PitchDetector, PitchShifter, PlateReverb,
     PolySequencer, ProbabilityGate, Probe, QuadChorusEffect, Resonator, ResonatorKind, Retrigger, Reverb, Reverb1,
     Reverb2, RingModulator, SampleAndHold, SampleInterleaver, SaturatingLadderFilter, ScreamFilter, ShaperTable,
@@ -1523,6 +1524,13 @@ pub fn kinds() -> &'static [Kind] {
             make: || Arc::new(Alternator { steps: 2, order: AlternatorOrder::InTurn }),
         },
         Kind {
+            key: "note timing",
+            title: "note timing",
+            tags: &["modulators", "CalmSynth"],
+            insertable: true,
+            make: || Arc::new(NoteTimingSignal::default()),
+        },
+        Kind {
             key: "Lorenz",
             title: "Lorenz",
             tags: &["modulators", "CalmSynth"],
@@ -2161,6 +2169,14 @@ impl Entry {
             Self::Shortcut(shortcut) => shortcut.make(),
         }
     }
+}
+
+/// Whether a kind gives only what a host that has the score says (docs/plugin/clap.md, section
+/// 3.2): the note timing. An instance in any other host leaves such a kind out of the list it
+/// gives a controller (Rory, 15 December 2026); a patch that has one plays in any, the module
+/// giving what a note has where nothing is said.
+pub fn needs_score(key: &str) -> bool {
+    key == "note timing"
 }
 
 /// What the player may insert, in the order of their list, alphabetical by what it calls each,

@@ -1193,6 +1193,9 @@ pub struct Note {
     /// source's level does through its release: set where each chunk begins. A chain hears what
     /// comes in while this or its key is (`Context::live`), so a delay in it hears that release.
     pub held: bool,
+    /// What the host's score says of the note (docs/engine/voices.md, section 1.2); as no host
+    /// said, [`NoteTiming::UNTOLD`].
+    pub timing: NoteTiming,
 }
 
 impl Note {
@@ -1213,7 +1216,40 @@ impl Note {
         lane: 0,
         number: 0,
         held: false,
+        timing: NoteTiming::UNTOLD,
     };
+}
+
+/// What a host that has the score says of a note as it begins, which a key alone does not say
+/// (Rory, 15 December 2026; docs/engine/voices.md, section 1.2): each a time in minims, which is
+/// seconds at the tempo sync's 120 beats a minute, so that 1 into a synced input in seconds is a
+/// minim at any tempo.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct NoteTiming {
+    /// How long the note is written.
+    pub length: f32,
+    /// How far into the song it begins.
+    pub song: f32,
+    /// How far into its section of the song it begins.
+    pub section: f32,
+    /// How long after it begins the next note does.
+    pub next: f32,
+}
+
+impl NoteTiming {
+    /// What a note has where no host has said: a crotchet at the start, the next a crotchet on.
+    pub const UNTOLD: Self = Self { length: 0.5, song: 0.0, section: 0.0, next: 0.5 };
+
+    /// The same with anything that is not a number, or is below nothing, put at nothing.
+    pub fn sound(self) -> Self {
+        let sound = |value: f32| if value.is_finite() && value > 0.0 { value } else { 0.0 };
+        Self {
+            length: sound(self.length),
+            song: sound(self.song),
+            section: sound(self.section),
+            next: sound(self.next),
+        }
+    }
 }
 
 /// Something a module has to tell the player, such as a probe's reading. A module keeps what it

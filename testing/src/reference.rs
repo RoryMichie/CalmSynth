@@ -1313,7 +1313,8 @@ pub fn render_one_sample_at_a_time_with_input(
                             | Played::Controller { .. }
                             | Played::Bend { .. }
                             | Played::Aftertouch { .. }
-                            | Played::KeyPressure { .. } => {}
+                            | Played::KeyPressure { .. }
+                            | Played::Timing { .. } => {}
                         }
                     }
                     let event = Event { at: time, played };
@@ -1595,7 +1596,8 @@ pub fn render_one_sample_at_a_time_with_input(
                         | Played::Controller { .. }
                         | Played::Bend { .. }
                         | Played::Aftertouch { .. }
-                        | Played::KeyPressure { .. } => {}
+                        | Played::KeyPressure { .. }
+                        | Played::Timing { .. } => {}
                     }
                     here.global[0].gate = here.sounding.iter().any(|&voice| here.notes[voice].gate);
                 }
@@ -2005,12 +2007,14 @@ fn hold_back(played: &[Event], hold: usize) -> Vec<Event> {
             | Played::Pedal { .. }
             | Played::Tempo { .. }
             | Played::Position { .. } => heard.push(*event),
-            // The wheels and pressures do not change the graph's consequences, and are held by
-            // the engine's own tests (docs/testing.md, section 1).
+            // The wheels, the pressures, and what the host's score says of a note do not change
+            // the graph's consequences, and are held by the engine's own tests (docs/testing.md,
+            // section 1).
             Played::Controller { .. }
             | Played::Bend { .. }
             | Played::Aftertouch { .. }
-            | Played::KeyPressure { .. } => {}
+            | Played::KeyPressure { .. }
+            | Played::Timing { .. } => {}
             Played::PressedNote { .. } | Played::ReleasedNote { .. } => unreachable!("made keys"),
         }
     }
