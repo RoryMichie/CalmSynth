@@ -977,6 +977,13 @@ impl VoiceBoard {
         self.sounding().iter().copied().filter(|&voice| which(voice)).min_by_key(|&voice| self.began[voice])
     }
 
+    /// What the host's score said of the note a key plays: what it had said when the key went
+    /// down, or for a group that plays its cables' notes, whose keys are channels, what it last
+    /// said.
+    fn timing_of(&self, key: u8, host: &Host) -> NoteTiming {
+        if self.cabled { host.timing } else { host.timing_of[usize::from(key & 0x7F)] }
+    }
+
     /// Gives a voice to a key, and says which voice and whether it is a first note: no key held
     /// beforehand, and the voice not one reused, still sounding the key.
     ///
@@ -986,13 +993,6 @@ impl VoiceBoard {
     /// voice given is the lowest that is not sounding; if all are, which is only where more
     /// notes than there are spares have been taken within a fade, the one fading longest, cut
     /// off, and in a mono patch its one voice.
-    /// What the host's score said of the note a key plays: what it had said when the key went
-    /// down, or for a group that plays its cables' notes, whose keys are channels, what it last
-    /// said.
-    fn timing_of(&self, key: u8, host: &Host) -> NoteTiming {
-        if self.cabled { host.timing } else { host.timing_of[usize::from(key & 0x7F)] }
-    }
-
     fn press(&mut self, key: u8, velocity: f32, host: &mut Host) -> (usize, bool) {
         let first = !self.global[0].gate;
         let fading = |board: &Self, voice: usize| board.fades[voice].is_some();
