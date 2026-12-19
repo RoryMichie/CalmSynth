@@ -11,7 +11,7 @@ Its edits are calmsynth-editing's, the same code the plugin runs for the control
 ### 1.1. Where the patch is
 
 * `--patch <file>` (`-p`), or the environment variable CALMSYNTH_PATCH: a patch file, read whole, edited in memory, and written back once everything asked has been done (`FileSession`).
-* `--live` (`-l`): the one instance connected to the controller, which must be open, reached through its client socket (docs/plugin/protocol.md, section 1). `--instance <name>` (`-i`): the instance by the controller's name for it, its patch's name, or its hello's name. Either overrides `--patch`.
+* `--live` (`-l`): the one instance connected to the controller, which must be open, reached through its client socket (docs/plugin/protocol.md, section 1). `--instance <name>` (`-i`): the instance by the controller's name for it, or else its patch's name or its hello's name; of several with one name the controller numbers all but the first, "CalmSynth2". Either overrides `--patch`.
 
 On a live instance each edit is a request, answered with the patch after it. Rendering, sweeping, tapping, and fitting play a copy of the patch, which the instance saves and the command line reads back; a copy is numbered afresh, so each finds what it plays in the copy by name (`Session::copy`) and turns its commands back to the instance's own modules by name (`session::to_instance`).
 

@@ -302,6 +302,17 @@ impl Session for FileSession {
     }
 }
 
+/// Which instance a name is: by the controller's names first, each its own, as it numbers all but
+/// the first of several alike; then by the hellos' names and the patches', which may be shared.
+fn called(instances: &[calmsynth_protocol::Connected], name: &str) -> Option<usize> {
+    let name = name.trim();
+    instances.iter().position(|c| c.name.eq_ignore_ascii_case(name)).or_else(|| {
+        instances.iter().position(|c| {
+            c.instance == name || c.patch.patch.name.as_deref().is_some_and(|n| n.eq_ignore_ascii_case(name))
+        })
+    })
+}
+
 /// An instance running in a host, reached through the controller's socket for clients. Each
 /// edit is a request, answered with the patch after it.
 pub struct LiveSession {
@@ -325,12 +336,7 @@ impl LiveSession {
     fn connect_at(path: &Path, name: Option<&str>) -> Result<Self, String> {
         let (stream, frames, instances) = Self::instances_at(path)?;
         let chosen = match name {
-            Some(name) => instances.into_iter().find(|c| {
-                let name = name.trim();
-                c.name.eq_ignore_ascii_case(name)
-                    || c.instance == name
-                    || c.patch.patch.name.as_deref().is_some_and(|n| n.eq_ignore_ascii_case(name))
-            }),
+            Some(name) => called(&instances, name).and_then(|at| instances.into_iter().nth(at)),
             None if instances.len() == 1 => instances.into_iter().next(),
             None if instances.is_empty() => {
                 return Err("no instance is connected to the controller".into());
@@ -565,6 +571,21 @@ mod tests {
                 }
             }
         })
+    }
+
+    #[test]
+    fn the_controllers_name_is_taken_before_a_patchs_that_others_share() {
+        let instance = |id: &str, name: &str| calmsynth_protocol::Connected {
+            instance: id.into(),
+            name: name.into(),
+            patch: calmsynth_editing::patch_message(&calmsynth_editing::saw_patch(), Some("CalmSynth"), 0, 0),
+            info: None,
+        };
+        let instances = [instance("a", "CalmSynth2"), instance("b", "CalmSynth")];
+        assert_eq!(called(&instances, "calmsynth"), Some(1));
+        assert_eq!(called(&instances, "CalmSynth2"), Some(0));
+        assert_eq!(called(&instances, "b"), Some(1));
+        assert_eq!(called(&instances, "Bass"), None);
     }
 
     #[test]

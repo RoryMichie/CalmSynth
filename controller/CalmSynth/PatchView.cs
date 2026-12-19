@@ -157,10 +157,16 @@ internal sealed partial class PatchView(
     /// Null, as in the controller itself, names it for the patch.</summary>
     public string? TreeName { get; set; }
 
+    /// <summary>What the controller calls the instance: its name, with a
+    /// number after it where another has the same.</summary>
+    public string? Called { get; set; }
+
+    private string InstanceCalled => TreeName ?? Called ?? _patch?.Name ?? _unnamed;
+
     public PatchTree MakeTree(IWidgetContainer parent, string name)
     {
         _unnamed = name;
-        _tree = new PatchTree(parent, TreeName ?? _patch?.Name ?? name, this, bindings);
+        _tree = new PatchTree(parent, InstanceCalled, this, bindings);
         // On the note, the first module, and not the velocity add above it.
         if (_roots.Count > FirstLanding)
             _tree.SelectNode(_roots[FirstLanding]);
@@ -638,10 +644,10 @@ internal sealed partial class PatchView(
                 FlowGone?.Invoke();
                 return;
             }
-            if (_tree is { } flowTree && $"{flow.Name} in {TreeName ?? patch.Name ?? _unnamed}" is var flowName && flowTree.Name != flowName)
+            if (_tree is { } flowTree && $"{flow.Name} in {InstanceCalled}" is var flowName && flowTree.Name != flowName)
                 flowTree.Name = flowName;
         }
-        else if (_tree is { } tree && (TreeName ?? patch.Name ?? _unnamed) is var name && tree.Name != name)
+        else if (_tree is { } tree && InstanceCalled is var name && tree.Name != name)
             tree.Name = name;
         // A mute or a solo is said as what it did, not as the line it changed.
         string? silencing = null;

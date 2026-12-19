@@ -456,6 +456,47 @@ public sealed class ControllerTests
         ui.Expect("Lead tree view empty");
     }
 
+    /// <summary>Each Tab's tree, by its name.</summary>
+    private static void ExpectTrees(ShellTestUi ui, params string[] names)
+    {
+        foreach (var name in names)
+        {
+            ui.Press("tab");
+            Assert.StartsWith($"{name} tree view", string.Join(" ", ui.Spoken()));
+        }
+    }
+
+    [Fact]
+    public void InstancesOfOneNameAreNumberedAndKeepTheirNumbers()
+    {
+        var (ui, link) = Start();
+        using var _ui = ui;
+        for (var i = 1; i <= 3; i++)
+        {
+            link.Heard.Enqueue(new LinkEvent.Arrived(i, Hello($"{i}", "CalmSynth")));
+            link.Heard.Enqueue(new LinkEvent.Patched(i, Named("CalmSynth")));
+        }
+        ui.Wait(50);
+        ExpectTrees(ui, "CalmSynth", "CalmSynth2", "CalmSynth3");
+        // One gone leaves the others as they were, and the next takes the number free.
+        link.Heard.Enqueue(new LinkEvent.Left(2, null));
+        link.Heard.Enqueue(new LinkEvent.Patched(3, Named("CalmSynth")));
+        link.Heard.Enqueue(new LinkEvent.Arrived(4, Hello("4", "calmsynth")));
+        ui.Wait(50);
+        // Tab goes on from the last, and round.
+        ExpectTrees(ui, "calmsynth2", "CalmSynth", "CalmSynth3");
+        // Named by the player, it is called that, and the number goes.
+        link.Heard.Enqueue(new LinkEvent.Patched(3, Named("Pad 1")));
+        link.Heard.Enqueue(new LinkEvent.Patched(4, Named("Pad 1")));
+        ui.Wait(50);
+        ExpectTrees(ui, "Pad 1 2", "CalmSynth", "Pad 1");
+        // Nothing of it is sent: the number is the controller's alone.
+        Assert.DoesNotContain(link.Sent, sent => sent.Item2 is Request { Command: RenameInstance });
+    }
+
+    private static PatchMessage Named(string name) =>
+        OnePatch() is var message ? message with { Patch = message.Patch with { Name = name } } : message;
+
     private static Info Running(bool justAdded) =>
         new("REAPER 7.42", 48000, 512, 0, false, 1, 16, 0, 0, 1, 0, 0, JustAdded: justAdded);
 

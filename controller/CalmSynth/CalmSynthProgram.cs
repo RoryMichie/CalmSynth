@@ -76,7 +76,23 @@ public static class CalmSynthProgram
         /// <summary>The name its hello gave it, which a client's requests
         /// name it by.</summary>
         public string Instance { get; } = instance;
+        /// <summary>What the host calls it, or a name of the controller's
+        /// where the host does not say.</summary>
         public string Name { get; } = name;
+        /// <summary>What it is named: by its patch, or else as above.</summary>
+        public string Named => Latest?.Patch.Name ?? Name;
+        /// <summary>What the controller calls it, which is that with a
+        /// number after it where another is called so already; and what it
+        /// was named when that was settled.</summary>
+        public string Called { get; private set; } = name;
+        public string? CalledFor { get; private set; }
+
+        public void Call(string called)
+        {
+            (Called, CalledFor) = (called, Named);
+            foreach (var each in Views)
+                each.Called = called;
+        }
         public PatchView View { get; } = view;
         /// <summary>The patch as it last came, and how the instance last
         /// said it was running, for clients.</summary>
@@ -239,6 +255,7 @@ public static class CalmSynthProgram
                         view.CommandLine = TestCommandLine;
                         var connected = new Connected(connection, arrived.Hello.Instance, name, view);
                         _instances.Add(connected);
+                        Call(connected);
                         view.OpenFlow = flow => OpenFlow(connected, flow, arrived.Hello.Catalogue);
                         MakeTrees();
                         // Its tree waits for a dialog to close; the safety and the folders do not.
@@ -252,6 +269,7 @@ public static class CalmSynthProgram
                         break;
                     case LinkEvent.Patched patched when Find(patched.Connection) is { } instance:
                         instance.Latest = patched.Patch;
+                        Call(instance);
                         foreach (var each in instance.Views.ToList())
                             each.Apply(patched.Patch.Patch, patched.Patch.Unsaved, patched.Patch.Revision);
                         AnswerClients(instance);
@@ -286,7 +304,7 @@ public static class CalmSynthProgram
                         foreach (var (id, relayed) in _relayed.Where(r => r.Value.Instance == gone).ToList())
                         {
                             _relayed.Remove(id);
-                            _clients?.Send(relayed.Client, new ClientRefused($"{gone.Name} went before it replied"));
+                            _clients?.Send(relayed.Client, new ClientRefused($"{gone.Called} went before it replied"));
                         }
                         _instances.Remove(gone);
                         foreach (var flow in gone.Flows)
@@ -317,6 +335,33 @@ public static class CalmSynthProgram
                 }
             for (var i = 0; _clients is not null && i < 32 && _clients.TryRead(out var asked); i++)
                 Serve(asked!);
+        }
+
+        /// <summary>Settles what an instance is called: what it is named,
+        /// or, where another is called that, the same with the first number
+        /// free after it, from 2 (Viv, 20 December 2026: REAPER names every
+        /// track "CalmSynth"): "CalmSynth2", and "Pad 1 2" where the name
+        /// ends in a digit itself. It keeps what it is called for as long as
+        /// it is named the same, whatever others come and go. The number is
+        /// the controller's alone: the patch's name is as it was, so nothing
+        /// saved has it. A program that has the controller built in names
+        /// its instances itself.</summary>
+        private void Call(Connected instance)
+        {
+            var named = instance.Named;
+            if (instance.CalledFor == named)
+                return;
+            var called = named;
+            if (!_embedded)
+            {
+                // As the command line finds them, letter case aside.
+                var taken = _instances.Where(other => other != instance).Select(other => other.Called)
+                    .ToHashSet(StringComparer.OrdinalIgnoreCase);
+                var numbered = named.Length > 0 && char.IsAsciiDigit(named[^1]) ? named + " " : named;
+                for (var number = 2; taken.Contains(called); number++)
+                    called = $"{numbered}{number}";
+            }
+            instance.Call(called);
         }
 
         /// <summary>Makes the tree of each instance that has none yet. One
@@ -370,7 +415,7 @@ public static class CalmSynthProgram
                     _clients!.Send(greeted.Client, new InstanceList(_instances
                         .Where(instance => instance.Latest is not null)
                         .Select(instance => new ConnectedInstance(
-                            instance.Instance, instance.Name, instance.Latest!, instance.Info))
+                            instance.Instance, instance.Called, instance.Latest!, instance.Info))
                         .ToList()));
                     break;
                 case ClientEvent.Asked asked:
@@ -439,7 +484,7 @@ public static class CalmSynthProgram
             // Kept in the safety dialog's history whether said or not.
             foreach (var (instance, reading) in readings.Where(r => r.Reading.Reads == Readings.Over))
             {
-                var said = Readings.SayOver(instance.View.Patch?.Name ?? instance.Name, reading, !Settings.LimiterOff);
+                var said = Readings.SayOver(instance.Called, reading, !Settings.LimiterOff);
                 _caught.Add(DateTime.Now, said);
                 if (!Settings.SilenceLimiterWarnings)
                     _app.Announce(said);
@@ -447,7 +492,7 @@ public static class CalmSynthProgram
             var probes = _instances
                 .SelectMany(instance => (instance.View.Patch?.Modules ?? [])
                     .Where(module => Readings.Reads(module) is not null)
-                    .Select(module => new Readings.Placed(instance.View.Patch?.Name ?? instance.Name, module)))
+                    .Select(module => new Readings.Placed(instance.Called, module)))
                 .ToList();
             foreach (var byProbe in readings.GroupBy(r => (r.Instance, r.Reading.Module)))
             {
@@ -487,6 +532,7 @@ public static class CalmSynthProgram
                 InFlow = flow,
                 RequestBase = instance.NextFlowBase,
                 TreeName = instance.View.TreeName,
+                Called = instance.Called,
             };
             instance.NextFlowBase += FlowRequests;
             view.InstanceName = instance.Instance;
