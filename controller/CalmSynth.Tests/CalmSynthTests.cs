@@ -455,6 +455,57 @@ public sealed class ControllerTests
         ui.Press("tab");
         ui.Expect("Lead tree view empty");
     }
+
+    private static Info Running(bool justAdded) =>
+        new("REAPER 7.42", 48000, 512, 0, false, 1, 16, 0, 0, 1, 0, 0, JustAdded: justAdded);
+
+    /// <summary>Bass with a dialog open over its tree, and Lead arrived
+    /// behind it.</summary>
+    private static (ShellTestUi, FakeLink) ArrivedBehindADialog()
+    {
+        var (ui, link) = Start();
+        link.Heard.Enqueue(new LinkEvent.Arrived(1, Hello("a", "Bass")));
+        link.Heard.Enqueue(new LinkEvent.Patched(1, OnePatch()));
+        link.Heard.Enqueue(new LinkEvent.Informed(1, Running(false)));
+        ui.Wait(50);
+        ui.Press("tab");
+        ui.Expect("Bass tree view osc 1 (4)");
+        ui.Press("ctrl+i");
+        link.Heard.Enqueue(new LinkEvent.Arrived(2, Hello("b", "Lead")));
+        link.Heard.Enqueue(new LinkEvent.Patched(2, OnePatch()));
+        ui.Wait(50);
+        return (ui, link);
+    }
+
+    [Fact]
+    public void AnInstanceJustAddedClosesTheDialogsAndIsWhereThePlayerIs()
+    {
+        var (ui, link) = ArrivedBehindADialog();
+        using var _ui = ui;
+        // Another over it, so that more than one is closed.
+        var app = Assert.Single(ui.Host.Apps).App;
+        new Button(app.OpenDialog(), "Over").Focus();
+        ui.Wait(50);
+        link.Heard.Enqueue(new LinkEvent.Informed(2, Running(true)));
+        ui.Wait(50);
+        Assert.False(app.HasOpenDialog);
+        ui.Expect("Lead tree view osc 1 (4)");
+    }
+
+    [Fact]
+    public void AnInstanceOfAProjectOpenedLeavesThePlayerInTheDialogAndItsTreeOutlivesIt()
+    {
+        var (ui, link) = ArrivedBehindADialog();
+        using var _ui = ui;
+        link.Heard.Enqueue(new LinkEvent.Informed(2, Running(false)));
+        ui.Wait(50);
+        Assert.True(Assert.Single(ui.Host.Apps).App.HasOpenDialog);
+        ui.Press("escape");
+        ui.Expect("Bass tree view osc 1 (4)");
+        ui.Wait(50);
+        ui.Press("tab");
+        ui.Expect("Lead tree view osc 1 (4)");
+    }
 }
 
 /// <summary>The patch tree: the staircase, the Shift gesture, Delete,
@@ -3104,6 +3155,31 @@ public sealed partial class PatchTreeTests
         ui.Press("enter");
         Assert.Contains(new SetRest(7, 1, 64 + 2), link.Sent);
         Assert.Contains("Reset y.", string.Join(" ", ui.Spoken()));
+    }
+
+    /// <summary>What an instance says once where the player has just added it.</summary>
+    private static Info JustAdded() => new("REAPER 7.42", 48000, 512, 0, false, 1, 16, 0, 0, 1, 0, 0, JustAdded: true);
+
+    [Fact]
+    public void CodeBeingTypedIsKeptWhereAnInstanceAddedClosesItsEditor()
+    {
+        var (ui, link) = Start(CodeModule());
+        using var _ui = ui;
+        ui.Type("C");
+        ui.Press("right");
+        ui.Press("end");
+        ui.Press("up");
+        ui.Press("enter");
+        ui.Press("ctrl+end");
+        ui.Type(" * 2");
+        link.Heard.Enqueue(new LinkEvent.Arrived(2, new Hello(Framing.Version, "CalmSynth", "0.1.0", "b", "Lead", [])));
+        link.Heard.Enqueue(new LinkEvent.Informed(2, JustAdded()));
+        ui.Wait(50);
+        ui.Expect("Lead tree view empty");
+        Assert.DoesNotContain(link.Sent, sent => sent is SetSetting);
+        ui.Press("shift+tab");
+        ui.Press("enter");
+        Assert.Contains("y = x * 2", string.Join(" ", ui.Spoken()));
     }
 
     [Fact]

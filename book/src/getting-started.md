@@ -8,6 +8,8 @@ This chapter covers the basics of the user interface. Chapter 3 shows you how to
 
 Each instance of the plugin connects to the controller by itself. If you open an instance before the controller, it keeps trying until the controller is running. It does the same if it loses its connection.
 
+When you add a new instance to a track while the controller is running, the controller closes any open dialog and moves to the new instance. Opening a project or duplicating a track does not move you, and neither does adding an instance while a fit is open.
+
 CalmSynth still plays when no controller is connected. Automation and playback work as normal, so you can open and play a project on a machine that does not have Lightspeed. You only need the controller to edit a patch.
 
 ## 2.1. Instances and the tree

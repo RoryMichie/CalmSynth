@@ -154,6 +154,10 @@ pub struct Info {
     /// the plugin has none.
     #[serde(default)]
     pub inputs: Vec<f32>,
+    /// Said once, soon after the instance first runs: it has just been added, and the host has
+    /// loaded no state into it, as a host does for a project opened or a track duplicated.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub just_added: bool,
 }
 
 /// A macro's value: its number, from 1, and where it is, from 0 to 1.

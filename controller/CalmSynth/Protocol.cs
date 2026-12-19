@@ -119,7 +119,10 @@ public sealed record Info(
     // The loudest sample the host sent on each input port since the last, the main input and
     // then the three sidechains, then the track's channels 1 and 2; empty where the plugin has
     // none.
-    IReadOnlyList<float>? Inputs = null) : FromPlugin;
+    IReadOnlyList<float>? Inputs = null,
+    // Said once, soon after the instance first runs: the player has just added it, and the host
+    // has loaded no state into it.
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)] bool JustAdded = false) : FromPlugin;
 
 /// <summary>A macro not at 0: its number, from 1, and its value, from 0
 /// to 1.</summary>

@@ -415,6 +415,7 @@ impl CalmSynth {
                 track_changed: AtomicBool::new(true),
                 track_name: Mutex::new(None),
                 talking: Mutex::new(None),
+                host_loaded: AtomicBool::new(false),
             }),
             macro_of: (0..MACROS).map(|index| (macro_id(index), index)).collect(),
             job: AtomicPtr::new(std::ptr::null_mut()),
@@ -1336,6 +1337,8 @@ impl PluginStateImpl for MainThread<'_> {
     }
 
     fn load(&mut self, input: &mut InputStream) -> Result<(), PluginError> {
+        // Before anything slow: the link may be about to call the instance just added.
+        self.instance.link.host_loaded.store(true, Ordering::Relaxed);
         let mut bytes = Vec::new();
         input.read_to_end(&mut bytes)?;
         let (patch, macros, slots) = load_state(&bytes).map_err(|error| {

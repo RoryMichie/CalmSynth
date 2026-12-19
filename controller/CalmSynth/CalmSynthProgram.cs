@@ -216,6 +216,7 @@ public static class CalmSynthProgram
                 closing.View.RemoveTree();
                 closing.Instance.View.Tree?.Focus();
             }
+            MakeTrees();
             var readings = new List<(Connected Instance, Reading Reading)>();
             for (var i = 0; i < 32 && _link.TryRead(out var heard); i++)
             {
@@ -239,8 +240,10 @@ public static class CalmSynthProgram
                         var connected = new Connected(connection, arrived.Hello.Instance, name, view);
                         _instances.Add(connected);
                         view.OpenFlow = flow => OpenFlow(connected, flow, arrived.Hello.Catalogue);
-                        if (!_embedded)
-                            view.MakeTree(_app, name);
+                        MakeTrees();
+                        // Its tree waits for a dialog to close; the safety and the folders do not.
+                        if (!_embedded && view.Tree is null)
+                            view.Greet();
                         if (_status is not null)
                         {
                             _status.Hidden = true;
@@ -276,6 +279,8 @@ public static class CalmSynthProgram
                     case LinkEvent.Informed informed when Find(informed.Connection) is { } instance:
                         instance.Info = informed.Info;
                         instance.View.Inform(informed.Info);
+                        if (informed.Info.JustAdded)
+                            GoTo(instance);
                         break;
                     case LinkEvent.Left left when Find(left.Connection) is { } gone:
                         foreach (var (id, relayed) in _relayed.Where(r => r.Value.Instance == gone).ToList())
@@ -312,6 +317,42 @@ public static class CalmSynthProgram
                 }
             for (var i = 0; _clients is not null && i < 32 && _clients.TryRead(out var asked); i++)
                 Serve(asked!);
+        }
+
+        /// <summary>Makes the tree of each instance that has none yet. One
+        /// that arrives while a dialog is open waits for it to close: made
+        /// then, its tree would be in the dialog's layer, and go with it.</summary>
+        private void MakeTrees()
+        {
+            if (_embedded || _app.HasOpenDialog)
+                return;
+            foreach (var instance in _instances)
+                if (instance.View.Tree is null)
+                    instance.View.MakeTree(_app, instance.Name);
+        }
+
+        /// <summary>Puts the player on an instance they have just added to
+        /// their project, ready to be edited, whatever dialogs were open
+        /// closed as Escape closes them (Viv, 20 December 2026, a friend's
+        /// idea). Code being typed is kept for when its setting is next
+        /// opened. A fit still running is hours of work, which closing would
+        /// throw away: the player is left with it, and the instance's tree
+        /// is there when it closes. A program that has the controller built
+        /// in makes its own instances, and says itself where the player is.</summary>
+        private void GoTo(Connected instance)
+        {
+            var views = _instances.SelectMany(each => each.Views).ToList();
+            if (_embedded || views.Any(view => view.FitOpen))
+                return;
+            foreach (var view in views)
+                view.KeepCode();
+            // Escape closes one at a time. Bounded, as a widget may keep Escape for itself.
+            for (var i = 0; i < 32 && _app.HasOpenDialog; i++)
+                _app.HandleInput(InputEvent.Simple(InputKind.Dismiss));
+            if (_app.HasOpenDialog)
+                return;
+            MakeTrees();
+            instance.View.Tree?.Focus();
         }
 
         /// <summary>A client's hello or request. A client's edits are not

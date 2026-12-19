@@ -8,6 +8,10 @@ The files: CalmSynthProgram.cs (the program, instances, clients, settings), Link
 
 The controller listens while its task is open. Each plugin that connects becomes a tree of its own (a `PatchTree` over a `PatchView`), named by the patch's name where the player has given one, else by the host's name for the instance, else "Instance 1", "Instance 2", in order of arrival. Tab goes from one instance's tree to the next; an instance coming or going adds or removes its tree. With nothing connected there is only a label, "No instances connected"; a plugin refused (another protocol) or a socket that could not listen is shown on that label and not announced, since a plugin tries again every second.
 
+**An instance just added** (Viv, 20 December 2026, a friend's idea) takes the player to it: every dialog is closed, as Escape closes it, and its tree is focused (`GoTo`). The plugin says which those are (`info`'s `just_added`, docs/plugin/clap.md, section 8), so a project opened, a track duplicated, or the controller opened after its instances moves nobody. Code being typed is kept, and its setting opens on it again (`PatchView.KeepCode`); a fit, running or waiting to be kept, is left open, and the player in it. A controller built into another program does none of this.
+
+An instance that arrives while a dialog is open is sent the folders and the safety at once, but its tree is made when the dialog closes (`MakeTrees`): made before, it would be in the dialog's layer and go with it.
+
 The listeners own only their sockets and hand what they hear to the program through a channel drained on a ticker (20 ms, up to 32 events a tick), never pushed; the link holds no widget, as Lightspeed's MUD session does.
 
 ## 2. What a patch arriving does

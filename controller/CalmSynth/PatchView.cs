@@ -166,9 +166,17 @@ internal sealed partial class PatchView(
             _tree.SelectNode(_roots[FirstLanding]);
         AddCommands(_tree.Commands);
         AddFlowCommands(_tree.Commands);
+        Greet();
+        return _tree;
+    }
+
+    /// <summary>Sends the instance what the controller has set for every
+    /// one: the folders and the safety. Making its tree does; called by
+    /// itself for one whose tree must wait for a dialog to close.</summary>
+    public void Greet()
+    {
         SendFolders();
         SendSafety();
-        return _tree;
     }
 
     /// <summary>Opens the safety dialog, which the controller keeps for
@@ -440,6 +448,18 @@ internal sealed partial class PatchView(
     /// it sent: taken, it closes; refused, the refusal is said and the player
     /// is back in the box.</summary>
     private (ulong Request, Dialog Dialog, EditBox Box)? _codeWaiting;
+
+    /// <summary>The code editor last opened, and what it is of.</summary>
+    private (uint Module, string Setting, string Was, Dialog Dialog, EditBox Box)? _codeOpen;
+
+    /// <summary>Keeps code being typed, where the editor is about to be
+    /// closed other than by the player, so that it opens on it again.</summary>
+    public void KeepCode()
+    {
+        if (_codeOpen is var (module, setting, was, dialog, box) && dialog.IsOpen && box.Text != was)
+            // Under no request, so that no reply is taken for its answer.
+            _codeDraft = (0, module, setting, box.Text);
+    }
 
     /// <summary>The formulas last typed in the editor.</summary>
     private readonly TableMemory _tableMemory = new();
@@ -2538,7 +2558,7 @@ internal sealed partial class PatchView(
                 var draft = _codeDraft is var (_, drafted, which, kept) && drafted == module.Id && which == setting.Name
                     ? kept
                     : code.Text;
-                AskCode(setting.Name == "code" ? "Code" : "Spectrum", draft, code.Problem, code.Conversions ?? [], text =>
+                AskCode(module.Id, setting.Name, draft, code.Problem, code.Conversions ?? [], text =>
                 {
                     if (!SendAndGo(new SetSetting(module.Id, setting.Name, new CodeChange(text))))
                         return null;
@@ -4789,10 +4809,11 @@ internal sealed partial class PatchView(
     /// conversion of units compiling made, are the box's description. The
     /// box stays open until the plugin answers: code refused leaves the
     /// player in the box, with why (Rory, 3 November 2026).</summary>
-    private void AskCode(string name, string current, string? problem, IReadOnlyList<string> conversions, Func<string, ulong?> send)
+    private void AskCode(uint module, string setting, string current, string? problem, IReadOnlyList<string> conversions, Func<string, ulong?> send)
     {
         var dialog = app.OpenDialog();
-        var box = new EditBox(dialog, name, current, multiline: true);
+        var box = new EditBox(dialog, setting == "code" ? "Code" : "Spectrum", current, multiline: true);
+        _codeOpen = (module, setting, box.Text, dialog, box);
         var described = new List<string>();
         if (problem is not null)
             described.Add($"Does not compile: {problem}.");

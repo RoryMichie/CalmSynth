@@ -171,6 +171,8 @@ A host with a controller of its own built in, as Music Editor has (Rory, 9 Decem
 
 When the instance goes, the link is woken and not waited for (`link::Shared::stop`; Rory, 11 December 2026, of Music Editor stalling as it closed): its read of the controller's socket is cancelled (`CancelIoEx`; shutting a socket down does not end a read already waiting, on Windows), and its sleep between looks for a controller is a park that is unparked. Until then each instance took what was left of the tenth of a second its link was waiting, one after another on the host's main thread: 332 ms to close eight, and 73 ms to put one in place of another, where it is now 4 ms for either.
 
+An instance the player has just added says so once, in an `info` sent as soon as it is known (`link::just_added`), for the controller to go to it. A host may load a project's state into an instance after activating it, with the link already connected, so it is known only once half a second has passed (`STATE_COMES_WITHIN`) with no state loaded (`Shared::host_loaded`); and an instance that has run for five seconds (`JUST_ADDED_FOR`) before it finds a controller was there before the controller was.
+
 Two kinds of request are made with the lock let go, so that the host's main thread never waits on them:
 
 * a table edit that plays the patch or reads a file (`calmsynth_editing::is_slow`: resample, slice, load): the table is made from a copy of the patch, then only the table is put in, whatever else changed meanwhile;

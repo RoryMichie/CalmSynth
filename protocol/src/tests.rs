@@ -452,6 +452,30 @@ fn info() {
             worst_sounding: 3,
             worst_debt: 0.004,
             inputs: vec![0.5, 0.0, 0.0, 0.0],
+            just_added: false,
+        }),
+    );
+    check(
+        "info-just-added",
+        FromPlugin::Info(Info {
+            host: "REAPER 7.42".into(),
+            sample_rate: 48_000.0,
+            largest_block: 512,
+            latency: 0,
+            thread_pool: true,
+            tasks: 8,
+            voices: 16,
+            sounding: 0,
+            memory: 1_234_567,
+            blocks: 47,
+            load: 0.125,
+            worst_load: 0.5,
+            macros: Vec::new(),
+            worst_after: None,
+            worst_sounding: 0,
+            worst_debt: 0.0,
+            inputs: vec![0.0; 4],
+            just_added: true,
         }),
     );
 }
