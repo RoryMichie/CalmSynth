@@ -3,8 +3,9 @@
 A Lightspeed program: The interface to CalmSynth, a patch tree for every instance that connects. It ships as a signed
 assembly the Lightspeed shell loads at startup, reloads when a new
 version is installed, and refuses if it does not verify. Lightspeed's
-own project guide (`CLAUDE.md` in the Lightspeed checkout, section 4) is the
-contract; this file covers what is specific to this repository.
+architecture guide (`docs\architecture.md` in the Lightspeed checkout,
+section 4) is the contract; this file covers what is specific to this
+repository.
 
 # 1. Layout
 
@@ -62,8 +63,8 @@ Bump `Version` in `Lightspeed.CalmSynth.csproj` for a release; the key
   thread. A scenario file freezes a whole exchange.
 - A program-defined type never leaves the instance that made it. The
   launch argument and search results are strings; the settings
-  document crosses a reload as JSON. Lightspeed's guide, section 4.7,
-  says why.
+  document crosses a reload as JSON. Lightspeed's
+  `docs\architecture.md`, section 4.7, says why.
 - The instance may hold the shell and its services directly. It never
   pushes a delegate of its own into them - no subscribing to shell
   events. Shell-owned state it watches is a version counter or a drain
