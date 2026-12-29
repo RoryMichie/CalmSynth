@@ -1,5 +1,9 @@
-//! Imitating a recording (docs/cli/imitate.md): a patch that sounds like it, built only of
-//! CalmSynth's physical models, with not a sample of the recording in it.
+//! Imitating a recording (docs/cli/imitate.md): a patch that sounds like it, synthesized from
+//! what is measured off it, by one of several engines. None of the recording's samples are in
+//! it, but most engines keep its spectrum through time in a table: the additive one its
+//! partials' levels and phases, the wavetable one its harmonics' levels, and the rest, where it
+//! brings them nearer, its level in bands as a filter table. What follows is the physical
+//! models, the engine where none is asked for.
 //!
 //! What is struck or plucked rings as the sum of its modes, each a frequency, a decay, and a
 //! strength (calmsynth_dsp::modal), and the recording says what they are. Its modes are found in
@@ -30,8 +34,7 @@
 //! The recording may be stereo or mono, at any rate, in any format crate::decode reads; it is
 //! made mono (a side that cancels the other is dropped), its offset taken out, its clipped
 //! tops rebuilt, the silence before it and after it left out, and it is cut at
-//! [`MOST_SECONDS`]. Nothing of it is kept but numbers: frequencies, decays, levels, and the
-//! controls of the models.
+//! [`MOST_SECONDS`].
 
 use std::f64::consts::{SQRT_2, LN_10, PI, TAU};
 
@@ -3275,9 +3278,7 @@ fn imitate_with(sound: &Sound, options: &Options, progress: &mut dyn FnMut(&str)
     if heard_apart(&model, &x, &noise, rate)? > before {
         model.gain_db = gain_db;
     }
-    if options.engine != Engine::Additive {
-        keep_headroom(&mut model, rate, std::env::var_os("CALMSYNTH_IMITATE_DEBUG").is_some())?;
-    }
+    keep_headroom(&mut model, rate, std::env::var_os("CALMSYNTH_IMITATE_DEBUG").is_some())?;
     // How alike: heard apart over the whole sound, as `fit` reports.
     let document = model.document(Heard::All)?;
     let y = played(&document, model.key, model.hold, rate, seconds)?;
@@ -3318,7 +3319,9 @@ fn imitate_with(sound: &Sound, options: &Options, progress: &mut dyn FnMut(&str)
             Kind::Tone => "a mallet into resonators that ring while the key is held, as a tuning fork does",
             },
         },
-        format!("It plays as recorded at {}, velocity {:.0}.", key_name(key), f64::from(VELOCITY) * 127.0)
+        // The patch's key, which a followed pitch, a sound with no pitch, or a tuned one moved in
+        // octaves puts elsewhere than its loudest mode's.
+        format!("It plays as recorded at {}, velocity {:.0}.", key_name(model.key), f64::from(VELOCITY) * 127.0)
     );
     if std::env::var_os("CALMSYNTH_IMITATE_DEBUG").is_some() {
         use std::sync::atomic::Ordering::Relaxed;
@@ -3332,9 +3335,6 @@ fn imitate_with(sound: &Sound, options: &Options, progress: &mut dyn FnMut(&str)
     }
     let (document, text) = model.text()?;
     let _ = LN_10;
-    // The key it plays as recorded at: the patch's, which a followed pitch, a sound with no
-    // pitch, or a tuned one moved in octaves puts elsewhere than its loudest mode's.
-    let _ = key;
     Ok(Imitation { document, text, said: report, key: model.key, heard_db })
 }
 
@@ -4970,8 +4970,26 @@ mod tests {
         let options = Options { modes: 32, budget: 30, name: "puff".into(), kind: None, engine: Engine::Noise, seed: 1, tune: Tune::default() };
         let imitation = imitate(&hiss(44_100), &options, &mut |_| {}).unwrap();
         assert_eq!(imitation.key, 60, "{:?}", imitation.said);
+        assert!(imitation.text.contains("It plays as recorded at C4, velocity"), "the description names the patch's key");
         assert!(imitation.heard_db < 4.0, "{} dB apart: {:?}", imitation.heard_db, imitation.said);
         calmsynth_patchfile::load(&calmsynth_patchfile::from_text(&imitation.text).unwrap()).unwrap();
+    }
+
+    #[test]
+    fn an_additive_imitation_stays_under_full_scale_across_the_keys() {
+        // A puff of air near full scale, whose partials line up into more than it at some keys.
+        let mut sound = hiss(44_100);
+        for s in sound.left.iter_mut().chain(&mut sound.right) {
+            *s *= 1.9;
+        }
+        let options = Options { modes: 32, budget: 30, name: "puff".into(), kind: None, engine: Engine::Additive, seed: 1, tune: Tune::default() };
+        let imitation = imitate(&sound, &options, &mut |_| {}).unwrap();
+        for key in (24..=108).step_by(12) {
+            let pressed = [play::Timed { seconds: 0.0, played: calmsynth_engine::Played::Pressed { key, velocity: 1.0 } }];
+            let heard = play::render_unlimited(&imitation.document, 44_100, &pressed, &[], Tail::Seconds(1.0), &[]).unwrap();
+            let peak = heard.left.iter().chain(&heard.right).fold(0.0f32, |m, s| m.max(s.abs()));
+            assert!(peak <= 1.0, "{} peaks at {peak}", key_name(key));
+        }
     }
 
     #[test]

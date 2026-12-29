@@ -65,6 +65,53 @@ public sealed partial class PatchTreeTests
     }
 
     [Fact]
+    public void AModelWaitsForOpenModelWhereThePatchIsUnsaved()
+    {
+        var folder = ImitateFolderForTest() + "-unsaved";
+        Directory.CreateDirectory(folder);
+        PatchView.TestImitatePath = Path.Combine(folder, "bell.wav");
+        PatchView.TestImitateFolder = folder;
+        var fake = new FakeCommandLine();
+        CalmSynthProgram.TestCommandLine = fake;
+        var (ui, link) = Start();
+        try
+        {
+            using var _ui = ui;
+            Palette(ui, "import sample to model");
+            ui.Press("enter");
+            ui.Expect("Modelling bell.wav.", "Bass tree view osc 1 (6)");
+            // Edited while it runs.
+            link.Heard.Enqueue(new LinkEvent.Patched(1, new PatchMessage(1, ThePatch(), Unsaved: true)));
+            ui.Wait(50);
+            ui.Drain();
+            var patch = Path.Combine(folder, "bell.calmsynth");
+            File.WriteAllText(patch, "{}");
+            fake.Lines.Enqueue("It is close: 3.5 dB apart on average, band by band and moment by moment.");
+            fake.Ended = true;
+            ui.Wait(50);
+            ui.Expect("Modelled bell.wav. It is close: 3.5 dB apart on average, band by band and moment by moment. Your patch has unsaved changes, so it is still open; Open model opens the model.");
+            Assert.DoesNotContain(link.Sent, m => m is LoadPatch);
+            Palette(ui, "open model");
+            ui.Expect("Open the model of bell.wav? Unsaved changes are lost. Yes button alt y");
+            ui.Press("escape");
+            ui.Drain();
+            Assert.DoesNotContain(link.Sent, m => m is LoadPatch);
+            Palette(ui, "open model");
+            ui.Drain();
+            ui.Press("enter");
+            ui.Drain();
+            Assert.Equal(new LoadPatch(patch), link.Sent[^1]);
+        }
+        finally
+        {
+            PatchView.TestImitatePath = null;
+            PatchView.TestImitateFolder = null;
+            CalmSynthProgram.TestCommandLine = null;
+            Directory.Delete(folder, recursive: true);
+        }
+    }
+
+    [Fact]
     public void ImportSampleToModelSaysWhyItFailedAndKeepsThePatch()
     {
         var folder = ImitateFolderForTest() + "-fail";

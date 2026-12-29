@@ -8,9 +8,9 @@ namespace Lightspeed.CalmSynth;
 
 /// <summary>Import sample to model (docs/controller/dialogs.md, section
 /// 14): a recording chosen in the file browser, imitated by the command
-/// line's `imitate` (docs/cli/imitate.md) as a patch of physical models
-/// with nothing of the recording in it, which then replaces the patch. What
-/// the command line found is the report, shown by Show report.</summary>
+/// line's `imitate` (docs/cli/imitate.md), whose patch then replaces this
+/// one, or waits for Open model where this one is unsaved. What the command
+/// line found is the report, shown by Show report.</summary>
 internal sealed partial class PatchView
 {
     /// <summary>For the tests, which have no file browser: the recording
@@ -56,6 +56,10 @@ internal sealed partial class PatchView
     /// version; Remodel again makes the next version of it.</summary>
     private (string Recording, int Engine, int Seed)? _lastImitation;
 
+    /// <summary>The last model made: its recording's name and its patch,
+    /// which Open model opens.</summary>
+    private (string Name, string Patch)? _model;
+
     private void AddImitateCommands(CommandSet commands)
     {
         commands.Add(new Lightspeed.Core.Command
@@ -69,6 +73,12 @@ internal sealed partial class PatchView
             Name = "Remodel again",
             Category = "Patch",
             Execute = RemodelAgain,
+        });
+        commands.Add(new Lightspeed.Core.Command
+        {
+            Name = "Open model",
+            Category = "Patch",
+            Execute = OpenModel,
         });
     }
 
@@ -315,8 +325,8 @@ internal sealed partial class PatchView
     }
 
     /// <summary>Takes up what the imitation has said, on the ticker; when
-    /// it ends well, opens its patch in place of this one and keeps what it
-    /// said as the report.</summary>
+    /// it ends well, opens its patch in place of this one, unless this one
+    /// is unsaved, and keeps what it said as the report.</summary>
     private void TakeImitation()
     {
         if (_imitating is not var (job, name, patch, said))
@@ -340,7 +350,14 @@ internal sealed partial class PatchView
             .Where(line => !IsImitateStep(line))
             .ToList();
         _report = ImitateReport($"Model of {name}", lines);
-        _loading = SendAndGo(new LoadPatch(patch)) ? _requests : null;
+        // The player may have gone on editing while it ran, and nothing
+        // undoes a patch opened over theirs: unsaved, theirs is left, and
+        // the model waits for Open model. No dialog asks here, as it would
+        // open under whatever they were typing.
+        _model = (name, patch);
+        var waits = _unsaved;
+        if (!waits)
+            OpenModelNow(patch);
         var verdict = lines.FirstOrDefault(line => line.Contains(" apart on average", StringComparison.Ordinal));
         var kept = lines.FirstOrDefault(line => line.StartsWith("Kept ", StringComparison.Ordinal));
         var spoken = $"Modelled {name}.";
@@ -348,7 +365,27 @@ internal sealed partial class PatchView
             spoken += " " + kept;
         if (verdict is not null)
             spoken += " " + verdict;
+        if (waits)
+            spoken += " Your patch has unsaved changes, so it is still open; Open model opens the model.";
         App.Announce(spoken);
+    }
+
+    private void OpenModelNow(string patch) =>
+        _loading = SendAndGo(new LoadPatch(patch)) ? _requests : null;
+
+    /// <summary>The last model made, in place of the patch, asked first
+    /// over unsaved changes.</summary>
+    private void OpenModel()
+    {
+        if (_model is not var (name, patch))
+        {
+            App.Announce("Nothing modelled yet; Import sample to model first.");
+            return;
+        }
+        if (_unsaved)
+            App.Confirm($"Open the model of {name}? Unsaved changes are lost.", () => AfterClosing(() => OpenModelNow(patch)));
+        else
+            OpenModelNow(patch);
     }
 
     /// <summary>Whether a line is one of `imitate`'s steps as it goes, not

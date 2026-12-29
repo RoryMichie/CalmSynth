@@ -86,11 +86,11 @@ pub(crate) enum Action {
         #[arg(long)]
         force: bool,
     },
-    /// Makes a patch that sounds like a recording, entirely synthesized: physical models whose
-    /// controls are measured off the recording and fitted to it, with nothing of the recording
-    /// kept in the patch (docs/cli/imitate.md). What rings down by itself, struck or plucked,
-    /// becomes a mallet into resonators of its modes; what sustains, a bow on a string or a
-    /// breath in a tube through a body. Reads WAV, AIFF, FLAC, MP3, Ogg Vorbis, Opus, AAC, ALAC,
+    /// Makes a patch that sounds like a recording of one note, synthesized from what is measured
+    /// off it (docs/cli/imitate.md). The patch holds none of the recording's samples; most
+    /// engines keep its spectrum through time, in a table. By the physical models, what rings
+    /// down by itself, struck or plucked, becomes a mallet into resonators of its modes; what
+    /// sustains, a bow on a string or a breath in a tube through a body. Reads WAV, AIFF, FLAC, MP3, Ogg Vorbis, Opus, AAC, ALAC,
     /// and CAF, at any rate, stereo or mono. Says what it found and how near the patch came.
     Imitate {
         recording: PathBuf,

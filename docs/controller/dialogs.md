@@ -270,7 +270,7 @@ Code: controller/CalmSynth/Safety.cs.
 
 ## 14. Import sample to model
 
-A recording made into a patch of physical models by the command line's `imitate` (docs/cli/imitate.md), in place of the patch: "Import sample to model" in the palette's category "Patch", palette only. It asks the recording from the file browser, from where one was last chosen for it (`ImitateFolder`), or from where a sample was last opened; a file that is not a recording it reads is refused by name, "notes.txt is not a recording CalmSynth reads: WAV, AIFF, FLAC, MP3, Ogg, Opus, M4A, or CAF."
+A recording of one note made into a patch by the command line's `imitate` (docs/cli/imitate.md), in place of the patch: "Import sample to model" in the palette's category "Patch", palette only. It asks the recording from the file browser, from where one was last chosen for it (`ImitateFolder`), or from where a sample was last opened; a file that is not a recording it reads is refused by name, "notes.txt is not a recording CalmSynth reads: WAV, AIFF, FLAC, MP3, Ogg, Opus, M4A, or CAF."
 
 Its file dialog previews the recording under the cursor as a sample's dialog does (A sample's preview, above): off at first, Ctrl+Up and Ctrl+Down louder and quieter, any recording it reads, M4A and AIFF among them, where the controller can decode it.
 
@@ -284,7 +284,9 @@ It runs `imitate <recording> --out <patch> --force --engine <engine> --seed 1 --
 
 When it ends well, its patch replaces the instance's patch, as Open patch's does, and "Modelled Marimba C4.flac. It is very close: 1.5 dB apart on average, band by band and moment by moment." is said; by best, which it kept first, "Modelled Marimba C4.flac. Kept the classic FM kit, the nearest. It is close: ...". What it found, without its steps as it went, is the report, "Model of Marimba C4.flac", which Show report opens (section 11). A refusal is said in its first line, "Not modelled: no modes could be found in it: it is noise, or too quiet", and the patch is left as it was. "calmsynth.exe is not found." where there is none to run.
 
-Code: controller/CalmSynth/PatchView.Imitate.cs.
+Where the patch has unsaved changes as it ends, the patch is left, as nothing undoes one opened over it, and what is said ends "Your patch has unsaved changes, so it is still open; Open model opens the model." No dialog asks then, as it would open under whatever the player was typing. **Open model**, in the same category, opens the last model made, now or later, asking first over unsaved changes, "Open the model of Marimba C4.flac? Unsaved changes are lost."; with nothing modelled, it says so as Remodel again does.
+
+Code: controller/CalmSynth/PatchView.Imitate.cs. ImitateTests.cs also holds a model waiting for Open model where the patch is unsaved.
 
 ## 15. Tests
 

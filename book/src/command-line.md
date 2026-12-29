@@ -58,16 +58,16 @@ Import MIDI clip works on a polyphonic sequencer. It fills the sequencer with th
 
 ### 11.3.4. Import sample to model
 
-Import sample to model asks you for a recording of one note and builds a patch that sounds like it. The patch is made only from the instruments of chapter 7: a mallet striking resonators, a bow on a string, or a breath in a tube. A nearly pure tone, such as a whistle or a sine, becomes resonators that ring for as long as you hold the key. Nothing from the recording is stored in the patch. It reads WAV, AIFF, FLAC, MP3, Ogg, Opus, M4A and CAF files, at any sample rate, in mono or stereo.
+Import sample to model asks you for a recording of one note and builds a patch that sounds like it. The recording itself isn't in the patch: it is measured, and the patch is synthesized from the measurements. It reads WAV, AIFF, FLAC, MP3, Ogg, Opus, M4A and CAF files, at any sample rate, in mono or stereo.
 
-It works in the background, so you can keep playing. When it finishes, the new patch replaces the one you had, and it tells you how close it came. Show report reads out everything it found: the pitch, whether the sound was struck, bowed or blown, how many modes it rings with, and how long they last.
+It works in the background, so you can keep playing and editing. When it finishes, the new patch replaces the one you had, and it tells you how close it came. If your patch has unsaved changes by then, it is left alone, and Open model, in the same category, opens the new one when you are ready. Show report reads out everything it found: the pitch, whether the sound was struck, bowed or blown, how many modes it rings with, and how long they last.
 
-Because the patch is built from physical models, it is still an instrument. It plays at every key and velocity, and its macros change it: damping, ring, hardness and strike noise for a struck sound, and body level for a bowed or blown one.
+The patch is still an instrument. It plays at every key and velocity, and has macros to change it, which depend on what plays it.
 
-After you choose the file, it asks what should play it. Each suits different sounds:
+After you choose the file, it asks what should play it. Additive, wavetable and noise follow the recording's own spectrum from moment to moment, so they come closest. The others fit a model's controls to it, which leaves you more to turn, and then play through a filter that follows the recording's tone; the tone match macro sets how much of that filter you hear. Each suits different sounds:
 
-* Additive rebuilds the sound from its own harmonics, each with its own level, tuning, and envelope. It is the most accurate on most sounds, and the fastest.
-* Physical models suit acoustic sounds: bells, bars, plucked and bowed strings, pianos, blown pipes.
+* Additive rebuilds the sound from its own harmonics, each with its own level, tuning, and envelope. It is the most accurate on most sounds.
+* Physical models are the instruments of chapter 7: a mallet striking resonators, a bow on a string, or a breath in a tube. They suit acoustic sounds: bells, bars, plucked and bowed strings, pianos, blown pipes. A nearly pure tone, such as a whistle or a sine, becomes resonators that ring for as long as you hold the key. The macros are damping, ring, hardness and strike noise for a struck sound, and body level for a bowed or blown one.
 * FM, the classic FM kit, suits synth shots made by FM: electric pianos, bells, FM basses, metallic hits.
 * Analog, basic waves through a filter, suits saw and square stabs, plucks, and acid basses.
 * Wavetable builds a wavetable of the sound's harmonics as they change, for anything with one clear pitch: synth basses, plucks, organs, guitars, pianos. It comes very close on those and costs little CPU. It can't play bells, drums or noise, and says so.
@@ -79,7 +79,7 @@ The FM and analog versions also get a reverb, because most shots you find have o
 
 Remodel again, in the same category, makes another version of the last sample with the same engine. Each press gives a different take, and each is saved as its own patch, so you can go back to one you liked: they are in the Imitations folder under CalmSynth in your local application data.
 
-Struck and plucked sounds come out closest: marimbas, bells, bars, plucked strings and pianos are usually within a few dB. Bowed and blown sounds get their pitch, harmonics, body, vibrato and release, but not the scrape of the bow or the breath noise.
+Struck and plucked sounds come out closest: marimbas, bells, bars, plucked strings and pianos are usually within a few dB. With the physical models, bowed and blown sounds get their pitch, harmonics, body, vibrato and release, but not the scrape of the bow or the breath noise.
 
 ## 11.4. The command line
 

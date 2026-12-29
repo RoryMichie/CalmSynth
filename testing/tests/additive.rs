@@ -2828,6 +2828,40 @@ fn a_spectral_echo_and_dispersion_in_either_order_hear_both_halves_of_each_other
 
 
 #[test]
+fn a_wavetable_s_frame_moved_down_takes_its_phases_with_it() {
+    use calmsynth_engine::modules::{Envelope, EnvelopeCurves, EnvelopeMode, Retrigger};
+    // A sine whose phase is 0.3 cycles on at the last frame, an envelope moving the frame from
+    // last to first in 50 ms: from there it is the first frame, as if it had never moved.
+    let make = |moved: bool| {
+        let frames: Vec<Vec<f32>> = [0.0, 0.3]
+            .map(|phase| (0..FRAME).map(|j| (std::f64::consts::TAU * (j as f64 / FRAME as f64 + phase)).sin() as f32).collect())
+            .to_vec();
+        let (mut patch, source) = wavetable_source(Wavetable::from_frames(&frames));
+        if moved {
+            let envelope = patch.add(Envelope {
+                attack: 0.0,
+                decay: 0.05,
+                sustain: 0.0,
+                release: 0.1,
+                retrigger: Retrigger::EveryNote,
+                mode: EnvelopeMode::Gated,
+                hold: 0.0,
+                retrigger_on_glide: false,
+                curves: EnvelopeCurves::default(),
+            });
+            patch.modulate(envelope.port(Envelope::LEVEL), source.port(WavetablePartials::FRAME), 0.0, 1.0).unwrap();
+        }
+        render(&patch, CONFIG, &[24_000], &[pressed(0, 57)]).left
+    };
+    let (still, moved) = (make(false), make(true));
+    let apart = |span: std::ops::Range<usize>| {
+        still[span.clone()].iter().zip(&moved[span]).map(|(a, b)| (a - b).abs()).fold(0.0f32, f32::max)
+    };
+    assert!(apart(0..1000) > 0.1, "it starts at the last frame");
+    assert!(apart(9600..24_000) < 2e-3, "out by {} once it is at the first", apart(9600..24_000));
+}
+
+#[test]
 fn a_wavetable_held_past_its_end_loops_or_falls_by_its_tail_decay() {
     // A sine fading from 0.5 to nothing over a scan of 0.2 seconds, held a second: unlooped it
     // stays silent on its last frame; looped from its first frame to its last, it comes back.

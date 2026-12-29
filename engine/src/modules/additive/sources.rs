@@ -269,8 +269,9 @@ struct WavetableUnit {
     fresh: bool,
     /// Each partial's frequency off its place, in hertz, from its phase's move over the last frame.
     offsets: Box<[f32]>,
-    /// Where it read the table at the frame before, for telling the loop's jump back.
-    last_position: f32,
+    /// Which pass of the loop it was on at the frame before, 0 before the loop's end, for
+    /// telling the loop's jump back; none yet this note.
+    last_pass: Option<u32>,
     /// What each partial's phase has been turned by at the loop's jumps, so that, with no root
     /// to glide by, its phase goes on from where it was and does not click.
     phase_shifts: Box<[f32]>,
@@ -416,7 +417,7 @@ impl ModuleSpec for WavetablePartials {
             given_phases: vec![0.0; TABLE_HARMONICS].into_boxed_slice(),
             fresh: true,
             offsets: vec![0.0; TABLE_HARMONICS].into_boxed_slice(),
-            last_position: 0.0,
+            last_pass: None,
             phase_shifts: vec![0.0; TABLE_HARMONICS].into_boxed_slice(),
             pitch_track: self.pitch_track,
             one_shot: self.one_shot,
@@ -455,16 +456,18 @@ impl Unit for WavetableUnit {
         // is, so the seam is not heard. Up to the loop's end it plays as it would unlooped.
         let (loop_start, loop_end) = (loop_start.clamp(0.0, 1.0), loop_end.clamp(0.0, 1.0));
         let length = loop_end - loop_start;
-        let (frame, seam) = if length > 1e-4 && frame > loop_end {
+        let (frame, seam, pass) = if length > 1e-4 && frame > loop_end {
             let into = (frame - loop_end).rem_euclid(length);
             let fade = WavetablePartials::SEAM * length;
             let seam = if into < fade { Some((loop_end, into / fade)) } else { None };
-            (loop_start + into, seam)
+            (loop_start + into, seam, 1 + ((frame - loop_end) / length) as u32)
         } else {
-            (frame, None)
+            (frame, None, 0)
         };
-        let jumped = frame < self.last_position - 1e-6;
-        self.last_position = frame;
+        // Only the loop jumps: a frame input moved down, as an envelope or an LFO moves it, goes
+        // through the table backwards, its phases with it, as it does upwards.
+        let jumped = self.last_pass.is_some_and(|last| last != pass);
+        self.last_pass = Some(pass);
         // Past the last frame, unlooped, it falls on by its tail decay, the seconds to go 60 dB.
         let past = if length > 1e-4 || tail <= 0.0 || scan <= 0.0 { 0.0 } else { (frame - 1.0).max(0.0) * scan };
         let level = if past > 0.0 { level * 10f32.powf(-3.0 * past / tail) } else { level };
@@ -495,7 +498,7 @@ impl Unit for WavetableUnit {
                 None => amplitude,
             };
             out.phase[at] = if !gliding {
-                // A jump is never a note's first frame: its last position starts at the first.
+                // A jump is never a note's first frame, which has no pass before it.
                 if jumped {
                     self.phase_shifts[at] = (self.phase_shifts[at] + self.table_phases[at] - phase).rem_euclid(1.0);
                 }
@@ -562,7 +565,7 @@ impl Unit for WavetableUnit {
     fn note_on(&mut self, _: bool) {
         self.held = 0.0;
         self.fresh = true;
-        self.last_position = 0.0;
+        self.last_pass = None;
         self.phase_shifts.fill(0.0);
     }
 }
