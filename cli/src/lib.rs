@@ -8,8 +8,10 @@
 mod analysis;
 mod cmaes;
 mod compare;
+mod decode;
 mod fit;
 mod fitjob;
+mod imitate;
 mod knob;
 use calmsynth_render::loudness;
 mod app;

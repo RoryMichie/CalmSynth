@@ -387,6 +387,11 @@ pub struct SavedTable {
     pub data: String,
 }
 
+/// A table as a patch file keeps it.
+pub fn saved_table(table: &Wavetable) -> SavedTable {
+    SavedTable { data: BASE64.encode(compress(&table.to_saved())) }
+}
+
 /// At zlib's fastest: on the plugin's starting table, 3.2 ms and 71.7 percent of the table,
 /// against 66 ms and 71.1 percent at its best (30 September 2026), and the host saves often.
 fn compress(bytes: &[u8]) -> Vec<u8> {
@@ -677,7 +682,7 @@ pub fn save(document: &Document, name: Option<&str>) -> SavedPatch {
         modules,
         connections,
         governs,
-        tables: tables.iter().map(|table| SavedTable { data: BASE64.encode(compress(&table.to_saved())) }).collect(),
+        tables: tables.iter().map(|table| saved_table(table)).collect(),
         samples: samples
             .iter()
             .map(|(reference, audio, embedded)| SavedSample {

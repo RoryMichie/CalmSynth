@@ -3,7 +3,7 @@
 use std::path::Path;
 
 use calmsynth_engine::Played;
-pub use calmsynth_render::notes::{Rendered, Tail, Timed, Trace, render, render_with_input};
+pub use calmsynth_render::notes::{Rendered, Tail, Timed, Trace, render, render_unlimited, render_with_input};
 
 /// A key by its name, C4 being 60 and A4 440 Hz, with sharps as # and flats as b; or its number.
 pub fn key(name: &str) -> Result<u8, String> {
@@ -240,27 +240,13 @@ mod tests {
     }
 }
 
-/// A WAV file as what the host sends in (`--input`): its sample rate, and its channels in order
+/// A recording (any kind crate::decode reads) as what the host sends in (`--input`): its sample rate, and its channels in order
 /// onto the plugin's, the main input's left and right, then each sidechain's, then the track's
 /// channels 1 and 2 (`calmsynth_engine::HOST_INPUT_CHANNELS`); one channel is heard on both of
 /// the main input's, and any past the tenth are refused.
 pub fn input(path: &Path) -> Result<(u32, Vec<Vec<f32>>), String> {
-    let reader = hound::WavReader::open(path).map_err(|error| format!("could not read {}: {error}", path.display()))?;
-    let spec = reader.spec();
-    let samples: Vec<f32> = match spec.sample_format {
-        hound::SampleFormat::Float => {
-            reader.into_samples::<f32>().collect::<Result<_, _>>().map_err(|error| error.to_string())?
-        }
-        hound::SampleFormat::Int => {
-            let scale = 1.0 / (1u64 << (spec.bits_per_sample - 1)) as f32;
-            reader
-                .into_samples::<i32>()
-                .map(|s| s.map(|s| s as f32 * scale))
-                .collect::<Result<_, _>>()
-                .map_err(|error| error.to_string())?
-        }
-    };
-    let count = usize::from(spec.channels.max(1));
+    let decoded = crate::decode::recording(path)?;
+    let count = decoded.channels.len().max(1);
     if count > calmsynth_engine::HOST_INPUT_CHANNELS {
         return Err(format!(
             "{} has {count} channels, and the plugin takes {}: the main input, three sidechains, and channels 1 and 2, two each",
@@ -268,10 +254,9 @@ pub fn input(path: &Path) -> Result<(u32, Vec<Vec<f32>>), String> {
             calmsynth_engine::HOST_INPUT_CHANNELS
         ));
     }
-    let mut channels: Vec<Vec<f32>> =
-        (0..count).map(|channel| samples.iter().skip(channel).step_by(count).copied().collect()).collect();
+    let mut channels = decoded.channels;
     if count == 1 {
         channels.push(channels[0].clone());
     }
-    Ok((spec.sample_rate, channels))
+    Ok((decoded.rate, channels))
 }

@@ -900,7 +900,7 @@ static ABOUT: &[About] = &[
     },
     About {
         name: "wavetable (additive)",
-        text: "An additive source. It turns one frame of a wavetable into its harmonics, as partials. The frame input chooses the frame.\n\nRendered directly, it sounds like the wavetable played with no aliasing. But because it is partials, you can then filter it, stretch it, morph it, spread it, or give each partial its own envelope. A wavetable oscillator can't do any of that.\n\nWhen you sweep between two frames, each harmonic's level moves in a straight line, and its phase turns the shorter way round. So no harmonic dips in the middle of a frame sweep.\n\nA table's frames hold 1024 harmonics. Use the partials setting to keep fewer, for a darker sound and less CPU.",
+        text: "An additive source. It turns one frame of a wavetable into its harmonics, as partials. The frame input chooses the frame.\n\nRendered directly, it sounds like the wavetable played with no aliasing. But because it is partials, you can then filter it, stretch it, morph it, spread it, or give each partial its own envelope. A wavetable oscillator can't do any of that.\n\nWhen you sweep between two frames, each harmonic's level moves in a straight line, and its phase turns the shorter way round. So no harmonic dips in the middle of a frame sweep.\n\nA table's frames hold 1024 harmonics. Use the partials setting to keep fewer, for a darker sound and less CPU.\n\nThe ratio formula moves each harmonic off the series, so a table can hold a bell's modes. With the scan above 0, it plays through the table by itself while you hold the key, first frame to last in that many seconds, and stays where it is when you let go. Held past the last frame it stays there, unless you give it a loop, which it plays through again and again while the key is held, or a tail decay, which lets it fade on. Turn on one shot and it plays on to the last frame after you let go, so a click or a hit plays out whole however short the note. Imitate builds its additive patches this way: each partial's level and pitch, measured from the recording a few milliseconds apart.\n\nPlayed far from the pitch it was made at, a table moves everything with the note, and the body that shaped it sounds smaller or larger, like a sample played faster or slower. Set the root to that pitch and turn up formants, and each partial takes the level the table has at the frequency it now sits at, so the body stays the same size while the note moves. It keeps apart the broad shape, which stays put, and each harmonic's own place under it, which goes with the note: a clarinet's quiet even harmonics stay quiet at every key. Played lower, more harmonics carry on above the ones the table has, as far up as its shape was measured, so the top end doesn't vanish.\n\nWith the pitch track on, each frame also says the pitch at that moment, so a voice's rises and falls play as they were, moved with the note.",
         inputs: &[
             ("pitch", "The note's pitch, in semitones from the key you play."),
             ("level", "Every partial's level is multiplied by this."),
@@ -908,11 +908,45 @@ static ABOUT: &[About] = &[
                 "frame",
                 "Which frame to play, from 0 for the first to 1 for the last. Between two frames, you hear a blend of them.",
             ),
+            (
+                "scan",
+                "Seconds to play through the table, first frame to last, while the key is held, starting from the frame input. At 0 it does not move by itself.",
+            ),
+            (
+                "formants",
+                "How much of the table's shape stays at its own frequencies as you play away from the root. 1 keeps the body where it was; 0 moves it with the note.",
+            ),
+            (
+                "time tracking",
+                "How much faster it plays through the table as you play above the root, and slower below it. At 1, an octave up takes half the time, as a sample played faster does; at 0, every key takes the same time.",
+            ),
+            (
+                "loop start",
+                "Where the loop begins, from 0 for the first frame to 1 for the last. The loop is on when its end is past its start.",
+            ),
+            (
+                "loop end",
+                "Where the loop ends. Held past it, the scan goes back to the loop start and plays through again, fading from the loop end into the start over the first quarter of each pass so you don't hear the jump. Up to the loop end it plays as it would with no loop. At 0 there is no loop.",
+            ),
+            (
+                "tail decay",
+                "With no loop, the seconds the sound takes to fall 60 dB once the scan has passed the last frame and you are still holding the key. At 0 it holds the last frame as it is.",
+            ),
         ],
         outputs: &[("partials", "The frame's harmonics.")],
         settings: &[
             ("table", "The wavetable. It loads the same way as in the wavetable oscillator."),
             ("partials", "How many harmonics it makes, from 1 to 1024."),
+            ("root", "The pitch the table was made at, in hertz, which formants are kept about. 0 for none."),
+            (
+                "pitch track",
+                "On: each frame's offset is the pitch at that moment, in octaves from the root, so the table carries its own pitch curve. Off: frames have no pitch of their own.",
+            ),
+            (
+                "one shot",
+                "On: once the scan has started it plays to the last frame even after you let go. Off: it stays on the frame it reached when you let go.",
+            ),
+            ("ratio formula", "Where harmonic n sits, as a multiple of the pitch. n keeps the harmonic series."),
         ],
     },
     About {
@@ -6280,6 +6314,10 @@ static ABOUT: &[About] = &[
                 "How strongly the shape's peaks and dips are drawn. At 1 the filter matches the table. At 2 every peak is twice as tall and every dip is twice as deep. At 0 it is flat and does nothing. Below 0, peaks become dips. It changes the shape but does not ring.",
             ),
             ("mix", MIX),
+            (
+                "scan",
+                "Above 0, the position moves on by itself from where you set it, from the first frame to the last in this many seconds from the start of each note, and stays at the last. It keeps moving after you let go. Imitate uses it to play a recording's tone through time.",
+            ),
         ],
         outputs: &[
             ("audio", FILTERED_OUT),

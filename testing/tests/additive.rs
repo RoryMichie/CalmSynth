@@ -684,6 +684,236 @@ fn a_wavetable_s_harmonics_are_its_wave_at_each_frame_and_between() {
     }
 }
 
+fn wavetable_source(table: Wavetable) -> (Document, calmsynth_engine::ModuleId) {
+    let mut patch = chain(Harmonics::default(), Render::default());
+    let source = patch.modules().find(|(_, spec)| spec.name() == "harmonics").unwrap().0;
+    patch.replace(source, Arc::new(WavetablePartials::new(Arc::new(table), "made"))).unwrap();
+    (patch, source)
+}
+
+#[test]
+fn a_wavetable_s_harmonics_sit_at_its_ratio_formula() {
+    use calmsynth_engine::settings::SettingChange;
+    // Harmonics 1 and 2 of one frame, at half and a quarter, moved to 1.5 and 2.7 times the pitch.
+    let (mut patch, source) = wavetable_source(Wavetable::from_harmonics(1, |_, h| match h {
+        1 => 0.5,
+        2 => 0.25,
+        _ => 0.0,
+    }));
+    let ratios: Arc<[f32]> = (1..=1024).map(|n| if n == 1 { 1.5 } else { 2.7 }).collect();
+    let changed = patch.module(source).unwrap().with_setting("ratio formula", &SettingChange::Formula(ratios, "moved".into())).unwrap();
+    patch.replace(source, changed).unwrap();
+    let heard = render(&patch, CONFIG, &[24_000], &[pressed(0, 57)]);
+    let (f, tail) = (hertz_of(57), &heard.left[4800..]);
+    assert!((level(tail, 1.5 * f) - 0.5).abs() < 3e-3, "{}", level(tail, 1.5 * f));
+    assert!((level(tail, 2.7 * f) - 0.25).abs() < 3e-3, "{}", level(tail, 2.7 * f));
+    assert!(level(tail, f) < 1e-3 && level(tail, 2.0 * f) < 1e-3);
+}
+
+#[test]
+fn a_wavetable_s_formants_stay_where_they_were_as_it_is_played_higher() {
+    // A body's peak about the fifth harmonic of the root. Played a third above the root, the peak
+    // stays at its frequency, now the fourth harmonic's, with the formants kept; with none it
+    // moves up with the fifth.
+    let f = hertz_of(57);
+    let make = |formants: f32| {
+        let (mut patch, source) = wavetable_source(Wavetable::from_harmonics(1, |_, h| match h {
+            5 => 0.5,
+            4 | 6 => 0.2,
+            1..=8 => 0.05,
+            _ => 0.0,
+        }));
+        let spec = patch
+            .module(source)
+            .unwrap()
+            .with_setting("root", &calmsynth_engine::settings::SettingChange::Number(0.8 * f))
+            .unwrap();
+        patch.replace(source, spec).unwrap();
+        patch.set_rest(source.port(WavetablePartials::FORMANTS), formants).unwrap();
+        render(&patch, CONFIG, &[24_000], &[pressed(0, 57)])
+    };
+    let kept = make(1.0);
+    let tail = &kept.left[4800..];
+    assert!((level(tail, 4.0 * f) - 0.5).abs() < 5e-3, "kept: the fourth at {}", level(tail, 4.0 * f));
+    assert!(level(tail, 5.0 * f) < 0.2, "kept: the fifth at {}", level(tail, 5.0 * f));
+    let moved = make(0.0);
+    let tail = &moved.left[4800..];
+    assert!((level(tail, 5.0 * f) - 0.5).abs() < 5e-3, "moved: the fifth at {}", level(tail, 5.0 * f));
+    assert!((level(tail, 4.0 * f) - 0.2).abs() < 5e-3, "moved: the fourth at {}", level(tail, 4.0 * f));
+}
+
+/// A wavetable source with its root at `root` hertz, formants at 1, and `pitch track` as given.
+fn rooted(table: Wavetable, root: f64, track: bool) -> Document {
+    use calmsynth_engine::settings::SettingChange;
+    let (mut patch, source) = wavetable_source(table);
+    let spec = patch.module(source).unwrap().with_setting("root", &SettingChange::Number(root)).unwrap();
+    let spec = spec.with_setting("pitch track", &SettingChange::Switch(track)).unwrap();
+    patch.replace(source, spec).unwrap();
+    patch.set_rest(source.port(WavetablePartials::FORMANTS), 1.0).unwrap();
+    patch
+}
+
+#[test]
+fn a_square_s_even_harmonics_stay_quiet_played_away_from_its_root() {
+    // Odd harmonics only, a square's, made an octave below where it is played and an octave
+    // above. Its missing even harmonics are its own, not a body's: they stay missing, and the
+    // fundamental sounds, where reading each level off the table at its new frequency would give
+    // every harmonic an even one's silence an octave up.
+    let f = hertz_of(57);
+    let square = || Wavetable::from_harmonics(1, |_, h| if h % 2 == 1 && h <= 15 { 0.5 / h as f32 } else { 0.0 });
+    for root in [0.5 * f, 2.0 * f] {
+        let made = render(&rooted(square(), root, false), CONFIG, &[24_000], &[pressed(0, 57)]);
+        let tail = &made.left[4800..];
+        let (first, second, third) = (level(tail, f), level(tail, 2.0 * f), level(tail, 3.0 * f));
+        assert!(first > 0.1, "root {root}: the fundamental at {first}");
+        assert!(third > 0.03, "root {root}: the third at {third}");
+        assert!(second < 0.01 * first, "root {root}: the second at {second}, the first at {first}");
+    }
+}
+
+#[test]
+fn a_wavetable_played_lower_carries_its_harmonics_on_up_its_envelope() {
+    // Eight harmonics, all alike, made an octave above where it is played: the twelfth harmonic,
+    // at six times the root, is within what was measured and sounds; past the sixteenth, nothing.
+    let f = hertz_of(57);
+    let flat = Wavetable::from_harmonics(1, |_, h| if h <= 8 { 0.1 } else { 0.0 });
+    let mut patch = rooted(flat, 2.0 * f, false);
+    let source = patch.modules().find(|(_, spec)| spec.name() == "wavetable (additive)").unwrap().0;
+    let spec = patch
+        .module(source)
+        .unwrap()
+        .with_setting("partials", &calmsynth_engine::settings::SettingChange::Whole(8))
+        .unwrap();
+    patch.replace(source, spec).unwrap();
+    let made = render(&patch, CONFIG, &[24_000], &[pressed(0, 57)]);
+    let tail = &made.left[4800..];
+    assert!((level(tail, 12.0 * f) - 0.1).abs() < 5e-3, "the twelfth at {}", level(tail, 12.0 * f));
+    assert!((level(tail, 3.0 * f) - 0.1).abs() < 5e-3, "the third at {}", level(tail, 3.0 * f));
+    assert!(level(tail, 17.0 * f) < 1e-3, "the seventeenth at {}", level(tail, 17.0 * f));
+}
+
+#[test]
+fn a_one_shot_wavetable_plays_to_its_end_after_a_short_note() {
+    use calmsynth_engine::settings::SettingChange;
+    // A sine that fades out over a scan of 0.2 seconds, let go after 20 ms: held, it stays loud
+    // on the frame it reached; one shot, it plays on to its silent last frame.
+    let f = hertz_of(57);
+    for (one_shot, loud) in [(false, true), (true, false)] {
+        // Envelopes held at 1 with a long release keep the voice sounding after the key.
+        let (mut patch, ids) = through(Harmonics::of(HarmonicShape::Sine, 1), vec![Arc::new(Envelopes::default())]);
+        for (port, rest) in [(3, 1.0), (4, 10.0), (5, 220.0), (6, 1.0)] {
+            patch.set_rest(ids[0].port(port), rest).unwrap();
+        }
+        let source = patch.modules().find(|(_, spec)| spec.name() == "harmonics").unwrap().0;
+        let table = Wavetable::from_harmonics(2, |frame, h| if h == 1 && frame == 0 { 0.5 } else { 0.0 });
+        let spec = WavetablePartials::new(Arc::new(table), "made").with_setting("one shot", &SettingChange::Switch(one_shot)).unwrap();
+        patch.replace(source, spec).unwrap();
+        patch.set_rest(source.port(WavetablePartials::SCAN), 0.2).unwrap();
+        let let_go = Event { at: 960, played: Played::Released { key: 57 } };
+        let made = render(&patch, CONFIG, &[48_000], &[pressed(0, 57), let_go]);
+        let later = &made.left[(0.5 * RATE) as usize..(0.52 * RATE) as usize];
+        let heard = level(later, f);
+        assert_eq!(heard > 0.1, loud, "one shot {one_shot}: {heard} half a second after a 20 ms note");
+    }
+}
+
+#[test]
+fn a_wavetable_s_time_tracking_plays_it_faster_above_its_root() {
+    // A sine fading from 0.5 to nothing over a scan of a second, its root A 3, played an octave
+    // up: with time tracking at 1 it is through in half a second; at 0 it is halfway there.
+    let f = hertz_of(57);
+    for (time, wanted) in [(1.0f32, 0.0), (0.0, 0.25)] {
+        let mut patch = rooted(Wavetable::from_harmonics(2, |frame, h| if h == 1 && frame == 0 { 0.5 } else { 0.0 }), f, false);
+        let source = patch.modules().find(|(_, spec)| spec.name() == "wavetable (additive)").unwrap().0;
+        patch.set_rest(source.port(WavetablePartials::SCAN), 1.0).unwrap();
+        patch.set_rest(source.port(WavetablePartials::TIME), time).unwrap();
+        patch.set_rest(source.port(WavetablePartials::FORMANTS), 0.0).unwrap();
+        let made = render(&patch, CONFIG, &[48_000], &[pressed(0, 69)]);
+        let middle = &made.left[(0.49 * RATE) as usize..(0.51 * RATE) as usize];
+        let heard = level(middle, 2.0 * f);
+        assert!((heard - wanted).abs() < 0.03, "time tracking {time}: {heard} at half a second, not {wanted}");
+    }
+}
+
+#[test]
+fn a_wavetable_s_pitch_track_moves_its_note() {
+    use calmsynth_dsp::fft::Complex;
+    use calmsynth_dsp::wavetable::{BINS, FRAME};
+    // One frame, a sine, its offset an octave: with the track on it sounds an octave above the
+    // note; with it off, at the note.
+    let mut bins = vec![Complex::ZERO; BINS];
+    bins[0] = Complex::new(FRAME as f32, 0.0);
+    bins[1] = Complex::new(0.0, -0.5 * FRAME as f32 / 2.0);
+    let f = hertz_of(57);
+    for track in [true, false] {
+        let made = render(&rooted(Wavetable::from_spectra(&[bins.clone()]), f, track), CONFIG, &[24_000], &[pressed(0, 57)]);
+        let tail = &made.left[4800..];
+        let (at, off) = if track { (2.0 * f, f) } else { (f, 2.0 * f) };
+        assert!((level(tail, at) - 0.5).abs() < 5e-3, "track {track}: at {at} Hz, {}", level(tail, at));
+        assert!(level(tail, off) < 1e-3, "track {track}: at {off} Hz, {}", level(tail, off));
+    }
+}
+
+#[test]
+fn a_wavetable_with_a_root_glides_where_its_phase_moves_and_does_not_buzz() {
+    use calmsynth_dsp::fft::Complex;
+    use calmsynth_dsp::wavetable::{BINS, FRAME};
+    // A sine whose phase turns four times over a second of frames, scanned in that second: a sine
+    // 4 Hz above the pitch. With a root, nothing at the frames' rate either side of it; with
+    // none, each frame's turn is a step, heard there.
+    let frames = 101;
+    let spectra: Vec<Vec<Complex>> = (0..frames)
+        .map(|j| {
+            let mut bins = vec![Complex::ZERO; BINS];
+            let (a, p) = (0.5 * FRAME as f64 / 2.0, std::f64::consts::TAU * 4.0 * j as f64 / (frames - 1) as f64);
+            bins[1] = Complex::new((a * p.sin()) as f32, (-a * p.cos()) as f32);
+            bins
+        })
+        .collect();
+    let f = hertz_of(57);
+    let make = |root: f64| {
+        let (mut patch, source) = wavetable_source(Wavetable::from_spectra(&spectra));
+        let spec = patch
+            .module(source)
+            .unwrap()
+            .with_setting("root", &calmsynth_engine::settings::SettingChange::Number(root))
+            .unwrap();
+        patch.replace(source, spec).unwrap();
+        patch.set_rest(source.port(WavetablePartials::SCAN), 1.0).unwrap();
+        render(&patch, CONFIG, &[48_000], &[pressed(0, 57)])
+    };
+    let block = RATE / calmsynth_engine::partials::FRAME as f64;
+    let glided = make(f);
+    let held = &glided.left[4_800..43_200];
+    assert!((level(held, f + 4.0) - 0.5).abs() < 0.02, "at 4 Hz above: {}", level(held, f + 4.0));
+    for side in [f + 4.0 - block, f + 4.0 + block] {
+        assert!(level(held, side) < 1e-3, "gliding, at {side} Hz: {}", level(held, side));
+    }
+    let stepped = make(0.0);
+    let held = &stepped.left[4_800..43_200];
+    assert!(level(held, f + 4.0 + block) > 1.5e-3, "stepped, at the frames' rate above: {}", level(held, f + 4.0 + block));
+}
+
+#[test]
+fn a_wavetable_scanned_moves_through_its_frames_in_its_seconds_and_holds_the_last() {
+    // A sine falling from 1 to nothing over two frames, scanned in a second while the key is
+    // held: halfway at half a second, and nothing once it has reached the last frame.
+    let (mut patch, source) = wavetable_source(Wavetable::from_harmonics(2, |f, h| if h == 1 && f == 0 { 1.0 } else { 0.0 }));
+    patch.set_rest(source.port(WavetablePartials::SCAN), 1.0).unwrap();
+    let heard = render(&patch, CONFIG, &[96_000], &[pressed(0, 57)]);
+    let f = hertz_of(57);
+    for (seconds, expected) in [(0.25, 0.75), (0.5, 0.5), (0.75, 0.25), (1.5, 0.0)] {
+        let at = (seconds * RATE) as usize;
+        let got = level(&heard.left[at - 480..at + 480], f);
+        assert!((got - expected).abs() < 0.02, "at {seconds} s: {got}");
+    }
+    // The frame input starts it part way.
+    patch.set_rest(source.port(WavetablePartials::FRAME), 0.5).unwrap();
+    let heard = render(&patch, CONFIG, &[48_000], &[pressed(0, 57)]);
+    let got = level(&heard.left[12_000 - 480..12_000 + 480], f);
+    assert!((got - 0.25).abs() < 0.02, "from halfway, at 0.25 s: {got}");
+}
+
 #[test]
 fn a_string_struck_in_the_middle_has_no_even_modes() {
     let (mut patch, _) = through(Harmonics::of(HarmonicShape::Sine, 1), vec![]);
@@ -2596,3 +2826,74 @@ fn a_spectral_echo_and_dispersion_in_either_order_hear_both_halves_of_each_other
     }
 }
 
+
+#[test]
+fn a_wavetable_s_frame_moved_down_takes_its_phases_with_it() {
+    use calmsynth_engine::modules::{Envelope, EnvelopeCurves, EnvelopeMode, Retrigger};
+    // A sine whose phase is 0.3 cycles on at the last frame, an envelope moving the frame from
+    // last to first in 50 ms: from there it is the first frame, as if it had never moved.
+    let make = |moved: bool| {
+        let frames: Vec<Vec<f32>> = [0.0, 0.3]
+            .map(|phase| (0..FRAME).map(|j| (std::f64::consts::TAU * (j as f64 / FRAME as f64 + phase)).sin() as f32).collect())
+            .to_vec();
+        let (mut patch, source) = wavetable_source(Wavetable::from_frames(&frames));
+        if moved {
+            let envelope = patch.add(Envelope {
+                attack: 0.0,
+                decay: 0.05,
+                sustain: 0.0,
+                release: 0.1,
+                retrigger: Retrigger::EveryNote,
+                mode: EnvelopeMode::Gated,
+                hold: 0.0,
+                retrigger_on_glide: false,
+                curves: EnvelopeCurves::default(),
+            });
+            patch.modulate(envelope.port(Envelope::LEVEL), source.port(WavetablePartials::FRAME), 0.0, 1.0).unwrap();
+        }
+        render(&patch, CONFIG, &[24_000], &[pressed(0, 57)]).left
+    };
+    let (still, moved) = (make(false), make(true));
+    let apart = |span: std::ops::Range<usize>| {
+        still[span.clone()].iter().zip(&moved[span]).map(|(a, b)| (a - b).abs()).fold(0.0f32, f32::max)
+    };
+    assert!(apart(0..1000) > 0.1, "it starts at the last frame");
+    assert!(apart(9600..24_000) < 2e-3, "out by {} once it is at the first", apart(9600..24_000));
+}
+
+#[test]
+fn a_wavetable_held_past_its_end_loops_or_falls_by_its_tail_decay() {
+    // A sine fading from 0.5 to nothing over a scan of 0.2 seconds, held a second: unlooped it
+    // stays silent on its last frame; looped from its first frame to its last, it comes back.
+    let f = hertz_of(57);
+    for looped in [false, true] {
+        let mut patch = rooted(Wavetable::from_harmonics(2, |frame, h| if h == 1 && frame == 0 { 0.5 } else { 0.0 }), f, false);
+        let source = patch.modules().find(|(_, spec)| spec.name() == "wavetable (additive)").unwrap().0;
+        patch.set_rest(source.port(WavetablePartials::SCAN), 0.2).unwrap();
+        patch.set_rest(source.port(WavetablePartials::FORMANTS), 0.0).unwrap();
+        if looped {
+            patch.set_rest(source.port(WavetablePartials::LOOP_END), 1.0).unwrap();
+        }
+        let made = render(&patch, CONFIG, &[48_000], &[pressed(0, 57)]);
+        let loudest = (0..20)
+            .map(|i| {
+                let at = ((0.3 + 0.02 * f64::from(i)) * RATE) as usize;
+                level(&made.left[at..at + (0.02 * RATE) as usize], f)
+            })
+            .fold(0.0f64, f64::max);
+        assert_eq!(loudest > 0.2, looped, "looped {looped}: {loudest} at its loudest from 0.3 to 0.7 s");
+    }
+    // A steady sine over a scan of 0.1 seconds, with a tail decay of a second: half a second past
+    // its end it is 30 dB down; with none, it holds.
+    for (tail, wanted) in [(1.0f32, 0.5 * 10f32.powf(-1.5)), (0.0, 0.5)] {
+        let mut patch = rooted(Wavetable::from_harmonics(2, |_, h| if h == 1 { 0.5 } else { 0.0 }), f, false);
+        let source = patch.modules().find(|(_, spec)| spec.name() == "wavetable (additive)").unwrap().0;
+        patch.set_rest(source.port(WavetablePartials::SCAN), 0.1).unwrap();
+        patch.set_rest(source.port(WavetablePartials::FORMANTS), 0.0).unwrap();
+        patch.set_rest(source.port(WavetablePartials::TAIL), tail).unwrap();
+        let made = render(&patch, CONFIG, &[48_000], &[pressed(0, 57)]);
+        let heard = level(&made.left[(0.59 * RATE) as usize..(0.61 * RATE) as usize], f);
+        let wanted = f64::from(wanted);
+        assert!((heard / wanted - 1.0).abs() < 0.15, "tail decay {tail}: {heard} half a second past its end, not {wanted}");
+    }
+}

@@ -415,6 +415,13 @@ struct Shape {
     /// The members with a ratio and a linear pitch (engine/src/tuned.rs): where each's hertz,
     /// ratio, and linear pitch are among the chain's inputs.
     tuned: Vec<crate::tuned::Ports>,
+    /// The members that make sound as well as partials, which are worked every sample; the
+    /// chain's inputs that are theirs; and those of `tuned` that are theirs. Every other input
+    /// is read only at a frame's first sample, so only these are taken between: a long chain of
+    /// envelopes reads nine inputs a member a frame, not a sample.
+    sampling: Vec<usize>,
+    sampled: Vec<usize>,
+    tuned_sampled: Vec<usize>,
 }
 
 #[derive(Debug)]
@@ -463,7 +470,12 @@ impl Shape {
                 placing
             })
             .collect();
-        Self { members, inputs: first_in, most_out, merges, listeners, tuned }
+        let members: Vec<Placing> = members;
+        let sampling: Vec<usize> = (0..members.len()).filter(|&m| !members[m].out_channels.is_empty()).collect();
+        let sampled: Vec<usize> =
+            sampling.iter().flat_map(|&m| members[m].first_in..members[m].first_in + members[m].ins).collect();
+        let tuned_sampled = (0..tuned.len()).filter(|&t| sampled.contains(&tuned[t].hertz)).collect();
+        Self { members, inputs: first_in, most_out, merges, listeners, tuned, sampling, sampled, tuned_sampled }
     }
 }
 
@@ -492,26 +504,37 @@ impl Voice for ChainVoice {
         let span = outputs.span();
         let shape = Arc::clone(&self.shape);
         for k in 0..span {
-            for (port, value) in self.values.iter_mut().enumerate() {
-                *value = inputs.channel(port, 0)[k];
-            }
-            // hertz played = hertz * ratio + linear pitch, for each member that has them.
-            for ports in &shape.tuned {
-                let linear = ports.linear.map_or(0.0, |linear| self.values[linear]);
-                self.values[ports.hertz] = self.values[ports.hertz] * self.values[ports.ratio] + linear;
+            let framing = self.since.is_multiple_of(FRAME);
+            if framing {
+                for (port, value) in self.values.iter_mut().enumerate() {
+                    *value = inputs.channel(port, 0)[k];
+                }
+                // hertz played = hertz * ratio + linear pitch, for each member that has them.
+                for ports in &shape.tuned {
+                    let linear = ports.linear.map_or(0.0, |linear| self.values[linear]);
+                    self.values[ports.hertz] = self.values[ports.hertz] * self.values[ports.ratio] + linear;
+                }
+            } else {
+                // Between frames only what the members that make sound read.
+                for &port in &shape.sampled {
+                    self.values[port] = inputs.channel(port, 0)[k];
+                }
+                for &t in &shape.tuned_sampled {
+                    let ports = &shape.tuned[t];
+                    let linear = ports.linear.map_or(0.0, |linear| self.values[linear]);
+                    self.values[ports.hertz] = self.values[ports.hertz] * self.values[ports.ratio] + linear;
+                }
             }
             for &(member, port, stereo) in &shape.listeners {
                 let left = inputs.channel(port, 0)[k];
                 let right = if stereo { inputs.channel(port, 1)[k] } else { left };
                 self.units[member].listen(left, right);
             }
-            if self.since.is_multiple_of(FRAME) {
+            if framing {
                 self.frame(note, &shape);
             }
-            for (member, placing) in shape.members.iter().enumerate() {
-                if placing.out_channels.is_empty() {
-                    continue;
-                }
+            for &member in &shape.sampling {
+                let placing = &shape.members[member];
                 let channels: usize = placing.out_channels.iter().sum();
                 let values = &self.values[placing.first_in..placing.first_in + placing.ins];
                 self.units[member].sample(values, &mut self.made[..channels]);

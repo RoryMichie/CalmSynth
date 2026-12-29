@@ -4824,6 +4824,31 @@ public sealed class SampleTests
         Assert.Equal(new StopPreview(), link.Sent.OfType<Request>().Last().Command);
     }
 
+    /// <summary>Import sample to model's file dialog previews the file
+    /// under the cursor as a sample's does, any recording it reads, M4A
+    /// among them, and stops as the dialog goes.</summary>
+    [Fact]
+    public void ImportSampleToModelPreviewsTheRecordingUnderTheCursor()
+    {
+        using var sandbox = new IndexSandbox();
+        sandbox.File("pad.m4a", "x");
+        var (ui, link) = OnTheSample(sandbox, _ => new Srui.Audio.DecodedAudio([0.25f], 1, 44_100));
+        using var _ui = ui;
+        ui.Shell.Settings.Get("calmsynth", CalmSynthJsonContext.Default.CalmSynthSettings).ImitateFolder = sandbox.Root;
+        ui.Press("ctrl+shift+p");
+        ui.Type("import sample to model");
+        ui.Press("enter");
+        ui.Wait(50);
+        ui.Press("ctrl+up");
+        ui.Expect("Preview -24 dB");
+        ui.Until(() => link.Sent.Any(m => m is Request { Command: PreviewSample }), "the first previewed");
+        var first = link.Sent.Count(m => m is Request { Command: PreviewSample });
+        ui.Press("down");
+        ui.Until(() => link.Sent.Count(m => m is Request { Command: PreviewSample }) == first + 1, "the next previewed");
+        ui.Press("escape");
+        Assert.Equal(new StopPreview(), link.Sent.OfType<Request>().Last().Command);
+    }
+
     /// <summary>A sample's root key, where its file does not say it and
     /// a program asks: from its name, the last note written as a word of
     /// its own, and otherwise from the pitch of its sound; a drum has

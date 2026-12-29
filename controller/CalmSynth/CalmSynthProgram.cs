@@ -788,6 +788,37 @@ public sealed class CalmSynthSettings
     /// which only says where samples are kept (Rory, 30 September 2026).</summary>
     public string? SampleOpenFolder { get; set; }
 
+    /// <summary>Where a recording was last chosen for Import sample to
+    /// model.</summary>
+    public string? ImitateFolder { get; set; }
+
+    /// <summary>Which engine Import sample to model last used, by its
+    /// place in the list.</summary>
+    public int? ImitateEngine { get; set; }
+
+    /// <summary>Import sample to model's modelling settings, by their
+    /// places in their lists: what kind of sound it is, how much detail,
+    /// and how hard the fit tries; unset, the first, Guess, and Normal and
+    /// Normal.</summary>
+    public int? ImitateKind { get; set; }
+
+    public int? ImitateDetail { get; set; }
+
+    public int? ImitateEffort { get; set; }
+
+    /// <summary>How far an additive model's length follows pitch, in
+    /// percent; unset, 0.</summary>
+    public double? ImitateLengthFollowsPitch { get; set; }
+
+    /// <summary>The modelling settings' boxes; unset, each is checked.</summary>
+    public bool? ImitateToneMatch { get; set; }
+
+    public bool? ImitateFixedFormants { get; set; }
+
+    public bool? ImitateLoopPastEnd { get; set; }
+
+    public bool? ImitateRoom { get; set; }
+
     /// <summary>The sample folder: a sample in it is saved by its path
     /// within it, so a project finds its samples on any machine where the
     /// folder holds them.</summary>

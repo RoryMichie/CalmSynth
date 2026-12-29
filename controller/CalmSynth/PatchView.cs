@@ -2742,6 +2742,7 @@ internal sealed partial class PatchView(
         TakeFit();
         TakeMeasure();
         TakeGuide();
+        TakeImitation();
     }
 
     /// <summary>With no sample folder yet, offers the chosen file's own,
@@ -3565,6 +3566,7 @@ internal sealed partial class PatchView(
     private void AddCommands(CommandSet commands)
     {
         AddTutorialCommands(commands);
+        AddImitateCommands(commands);
         // Each speaks why where it cannot be done, rather than refusing its key without a word.
         void AddInsert(string name, char key, Func<PatchNode, (Place? Where, string Why)> place) =>
             commands.Add(new Lightspeed.Core.Command
@@ -4346,7 +4348,11 @@ internal sealed partial class PatchView(
     /// file decodes at a time; a cursor that has moved on by then has the
     /// file it is on decoded next, and those between never are. The level
     /// is the one setting for both.</para></summary>
-    internal sealed class FilePreview(PatchView view, bool samples = false)
+    ///
+    /// <para><paramref name="kinds"/> are the files a samples preview
+    /// plays, the sampler's where none are given; Import sample to model
+    /// gives the ones it reads.</para>
+    internal sealed class FilePreview(PatchView view, bool samples = false, HashSet<string>? kinds = null)
     {
         /// <summary>Whether a sample is decoding, and nothing else may.</summary>
         private bool _decoding;
@@ -4415,7 +4421,7 @@ internal sealed partial class PatchView(
             if (Level == 0 || path is null)
                 return null;
             var extension = Path.GetExtension(path).ToLowerInvariant();
-            return (samples ? AudioExtensions.Contains(extension) : extension is Extension or ".fxp" or ".syx") ? path : null;
+            return (samples ? (kinds ?? AudioExtensions).Contains(extension) : extension is Extension or ".fxp" or ".syx") ? path : null;
         }
 
         private void Hear(bool again = false)

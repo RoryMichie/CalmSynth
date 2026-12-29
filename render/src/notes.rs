@@ -69,6 +69,19 @@ pub fn set_no_limiter(off: bool) {
     NO_LIMITER.store(off, std::sync::atomic::Ordering::Relaxed);
 }
 
+/// As [`render`], without the safety limiter whatever the command line says: the patch's own
+/// sound, over full scale as it may be, for a fit that must hear how loud it really is.
+pub fn render_unlimited(
+    document: &Document,
+    rate: u32,
+    played: &[Timed],
+    macros: &[(usize, f32)],
+    tail: Tail,
+    taps: &[Tapped],
+) -> Result<Rendered, String> {
+    render_inner(document, rate, played, macros, tail, taps, &[], false)
+}
+
 /// Plays `played` on the patch at `rate` samples a second, with each macro given set from the
 /// start, macros numbered from 1, listening to each of `taps` throughout.
 pub fn render(
@@ -93,6 +106,20 @@ pub fn render_with_input(
     tail: Tail,
     taps: &[Tapped],
     input: &[Vec<f32>],
+) -> Result<Rendered, String> {
+    render_inner(document, rate, played, macros, tail, taps, input, !NO_LIMITER.load(std::sync::atomic::Ordering::Relaxed))
+}
+
+#[allow(clippy::too_many_arguments)]
+fn render_inner(
+    document: &Document,
+    rate: u32,
+    played: &[Timed],
+    macros: &[(usize, f32)],
+    tail: Tail,
+    taps: &[Tapped],
+    input: &[Vec<f32>],
+    limited: bool,
 ) -> Result<Rendered, String> {
     const BLOCK: usize = 512;
     // As the plugin's audio thread has them: a board or a filter dying away is otherwise a
@@ -125,7 +152,7 @@ pub fn render_with_input(
     let mut engine = Engine::new();
     // Rendered as the plugin plays it, never louder than full scale (docs/engine/safety.md),
     // unless the command line asks for the patch's own sound.
-    engine.set_safety(!NO_LIMITER.load(std::sync::atomic::Ordering::Relaxed));
+    engine.set_safety(limited);
     engine.set_time_seed(TIME_SEED.load(std::sync::atomic::Ordering::Relaxed));
     let mut planner = Planner::new(EngineConfig::at(f64::from(rate)));
     engine.install(planner.plan(document));

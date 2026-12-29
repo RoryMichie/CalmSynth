@@ -121,3 +121,28 @@ fn auto_gain_brings_a_darkened_saw_back_up() {
     // Matched by weighted loudness, so the plain level is near but not exact.
     assert!(on.abs() < 3.0, "{on}");
 }
+
+#[test]
+fn a_scan_moves_through_the_frames_by_itself_and_holds_at_the_last() {
+    // A flat frame, then one 40 dB down everywhere, scanned in a second: a sine heard through
+    // it is at full level at the start, halfway down in dB halfway through, and 40 dB down from
+    // a second on; with no scan it stays.
+    let table = Arc::new(Wavetable::from_harmonics(2, |frame, _| if frame == 0 { 1.0 } else { 0.01 }));
+    let level = |scan: f32, from: usize| {
+        let filter = with(|f| {
+            *f = FilterTable::new(Arc::clone(&table), "two".into());
+            f.cutoff = 1000.0;
+            f.scan = scan;
+        });
+        let (patch, _) = patched(Oscillator::hertz(500.0).shaped(Shape::Sine), filter);
+        let heard = render(&patch, CONFIG, &[96_000], &[pressed(0)]);
+        20.0 * rms(&heard.left[from..from + 1200]).log10()
+    };
+    let start = level(1.0, 480);
+    let middle = level(1.0, 23_400);
+    let late = level(1.0, 72_000);
+    let still = level(0.0, 72_000);
+    assert!((start - still).abs() < 1.5, "at the start {start} dB, unscanned {still} dB");
+    assert!((middle - still + 20.0).abs() < 1.5, "halfway {middle} dB, unscanned {still} dB");
+    assert!((late - still + 40.0).abs() < 1.5, "after the scan {late} dB, unscanned {still} dB");
+}
