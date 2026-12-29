@@ -99,6 +99,18 @@ impl Svf {
         (v1, v2)
     }
 
+    /// As [`Svf::tick`], with its three coefficients worked out already, as `tick` works them
+    /// out from `g` and `k`: the same arithmetic, so the same samples.
+    #[inline(always)]
+    pub fn tick_with(&mut self, x: f32, a1: f32, a2: f32, a3: f32) -> (f32, f32) {
+        let v3 = x - self.ic2;
+        let v1 = a1 * self.ic1 + a2 * v3;
+        let v2 = self.ic2 + a2 * self.ic1 + a3 * v3;
+        self.ic1 = 2.0 * v1 - self.ic1;
+        self.ic2 = 2.0 * v2 - self.ic2;
+        (v1, v2)
+    }
+
     /// Advances by one sample of `x` as an allpass, (s^2 - k s + 1) / D: the sound less twice
     /// the band pass, its level 1 at every frequency and its phase turned by a half cycle at the
     /// cutoff. The coefficients are worked out once for every filter that shares them.

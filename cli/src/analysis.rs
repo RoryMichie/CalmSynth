@@ -67,30 +67,17 @@ impl Sound {
         self.left.len() as f64 / f64::from(self.rate)
     }
 
-    /// Reads a WAV file: whole numbers of 8 to 32 bits or 32-bit floats, one channel heard alike
-    /// on both, more than two read as the first two.
+    /// Reads a recording of any kind crate::decode reads (WAV, AIFF, FLAC, MP3, Ogg Vorbis, Opus,
+    /// AAC, ALAC, CAF): one channel heard alike on both, more than two read as the first two.
     pub fn read(path: &Path) -> Result<Self, String> {
-        let reader =
-            hound::WavReader::open(path).map_err(|error| format!("could not read {}: {error}", path.display()))?;
-        let spec = reader.spec();
-        let samples: Vec<f32> = match spec.sample_format {
-            hound::SampleFormat::Float => {
-                reader.into_samples::<f32>().collect::<Result<_, _>>().map_err(|error| error.to_string())?
-            }
-            hound::SampleFormat::Int => {
-                let scale = 1.0 / (1u64 << (spec.bits_per_sample - 1)) as f32;
-                reader
-                    .into_samples::<i32>()
-                    .map(|s| s.map(|s| s as f32 * scale))
-                    .collect::<Result<_, _>>()
-                    .map_err(|error| error.to_string())?
-            }
-        };
-        let channels = usize::from(spec.channels.max(1));
-        let left: Vec<f32> = samples.iter().step_by(channels).copied().collect();
-        let right =
-            if channels == 1 { left.clone() } else { samples.iter().skip(1).step_by(channels).copied().collect() };
-        Ok(Self { rate: spec.sample_rate, left, right })
+        let decoded = crate::decode::recording(path)?;
+        if decoded.skipped > 0 {
+            eprintln!("{} damaged packets of {} could not be decoded and were left out.", decoded.skipped, path.display());
+        }
+        let mut channels = decoded.channels.into_iter();
+        let left = channels.next().unwrap_or_default();
+        let right = channels.next().unwrap_or_else(|| left.clone());
+        Ok(Self { rate: decoded.rate, left, right })
     }
 }
 

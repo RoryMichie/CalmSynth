@@ -5,6 +5,12 @@
 //! minimum (no latency), linear or the frame's own (half the kernel late, made up by the host),
 //! or raw, the frame's wave itself. The arithmetic is dsp/src/filter_table.rs.
 //!
+//! With its scan above 0 seconds, the position moves on by itself from where the input puts it,
+//! first frame to last in that many seconds from the note's start, and holds at the last: the
+//! key let go or not, as a recording's shape moves on however soon it is let go. Imitate puts a
+//! recording's spectrum through time in a table so, for a synthesizer to sound through
+//! (cli/src/imitate.rs).
+//!
 //! The cutoff harmonic is an input, 24 by default as Kilohearts have it: moved, it stretches or
 //! squeezes the whole response about the cutoff, which no other filter does. The cutoff follows
 //! the keyboard by its key tracking as the core filter's does. With auto gain on, the chain is
@@ -60,6 +66,8 @@ pub struct FilterTable {
     pub reference: f32,
     pub resonance: f32,
     pub mix: f32,
+    /// Seconds to move from the first frame to the last by itself; 0 for not at all.
+    pub scan: f32,
     /// The table's frames as responses, made when it is set and shared by every voice.
     responses: Arc<Responses>,
 }
@@ -85,6 +93,7 @@ impl FilterTable {
             reference: 24.0,
             resonance: 1.0,
             mix: 1.0,
+            scan: 0.0,
         }
     }
 
@@ -94,6 +103,7 @@ impl FilterTable {
     pub const REFERENCE: usize = 3;
     pub const RESONANCE: usize = 4;
     pub const MIX: usize = 5;
+    pub const SCAN: usize = 6;
     /// The voiced output.
     pub const VOICED: usize = 1;
 }
@@ -194,6 +204,7 @@ impl ModuleSpec for FilterTable {
                 .nudged_by(0.1)
                 .random(0.5, 2.0),
             Input::parameter("mix", self.mix, Combines::Adds),
+            Input::parameter("scan", self.scan, Combines::Adds).unit("s").range(0.0, 60.0).nudged_by(0.1),
         ]
     }
 
@@ -235,6 +246,7 @@ impl ModuleSpec for FilterTable {
             designed: None,
             makeup: self.auto_gain.then(|| Makeup::new(period)),
             period,
+            held: 0.0,
         })
     }
 }
@@ -255,16 +267,24 @@ struct FilterTableVoice {
     designed: Option<[[u32; 4]; 2]>,
     makeup: Option<Makeup>,
     period: f32,
+    /// Seconds since the note began, for the scan.
+    held: f32,
 }
 
 impl Voice for FilterTableVoice {
+    fn note_on(&mut self, _: bool) {
+        self.held = 0.0;
+    }
+
     fn process(&mut self, note: &Note, inputs: VoiceInputs<'_>, mut outputs: VoiceOutputs<'_>) {
         let span = inputs.span();
         let sound = inputs.stereo(FilterTable::AUDIO);
         let position = inputs.stereo(FilterTable::POSITION);
-        let [cutoff, reference, resonance, mix] =
-            [FilterTable::CUTOFF, FilterTable::REFERENCE, FilterTable::RESONANCE, FilterTable::MIX]
+        let [cutoff, reference, resonance, mix, scan] =
+            [FilterTable::CUTOFF, FilterTable::REFERENCE, FilterTable::RESONANCE, FilterTable::MIX, FilterTable::SCAN]
                 .map(|port| inputs.mono(port));
+        // Where the scan has moved the position to by the span's start, the same for both sides.
+        let moved = |at: usize, held: f32| if scan[at] > 0.0 { held / scan[at] } else { 0.0 };
         let scale = tracked(note, self.tracking);
         // How voiced the frames are where the left side's position is, for a carrier to follow.
         if outputs.heard(FilterTable::VOICED) {
@@ -274,9 +294,11 @@ impl Voice for FilterTableVoice {
         }
         let [left, right] = outputs.stereo(0);
         for at in 0..span {
+            let ahead = moved(at, self.held);
+            self.held += self.period;
             if self.convolver.ready() {
                 let asked = [0, 1].map(|c| Asked {
-                    position: position[c][at],
+                    position: (position[c][at] + ahead).min(1.0),
                     cutoff: cutoff[at] * scale,
                     reference: reference[at],
                     resonance: resonance[at],

@@ -86,6 +86,66 @@ pub(crate) enum Action {
         #[arg(long)]
         force: bool,
     },
+    /// Makes a patch that sounds like a recording, entirely synthesized: physical models whose
+    /// controls are measured off the recording and fitted to it, with nothing of the recording
+    /// kept in the patch (docs/cli/imitate.md). What rings down by itself, struck or plucked,
+    /// becomes a mallet into resonators of its modes; what sustains, a bow on a string or a
+    /// breath in a tube through a body. Reads WAV, AIFF, FLAC, MP3, Ogg Vorbis, Opus, AAC, ALAC,
+    /// and CAF, at any rate, stereo or mono. Says what it found and how near the patch came.
+    Imitate {
+        recording: PathBuf,
+        /// The patch file to make.
+        #[arg(short, long)]
+        out: PathBuf,
+        /// Writes over a file already there.
+        #[arg(long)]
+        force: bool,
+        /// The most modes the patch has.
+        #[arg(long, default_value_t = 64)]
+        modes: usize,
+        /// The most tries the fit makes; 0 keeps the patch as measured, unfitted.
+        #[arg(long, default_value_t = 300)]
+        budget: usize,
+        /// What kind of sound it is, where the guess is wrong: struck, plucked, bowed, blown, or tone (a held pure tone).
+        #[arg(long)]
+        kind: Option<String>,
+        /// What plays it: best (each of the others, the nearest kept), physical (the physical models, as the sound is), fm (the classic FM
+        /// kit), analog (basic waves through a filter), additive (its own partials), noise (white noise through its spectrum through time),
+        /// wavetable (a wavetable of its harmonics through time, for a sound of one pitch), or kit (the sound script kit's nearest blueprint).
+        #[arg(long, default_value = "physical")]
+        engine: String,
+        /// Which version: 1 is the nearest it finds, and any other number another, as near as
+        /// it can, so that the same recording imitated again with a new seed sounds new.
+        #[arg(long, default_value_t = 1)]
+        seed: u64,
+        /// The patch's name; the recording's file name where none is given.
+        #[arg(long)]
+        name: Option<String>,
+        /// Also writes the patch playing the recording's note to this WAV file, to hear beside it.
+        #[arg(long)]
+        listen: Option<PathBuf>,
+        /// The most threads it works on, or 0 for as many as the machine has: leave some to a
+        /// host's audio.
+        #[arg(long, default_value_t = 0)]
+        threads: usize,
+        /// How far an additive imitation's length follows pitch, 0 to 1: at 0 it lasts as long at
+        /// every key, at 1 an octave up is through in half the time, as a sample played faster.
+        #[arg(long, default_value_t = 0.0)]
+        length_follows_pitch: f64,
+        /// Leaves out the recording's tone through time, on all but additive and noise.
+        #[arg(long)]
+        no_tone_match: bool,
+        /// Moves its tone colour with the note, as a sample's, rather than keeping it in place.
+        #[arg(long)]
+        formants_move: bool,
+        /// Holds a sound's last moment once the recording is through, rather than looping a
+        /// held one and letting a falling one fall on.
+        #[arg(long)]
+        no_loop: bool,
+        /// Leaves out the room a synthesizer's imitation is heard in.
+        #[arg(long)]
+        no_room: bool,
+    },
     /// Brings patch files saved by an earlier CalmSynth to the format this one writes. Each is
     /// a file, or a folder, whose .calmsynth files are all brought over. A file as it was is
     /// kept beside it with ".before" after its name, and one in this format already is left
@@ -478,6 +538,20 @@ pub(crate) enum Action {
         file: PathBuf,
         #[command(flatten)]
         args: compare::CompareArgs,
+    },
+    /// Plays a patch at a key, held so long, and says how far it is heard from a recording as
+    /// imitate hears it, its level brought to the recording's: for testing imitations at keys
+    /// other than their own against real notes there.
+    #[command(hide = true)]
+    ImitateJudge {
+        recording: PathBuf,
+        #[arg(long, default_value = "C4")]
+        key: String,
+        #[arg(long, default_value_t = 0.0)]
+        hold: f64,
+        /// A recording to judge in place of the patch.
+        #[arg(long)]
+        played: Option<PathBuf>,
     },
 }
 
@@ -906,8 +980,7 @@ impl Playing {
         let input_rate = self
             .input
             .as_deref()
-            .and_then(|path| hound::WavReader::open(path).ok())
-            .map(|reader| reader.spec().sample_rate);
+            .and_then(crate::decode::rate);
         self.rate.or(input_rate).or(session.rate()).unwrap_or(48_000)
     }
 }
@@ -985,6 +1058,34 @@ fn run(cli: Cli) -> Result<(), String> {
                 import_serum(&preset, &out, force)
             }
         }
+        Action::Imitate {
+            recording,
+            out,
+            force,
+            modes,
+            budget,
+            kind,
+            engine,
+            seed,
+            name,
+            listen,
+            threads,
+            length_follows_pitch,
+            no_tone_match,
+            formants_move,
+            no_loop,
+            no_room,
+        } => {
+            fit::THREADS.store(threads, std::sync::atomic::Ordering::Relaxed);
+            let tune = crate::imitate::Tune {
+                length_follows_pitch: length_follows_pitch.clamp(0.0, 1.0),
+                tone_match: !no_tone_match,
+                fixed_formants: !formants_move,
+                loop_past_end: !no_loop,
+                room: !no_room,
+            };
+            imitate_command(&recording, &out, force, modes, budget, kind.as_deref(), &engine, seed, name, listen.as_deref(), tune)
+        }
         Action::Kinds { tags, list_tags, describe, json } => {
             if json {
                 return kinds_json(&tags);
@@ -1008,6 +1109,21 @@ fn run(cli: Cli) -> Result<(), String> {
         Action::Movement { file: Some(file), playing, options } => {
             playing.nothing_to_play("movement")?;
             movement::movement_file(&file, &options)
+        }
+        Action::ImitateJudge { recording, played: Some(played), .. } => {
+            let sound = analysis::Sound::read(&recording)?;
+            let other = analysis::Sound::read(&played)?;
+            println!("{:.3}", crate::imitate::judge_sound(&other, &sound)?);
+            Ok(())
+        }
+        Action::ImitateJudge { recording, key, hold, played: None } => {
+            let key = calmsynth_dsp::pitch::key_from_name(&key).ok_or_else(|| format!("{key} is not a key"))?;
+            let path = cli.patch.clone().ok_or("give the patch with --patch")?;
+            let text = std::fs::read_to_string(&path).map_err(|error| format!("could not read the patch: {error}"))?;
+            let document = calmsynth_patchfile::load(&calmsynth_patchfile::from_text(&text)?)?;
+            let sound = analysis::Sound::read(&recording)?;
+            println!("{:.3}", crate::imitate::judge(&document, &sound, key, hold)?);
+            Ok(())
         }
         Action::Differ { file, args } => {
             let first = analysis::Sound::read(&file)?;
@@ -1254,6 +1370,54 @@ fn on_session(session: &mut dyn Session, action: Action) -> Result<(), String> {
 
 /// Makes a patch from a Serum preset: the batch the serum crate writes, carried out on the saw
 /// patch, kept beside it, the report its description.
+#[allow(clippy::too_many_arguments)]
+fn imitate_command(
+    recording: &Path,
+    out: &Path,
+    force: bool,
+    modes: usize,
+    budget: usize,
+    kind: Option<&str>,
+    engine: &str,
+    seed: u64,
+    name: Option<String>,
+    listen: Option<&Path>,
+    tune: crate::imitate::Tune,
+) -> Result<(), String> {
+    if out.exists() && !force {
+        return Err(format!("{} is there already; --force writes over it", out.display()));
+    }
+    let kind = kind.map(crate::imitate::Kind::parse).transpose()?;
+    let engine = crate::imitate::Engine::parse(engine)?;
+    let sound = analysis::Sound::read(recording)?;
+    let name = name.unwrap_or_else(|| {
+        recording.file_stem().map_or_else(|| "Imitation".into(), |s| s.to_string_lossy().into_owned())
+    });
+    let options = crate::imitate::Options { modes, budget, name, kind, engine, seed: seed.max(1), tune };
+    let imitation = crate::imitate::imitate(&sound, &options, &mut |step| println!("{step}"))?;
+    std::fs::write(out, &imitation.text).map_err(|error| format!("could not write {}: {error}", out.display()))?;
+    for line in &imitation.said {
+        println!("{line}");
+    }
+    println!("Made {}.", out.display());
+    if let Some(listen) = listen {
+        let seconds = sound.seconds().min(crate::imitate::MOST_SECONDS);
+        let played = vec![
+            play::Timed {
+                seconds: 0.0,
+                played: calmsynth_engine::Played::Pressed { key: imitation.key, velocity: crate::imitate::VELOCITY },
+            },
+            play::Timed { seconds, played: calmsynth_engine::Played::Released { key: imitation.key } },
+        ];
+        let rendered =
+            play::render(&imitation.document, sound.rate, &played, &[], play::Tail::UntilSilent { most: 4.0 }, &[])?;
+        calmsynth_render::wav::write(listen, rendered.rate, &rendered.left, &rendered.right)
+            .map_err(|error| format!("could not write {}: {error}", listen.display()))?;
+        println!("The patch playing it: {}.", listen.display());
+    }
+    Ok(())
+}
+
 fn import_serum(preset: &Path, out: &Path, force: bool) -> Result<(), String> {
     if out.exists() && !force {
         return Err(format!("{} is there already; --force writes over it", out.display()));
@@ -1725,6 +1889,7 @@ fn batch_lines(text: &str) -> Result<Vec<(usize, String, Action)>, String> {
                 | Action::Instances
                 | Action::Migrate { .. }
                 | Action::Import { .. }
+                | Action::Imitate { .. }
         ) {
             return Err(format!("line {number}: not inside a batch"));
         }

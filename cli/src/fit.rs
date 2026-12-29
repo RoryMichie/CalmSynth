@@ -154,31 +154,47 @@ fn apart(document: &Document, macros: &[(usize, f32)], target: &Target, settings
 /// some to the host's audio.
 pub static THREADS: std::sync::atomic::AtomicUsize = std::sync::atomic::AtomicUsize::new(0);
 
-fn in_parallel<T: Send>(count: usize, job: impl Fn(usize) -> T + Sync) -> Vec<T> {
+/// Threads taken by [`in_parallel`] calls running now, beyond the threads that called them: all
+/// of them share [`THREADS`], so jobs run at once from several threads (the engines of
+/// imitate's best) hand threads to one another as their batches end, and do not each take as
+/// many as the machine has.
+static TAKEN: std::sync::atomic::AtomicUsize = std::sync::atomic::AtomicUsize::new(0);
+
+pub(crate) fn in_parallel<T: Send>(count: usize, job: impl Fn(usize) -> T + Sync) -> Vec<T> {
+    use std::sync::atomic::Ordering;
     let next = std::sync::atomic::AtomicUsize::new(0);
-    let most = match THREADS.load(std::sync::atomic::Ordering::Relaxed) {
+    let most = match THREADS.load(Ordering::Relaxed) {
         0 => std::thread::available_parallelism().map_or(4, |n| n.get()),
         n => n,
     };
-    let threads = most.min(count).max(1);
+    // The calling thread works too; as many more as are free, up to one a job.
+    let wanted = most.min(count).saturating_sub(1);
+    let extra = TAKEN
+        .fetch_update(Ordering::AcqRel, Ordering::Acquire, |taken| {
+            let free = most.saturating_sub(1).saturating_sub(taken);
+            Some(taken + wanted.min(free))
+        })
+        .map_or(0, |taken| wanted.min(most.saturating_sub(1).saturating_sub(taken)));
+    let work = || {
+        let mut done = Vec::new();
+        loop {
+            let n = next.fetch_add(1, Ordering::Relaxed);
+            if n >= count {
+                break;
+            }
+            done.push((n, job(n)));
+        }
+        done
+    };
     let mut done: Vec<(usize, T)> = std::thread::scope(|scope| {
-        let workers: Vec<_> = (0..threads)
-            .map(|_| {
-                scope.spawn(|| {
-                    let mut done = Vec::new();
-                    loop {
-                        let n = next.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
-                        if n >= count {
-                            break;
-                        }
-                        done.push((n, job(n)));
-                    }
-                    done
-                })
-            })
-            .collect();
-        workers.into_iter().flat_map(|w| w.join().expect("a fitting thread failed")).collect()
+        let workers: Vec<_> = (0..extra).map(|_| scope.spawn(work)).collect();
+        let mut done = work();
+        for w in workers {
+            done.extend(w.join().expect("a fitting thread failed"));
+        }
+        done
     });
+    TAKEN.fetch_sub(extra, Ordering::AcqRel);
     done.sort_by_key(|(n, _)| *n);
     done.into_iter().map(|(_, t)| t).collect()
 }

@@ -282,6 +282,46 @@ pub fn regions(first: &[f32], second: &[f32], rate: u32) -> Regions {
     }
 }
 
+/// One sound's heard spectrogram, kept to measure many others against, as a fit does: the
+/// same [`regions`] mean, without working this one out again each time.
+pub struct Against {
+    rate: u32,
+    size: usize,
+    hop: usize,
+    bands: Vec<(f64, f64)>,
+    thresholds: Vec<f64>,
+    length: usize,
+    heard: Vec<Vec<f64>>,
+}
+
+impl Against {
+    pub fn new(second: &[f32], rate: u32) -> Self {
+        let size = ((0.085 * f64::from(rate)) as usize).next_power_of_two();
+        let hop = size / 8;
+        let bands = bands(rate);
+        let thresholds = bands.iter().map(|&(low, high)| threshold((low * high).sqrt())).collect();
+        let heard = heard(second, rate, size, hop, &bands);
+        Self { rate, size, hop, bands, thresholds, length: second.len(), heard }
+    }
+
+    /// As `regions(first, second, rate).mean_db`, for `first` no longer than the second.
+    pub fn mean_db(&self, first: &[f32]) -> f64 {
+        let mut padded = first[..first.len().min(self.length)].to_vec();
+        padded.resize(self.length, 0.0);
+        let a = heard(&padded, self.rate, self.size, self.hop, &self.bands);
+        let (mut cells, mut sum) = (0usize, 0.0);
+        for (fa, fb) in a.iter().zip(&self.heard) {
+            for k in 0..self.bands.len() {
+                if fa[k] > self.thresholds[k] + 0.01 || fb[k] > self.thresholds[k] + 0.01 {
+                    cells += 1;
+                    sum += (fa[k] - fb[k]).abs();
+                }
+            }
+        }
+        if cells > 0 { sum / cells as f64 } else { 0.0 }
+    }
+}
+
 /// A frequency as said: hertz below 1 kHz, kilohertz above.
 fn hertz(value: f64) -> String {
     if value >= 1000.0 { format!("{:.1} kHz", value / 1000.0) } else { format!("{value:.0} Hz") }
@@ -374,6 +414,17 @@ pub fn said(found: &Regions, first: &str, most: usize) -> Said {
 
 #[cfg(test)]
 mod tests {
+    #[test]
+    fn a_kept_sound_measures_as_regions_does() {
+        let rate = 44_100;
+        let tone = |f: f32, level: f32| -> Vec<f32> {
+            (0..rate as usize / 2).map(|n| level * (std::f32::consts::TAU * f * n as f32 / rate as f32).sin()).collect()
+        };
+        let (first, second) = (tone(440.0, 0.3), tone(660.0, 0.2));
+        let against = super::Against::new(&second, rate);
+        assert_eq!(against.mean_db(&first), super::regions(&first, &second, rate).mean_db);
+    }
+
     use super::*;
 
     const RATE: u32 = 48_000;
