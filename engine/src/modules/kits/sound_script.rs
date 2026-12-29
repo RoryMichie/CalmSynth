@@ -901,81 +901,9 @@ impl ModuleSpec for SoundScript {
     }
 
     fn own_inputs(&self) -> Vec<Input> {
-        let mut inputs = Vec::with_capacity(Self::time(0) + 2 * self.firsts().1);
-        inputs.push(
-            Input::parameter("pitch", 0.0, Combines::Adds).unit("semitones").range(-48.0, 48.0).depth(0.0, 12.0).nudged_by(1.0),
-        );
-        inputs.push(
-            Input::parameter("length", self.length.clamp(SHORTEST, LONGEST), Combines::Adds)
-                .unit("seconds")
-                .range(SHORTEST, LONGEST)
-                .depth(0.0, 0.5)
-                .nudged_by(0.1),
-        );
-        // Both are seconds, so both follow the host's tempo where tempo sync is on, as every
-        // point's time does.
-        inputs.push(
-            Input::parameter("loop time", self.loop_time.clamp(0.0, 86_400.0), Combines::Adds)
-                .unit("seconds")
-                .range(0.0, 86_400.0)
-                .depth(0.0, 1.0)
-                .nudged_by(0.5)
-                .used(self.looping != 0 && self.ends == 3),
-        );
-        for p in 0..MOST_PARTS {
-            let part = self.parts.get(p);
-            let category = lasting(&format!("part {}", p + 1));
-            for value in 0..VALUES {
-                let known = part.and_then(|part| part.kind.value(value).map(|known| (known, part.values[value])));
-                let input = match known {
-                    Some((known, rest)) => {
-                        let rest = rest.clamp(known.least as f32, known.most as f32);
-                        let step = nudge(known.unit, rest);
-                        let input = Input::parameter(lasting(&format!("part {} {}", p + 1, known.name)), rest, Combines::Adds)
-                            .unit(known.unit)
-                            .range(known.least as f32, known.most as f32)
-                            .depth(0.0, step * 5.0)
-                            .nudged_by(step);
-                        if sized(known.unit) { input.pitched() } else { input }
-                    }
-                    // A place kept for a value this part's kind has not, or for a part there is
-                    // not.
-                    None => Input::parameter(lasting(&format!("part {} value {}", p + 1, value + 1)), 0.0, Combines::Adds)
-                        .used(false),
-                };
-                inputs.push(input.in_category(category));
-            }
-        }
-        for (p, part) in self.parts.iter().enumerate() {
-            for (k, point) in part.points.iter().enumerate() {
-                let category = lasting(&format!("part {} point {}", p + 1, k + 1));
-                let name = |what: &str| lasting(&format!("part {} point {} {what}", p + 1, k + 1));
-                inputs.push(
-                    Input::parameter(name("time"), point.time.clamp(0.0, 3600.0), Combines::Adds)
-                        .unit("seconds")
-                        .range(0.0, 3600.0)
-                        .depth(0.0, 0.25)
-                        .nudged_by(0.05)
-                        .in_category(category),
-                );
-                let known = point.sets.and_then(|value| part.kind.value(value));
-                inputs.push(match known {
-                    Some(known) => {
-                        let rest = point.to.clamp(known.least as f32, known.most as f32);
-                        let step = nudge(known.unit, rest);
-                        let input = Input::parameter(name("value"), rest, Combines::Adds)
-                            .unit(known.unit)
-                            .range(known.least as f32, known.most as f32)
-                            .depth(0.0, step * 5.0)
-                            .nudged_by(step)
-                            .in_category(category);
-                        if sized(known.unit) { input.pitched() } else { input }
-                    }
-                    None => Input::parameter(name("value"), 0.0, Combines::Adds).in_category(category).used(false),
-                });
-            }
-        }
-        inputs
+        // Kept once made (`module::kept`): there are many, each named at run time, and they
+        // are asked for at every turn of a patch's loading and planning.
+        crate::module::kept(self, Self::make_inputs)
     }
 
     fn outputs(&self) -> Vec<Output> {
@@ -1077,5 +1005,86 @@ impl Voice for ScriptVoice {
     fn forget(&mut self) {
         self.scene.restart();
         self.quiet = u64::MAX / 2;
+    }
+}
+
+impl SoundScript {
+    /// The inputs, made: [`ModuleSpec::own_inputs`] keeps them.
+    fn make_inputs(&self) -> Vec<Input> {
+        let mut inputs = Vec::with_capacity(Self::time(0) + 2 * self.firsts().1);
+        inputs.push(
+            Input::parameter("pitch", 0.0, Combines::Adds).unit("semitones").range(-48.0, 48.0).depth(0.0, 12.0).nudged_by(1.0),
+        );
+        inputs.push(
+            Input::parameter("length", self.length.clamp(SHORTEST, LONGEST), Combines::Adds)
+                .unit("seconds")
+                .range(SHORTEST, LONGEST)
+                .depth(0.0, 0.5)
+                .nudged_by(0.1),
+        );
+        // Both are seconds, so both follow the host's tempo where tempo sync is on, as every
+        // point's time does.
+        inputs.push(
+            Input::parameter("loop time", self.loop_time.clamp(0.0, 86_400.0), Combines::Adds)
+                .unit("seconds")
+                .range(0.0, 86_400.0)
+                .depth(0.0, 1.0)
+                .nudged_by(0.5)
+                .used(self.looping != 0 && self.ends == 3),
+        );
+        for p in 0..MOST_PARTS {
+            let part = self.parts.get(p);
+            let category = lasting(&format!("part {}", p + 1));
+            for value in 0..VALUES {
+                let known = part.and_then(|part| part.kind.value(value).map(|known| (known, part.values[value])));
+                let input = match known {
+                    Some((known, rest)) => {
+                        let rest = rest.clamp(known.least as f32, known.most as f32);
+                        let step = nudge(known.unit, rest);
+                        let input = Input::parameter(lasting(&format!("part {} {}", p + 1, known.name)), rest, Combines::Adds)
+                            .unit(known.unit)
+                            .range(known.least as f32, known.most as f32)
+                            .depth(0.0, step * 5.0)
+                            .nudged_by(step);
+                        if sized(known.unit) { input.pitched() } else { input }
+                    }
+                    // A place kept for a value this part's kind has not, or for a part there is
+                    // not.
+                    None => Input::parameter(lasting(&format!("part {} value {}", p + 1, value + 1)), 0.0, Combines::Adds)
+                        .used(false),
+                };
+                inputs.push(input.in_category(category));
+            }
+        }
+        for (p, part) in self.parts.iter().enumerate() {
+            for (k, point) in part.points.iter().enumerate() {
+                let category = lasting(&format!("part {} point {}", p + 1, k + 1));
+                let name = |what: &str| lasting(&format!("part {} point {} {what}", p + 1, k + 1));
+                inputs.push(
+                    Input::parameter(name("time"), point.time.clamp(0.0, 3600.0), Combines::Adds)
+                        .unit("seconds")
+                        .range(0.0, 3600.0)
+                        .depth(0.0, 0.25)
+                        .nudged_by(0.05)
+                        .in_category(category),
+                );
+                let known = point.sets.and_then(|value| part.kind.value(value));
+                inputs.push(match known {
+                    Some(known) => {
+                        let rest = point.to.clamp(known.least as f32, known.most as f32);
+                        let step = nudge(known.unit, rest);
+                        let input = Input::parameter(name("value"), rest, Combines::Adds)
+                            .unit(known.unit)
+                            .range(known.least as f32, known.most as f32)
+                            .depth(0.0, step * 5.0)
+                            .nudged_by(step)
+                            .in_category(category);
+                        if sized(known.unit) { input.pitched() } else { input }
+                    }
+                    None => Input::parameter(name("value"), 0.0, Combines::Adds).in_category(category).used(false),
+                });
+            }
+        }
+        inputs
     }
 }

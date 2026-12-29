@@ -23,13 +23,12 @@ use std::io::{Read, Write as _};
 use std::sync::atomic::{AtomicBool, AtomicI32, AtomicPtr, AtomicU32, AtomicU64, Ordering};
 use std::sync::{Arc, Mutex};
 
-use calmsynth_engine::{
-    Engine, EngineConfig, Event, Handover, MACROS, Parallel, Planner, Played, Reading, Serial, Shard,
-};
+use calmsynth_engine::{Engine, EngineConfig, Event, MACROS, Parallel, Planner, Played, Reading, Serial, Shard};
 use calmsynth_patchfile::SavedPatch;
 use clack_extensions::audio_ports::{
     AudioPortFlags, AudioPortInfo, AudioPortInfoWriter, AudioPortType, PluginAudioPorts, PluginAudioPortsImpl,
 };
+use clack_extensions::event_registry::HostEventRegistry;
 use clack_extensions::latency::{HostLatency, PluginLatency, PluginLatencyImpl};
 use clack_extensions::note_ports::{
     NoteDialect, NoteDialects, NotePortInfo, NotePortInfoWriter, PluginNotePorts, PluginNotePortsImpl,
@@ -39,8 +38,8 @@ use clack_extensions::params::{
     PluginAudioProcessorParams, PluginMainThreadParams, PluginParams,
 };
 use clack_extensions::state::{HostState, PluginState, PluginStateImpl};
-use clack_extensions::track_info::{HostTrackInfo, PluginTrackInfo, PluginTrackInfoImpl, TrackInfoBuffer};
 use clack_extensions::thread_pool::{HostThreadPool, PluginThreadPool, PluginThreadPoolImpl};
+use clack_extensions::track_info::{HostTrackInfo, PluginTrackInfo, PluginTrackInfoImpl, TrackInfoBuffer};
 use clack_plugin::entry::prelude::{
     EntryFactories, EntryLoadError, HostInfo, PluginFactoryImpl, PluginFactoryWrapper, PluginInstance,
 };
@@ -58,6 +57,7 @@ mod patch;
 mod playing;
 mod preview;
 mod safety;
+mod score;
 
 use editing::{Editing, ToAudio};
 use link::{Running, Setup, Shared};
@@ -75,6 +75,11 @@ const FROM_HOST_WAITING: usize = 1024;
 
 /// How many plans may wait to come back from the audio thread.
 const PLANS_IN_FLIGHT: usize = 64;
+
+/// How many references to samples the audio thread may have handed back and the editing side
+/// not yet dropped: a sample taken while playing hands back one for each voice that held the
+/// one before.
+const SAMPLES_IN_FLIGHT: usize = 4096;
 
 /// How many plans and rests set may wait to reach the audio thread: a held nudge sends a rest
 /// many times a second.
@@ -398,6 +403,7 @@ impl CalmSynth {
                 velocity_add: Arc::new(AtomicI32::new(0)),
                 safety: Default::default(),
                 tempo: Arc::new(AtomicU32::new((calmsynth_engine::SYNC_TEMPO as f32).to_bits())),
+                score: AtomicU32::new(score::NO_SCORE),
                 host: Some(host_for_link),
                 params: Arc::new(Params::default()),
                 from_host: Mutex::new(None),
@@ -408,6 +414,8 @@ impl CalmSynth {
                 // Asked once to begin with: a host need not say its track has changed.
                 track_changed: AtomicBool::new(true),
                 track_name: Mutex::new(None),
+                talking: Mutex::new(None),
+                host_loaded: AtomicBool::new(false),
             }),
             macro_of: (0..MACROS).map(|index| (macro_id(index), index)).collect(),
             job: AtomicPtr::new(std::ptr::null_mut()),
@@ -428,6 +436,12 @@ impl CalmSynth {
         host: HostMainThreadHandle<'a>,
         shared: &'a Instance,
     ) -> Result<MainThread<'a>, PluginError> {
+        // A host that has the score gives its event space a number; any other has none.
+        let space = host
+            .shared()
+            .get_extension::<HostEventRegistry>()
+            .and_then(|registry| registry.query::<score::ScoreEventSpace>(&host));
+        shared.link.score.store(score::kept(space), Ordering::Relaxed);
         Ok(MainThread { host, instance: shared, link: None, latency: 0 })
     }
 }
@@ -521,6 +535,9 @@ impl Drop for MainThread<'_> {
         self.instance.link.stopping.store(true, Ordering::Relaxed);
         self.instance.link.preview.shut();
         if let Some(link) = self.link.take() {
+            // Woken, and not waited out: a tenth of a second for each instance of a project
+            // is a host stalled as it closes (Rory, 11 December 2026, of Music Editor).
+            self.instance.link.stop(link.thread());
             let _ = link.join();
         }
     }
@@ -580,7 +597,7 @@ pub struct Processor<'a> {
     tempo_sent: f32,
     /// New plans and rests set from the editing side, and old plans back to it.
     plans: rtrb::Consumer<ToAudio>,
-    finished: rtrb::Producer<Box<Handover>>,
+    finished: rtrb::Producer<editing::Finished>,
     /// What the patch's probes said, on its way to the link.
     readings: rtrb::Producer<Reading>,
     /// Modules the engine found unsound, for the link to build anew.
@@ -648,12 +665,8 @@ impl<'a> PluginAudioProcessor<'a, Instance, MainThread<'a>> for Processor<'a> {
         // Activating again counts the revision on without changing the patch: a host that knew
         // of the patch as it was knows of it still, and one yet to be told of a change is told.
         if let Some(before) = &before {
-            let _ = shared.told_revision.compare_exchange(
-                before.revision,
-                revision,
-                Ordering::Relaxed,
-                Ordering::Relaxed,
-            );
+            let _ =
+                shared.told_revision.compare_exchange(before.revision, revision, Ordering::Relaxed, Ordering::Relaxed);
         }
         // A patch kept through a change of rate is as unsaved as it was; any other is as saved.
         let saved_revision = before.as_ref().map_or(revision, |before| before.saved_revision + 1);
@@ -709,7 +722,7 @@ impl<'a> PluginAudioProcessor<'a, Instance, MainThread<'a>> for Processor<'a> {
             thread_pool: instance.thread_pool.is_some(),
         };
         let (to_audio, plans) = rtrb::RingBuffer::new(TO_AUDIO_WAITING);
-        let (finished, returned) = rtrb::RingBuffer::new(PLANS_IN_FLIGHT);
+        let (finished, returned) = rtrb::RingBuffer::new(PLANS_IN_FLIGHT + SAMPLES_IN_FLIGHT);
         let (readings, to_send) = rtrb::RingBuffer::new(READINGS_WAITING);
         let (unsound, found_unsound) = rtrb::RingBuffer::new(UNSOUND_WAITING);
         let (sends_to_play, to_play) = rtrb::RingBuffer::new(playing::MOST_WAITING);
@@ -795,12 +808,25 @@ impl<'a> PluginAudioProcessor<'a, Instance, MainThread<'a>> for Processor<'a> {
             match item {
                 ToAudio::Plan(plan) => {
                     if let Some(before) = self.engine.install(plan) {
-                        if let Err(rtrb::PushError::Full(before)) = self.finished.push(before) {
+                        if let Err(rtrb::PushError::Full(before)) = self.finished.push(editing::Finished::Plan(before))
+                        {
                             // Only if the editing side has stopped emptying the queue; kept
                             // rather than freed here.
                             std::mem::forget(before);
                         }
                     }
+                }
+                ToAudio::Sample { module, sample } => {
+                    // Every reference to the sample before goes back, and this one after
+                    // them: none is dropped here, where the last would free it.
+                    let finished = &mut self.finished;
+                    let mut back = |before| {
+                        if let Err(rtrb::PushError::Full(before)) = finished.push(editing::Finished::Sample(before)) {
+                            std::mem::forget(before);
+                        }
+                    };
+                    self.engine.set_sample(module, &sample, &mut back);
+                    back(sample);
                 }
                 ToAudio::Rest { input, value, slot } => {
                     self.engine.set_rest(input, value);
@@ -851,8 +877,16 @@ impl<'a> PluginAudioProcessor<'a, Instance, MainThread<'a>> for Processor<'a> {
         }
         // What the instance adds to the velocity of every note the host plays, for the block.
         let velocity_add = self.instance.link.velocity_add.load(Ordering::Relaxed);
+        let score = score::space_of(self.instance.link.score.load(Ordering::Relaxed));
         for event in events.input {
             let at = (event.header().time() as usize).min(block.saturating_sub(1));
+            // What the host's score says of the notes that begin from here.
+            if let Some(timing) = score.and_then(|space| event.as_event_for_space::<score::NoteTimingEvent>(space)) {
+                if self.played.len() < MOST_EVENTS {
+                    self.played.push(Event { at, played: Played::Timing { timing: timing.timing() } });
+                }
+                continue;
+            }
             let played = match event.as_core_event() {
                 Some(CoreEventSpace::Transport(transport)) => match tempo_of(transport) {
                     Some(tempo) if tempo.to_bits() != self.tempo_sent.to_bits() => {
@@ -1303,6 +1337,8 @@ impl PluginStateImpl for MainThread<'_> {
     }
 
     fn load(&mut self, input: &mut InputStream) -> Result<(), PluginError> {
+        // Before anything slow: the link may be about to call the instance just added.
+        self.instance.link.host_loaded.store(true, Ordering::Relaxed);
         let mut bytes = Vec::new();
         input.read_to_end(&mut bytes)?;
         let (patch, macros, slots) = load_state(&bytes).map_err(|error| {

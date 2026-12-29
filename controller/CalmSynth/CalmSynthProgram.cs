@@ -76,7 +76,23 @@ public static class CalmSynthProgram
         /// <summary>The name its hello gave it, which a client's requests
         /// name it by.</summary>
         public string Instance { get; } = instance;
+        /// <summary>What the host calls it, or a name of the controller's
+        /// where the host does not say.</summary>
         public string Name { get; } = name;
+        /// <summary>What it is named: by its patch, or else as above.</summary>
+        public string Named => Latest?.Patch.Name ?? Name;
+        /// <summary>What the controller calls it, which is that with a
+        /// number after it where another is called so already; and what it
+        /// was named when that was settled.</summary>
+        public string Called { get; private set; } = name;
+        public string? CalledFor { get; private set; }
+
+        public void Call(string called)
+        {
+            (Called, CalledFor) = (called, Named);
+            foreach (var each in Views)
+                each.Called = called;
+        }
         public PatchView View { get; } = view;
         /// <summary>The patch as it last came, and how the instance last
         /// said it was running, for clients.</summary>
@@ -216,6 +232,7 @@ public static class CalmSynthProgram
                 closing.View.RemoveTree();
                 closing.Instance.View.Tree?.Focus();
             }
+            MakeTrees();
             var readings = new List<(Connected Instance, Reading Reading)>();
             for (var i = 0; i < 32 && _link.TryRead(out var heard); i++)
             {
@@ -228,7 +245,7 @@ public static class CalmSynthProgram
                         var name = arrived.Hello.Name ?? $"Instance {++_unnamed}";
                         var connection = arrived.Connection;
                         var view = new PatchView(
-                            _app, message => _link.Send(connection, message), arrived.Hello.Catalogue,
+                            _app, message => Send(connection, message), arrived.Hello.Catalogue,
                             _files, _context.Shell.Bindings, Settings, _decode);
                         view.InstanceName = arrived.Hello.Instance;
                         view.Tags = arrived.Hello.Tags;
@@ -238,9 +255,12 @@ public static class CalmSynthProgram
                         view.CommandLine = TestCommandLine;
                         var connected = new Connected(connection, arrived.Hello.Instance, name, view);
                         _instances.Add(connected);
+                        Call(connected);
                         view.OpenFlow = flow => OpenFlow(connected, flow, arrived.Hello.Catalogue);
-                        if (!_embedded)
-                            view.MakeTree(_app, name);
+                        MakeTrees();
+                        // Its tree waits for a dialog to close; the safety and the folders do not.
+                        if (!_embedded && view.Tree is null)
+                            view.Greet();
                         if (_status is not null)
                         {
                             _status.Hidden = true;
@@ -249,6 +269,7 @@ public static class CalmSynthProgram
                         break;
                     case LinkEvent.Patched patched when Find(patched.Connection) is { } instance:
                         instance.Latest = patched.Patch;
+                        Call(instance);
                         foreach (var each in instance.Views.ToList())
                             each.Apply(patched.Patch.Patch, patched.Patch.Unsaved, patched.Patch.Revision);
                         AnswerClients(instance);
@@ -267,18 +288,23 @@ public static class CalmSynthProgram
                         relayed.Reply = replied.Reply;
                         AnswerClients(relayed.Instance);
                         break;
+                    // A mirrored request's reply is nobody's: what it did is in the patch that follows.
+                    case LinkEvent.Replied replied when replied.Reply.Id >= FirstMirrored:
+                        break;
                     case LinkEvent.Replied replied when Find(replied.Connection) is { } instance:
                         instance.ViewFor(replied.Reply.Id)?.Replied(replied.Reply);
                         break;
                     case LinkEvent.Informed informed when Find(informed.Connection) is { } instance:
                         instance.Info = informed.Info;
                         instance.View.Inform(informed.Info);
+                        if (informed.Info.JustAdded)
+                            GoTo(instance);
                         break;
                     case LinkEvent.Left left when Find(left.Connection) is { } gone:
                         foreach (var (id, relayed) in _relayed.Where(r => r.Value.Instance == gone).ToList())
                         {
                             _relayed.Remove(id);
-                            _clients?.Send(relayed.Client, new ClientRefused($"{gone.Name} went before it replied"));
+                            _clients?.Send(relayed.Client, new ClientRefused($"{gone.Called} went before it replied"));
                         }
                         _instances.Remove(gone);
                         foreach (var flow in gone.Flows)
@@ -311,6 +337,69 @@ public static class CalmSynthProgram
                 Serve(asked!);
         }
 
+        /// <summary>Settles what an instance is called: what it is named,
+        /// or, where another is called that, the same with the first number
+        /// free after it, from 2 (Viv, 20 December 2026: REAPER names every
+        /// track "CalmSynth"): "CalmSynth2", and "Pad 1 2" where the name
+        /// ends in a digit itself. It keeps what it is called for as long as
+        /// it is named the same, whatever others come and go. The number is
+        /// the controller's alone: the patch's name is as it was, so nothing
+        /// saved has it. A program that has the controller built in names
+        /// its instances itself.</summary>
+        private void Call(Connected instance)
+        {
+            var named = instance.Named;
+            if (instance.CalledFor == named)
+                return;
+            var called = named;
+            if (!_embedded)
+            {
+                // As the command line finds them, letter case aside.
+                var taken = _instances.Where(other => other != instance).Select(other => other.Called)
+                    .ToHashSet(StringComparer.OrdinalIgnoreCase);
+                var numbered = named.Length > 0 && char.IsAsciiDigit(named[^1]) ? named + " " : named;
+                for (var number = 2; taken.Contains(called); number++)
+                    called = $"{numbered}{number}";
+            }
+            instance.Call(called);
+        }
+
+        /// <summary>Makes the tree of each instance that has none yet. One
+        /// that arrives while a dialog is open waits for it to close: made
+        /// then, its tree would be in the dialog's layer, and go with it.</summary>
+        private void MakeTrees()
+        {
+            if (_embedded || _app.HasOpenDialog)
+                return;
+            foreach (var instance in _instances)
+                if (instance.View.Tree is null)
+                    instance.View.MakeTree(_app, instance.Name);
+        }
+
+        /// <summary>Puts the player on an instance they have just added to
+        /// their project, ready to be edited, whatever dialogs were open
+        /// closed as Escape closes them (Viv, 20 December 2026, a friend's
+        /// idea). Code being typed is kept for when its setting is next
+        /// opened. A fit still running is hours of work, which closing would
+        /// throw away: the player is left with it, and the instance's tree
+        /// is there when it closes. A program that has the controller built
+        /// in makes its own instances, and says itself where the player is.</summary>
+        private void GoTo(Connected instance)
+        {
+            var views = _instances.SelectMany(each => each.Views).ToList();
+            if (_embedded || views.Any(view => view.FitOpen))
+                return;
+            foreach (var view in views)
+                view.KeepCode();
+            // Escape closes one at a time. Bounded, as a widget may keep Escape for itself.
+            for (var i = 0; i < 32 && _app.HasOpenDialog; i++)
+                _app.HandleInput(InputEvent.Simple(InputKind.Dismiss));
+            if (_app.HasOpenDialog)
+                return;
+            MakeTrees();
+            instance.View.Tree?.Focus();
+        }
+
         /// <summary>A client's hello or request. A client's edits are not
         /// announced: the tree shows them as it shows any patch that
         /// arrives, and the player's cursor stays where it is.</summary>
@@ -326,7 +415,7 @@ public static class CalmSynthProgram
                     _clients!.Send(greeted.Client, new InstanceList(_instances
                         .Where(instance => instance.Latest is not null)
                         .Select(instance => new ConnectedInstance(
-                            instance.Instance, instance.Name, instance.Latest!, instance.Info))
+                            instance.Instance, instance.Called, instance.Latest!, instance.Info))
                         .ToList()));
                     break;
                 case ClientEvent.Asked asked:
@@ -395,7 +484,7 @@ public static class CalmSynthProgram
             // Kept in the safety dialog's history whether said or not.
             foreach (var (instance, reading) in readings.Where(r => r.Reading.Reads == Readings.Over))
             {
-                var said = Readings.SayOver(instance.View.Patch?.Name ?? instance.Name, reading, !Settings.LimiterOff);
+                var said = Readings.SayOver(instance.Called, reading, !Settings.LimiterOff);
                 _caught.Add(DateTime.Now, said);
                 if (!Settings.SilenceLimiterWarnings)
                     _app.Announce(said);
@@ -403,7 +492,7 @@ public static class CalmSynthProgram
             var probes = _instances
                 .SelectMany(instance => (instance.View.Patch?.Modules ?? [])
                     .Where(module => Readings.Reads(module) is not null)
-                    .Select(module => new Readings.Placed(instance.View.Patch?.Name ?? instance.Name, module)))
+                    .Select(module => new Readings.Placed(instance.Called, module)))
                 .ToList();
             foreach (var byProbe in readings.GroupBy(r => (r.Instance, r.Reading.Module)))
             {
@@ -437,12 +526,13 @@ public static class CalmSynthProgram
                 return;
             }
             var view = new PatchView(
-                _app, message => _link.Send(instance.Connection, message), catalogue,
+                _app, message => Send(instance.Connection, message), catalogue,
                 _files, _context.Shell.Bindings, Settings, _decode)
             {
                 InFlow = flow,
                 RequestBase = instance.NextFlowBase,
                 TreeName = instance.View.TreeName,
+                Called = instance.Called,
             };
             instance.NextFlowBase += FlowRequests;
             view.InstanceName = instance.Instance;
@@ -465,6 +555,50 @@ public static class CalmSynthProgram
             tree.Focus();
         }
 
+        /// <summary>The instances each instance's requests are sent to as
+        /// well, by the names their hellos gave (<see cref="Mirror"/>).</summary>
+        private readonly Dictionary<string, IReadOnlyList<string>> _mirrors = [];
+
+        /// <summary>The numbers mirrored requests are sent under: above the
+        /// trees' own and the clients', so a reply to one is known and dropped.</summary>
+        private const ulong FirstMirrored = 1UL << 52;
+        private ulong _nextMirrored = FirstMirrored;
+
+        /// <summary>Sends a tree's message to its instance, and a request
+        /// that changes the patch to each instance that mirrors it too,
+        /// under a number of its own.</summary>
+        private bool Send(int connection, FromController message)
+        {
+            var sent = _link.Send(connection, message);
+            if (message is Request { Command: var command } && Mirrored(command) && Find(connection) is { } from
+                && _mirrors.TryGetValue(from.Instance, out var others))
+                foreach (var other in others)
+                    if (_instances.FirstOrDefault(i => i.Instance == other) is { } to)
+                        _link.Send(to.Connection, new Request(_nextMirrored++, command));
+            return sent;
+        }
+
+        /// <summary>Whether a request is one a mirror is sent: every one
+        /// that changes the patch. Not one that only reads it, writes a
+        /// file, or is heard (a key played, a preview), nor one that is the
+        /// instance's own or the machine's and not the patch's: its name,
+        /// its velocity add, the safety, the folders, the init patch.</summary>
+        internal static bool Mirrored(Command command) => command is not (
+            SavePatch or ReadPatch or SaveFlow or Render or Preview or PreviewSample or SetPreviewGain or StopPreview
+            or Play or StopNotes or ReadTable or SaveTable or SaveCode or CopyModule or SetFolders or SetInitPatch
+            or ResetInitPatch or RenameInstance or SetSafety or SetVelocityAdd);
+
+        /// <summary>Has every request that changes an instance's patch sent
+        /// to others as well, so that their patches stay the one patch
+        /// (<see cref="EmbeddedController.Mirror"/>); none ends it.</summary>
+        internal void Mirror(string instance, IReadOnlyList<string> others)
+        {
+            if (others.Count == 0)
+                _mirrors.Remove(instance);
+            else
+                _mirrors[instance] = others;
+        }
+
         private Connected? Find(int connection) =>
             _instances.FirstOrDefault(instance => instance.Connection == connection);
 
@@ -479,15 +613,31 @@ public static class CalmSynthProgram
         /// it, is connected.</summary>
         internal bool Has(string instance) => _instances.Any(i => i.Instance == instance);
 
+        /// <summary>The instance of a name: the one that connected last,
+        /// where a program has made another in place of one that has not
+        /// yet been heard to go.</summary>
+        private Connected? Named(string instance) => _instances.LastOrDefault(i => i.Instance == instance);
+
+        /// <summary>Which connection the instance of a name is, a number
+        /// no other connection has had; null where none is connected.</summary>
+        internal int? Connection(string instance) => Named(instance)?.Connection;
+
         /// <summary>Puts an instance's tree, and after it the trees of the
         /// flows opened from it, in a container, taking them from wherever
         /// they were; each keeps its place in its patch. The tree, or null
         /// where no such instance is connected.</summary>
         internal PatchTree? Show(string instance, IWidgetContainer parent, string name)
         {
-            if (_instances.FirstOrDefault(i => i.Instance == instance) is not { } found)
+            if (Named(instance) is not { } found)
                 return null;
             found.Home = parent;
+            // One of the same name from before it, not yet heard to go, has no tree from now.
+            foreach (var before in _instances.Where(i => i.Instance == instance && i != found))
+            {
+                before.Home = null;
+                foreach (var view in before.Views)
+                    view.RemoveTree();
+            }
             // Named as the program names it, whatever its patch is called.
             foreach (var view in found.Views)
                 view.TreeName = name;
@@ -501,34 +651,40 @@ public static class CalmSynthProgram
         /// tree is on, by name; null on a line that has none, or with no
         /// tree shown.</summary>
         internal string? Parameter(string instance) =>
-            _instances.FirstOrDefault(i => i.Instance == instance)?.View.ParameterAtCursor;
+            Named(instance)?.View.ParameterAtCursor;
 
         /// <summary>Steps an instance to the next or previous patch of the
         /// folder last browsed, as its tree's own commands do. False
         /// where no such instance is connected.</summary>
         internal bool StepPatch(string instance, int by)
         {
-            if (_instances.FirstOrDefault(i => i.Instance == instance) is not { } found)
+            if (Named(instance) is not { } found)
                 return false;
             found.View.StepPatch(by);
             return true;
         }
 
         internal bool MakeMono(string instance) =>
-            _instances.FirstOrDefault(i => i.Instance == instance) is { } found && found.View.MakeMono();
+            Named(instance) is { } found && found.View.MakeMono();
 
         internal bool ChooseSample(string instance, bool findRoot) =>
-            _instances.FirstOrDefault(i => i.Instance == instance) is { } found && found.View.ChooseSample(findRoot);
+            Named(instance) is { } found && found.View.ChooseSample(findRoot);
+
+        internal IReadOnlyList<(uint Module, string Name, string? Path)> SamplerSamples(string instance) =>
+            Named(instance)?.View.SamplerSamples() ?? [];
+
+        internal bool SupplyPlaying(string instance, uint module, string path, Srui.Audio.DecodedAudio audio) =>
+            Named(instance) is { } found && found.View.SupplyPlaying(module, path, audio);
 
         /// <summary>Whether the player is in one of an instance's trees.</summary>
         internal bool Focused(string instance) =>
-            _instances.FirstOrDefault(i => i.Instance == instance)?.Views.Any(view => view.Tree is { IsFocused: true }) == true;
+            Named(instance)?.Views.Any(view => view.Tree is { IsFocused: true }) == true;
 
         /// <summary>Takes an instance's trees away; the instance stays
         /// connected, and its patch is kept.</summary>
         internal void Hide(string instance)
         {
-            if (_instances.FirstOrDefault(i => i.Instance == instance) is not { } found)
+            if (Named(instance) is not { } found)
                 return;
             found.Home = null;
             foreach (var view in found.Views)

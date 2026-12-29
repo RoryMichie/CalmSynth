@@ -51,6 +51,9 @@ pub struct Shared {
     /// Values the host set through the audio thread, each a slot and where it is from 0 to 1,
     /// for the link to put into the patch.
     pub from_host: Mutex<Option<rtrb::Consumer<(u32, f32)>>>,
+    /// The number the host gave the event space it says each note's timing in (crate::score),
+    /// or [`crate::score::NO_SCORE`] where it has none: set once, as the instance is made.
+    pub score: AtomicU32,
     /// Whether the instance is the effect, which starts from the effect's patch
     /// (`calmsynth_editing::effect_patch`) where the instrument starts from the player's init patch.
     pub effect: bool,
@@ -68,6 +71,36 @@ pub struct Shared {
     /// The name the host's track last gave the instance, which a later one replaces; a name the
     /// player gave is left alone.
     pub track_name: Mutex<Option<String>>,
+    /// The socket the link is talking to a controller on, for [`Shared::stop`] to close under
+    /// it: the link waits on it a tenth of a second at a time, which a host closing a project
+    /// of many instances would otherwise wait out for each, one after another.
+    pub talking: Mutex<Option<std::os::windows::io::RawSocket>>,
+    /// Set once the host has loaded a state into the instance, which is then one it had before
+    /// and not one the player has just added ([`just_added`]).
+    pub host_loaded: AtomicBool,
+}
+
+#[link(name = "kernel32")]
+unsafe extern "system" {
+    /// Windows' own: ends what a thread is waiting for on a file or socket, which then fails.
+    fn CancelIoEx(file: *mut std::ffi::c_void, overlapped: *mut std::ffi::c_void) -> i32;
+}
+
+impl Shared {
+    /// Tells the link to stop, and wakes it from whatever it waits on: the socket of a
+    /// controller it is talking to, whose read is cancelled (shutting the socket down does not
+    /// end a read already waiting, on Windows), or its sleep between looks for one. The caller
+    /// then joins `link`, which is its thread, without the wait.
+    pub fn stop(&self, link: &std::thread::Thread) {
+        self.stopping.store(true, Ordering::Relaxed);
+        // Under the lock, which the link holds as it forgets the socket and before it closes
+        // it: the number is a socket of ours for as long as it is here.
+        if let Some(socket) = *self.talking.lock().expect("never poisoned") {
+            // SAFETY: an open socket, as above; nothing is passed but its handle.
+            unsafe { CancelIoEx(socket as *mut std::ffi::c_void, std::ptr::null_mut()) };
+        }
+        link.unpark();
+    }
 }
 
 /// No revision the host has been told of.
@@ -292,12 +325,27 @@ impl Running {
             worst_sounding,
             worst_debt: worst_debt as f32 / 1e9,
             inputs: self.input_peaks.iter().map(|peak| f32::from_bits(peak.swap(0, Ordering::Relaxed))).collect(),
+            just_added: false,
         }
     }
 }
 
 /// How often the link tells the controller how the instance is running.
 const INFO_EVERY: Duration = Duration::from_secs(1);
+
+/// How long after it first runs an instance waits for the host to load a state into it before it
+/// is taken for one just added: REAPER activates an instance of a project first and loads its
+/// state straight after, when the link may already be talking to the controller.
+const STATE_COMES_WITHIN: Duration = Duration::from_millis(500);
+
+/// How long after it first runs an instance may still be called just added: one that finds the
+/// controller later than this was there before the controller was opened.
+const JUST_ADDED_FOR: Duration = Duration::from_secs(5);
+
+/// Whether an instance that first ran `ago` has just been added by the player.
+fn just_added(ago: Duration, host_loaded: bool) -> bool {
+    !host_loaded && (STATE_COMES_WITHIN..JUST_ADDED_FOR).contains(&ago)
+}
 
 impl Shared {
     /// The patch as the host saves it: one loaded and not yet taken up, or the one playing, or
@@ -322,11 +370,21 @@ const LOOK: Duration = Duration::from_millis(100);
 
 /// Runs until the plugin stops it, connecting to the controller's socket at `path`.
 pub fn run(shared: Arc<Shared>, path: std::path::PathBuf) {
+    let began = Instant::now();
+    // Whether the controller has been told the instance was just added: once is enough, and a
+    // controller opened again is not told.
+    let mut told_added = false;
     while !shared.stopping.load(Ordering::Relaxed) {
         drop_returned(&shared);
         if let Ok(stream) = UnixStream::connect(&path) {
             crate::log("connected to the controller");
-            converse(&shared, stream);
+            let mut stream = stream;
+            *shared.talking.lock().expect("never poisoned") =
+                Some(std::os::windows::io::AsRawSocket::as_raw_socket(&stream));
+            converse(&shared, &mut stream, began, &mut told_added);
+            // Forgotten before it is closed, so that no socket is cancelled that is not ours.
+            *shared.talking.lock().expect("never poisoned") = None;
+            drop(stream);
             // A preview is the controller's: with it gone, nothing is left sounding.
             shared.preview.stop();
             crate::log("the controller's connection ended");
@@ -338,7 +396,8 @@ pub fn run(shared: Arc<Shared>, path: std::path::PathBuf) {
             if shared.stopping.load(Ordering::Relaxed) {
                 return;
             }
-            std::thread::sleep(LOOK);
+            // Parked and not asleep, for [`Shared::stop`] to wake.
+            std::thread::park_timeout(LOOK);
             drop_returned(&shared);
             readings_waiting(&shared);
             // What the host sets goes into the patch whether or not a controller listens; the
@@ -496,8 +555,27 @@ fn randomized(shared: &Shared, id: u64, command: &protocol::Command) -> protocol
     }
 }
 
+impl Shared {
+    /// Whether the host has the score, and says each note's timing (crate::score).
+    pub fn has_score(&self) -> bool {
+        self.score.load(Ordering::Relaxed) != crate::score::NO_SCORE
+    }
+
+    /// The kinds a controller may insert here: all of them, but those that give only what a
+    /// host with the score says where this host is not one (Rory, 15 December 2026).
+    pub fn catalogue(&self) -> Vec<protocol::Kind> {
+        let score = self.has_score();
+        calmsynth_editing::hello_catalogue()
+            .0
+            .iter()
+            .filter(|kind| score || !calmsynth_engine::kinds::needs_score(&kind.key))
+            .cloned()
+            .collect()
+    }
+}
+
 /// Talks to one connected controller until it goes or the plugin stops.
-fn converse(shared: &Shared, mut stream: UnixStream) {
+fn converse(shared: &Shared, stream: &mut UnixStream, began: Instant, told_added: &mut bool) {
     if stream.set_read_timeout(Some(LOOK)).is_err() {
         return;
     }
@@ -507,7 +585,7 @@ fn converse(shared: &Shared, mut stream: UnixStream) {
         version: env!("CARGO_PKG_VERSION").into(),
         instance: shared.instance.clone(),
         name: shared.editing.lock().expect("never poisoned").as_ref().and_then(|editing| editing.name.clone()),
-        catalogue: calmsynth_editing::hello_catalogue().0.clone(),
+        catalogue: shared.catalogue(),
         tags: calmsynth_editing::hello_catalogue().1.clone(),
     });
     if stream.write_all(&protocol::frame(&hello)).is_err() {
@@ -528,7 +606,8 @@ fn converse(shared: &Shared, mut stream: UnixStream) {
         let outgoing = {
             let mut editing = shared.editing.lock().expect("never poisoned");
             let Some(editing) = editing.as_mut() else {
-                std::thread::sleep(LOOK);
+                drop(editing);
+                std::thread::park_timeout(LOOK);
                 continue;
             };
             editing.drop_returned();
@@ -579,9 +658,16 @@ fn converse(shared: &Shared, mut stream: UnixStream) {
                 return;
             }
         }
-        if informed.elapsed() >= INFO_EVERY {
+        // That it was just added is said as soon as it is known, not at the next second.
+        let added = !*told_added && just_added(began.elapsed(), shared.host_loaded.load(Ordering::Relaxed));
+        if added || informed.elapsed() >= INFO_EVERY {
             informed = Instant::now();
-            let info = FromPlugin::Info(protocol::Info { macros: shared.macros_set(), ..shared.running.info() });
+            *told_added |= added;
+            let info = FromPlugin::Info(protocol::Info {
+                macros: shared.macros_set(),
+                just_added: added,
+                ..shared.running.info()
+            });
             if stream.write_all(&protocol::frame(&info)).is_err() {
                 return;
             }
@@ -671,6 +757,17 @@ mod tests {
     }
 
     #[test]
+    fn an_instance_is_just_added_where_no_state_comes_and_it_is_young() {
+        let ms = Duration::from_millis;
+        // Too soon to know: the host may be about to load a state.
+        assert!(!just_added(ms(100), false));
+        assert!(just_added(ms(600), false));
+        assert!(!just_added(ms(600), true));
+        // There before the controller was opened.
+        assert!(!just_added(ms(6000), false));
+    }
+
+    #[test]
     fn a_controller_hears_the_patch_and_changes_it() {
         let path = std::env::temp_dir().join(format!("calmsynth-test-{}.sock", std::process::id()));
         let _ = std::fs::remove_file(&path);
@@ -712,6 +809,7 @@ mod tests {
             velocity_add,
             safety: Default::default(),
             tempo: Arc::clone(&tempo),
+            score: AtomicU32::new(crate::score::NO_SCORE),
             host: None,
             params: Arc::new(Params::default()),
             from_host: Mutex::new(None),
@@ -721,6 +819,8 @@ mod tests {
             state_stale: AtomicBool::new(false),
             track_changed: AtomicBool::new(false),
             track_name: Mutex::new(None),
+            talking: Mutex::new(None),
+            host_loaded: AtomicBool::new(false),
         });
         shared.running.setup.lock().unwrap().host = "the test".into();
         let (mut probed, to_send) = rtrb::RingBuffer::new(8);
@@ -739,6 +839,14 @@ mod tests {
         assert!(
             matches!(&hello, FromPlugin::Hello(hello) if hello.instance == "test" && hello.protocol == protocol::PROTOCOL)
         );
+        // The note timing gives only what a host with the score says: this host has none, so
+        // the list leaves it out, and one that has is given it.
+        let FromPlugin::Hello(greeting) = &hello else { unreachable!() };
+        assert!(greeting.catalogue.iter().any(|kind| kind.key == "MIDI controller"));
+        assert!(!greeting.catalogue.iter().any(|kind| kind.key == "note timing"));
+        shared.score.store(1, Ordering::Relaxed);
+        assert!(shared.catalogue().iter().any(|kind| kind.key == "note timing"));
+        shared.score.store(crate::score::NO_SCORE, Ordering::Relaxed);
         let first = until(&mut stream, &mut frames, |m| matches!(m, FromPlugin::Patch(_)));
         let FromPlugin::Patch(first) = first else { unreachable!() };
         // How many voices, as the patch's note says (docs/ideas.md, section 2.6).
@@ -843,8 +951,13 @@ mod tests {
             })
         );
 
-        shared.stopping.store(true, Ordering::Relaxed);
+        // Stopped, the link is woken from its wait on the socket, and is gone long before the
+        // tenth of a second that wait lasts.
+        std::thread::sleep(Duration::from_millis(20));
+        let stopped = Instant::now();
+        shared.stop(link.thread());
         link.join().unwrap();
+        assert!(stopped.elapsed() < Duration::from_millis(50), "{:?}", stopped.elapsed());
         let _ = std::fs::remove_file(&path);
     }
 

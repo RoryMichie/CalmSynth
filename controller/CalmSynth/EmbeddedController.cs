@@ -103,6 +103,13 @@ public sealed class EmbeddedController
     /// <summary>Whether an instance of that name has connected.</summary>
     public bool Has(string instance) => _instance.Has(instance);
 
+    /// <summary>Which connection the instance of that name is: a number
+    /// that is another once the program has made a new instance under
+    /// the name, as when a track is given another instrument, and that
+    /// one has connected. Null where none has. Everything asked by name
+    /// is asked of this one, the newest.</summary>
+    public int? Connection(string instance) => _instance.Connection(instance);
+
     /// <summary>Puts the instance's patch tree in a container, taking it
     /// from wherever it was, its cursor kept; null where it has not
     /// connected.</summary>
@@ -139,6 +146,31 @@ public sealed class EmbeddedController
     /// the instance has connected and its patch has arrived, or where
     /// the patch has no sampler; ask again then.</summary>
     public bool ChooseSample(string instance, bool findRoot) => _instance.ChooseSample(instance, findRoot);
+
+    /// <summary>The samplers of an instance's patch that have their
+    /// sample: each its module's number, its sample's name, and where
+    /// its file is, if the patch says. None until the patch has arrived.</summary>
+    public IReadOnlyList<(uint Module, string Name, string? Path)> SamplerSamples(string instance) =>
+        _instance.SamplerSamples(instance);
+
+    /// <summary>Gives a sampler of an instance audio in place of what it
+    /// is playing, with no note cut: the host's own editing of a sample
+    /// (Rory, 11 December 2026). <paramref name="path"/> is where the
+    /// sample's file is said to be, which stays the file it was read
+    /// from. False until the patch has arrived, or with no such sampler.</summary>
+    public bool SupplyPlaying(string instance, uint module, string path, Srui.Audio.DecodedAudio audio) =>
+        _instance.SupplyPlaying(instance, module, path, audio);
+
+    /// <summary>Has every change made to the instance's patch from its
+    /// trees made to the patches of <paramref name="others"/> as well, as
+    /// the same requests sent to each: for a program whose instances are
+    /// to have one patch between them (Music Editor's tracks that are the
+    /// same instrument; Rory, 11 December 2026). The program sees to it
+    /// that the patches are the same to begin with, each loaded from the
+    /// same saved state, so that a module has the same number in each;
+    /// and that they are so again should they come apart. A list of none
+    /// ends it. An instance named that is not connected is passed over.</summary>
+    public void Mirror(string instance, IReadOnlyList<string> others) => _instance.Mirror(instance, others);
 
     /// <summary>Whether the player is in one of the instance's trees.</summary>
     public bool Focused(string instance) => _instance.Focused(instance);

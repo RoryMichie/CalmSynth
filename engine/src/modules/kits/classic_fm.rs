@@ -803,77 +803,9 @@ impl ModuleSpec for FmKit {
     }
 
     fn own_inputs(&self) -> Vec<Input> {
-        let dx7 = self.laws == Laws::Dx7;
-        // Key tracking is 1 and not a setting: an operator that should ignore the keyboard is
-        // set fixed instead.
-        let mut inputs = vec![Input::pitch("pitch", self.pitch, 1.0), self.retrigger.input()];
-        for (k, operator) in self.operators.iter().enumerate() {
-            let category = Self::operator_name(k);
-            inputs.extend([
-                Input::parameter(Self::part_name(k, "ratio"), operator.ratio, Combines::Adds)
-                    .unit("times")
-                    .depth(0.0, 1.0)
-                    .range(0.0, 16.0)
-                    .used(!operator.fixed && !dx7)
-                    .in_category(category),
-                Input::parameter(Self::part_name(k, "frequency"), operator.frequency, Combines::Adds)
-                    .unit("Hz")
-                    .depth(-1.0, 1.0)
-                    .used(operator.fixed && !dx7)
-                    .in_category(category),
-                // Randomize draws an index to 4, as one into the output is its gain, and
-                // feedback to 1.5, past which it is mostly noise.
-                Input::parameter(Self::part_name(k, "index"), operator.index, Combines::Adds)
-                    .depth(0.0, 1.0)
-                    .range(0.0, 20.0)
-                    .random(0.0, 4.0)
-                    .used(!dx7)
-                    .in_category(category),
-                Input::parameter(Self::part_name(k, "feedback"), operator.feedback, Combines::Adds)
-                    .depth(0.0, 1.0)
-                    .range(0.0, 10.0)
-                    .random(0.0, 1.5)
-                    .used(!dx7)
-                    .in_category(category),
-                Input::stereo_parameter(Self::part_name(k, "phase"), 0.0, Combines::Adds)
-                    .unit("cycles")
-                    .in_category(category),
-            ]);
-        }
-        if dx7 {
-            // The DX7's numbers, whole, each heard at once when set, a nudge a step.
-            let number = |name: &'static str, part: &Dx7Part, rest: f32, category: &'static str| {
-                let reach = ((part.highest - part.lowest) / 10.0).max(1.0);
-                Input::parameter(name, rest, Combines::Adds)
-                    .range(part.lowest, part.highest)
-                    .depth(-reach, reach)
-                    .nudged_by(1.0)
-                    .stepping()
-                    .in_category(category)
-            };
-            for k in 0..self.operators.len() {
-                let category = Self::operator_name(k);
-                for (place, part) in DX7_OPERATOR.iter().enumerate() {
-                    let rest = if place == op::OUTPUT_LEVEL && k == 0 { 99.0 } else { part.rest };
-                    inputs.push(number(Self::part_name(k, part.name), part, rest, category));
-                }
-            }
-            for (place, (part, category)) in DX7_VOICE.iter().enumerate() {
-                if place == voice::LFO || place == voice::LFO_FADE {
-                    // The DX7 LFO's wave and fade, taken as they come.
-                    inputs.push(Input {
-                        straight: true,
-                        ..Input::parameter(part.name, part.rest, Combines::Adds)
-                            .range(part.lowest, part.highest)
-                            .depth(0.0, 1.0)
-                            .in_category(category)
-                    });
-                } else {
-                    inputs.push(number(part.name, part, part.rest, category));
-                }
-            }
-        }
-        inputs
+        // Kept once made (`module::kept`): there are many, each named at run time, and they
+        // are asked for at every turn of a patch's loading and planning.
+        crate::module::kept(self, Self::make_inputs)
     }
 
     fn outputs(&self) -> Vec<Output> {
@@ -1446,5 +1378,82 @@ impl Voice for Kit {
             self.reads.fill(0);
             self.history.fill(0.0);
         }
+    }
+}
+
+impl FmKit {
+    /// The inputs, made: [`ModuleSpec::own_inputs`] keeps them.
+    fn make_inputs(&self) -> Vec<Input> {
+        let dx7 = self.laws == Laws::Dx7;
+        // Key tracking is 1 and not a setting: an operator that should ignore the keyboard is
+        // set fixed instead.
+        let mut inputs = vec![Input::pitch("pitch", self.pitch, 1.0), self.retrigger.input()];
+        for (k, operator) in self.operators.iter().enumerate() {
+            let category = Self::operator_name(k);
+            inputs.extend([
+                Input::parameter(Self::part_name(k, "ratio"), operator.ratio, Combines::Adds)
+                    .unit("times")
+                    .depth(0.0, 1.0)
+                    .range(0.0, 16.0)
+                    .used(!operator.fixed && !dx7)
+                    .in_category(category),
+                Input::parameter(Self::part_name(k, "frequency"), operator.frequency, Combines::Adds)
+                    .unit("Hz")
+                    .depth(-1.0, 1.0)
+                    .used(operator.fixed && !dx7)
+                    .in_category(category),
+                // Randomize draws an index to 4, as one into the output is its gain, and
+                // feedback to 1.5, past which it is mostly noise.
+                Input::parameter(Self::part_name(k, "index"), operator.index, Combines::Adds)
+                    .depth(0.0, 1.0)
+                    .range(0.0, 20.0)
+                    .random(0.0, 4.0)
+                    .used(!dx7)
+                    .in_category(category),
+                Input::parameter(Self::part_name(k, "feedback"), operator.feedback, Combines::Adds)
+                    .depth(0.0, 1.0)
+                    .range(0.0, 10.0)
+                    .random(0.0, 1.5)
+                    .used(!dx7)
+                    .in_category(category),
+                Input::stereo_parameter(Self::part_name(k, "phase"), 0.0, Combines::Adds)
+                    .unit("cycles")
+                    .in_category(category),
+            ]);
+        }
+        if dx7 {
+            // The DX7's numbers, whole, each heard at once when set, a nudge a step.
+            let number = |name: &'static str, part: &Dx7Part, rest: f32, category: &'static str| {
+                let reach = ((part.highest - part.lowest) / 10.0).max(1.0);
+                Input::parameter(name, rest, Combines::Adds)
+                    .range(part.lowest, part.highest)
+                    .depth(-reach, reach)
+                    .nudged_by(1.0)
+                    .stepping()
+                    .in_category(category)
+            };
+            for k in 0..self.operators.len() {
+                let category = Self::operator_name(k);
+                for (place, part) in DX7_OPERATOR.iter().enumerate() {
+                    let rest = if place == op::OUTPUT_LEVEL && k == 0 { 99.0 } else { part.rest };
+                    inputs.push(number(Self::part_name(k, part.name), part, rest, category));
+                }
+            }
+            for (place, (part, category)) in DX7_VOICE.iter().enumerate() {
+                if place == voice::LFO || place == voice::LFO_FADE {
+                    // The DX7 LFO's wave and fade, taken as they come.
+                    inputs.push(Input {
+                        straight: true,
+                        ..Input::parameter(part.name, part.rest, Combines::Adds)
+                            .range(part.lowest, part.highest)
+                            .depth(0.0, 1.0)
+                            .in_category(category)
+                    });
+                } else {
+                    inputs.push(number(part.name, part, part.rest, category));
+                }
+            }
+        }
+        inputs
     }
 }

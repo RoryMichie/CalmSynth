@@ -358,50 +358,9 @@ impl ModuleSpec for Superfilter {
     }
 
     fn own_inputs(&self) -> Vec<Input> {
-        let mut inputs = vec![
-            Input::audio("audio"),
-            Input::stereo_parameter("morph", self.morph, Combines::Adds).range(0.0, 1.0).nudged_by(0.05),
-            // Randomize brings it back to 0 dB, where auto gain keeps the chain as loud as
-            // what comes in, rather than drawing a trim that would only jump.
-            Input::parameter("level", self.level, Combines::Adds)
-                .range(-36.0, 12.0)
-                .random(0.0, 0.0)
-                .unit("dB")
-                .depth(-3.0, 3.0)
-                .nudged_by(1.0),
-        ];
-        for (k, band) in self.filters.iter().enumerate() {
-            let category = Self::filter_name(k);
-            for (s, point) in band.snapshots.iter().enumerate() {
-                let across = Self::snapshot_name(s);
-                let name = |part: &str| lasting(&format!("filter {} snapshot {} {part}", k + 1, s + 1));
-                inputs.extend(
-                    [
-                        // Held from 1 Hz to 0.499 of the rate; a comb from 20 Hz to 0.45.
-                        Input::parameter(name("frequency"), point.frequency, Combines::Adds)
-                            .unit("Hz")
-                            .depth(0.0, 1000.0)
-                            .nudged_by(50.0)
-                            .random(40.0, 16_000.0),
-                        // Held within 36 dB either way.
-                        Input::parameter(name("gain"), point.gain, Combines::Adds)
-                            .unit("dB")
-                            .range(-36.0, 36.0)
-                            .depth(-6.0, 6.0)
-                            .nudged_by(1.0)
-                            .random(-12.0, 12.0),
-                        // Held from 0.1 to 25.
-                        Input::parameter(name("Q"), point.q, Combines::Adds)
-                            .range(0.1, 25.0)
-                            .depth(0.0, 1.0)
-                            .nudged_by(0.1)
-                            .random(0.5, 4.0),
-                    ]
-                    .map(|input| input.in_category(category).across(across)),
-                );
-            }
-        }
-        inputs
+        // Kept once made (`module::kept`): there are many, each named at run time, and they
+        // are asked for at every turn of a patch's loading and planning.
+        crate::module::kept(self, Self::make_inputs)
     }
 
     fn outputs(&self) -> Vec<Output> {
@@ -608,5 +567,55 @@ impl Voice for SuperfilterVoice {
         if let Some(makeup) = &mut self.makeup {
             *makeup = Makeup::new(self.period);
         }
+    }
+}
+
+impl Superfilter {
+    /// The inputs, made: [`ModuleSpec::own_inputs`] keeps them.
+    fn make_inputs(&self) -> Vec<Input> {
+        let mut inputs = vec![
+            Input::audio("audio"),
+            Input::stereo_parameter("morph", self.morph, Combines::Adds).range(0.0, 1.0).nudged_by(0.05),
+            // Randomize brings it back to 0 dB, where auto gain keeps the chain as loud as
+            // what comes in, rather than drawing a trim that would only jump.
+            Input::parameter("level", self.level, Combines::Adds)
+                .range(-36.0, 12.0)
+                .random(0.0, 0.0)
+                .unit("dB")
+                .depth(-3.0, 3.0)
+                .nudged_by(1.0),
+        ];
+        for (k, band) in self.filters.iter().enumerate() {
+            let category = Self::filter_name(k);
+            for (s, point) in band.snapshots.iter().enumerate() {
+                let across = Self::snapshot_name(s);
+                let name = |part: &str| lasting(&format!("filter {} snapshot {} {part}", k + 1, s + 1));
+                inputs.extend(
+                    [
+                        // Held from 1 Hz to 0.499 of the rate; a comb from 20 Hz to 0.45.
+                        Input::parameter(name("frequency"), point.frequency, Combines::Adds)
+                            .unit("Hz")
+                            .depth(0.0, 1000.0)
+                            .nudged_by(50.0)
+                            .random(40.0, 16_000.0),
+                        // Held within 36 dB either way.
+                        Input::parameter(name("gain"), point.gain, Combines::Adds)
+                            .unit("dB")
+                            .range(-36.0, 36.0)
+                            .depth(-6.0, 6.0)
+                            .nudged_by(1.0)
+                            .random(-12.0, 12.0),
+                        // Held from 0.1 to 25.
+                        Input::parameter(name("Q"), point.q, Combines::Adds)
+                            .range(0.1, 25.0)
+                            .depth(0.0, 1.0)
+                            .nudged_by(0.1)
+                            .random(0.5, 4.0),
+                    ]
+                    .map(|input| input.in_category(category).across(across)),
+                );
+            }
+        }
+        inputs
     }
 }

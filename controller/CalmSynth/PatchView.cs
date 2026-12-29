@@ -157,18 +157,32 @@ internal sealed partial class PatchView(
     /// Null, as in the controller itself, names it for the patch.</summary>
     public string? TreeName { get; set; }
 
+    /// <summary>What the controller calls the instance: its name, with a
+    /// number after it where another has the same.</summary>
+    public string? Called { get; set; }
+
+    private string InstanceCalled => TreeName ?? Called ?? _patch?.Name ?? _unnamed;
+
     public PatchTree MakeTree(IWidgetContainer parent, string name)
     {
         _unnamed = name;
-        _tree = new PatchTree(parent, TreeName ?? _patch?.Name ?? name, this, bindings);
+        _tree = new PatchTree(parent, InstanceCalled, this, bindings);
         // On the note, the first module, and not the velocity add above it.
         if (_roots.Count > FirstLanding)
             _tree.SelectNode(_roots[FirstLanding]);
         AddCommands(_tree.Commands);
         AddFlowCommands(_tree.Commands);
+        Greet();
+        return _tree;
+    }
+
+    /// <summary>Sends the instance what the controller has set for every
+    /// one: the folders and the safety. Making its tree does; called by
+    /// itself for one whose tree must wait for a dialog to close.</summary>
+    public void Greet()
+    {
         SendFolders();
         SendSafety();
-        return _tree;
     }
 
     /// <summary>Opens the safety dialog, which the controller keeps for
@@ -441,6 +455,18 @@ internal sealed partial class PatchView(
     /// is back in the box.</summary>
     private (ulong Request, Dialog Dialog, EditBox Box)? _codeWaiting;
 
+    /// <summary>The code editor last opened, and what it is of.</summary>
+    private (uint Module, string Setting, string Was, Dialog Dialog, EditBox Box)? _codeOpen;
+
+    /// <summary>Keeps code being typed, where the editor is about to be
+    /// closed other than by the player, so that it opens on it again.</summary>
+    public void KeepCode()
+    {
+        if (_codeOpen is var (module, setting, was, dialog, box) && dialog.IsOpen && box.Text != was)
+            // Under no request, so that no reply is taken for its answer.
+            _codeDraft = (0, module, setting, box.Text);
+    }
+
     /// <summary>The formulas last typed in the editor.</summary>
     private readonly TableMemory _tableMemory = new();
 
@@ -618,10 +644,10 @@ internal sealed partial class PatchView(
                 FlowGone?.Invoke();
                 return;
             }
-            if (_tree is { } flowTree && $"{flow.Name} in {TreeName ?? patch.Name ?? _unnamed}" is var flowName && flowTree.Name != flowName)
+            if (_tree is { } flowTree && $"{flow.Name} in {InstanceCalled}" is var flowName && flowTree.Name != flowName)
                 flowTree.Name = flowName;
         }
-        else if (_tree is { } tree && (TreeName ?? patch.Name ?? _unnamed) is var name && tree.Name != name)
+        else if (_tree is { } tree && InstanceCalled is var name && tree.Name != name)
             tree.Name = name;
         // A mute or a solo is said as what it did, not as the line it changed.
         string? silencing = null;
@@ -1427,12 +1453,30 @@ internal sealed partial class PatchView(
                 }
                 return null;
             }
+            // A setting some input follows is shown among the inputs, straight before the
+            // first input in use that follows it, and not among the settings: a mode is read
+            // with what the mode has (Rory, 12 December 2026).
+            var led = new HashSet<string>();
+            void Settled(Setting setting)
+            {
+                var node = Node($"m{module.Id}s{setting.Name}", Part.Setting, module.Id,
+                    $"{Within(setting.Category, setting.Name)} {Spoken(setting.Value)}" + (setting.Pinned ? ", pinned" : ""));
+                node.Setting = setting.Name;
+                node.Said = setting.Value is WholeValue said ? Spoken(said) : null;
+                Under(setting.Category).Add(node);
+                // What an autostack's stack comes to, after how it plays it.
+                if (setting.Name == "mode" && module.Chain is { } chain)
+                    Under(setting.Category).Add(Node($"m{module.Id}chain", Part.Chain, module.Id, $"chain {chain}"));
+            }
             for (var i = 0; i < module.Inputs.Count; i++)
             {
                 var input = module.Inputs[i];
                 // Not listened to as the module is set: kept, and not shown.
                 if (!input.Used)
                     continue;
+                if (input.Follows is { Length: > 0 } follows && led.Add(follows)
+                    && module.Settings.FirstOrDefault(s => s.Name == follows) is { Unused: false } leads)
+                    Settled(leads);
                 var key = $"m{module.Id}i{i}";
                 var category = across && input.Across is { Length: > 0 } other ? other : input.Category;
                 var shown = Within(category, input.Shown);
@@ -1470,17 +1514,11 @@ internal sealed partial class PatchView(
                 root.Children.Add(Node($"m{module.Id}v", Part.Voicing, module.Id, $"voicing {Spoken(module.Voicing)}"));
             foreach (var setting in module.Settings)
             {
-                // Kept, but not in use as the module's other settings stand: not shown.
-                if (setting.Unused)
+                // Kept, but not in use as the module's other settings stand: not shown; and
+                // one shown among the inputs already is not shown again.
+                if (setting.Unused || led.Contains(setting.Name))
                     continue;
-                var node = Node($"m{module.Id}s{setting.Name}", Part.Setting, module.Id,
-                    $"{Within(setting.Category, setting.Name)} {Spoken(setting.Value)}" + (setting.Pinned ? ", pinned" : ""));
-                node.Setting = setting.Name;
-                node.Said = setting.Value is WholeValue said ? Spoken(said) : null;
-                Under(setting.Category).Add(node);
-                // What an autostack's stack comes to, after how it plays it.
-                if (setting.Name == "mode" && module.Chain is { } chain)
-                    Under(setting.Category).Add(Node($"m{module.Id}chain", Part.Chain, module.Id, $"chain {chain}"));
+                Settled(setting);
             }
             // A sound script's points go inside their parts (Rory, 7 December 2026): "part 2
             // point 3" is under "part 2", after the part's own values and settings.
@@ -2526,7 +2564,7 @@ internal sealed partial class PatchView(
                 var draft = _codeDraft is var (_, drafted, which, kept) && drafted == module.Id && which == setting.Name
                     ? kept
                     : code.Text;
-                AskCode(setting.Name == "code" ? "Code" : "Spectrum", draft, code.Problem, code.Conversions ?? [], text =>
+                AskCode(module.Id, setting.Name, draft, code.Problem, code.Conversions ?? [], text =>
                 {
                     if (!SendAndGo(new SetSetting(module.Id, setting.Name, new CodeChange(text))))
                         return null;
@@ -2613,6 +2651,37 @@ internal sealed partial class PatchView(
             || module.Settings.FirstOrDefault(s => s.Name == "sample") is not { Value: SampleValue sample })
             return false;
         AskSample(module, sample, findRoot);
+        return true;
+    }
+
+    /// <summary>For a program the controller is built into: the patch's
+    /// samplers that have their sample, each its module's number, its
+    /// sample's name, and where its file is, if the patch says. None
+    /// until the patch has arrived.</summary>
+    public IReadOnlyList<(uint Module, string Name, string? Path)> SamplerSamples()
+    {
+        var found = new List<(uint, string, string?)>();
+        foreach (var module in _patch?.Modules.Where(m => m.Kind == "sampler") ?? [])
+            if (module.Settings.FirstOrDefault(s => s.Name == "sample") is { Value: SampleValue { Missing: false } sample })
+                found.Add((module.Id, sample.Name, sample.Absolute is { } path
+                    ? path.StartsWith('~') ? Environment.GetFolderPath(Environment.SpecialFolder.UserProfile) + path[1..] : path
+                    : null));
+        return found;
+    }
+
+    /// <summary>For a program the controller is built into: gives a
+    /// sampler audio in place of what it is playing, as when another
+    /// program has edited it (Rory, 11 December 2026). It is not a
+    /// sample newly chosen: the sampler's points and root stay, where
+    /// its file is said to be stays <paramref name="path"/>, and the
+    /// plugin takes it with no note cut (docs/engine/state.md, section
+    /// 10). False until the patch has arrived, or where it has no such
+    /// sampler.</summary>
+    public bool SupplyPlaying(uint module, string path, Srui.Audio.DecodedAudio audio)
+    {
+        if (_patch?.Modules.Any(m => m.Id == module && m.Kind == "sampler") != true)
+            return false;
+        Send(Samples.Supply(module, path, audio, settings.SampleFolder, fresh: false));
         return true;
     }
 
@@ -4752,10 +4821,11 @@ internal sealed partial class PatchView(
     /// conversion of units compiling made, are the box's description. The
     /// box stays open until the plugin answers: code refused leaves the
     /// player in the box, with why (Rory, 3 November 2026).</summary>
-    private void AskCode(string name, string current, string? problem, IReadOnlyList<string> conversions, Func<string, ulong?> send)
+    private void AskCode(uint module, string setting, string current, string? problem, IReadOnlyList<string> conversions, Func<string, ulong?> send)
     {
         var dialog = app.OpenDialog();
-        var box = new EditBox(dialog, name, current, multiline: true);
+        var box = new EditBox(dialog, setting == "code" ? "Code" : "Spectrum", current, multiline: true);
+        _codeOpen = (module, setting, box.Text, dialog, box);
         var described = new List<string>();
         if (problem is not null)
             described.Add($"Does not compile: {problem}.");

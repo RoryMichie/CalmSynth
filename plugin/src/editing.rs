@@ -18,7 +18,24 @@ use crate::params::{Params, SavedSlot};
 /// is to be told.
 pub enum ToAudio {
     Plan(Box<Handover>),
-    Rest { input: End, value: f32, slot: Option<usize> },
+    Rest {
+        input: End,
+        value: f32,
+        slot: Option<usize>,
+    },
+    /// A sample for a module that is playing one, in its place, with no new plan
+    /// (`Engine::set_sample`): no note is cut.
+    Sample {
+        module: ModuleId,
+        sample: Arc<calmsynth_dsp::sample::Prepared>,
+    },
+}
+
+/// What the audio thread has finished with and hands back, to be dropped on the editing side:
+/// a plan another took the place of, or a reference to a sample another took the place of.
+pub enum Finished {
+    Plan(#[allow(dead_code, reason = "held only to be dropped")] Box<Handover>),
+    Sample(#[allow(dead_code, reason = "held only to be dropped")] Arc<calmsynth_dsp::sample::Prepared>),
 }
 
 /// The patch and what builds its plans, with the ends of the two queues to and from the audio
@@ -49,8 +66,8 @@ pub struct Editing {
     /// New plans and rests set, to the audio thread, in order: a plan carries every rest set
     /// before it was built, and a rest set after it reaches the audio thread after it.
     pub to_audio: rtrb::Producer<ToAudio>,
-    /// Plans the audio thread has finished with, to be dropped here.
-    pub returned: rtrb::Consumer<Box<Handover>>,
+    /// Plans and samples the audio thread has finished with, to be dropped here.
+    pub returned: rtrb::Consumer<Finished>,
     /// Keys a client plays, to the audio thread.
     pub to_play: rtrb::Producer<crate::playing::ToPlay>,
     /// How many samples late the patch's output is by its latest plan, which the host is told
@@ -112,7 +129,7 @@ pub enum Heard {
 }
 
 impl Editing {
-    /// Drops the plans the audio thread has handed back.
+    /// Drops the plans and samples the audio thread has handed back.
     pub fn drop_returned(&mut self) {
         while self.returned.pop().is_ok() {}
     }
@@ -641,6 +658,19 @@ impl Editing {
         let (error, made) = if self.to_audio.slots() == 0 {
             // A plan built must be installed, so none is built that cannot be sent.
             (Some("the synthesizer is busy; try again".to_string()), None)
+        } else if let Some(taken) = calmsynth_editing::supply_while_playing(&mut self.document, &request.command) {
+            // A sample for a sampler that is playing one, as when its audio is edited: the
+            // document takes it, and the audio thread reads on in it from where each note
+            // is, with no new plan and no note cut (Rory, 11 December 2026).
+            match (taken, &request.command) {
+                (Ok(sample), protocol::Command::SupplySample { module, .. }) => {
+                    self.revision += 1;
+                    self.send(ToAudio::Sample { module: ModuleId::from_number(*module), sample });
+                    (None, None)
+                }
+                (Ok(_), _) => (None, None),
+                (Err(error), _) => (Some(error), None),
+            }
         } else if let protocol::Command::SetRest { module: id, port, value } = request.command {
             // A knob turned: the document takes it, and the audio thread moves to it from where
             // it is, with no new plan and no note cut.
@@ -1882,4 +1912,42 @@ mod tests {
         let stem = path.file_stem().unwrap().to_string_lossy().into_owned();
         assert_eq!(table, protocol::SettingValue::Table { name: stem });
     }
+    #[test]
+    fn a_sample_for_a_sampler_that_plays_one_goes_to_the_audio_thread_with_no_plan() {
+        use base64::Engine as _;
+        use calmsynth_engine::modules::Sampler;
+        use calmsynth_engine::samples::{SampleAudio, SampleReference};
+        let (mut editing, mut plans) = editing();
+        let audio = Arc::new(SampleAudio::new(vec![vec![0.5; 480]], 48_000.0, None, None));
+        let sampler = editing.document.add(Sampler::playing(audio, SampleReference::default()));
+        let supply = |fresh: bool| protocol::Request {
+            id: 1,
+            command: protocol::Command::SupplySample {
+                module: sampler.number(),
+                name: "edited.wav".into(),
+                absolute: None,
+                relative: None,
+                fresh,
+                rate: 48_000.0,
+                channels: 1,
+                data: base64::engine::general_purpose::STANDARD
+                    .encode([0.25f32; 960].iter().flat_map(|s| s.to_le_bytes()).collect::<Vec<u8>>()),
+                root: None,
+                looped: None,
+            },
+        };
+        // Its audio edited: the document has it, and the audio thread is sent the sample alone.
+        let generation = editing.document.generation(sampler);
+        let reply = editing.apply(supply(false));
+        assert_eq!((reply.error, reply.revision), (None, 1));
+        assert_eq!(editing.document.generation(sampler), generation);
+        let carried = editing.document.spec(sampler).unwrap().samples();
+        assert_eq!(carried[0].audio.as_ref().unwrap().channels[0].len(), 960);
+        assert!(matches!(plans.pop(), Ok(ToAudio::Sample { module, sample }) if module == sampler && sample.frames() == 960.0));
+        assert!(plans.pop().is_err(), "and no plan");
+        // A sample newly chosen is a setting changed, and a plan.
+        assert_eq!(editing.apply(supply(true)).error, None);
+        assert!(matches!(plans.pop(), Ok(ToAudio::Plan(_))));
+    }
+
 }

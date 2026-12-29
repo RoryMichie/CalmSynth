@@ -358,6 +358,14 @@ impl Module for Oversampled {
         self.inner.held(port)
     }
 
+    fn take_sample(
+        &mut self,
+        sample: &std::sync::Arc<calmsynth_dsp::sample::Prepared>,
+        was: &mut dyn FnMut(std::sync::Arc<calmsynth_dsp::sample::Prepared>),
+    ) {
+        self.inner.take_sample(sample, was);
+    }
+
     fn forget(&mut self) {
         for voice in 0..self.voices {
             self.forget_voice(voice);

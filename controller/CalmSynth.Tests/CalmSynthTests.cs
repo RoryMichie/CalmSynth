@@ -455,6 +455,98 @@ public sealed class ControllerTests
         ui.Press("tab");
         ui.Expect("Lead tree view empty");
     }
+
+    /// <summary>Each Tab's tree, by its name.</summary>
+    private static void ExpectTrees(ShellTestUi ui, params string[] names)
+    {
+        foreach (var name in names)
+        {
+            ui.Press("tab");
+            Assert.StartsWith($"{name} tree view", string.Join(" ", ui.Spoken()));
+        }
+    }
+
+    [Fact]
+    public void InstancesOfOneNameAreNumberedAndKeepTheirNumbers()
+    {
+        var (ui, link) = Start();
+        using var _ui = ui;
+        for (var i = 1; i <= 3; i++)
+        {
+            link.Heard.Enqueue(new LinkEvent.Arrived(i, Hello($"{i}", "CalmSynth")));
+            link.Heard.Enqueue(new LinkEvent.Patched(i, Named("CalmSynth")));
+        }
+        ui.Wait(50);
+        ExpectTrees(ui, "CalmSynth", "CalmSynth2", "CalmSynth3");
+        // One gone leaves the others as they were, and the next takes the number free.
+        link.Heard.Enqueue(new LinkEvent.Left(2, null));
+        link.Heard.Enqueue(new LinkEvent.Patched(3, Named("CalmSynth")));
+        link.Heard.Enqueue(new LinkEvent.Arrived(4, Hello("4", "calmsynth")));
+        ui.Wait(50);
+        // Tab goes on from the last, and round.
+        ExpectTrees(ui, "calmsynth2", "CalmSynth", "CalmSynth3");
+        // Named by the player, it is called that, and the number goes.
+        link.Heard.Enqueue(new LinkEvent.Patched(3, Named("Pad 1")));
+        link.Heard.Enqueue(new LinkEvent.Patched(4, Named("Pad 1")));
+        ui.Wait(50);
+        ExpectTrees(ui, "Pad 1 2", "CalmSynth", "Pad 1");
+        // Nothing of it is sent: the number is the controller's alone.
+        Assert.DoesNotContain(link.Sent, sent => sent.Item2 is Request { Command: RenameInstance });
+    }
+
+    private static PatchMessage Named(string name) =>
+        OnePatch() is var message ? message with { Patch = message.Patch with { Name = name } } : message;
+
+    private static Info Running(bool justAdded) =>
+        new("REAPER 7.42", 48000, 512, 0, false, 1, 16, 0, 0, 1, 0, 0, JustAdded: justAdded);
+
+    /// <summary>Bass with a dialog open over its tree, and Lead arrived
+    /// behind it.</summary>
+    private static (ShellTestUi, FakeLink) ArrivedBehindADialog()
+    {
+        var (ui, link) = Start();
+        link.Heard.Enqueue(new LinkEvent.Arrived(1, Hello("a", "Bass")));
+        link.Heard.Enqueue(new LinkEvent.Patched(1, OnePatch()));
+        link.Heard.Enqueue(new LinkEvent.Informed(1, Running(false)));
+        ui.Wait(50);
+        ui.Press("tab");
+        ui.Expect("Bass tree view osc 1 (4)");
+        ui.Press("ctrl+i");
+        link.Heard.Enqueue(new LinkEvent.Arrived(2, Hello("b", "Lead")));
+        link.Heard.Enqueue(new LinkEvent.Patched(2, OnePatch()));
+        ui.Wait(50);
+        return (ui, link);
+    }
+
+    [Fact]
+    public void AnInstanceJustAddedClosesTheDialogsAndIsWhereThePlayerIs()
+    {
+        var (ui, link) = ArrivedBehindADialog();
+        using var _ui = ui;
+        // Another over it, so that more than one is closed.
+        var app = Assert.Single(ui.Host.Apps).App;
+        new Button(app.OpenDialog(), "Over").Focus();
+        ui.Wait(50);
+        link.Heard.Enqueue(new LinkEvent.Informed(2, Running(true)));
+        ui.Wait(50);
+        Assert.False(app.HasOpenDialog);
+        ui.Expect("Lead tree view osc 1 (4)");
+    }
+
+    [Fact]
+    public void AnInstanceOfAProjectOpenedLeavesThePlayerInTheDialogAndItsTreeOutlivesIt()
+    {
+        var (ui, link) = ArrivedBehindADialog();
+        using var _ui = ui;
+        link.Heard.Enqueue(new LinkEvent.Informed(2, Running(false)));
+        ui.Wait(50);
+        Assert.True(Assert.Single(ui.Host.Apps).App.HasOpenDialog);
+        ui.Press("escape");
+        ui.Expect("Bass tree view osc 1 (4)");
+        ui.Wait(50);
+        ui.Press("tab");
+        ui.Expect("Lead tree view osc 1 (4)");
+    }
 }
 
 /// <summary>The patch tree: the staircase, the Shift gesture, Delete,
@@ -652,6 +744,42 @@ public sealed partial class PatchTreeTests
         ui.Press("home");
         ui.Press("enter");
         Assert.Equal(new SetRest(7, 1, 0), link.Sent[^1]);
+    }
+
+    /// <summary>A spectral waves on its pan wave: a mode with inputs of its own that follow it,
+    /// each called by what it is, the other modes' not in use.</summary>
+    private static Module Waves() => new(7, "specwave 1", "spectral waves", "", false, false, Voicing.Global, false,
+        [
+            Parameter("mix", 1),
+            Parameter("pan wave rate", 0.25f, "Hz") with { Label = "rate", Follows = "mode" },
+            Parameter("pan wave depth", 0.8f) with { Label = "depth", Follows = "mode" },
+            Parameter("water rate", 0.5f, "Hz", used: false) with { Label = "rate", Follows = "mode" },
+        ],
+        [Out("audio")],
+        [new Setting("mode", new ChoiceValue(0, ["pan wave", "water"])), new Setting("window", new ChoiceValue(3, ["256", "512", "1024", "2048"]))]);
+
+    [Fact]
+    public void ASettingItsInputsFollowIsAmongTheInputsStraightBeforeThem()
+    {
+        var (ui, _) = Start(Waves());
+        using var _ui = ui;
+        ui.Press("end");
+        ui.Press("right");
+        ui.Expect("audio out");
+        ui.Press("down");
+        ui.Expect("mix 1");
+        // The mode, and then what the mode has, each by what it is.
+        ui.Press("down");
+        ui.Expect("mode pan wave");
+        ui.Press("down");
+        ui.Expect("rate 0.25 Hz");
+        ui.Press("down");
+        ui.Expect("depth 0.8");
+        // Then the voicing and the other settings, the mode not among them again.
+        ui.Press("down");
+        ui.Expect("voicing all voices");
+        ui.Press("down");
+        ui.Expect("window 2048");
     }
 
     [Fact]
@@ -3068,6 +3196,31 @@ public sealed partial class PatchTreeTests
         ui.Press("enter");
         Assert.Contains(new SetRest(7, 1, 64 + 2), link.Sent);
         Assert.Contains("Reset y.", string.Join(" ", ui.Spoken()));
+    }
+
+    /// <summary>What an instance says once where the player has just added it.</summary>
+    private static Info JustAdded() => new("REAPER 7.42", 48000, 512, 0, false, 1, 16, 0, 0, 1, 0, 0, JustAdded: true);
+
+    [Fact]
+    public void CodeBeingTypedIsKeptWhereAnInstanceAddedClosesItsEditor()
+    {
+        var (ui, link) = Start(CodeModule());
+        using var _ui = ui;
+        ui.Type("C");
+        ui.Press("right");
+        ui.Press("end");
+        ui.Press("up");
+        ui.Press("enter");
+        ui.Press("ctrl+end");
+        ui.Type(" * 2");
+        link.Heard.Enqueue(new LinkEvent.Arrived(2, new Hello(Framing.Version, "CalmSynth", "0.1.0", "b", "Lead", [])));
+        link.Heard.Enqueue(new LinkEvent.Informed(2, JustAdded()));
+        ui.Wait(50);
+        ui.Expect("Lead tree view empty");
+        Assert.DoesNotContain(link.Sent, sent => sent is SetSetting);
+        ui.Press("shift+tab");
+        ui.Press("enter");
+        Assert.Contains("y = x * 2", string.Join(" ", ui.Spoken()));
     }
 
     [Fact]

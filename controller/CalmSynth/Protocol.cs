@@ -119,7 +119,10 @@ public sealed record Info(
     // The loudest sample the host sent on each input port since the last, the main input and
     // then the three sidechains, then the track's channels 1 and 2; empty where the plugin has
     // none.
-    IReadOnlyList<float>? Inputs = null) : FromPlugin;
+    IReadOnlyList<float>? Inputs = null,
+    // Said once, soon after the instance first runs: the player has just added it, and the host
+    // has loaded no state into it.
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)] bool JustAdded = false) : FromPlugin;
 
 /// <summary>A macro not at 0: its number, from 1, and its value, from 0
 /// to 1.</summary>
@@ -237,6 +240,8 @@ public enum Voicing
 // minimixer's auto gain off, measured, or static; null for a number. Takes is
 // the one kind whose module it takes, "wavetable" for a wavetable oscillator's
 // copy FM, which Insert before makes without asking; null for any other.
+// Follows is the setting it is shown after, which is then shown among the
+// inputs, straight before the first in use that follows it; null for none.
 public sealed record Input(string Name, bool Stereo, bool Audio, float Rest, string Unit, float Nudge, bool Used, Combines Usually, string Description = "", string Category = "",
     [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)] bool Randomized = false,
     [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)] bool Pinned = false,
@@ -244,7 +249,8 @@ public sealed record Input(string Name, bool Stereo, bool Audio, float Rest, str
     [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] IReadOnlyList<string>? Options = null,
     [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] string? Label = null,
     [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)] bool Partials = false,
-    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] string? Takes = null)
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] string? Takes = null,
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] string? Follows = null)
 {
     /// <summary>What it is called to the player: the label a setting gave it, Twist's
     /// harmonics being "detune" with one engine and "bank" with another, or else its name,
@@ -920,7 +926,7 @@ public sealed partial class ProtocolJsonContext : JsonSerializerContext
 public static class Framing
 {
     /// <summary>The protocol's version.</summary>
-    public const uint Version = 67;
+    public const uint Version = 68;
 
     /// <summary>The longest frame either side sends: a sample's audio goes
     /// in one.</summary>

@@ -127,7 +127,21 @@ What was left, on the pad at 91 before these: the engine's taking of inputs, fil
 * **Keeping an input that stood still and heard nothing new,** its buffer filled whole once and left: asking each channel of each voice whether all it hears stands still cost more than the filling it saved, a fill of 32 samples being a few stores. Sprawl 105 to 132, the modulation tower 100 to 115, the pad a point or two worse. In a clean chain of gains the span's way costs about 1.3 nanoseconds a gain a voice a sample, the filling, taking up, and multiplying in three passes; a gain reading its sound straight from where it was made would need inputs that are not copied, and a rest of 0 that is not added, which is the sign of a zero.
 * **One shard a voice on one thread,** so that a voice's buffers fit the second cache: slower with every shard more, 92 at one, 166 at sixteen. The plumbing's cost is not the cache.
 
-## 11. Open
+## 11. Loading a patch
+
+How long a patch takes to load, as a host opens a project, was first measured on 11 December 2026 (Rory, of Music Editor: a project of many heavy patches opened slowly). A patch of one object-based kit, testing/patches/objects/objects kalimba smash.calmsynth, took 80 ms, 52 to make the document and 27 to plan it, in a million allocations of 583 MB between them; and eight loaded at once on eight threads took 1133 ms, twice as long as one after another. Three things, in the order found:
+
+* **A name made at run time was found under one lock** (`module::lasting`), some thousands of times a patch, so threads loading patches waited on one another at every name. A thread now finds the names it has asked for before without the lock. Eight at once: 1133 ms to 313.
+* **The kit made its 420 inputs anew each time they were asked for,** 831 allocations and 63 microseconds, and a patch loading asks at every rest it sets and every setting, as the planner does at every connection. The kit keeps them once made (`ObjectKit::inputs`, a `Made`, which a copy of the kit starts without; a build that checks itself compares what is kept with what would be made). One: 80 ms to 10.
+* **Setting a rest worked out the module's output ranges twice,** for modulations from it to take new ends, though a patch loading sets every rest before it makes a connection. `Document::set_rest` works them out only where something is connected from the module. One: 10 ms to 6. Eight at once: 29 ms.
+
+The same day, of every edit and not only of loading (Rory: "you can get the tree view to slow down to unuseable speeds when using a superfilter, fm kit etc with lots of modules"). The controller's tree was measured and is not it: with a patch of 139 modules and 3862 inputs a key is under 2 ms and a patch that arrives is shown in 10. What is slow is the plugin's side of an edit, which plans the whole patch again, and the planner asks each module for its inputs at every connection and rest: a sound script cost 4.1 ms of every edit, a superfilter 1.9, an object-based kit 1.6, each at the size it starts at and more as it grows. Held keys then pile up, each nudge waiting on the one before.
+
+* **The sound script, the superfilter and the FM kit keep their inputs once made** (`module::kept`): for each thread, by where the spec is, and given only where the spec kept with them equals the one asked of, so nothing kept is given for a spec that has changed; a build that checks itself compares what is kept with what would be made. A sound script: 4.1 ms of an edit to 0.6. A superfilter: 1.9 to 0.2. The patch of 139 modules, 12 superfilters, 6 FM kits and 3 sound scripts among them: 49 ms to plan again after an edit, to 7.
+
+Not done: a module's inputs are still copied whole at each asking, some hundred megabytes as the kit's patch loads; `settings()` is asked for at every setting loaded; an edit still plans the whole patch and sends the whole of it to the controller, 2 MB for the patch of 139 modules, 4 ms to make and 3 to write; and a nudge held is not yet held back to the pace of the replies.
+
+## 12. Open
 
 * A cycle with a delay of at least a chunk on it could run a chunk at a time: RMPx's string is about a sixth of the pad.
 * A per-sample way in for a module on a cycle, or a cycle run a chunk at a time through a delay (docs/engine/planning.md, section 11).

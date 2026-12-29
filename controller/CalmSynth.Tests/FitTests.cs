@@ -63,6 +63,40 @@ public sealed partial class PatchTreeTests
     }
 
     [Fact]
+    public void AnInstanceAddedLeavesAFitRunning()
+    {
+        var fake = new FakeFit();
+        PatchView.TestTargetPath = "target.wav";
+        CalmSynthProgram.TestFitRunner = fake;
+        try
+        {
+            var (ui, link) = Start();
+            using var _ui = ui;
+            ui.Press("right");
+            ui.Press("down");
+            ui.Press("ctrl+space");
+            ui.Press("enter");
+            ui.Press("ctrl+a");
+            ui.Press("space");
+            ui.Press("ctrl+a");
+            ui.Type("C4:0.95");
+            ui.Press("enter");
+            ui.Press("enter");
+            Assert.Equal("a", fake.Instance);
+            link.Heard.Enqueue(new LinkEvent.Arrived(2, new Hello(Framing.Version, "CalmSynth", "0.1.0", "b", "Lead", [])));
+            link.Heard.Enqueue(new LinkEvent.Informed(2, JustAdded()));
+            ui.Wait(50);
+            Assert.True(Assert.Single(ui.Host.Apps).App.HasOpenDialog);
+            Assert.False(fake.Stopped);
+        }
+        finally
+        {
+            PatchView.TestTargetPath = null;
+            CalmSynthProgram.TestFitRunner = null;
+        }
+    }
+
+    [Fact]
     public void AFitIsSetUpStartedFollowedAndKept()
     {
         var fake = new FakeFit();

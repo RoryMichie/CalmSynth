@@ -65,7 +65,10 @@ pub use logic::{
     ProbabilityGate, Variable, VariableKind, VariableType, library_from, library_text,
 };
 pub use meta::{Compander, MidSideProcessor, Oversampler, StackFunction, Stacker, TimeMultiplier, Undersampler};
-pub use specials::{FilterWheel, InterleaverSmoothing, SampleInterleaver, WheelKind, Whipcrack};
+pub use specials::{
+    ClaspSlope, ClaspWiring, CombMotion, CombPattern, CombSigns, FilterClasp, FilterWheel, InterleaverSmoothing,
+    SampleInterleaver, SpectralWaves, Ultracomb, WavesComb, WavesMode, WavesWater, WavesWave, WheelKind, Whipcrack,
+};
 pub use surge::SurgeAlias;
 pub use surge::SurgeChorus;
 pub use surge::SurgeCombulator;
@@ -95,7 +98,7 @@ pub use mixing::{
 };
 pub use modulators::{
     Alternator, AlternatorOrder, Constant, Envelope, EnvelopeCurves, EnvelopeMode, Follower, Lorenz, Macro,
-    MidiController, StageShape,
+    MidiController, NoteTimingSignal, StageShape, TimingReads,
 };
 pub use notes::{
     ArpMode, Arpeggiator, PitchDetector, PolySequencer, Root, SequencedNote, Stack, Step, StepKind, StepSequencer,

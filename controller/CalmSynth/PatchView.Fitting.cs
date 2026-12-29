@@ -42,6 +42,10 @@ internal sealed partial class PatchView
     /// <summary>The fit running, and what it has said.</summary>
     private Fit? _fit;
 
+    /// <summary>Whether a fit is open, running or with what it found yet to
+    /// be kept.</summary>
+    public bool FitOpen => _fit is not null;
+
     private sealed class Fit
     {
         public required IJob Job { get; init; }

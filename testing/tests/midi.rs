@@ -1,10 +1,14 @@
 //! MIDI beyond the keys: the pitch wheel bending every note by the note's bend range, the mod
 //! wheel, channel pressure, and each key's pressure on the note's outputs, a random number and an
-//! order for each note, and the MIDI controller module.
+//! order for each note, the MIDI controller module, and the note timing, what a host's score says
+//! of a note.
 
-use calmsynth_engine::modules::{Envelope, EnvelopeMode, Gain, MidiController, NoteSignals, Retrigger, SummedVoices};
+use calmsynth_engine::modules::{
+    Envelope, EnvelopeMode, Gain, MidiController, NoteSignals, NoteTimingSignal, Retrigger, SummedVoices, TimingReads,
+};
 use calmsynth_engine::settings::SettingChange;
-use calmsynth_engine::{Document, EditError, EngineConfig, Event, ModuleSpec, Played};
+use calmsynth_engine::{Document, EditError, EngineConfig, Event, ModuleSpec, NoteTiming, Played};
+use calmsynth_engine::polyphony::Polyphony;
 use calmsynth_render::render;
 use calmsynth_testing::assert_same_bits;
 
@@ -189,6 +193,100 @@ fn a_midi_controller_follows_its_number_and_channel() {
     let changed = changed.with_setting("channel", &SettingChange::Choice(16)).unwrap();
     let names: Vec<_> = changed.settings().into_iter().map(|s| format!("{:?}", s.value)).collect();
     assert!(names[0].contains("chosen: 74") && names[1].contains("chosen: 16"), "{names:?}");
+}
+
+/// A patch of the note timing alone, straight to the output: what is heard is what it gives,
+/// the voices added.
+fn note_timing(reads: TimingReads) -> Document {
+    let mut patch = Document::new();
+    let timing = patch.add(NoteTimingSignal { reads });
+    let output = patch.output();
+    patch.connect(timing.port(0), output.port(0)).unwrap();
+    patch
+}
+
+fn told(when: usize, length: f32, song: f32, section: f32, next: f32) -> Event {
+    at(when, Played::Timing { timing: NoteTiming { length, song, section, next } })
+}
+
+#[test]
+fn note_timing_gives_each_voice_what_the_host_said_of_its_note() {
+    // A minim at the start, then a quaver three minims in, a minim into its section, each said
+    // just before its key: the second note takes nothing of the first's.
+    let played = [
+        told(0, 1.0, 0.0, 0.0, 3.0),
+        pressed(0, 60),
+        released(400, 60),
+        told(1000, 0.25, 3.0, 1.0, 0.25),
+        pressed(1000, 64),
+        released(1400, 64),
+    ];
+    let heard = |reads| render(&note_timing(reads), CONFIG, &[2000], &played).left;
+    let length = heard(TimingReads::Length);
+    assert_eq!((length[10], length[1010]), (1.0, 0.25));
+    let song = heard(TimingReads::Song);
+    assert_eq!((song[10], song[1010]), (0.0, 3.0));
+    let section = heard(TimingReads::Section);
+    assert_eq!((section[10], section[1010]), (0.0, 1.0));
+    let next = heard(TimingReads::Next);
+    assert_eq!((next[10], next[1010]), (3.0, 0.25));
+
+    // Two notes held together each keep their own, whatever is said after they began: the output
+    // is the two added while both sound, and the second's alone once the first is let go, which
+    // nothing here holds past its key.
+    let together = [
+        told(0, 1.0, 0.0, 0.0, 0.5),
+        pressed(0, 60),
+        told(100, 0.5, 0.5, 0.5, 0.5),
+        pressed(100, 64),
+        told(150, 2.0, 9.0, 9.0, 2.0),
+        released(300, 60),
+    ];
+    let left = render(&note_timing(TimingReads::Length), CONFIG, &[600], &together).left;
+    assert_eq!((left[50], left[200], left[500]), (1.0, 1.5, 0.5));
+
+    // The same in any blocks.
+    let whole = render(&note_timing(TimingReads::Length), CONFIG, &[600], &together);
+    let cut = render(&note_timing(TimingReads::Length), CONFIG, &[1, 99, 7, 193, 300], &together);
+    assert_same_bits(&whole.left, &cut.left);
+
+    // What is not a number, or is below nothing, is nothing.
+    let unsound = [told(0, f32::NAN, -1.0, f32::INFINITY, 0.5), pressed(0, 60)];
+    for reads in [TimingReads::Length, TimingReads::Song, TimingReads::Section] {
+        assert_eq!(render(&note_timing(reads), CONFIG, &[100], &unsound).left[50], 0.0);
+    }
+
+    let spec = NoteTimingSignal::default();
+    let changed = spec.with_setting("reads", &SettingChange::Choice(3)).unwrap();
+    assert!(format!("{:?}", changed.settings()[0].value).contains("chosen: 3"));
+}
+
+#[test]
+fn note_timing_is_a_crotchet_at_the_start_until_a_host_says() {
+    let played = [pressed(0, 60)];
+    let heard = |reads| render(&note_timing(reads), CONFIG, &[100], &played).left[50];
+    assert_eq!(heard(TimingReads::Length), 0.5);
+    assert_eq!(heard(TimingReads::Song), 0.0);
+    assert_eq!(heard(TimingReads::Section), 0.0);
+    assert_eq!(heard(TimingReads::Next), 0.5);
+}
+
+/// A mono patch with glide moves its one voice to a key played legato, and the voice's note is
+/// then the new note's, its timing with it; the key let go, it goes back to the note still held,
+/// and that note's timing.
+#[test]
+fn note_timing_moves_with_a_mono_note_played_legato() {
+    let mut patch = note_timing(TimingReads::Length);
+    patch.set_polyphony(Polyphony::MonoGlide).unwrap();
+    let played = [
+        told(0, 1.0, 0.0, 0.0, 1.0),
+        pressed(0, 60),
+        told(200, 0.25, 1.0, 1.0, 0.25),
+        pressed(200, 64),
+        released(400, 64),
+    ];
+    let left = render(&patch, CONFIG, &[600], &played).left;
+    assert_eq!((left[100], left[300], left[500]), (1.0, 0.25, 1.0));
 }
 
 #[test]

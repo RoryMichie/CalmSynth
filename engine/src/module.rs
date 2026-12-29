@@ -313,13 +313,74 @@ pub fn lasting(text: &str) -> &'static str {
     use std::collections::HashSet;
     use std::sync::{Mutex, OnceLock};
     static NAMES: OnceLock<Mutex<HashSet<&'static str>>> = OnceLock::new();
-    let mut names = NAMES.get_or_init(Default::default).lock().unwrap_or_else(|poisoned| poisoned.into_inner());
-    if let Some(name) = names.get(text) {
+    thread_local! {
+        /// The names this thread has asked for before, found without the lock all threads
+        /// share: a kit names its settings and ports some thousands of times as a patch is
+        /// built, and patches built on several threads at once (a host opening a project)
+        /// otherwise wait on one another at every name.
+        static SEEN: std::cell::RefCell<HashSet<&'static str>> = std::cell::RefCell::new(HashSet::new());
+    }
+    if let Some(name) = SEEN.with(|seen| seen.borrow().get(text).copied()) {
         return name;
     }
-    let name: &'static str = Box::leak(text.to_owned().into_boxed_str());
-    names.insert(name);
+    let name = {
+        let mut names = NAMES.get_or_init(Default::default).lock().unwrap_or_else(|poisoned| poisoned.into_inner());
+        match names.get(text) {
+            Some(name) => *name,
+            None => {
+                let name: &'static str = Box::leak(text.to_owned().into_boxed_str());
+                names.insert(name);
+                name
+            }
+        }
+    };
+    SEEN.with(|seen| seen.borrow_mut().insert(name));
     name
+}
+
+/// What `make` makes of a module's spec, kept from the last time it was asked of a spec that is
+/// the same: for a kind whose inputs are many and named at run time, as a kit's or the
+/// superfilter's, which made them anew at every asking, and a patch's loading and planning ask
+/// at every rest, setting and connection (Rory, 11 December 2026: a tree slow to the point of
+/// being unusable with such modules in a patch, each edit planning the whole patch again; the
+/// sound script cost 4 ms of every edit, and the superfilter 2). Kept for each thread, by where
+/// the spec is, and given only where the spec kept with it equals the one asked of, so that
+/// nothing kept is ever given for a spec that has changed or for another at the same place.
+/// For the editing side; never called on the audio thread.
+pub fn kept<S, T>(spec: &S, make: impl Fn(&S) -> T) -> T
+where
+    S: Clone + PartialEq + 'static,
+    T: Clone + PartialEq + 'static,
+{
+    use std::any::{Any, TypeId};
+    use std::cell::RefCell;
+    use std::collections::HashMap;
+    thread_local! {
+        static KEPT: RefCell<HashMap<(TypeId, usize), Box<dyn Any>>> = RefCell::new(HashMap::new());
+    }
+    let key = (TypeId::of::<(S, T)>(), std::ptr::from_ref(spec) as usize);
+    let found = KEPT.with(|kept| {
+        kept.borrow()
+            .get(&key)
+            .and_then(|entry| entry.downcast_ref::<(S, T)>())
+            .filter(|(of, _)| of == spec)
+            .map(|(_, made)| made.clone())
+    });
+    if let Some(found) = found {
+        // In a build that checks itself, as every test is: what was kept is what would be made.
+        debug_assert!(found == make(spec), "what was kept of a spec is not what it makes");
+        return found;
+    }
+    let made = make(spec);
+    KEPT.with(|kept| {
+        let mut kept = kept.borrow_mut();
+        // Specs come and go as a patch is edited; what was kept of those gone is let go whole.
+        if kept.len() >= 256 {
+            kept.clear();
+        }
+        kept.insert(key, Box::new((spec.clone(), made.clone())));
+    });
+    made
 }
 
 /// A list of options made at run time and kept for good, as [`lasting`] keeps a name: the same
@@ -405,6 +466,11 @@ pub struct Input {
     /// patch and the host keep, cannot: Twist's harmonics is "detune" in one engine and "bank"
     /// in another, as Surge labels it. Empty to be called by its name.
     pub label: &'static str,
+    /// The setting it is shown after, by the setting's name, or empty for none: that setting is
+    /// then shown among the inputs, straight before the first input in use that follows it, and
+    /// not among the settings, so that a mode is read with what the mode has (Rory, 12 December
+    /// 2026, of the spectral waves: "putting the modes' parameters next to the mode list").
+    pub follows: &'static str,
     /// What it is, where that changes with a setting, in place of what engine/src/about.rs says
     /// of it by its name. Empty for that.
     pub about: &'static str,
@@ -508,6 +574,7 @@ impl Input {
             options: &[],
             pitched: false,
             label: "",
+            follows: "",
             about: "",
             lane: None,
         }
@@ -553,6 +620,7 @@ impl Input {
             options: &[],
             pitched: false,
             label: "",
+            follows: "",
             about: "",
             lane: None,
         }
@@ -680,6 +748,11 @@ impl Input {
     /// [`Input::label`].
     pub const fn shown_as(self, label: &'static str, about: &'static str) -> Self {
         Self { label, about, ..self }
+    }
+
+    /// The same input, shown after the setting `setting` ([`Input::follows`]).
+    pub const fn following(self, setting: &'static str) -> Self {
+        Self { follows: setting, ..self }
     }
 
     /// The same input, a rest set while playing heard at once ([`Input::steps`]).
@@ -1120,6 +1193,9 @@ pub struct Note {
     /// source's level does through its release: set where each chunk begins. A chain hears what
     /// comes in while this or its key is (`Context::live`), so a delay in it hears that release.
     pub held: bool,
+    /// What the host's score says of the note (docs/engine/voices.md, section 1.2); as no host
+    /// said, [`NoteTiming::UNTOLD`].
+    pub timing: NoteTiming,
 }
 
 impl Note {
@@ -1140,7 +1216,40 @@ impl Note {
         lane: 0,
         number: 0,
         held: false,
+        timing: NoteTiming::UNTOLD,
     };
+}
+
+/// What a host that has the score says of a note as it begins, which a key alone does not say
+/// (Rory, 15 December 2026; docs/engine/voices.md, section 1.2): each a time in minims, which is
+/// seconds at the tempo sync's 120 beats a minute, so that 1 into a synced input in seconds is a
+/// minim at any tempo.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct NoteTiming {
+    /// How long the note is written.
+    pub length: f32,
+    /// How far into the song it begins.
+    pub song: f32,
+    /// How far into its section of the song it begins.
+    pub section: f32,
+    /// How long after it begins the next note does.
+    pub next: f32,
+}
+
+impl NoteTiming {
+    /// What a note has where no host has said: a crotchet at the start, the next a crotchet on.
+    pub const UNTOLD: Self = Self { length: 0.5, song: 0.0, section: 0.0, next: 0.5 };
+
+    /// The same with anything that is not a number, or is below nothing, put at nothing.
+    pub fn sound(self) -> Self {
+        let sound = |value: f32| if value.is_finite() && value > 0.0 { value } else { 0.0 };
+        Self {
+            length: sound(self.length),
+            song: sound(self.song),
+            section: sound(self.section),
+            next: sound(self.next),
+        }
+    }
 }
 
 /// Something a module has to tell the player, such as a probe's reading. A module keeps what it
@@ -1988,6 +2097,20 @@ pub trait Module: Send {
     /// The module stood still while nothing heard it, and is heard again (docs/engine/planning.md,
     /// section 9): whatever still rings in it is to be forgotten, as a voice ended forgets, so that
     /// what it held before it stood still is not heard again. Nothing is allocated.
+    /// Takes a sample in place of the one it is playing, as it plays (Rory, 11 December 2026):
+    /// a sampler's audio changed with no new plan, so that no note is cut and each voice reads
+    /// on from where it was, in a sample that may be longer or shorter. The audio thread calls
+    /// it, so it neither allocates nor frees: every reference to the sample it had is handed
+    /// to `was`, to be dropped on the editing side. A module that plays no sample does nothing,
+    /// and one that wraps another passes it on.
+    fn take_sample(
+        &mut self,
+        sample: &std::sync::Arc<calmsynth_dsp::sample::Prepared>,
+        was: &mut dyn FnMut(std::sync::Arc<calmsynth_dsp::sample::Prepared>),
+    ) {
+        let _ = (sample, was);
+    }
+
     fn forget(&mut self) {}
 }
 
@@ -2042,6 +2165,15 @@ pub trait Voice: Send {
     /// As [`Module::forget`]: what a voice ended forgets, unless the voice says otherwise.
     fn forget(&mut self) {
         self.ended();
+    }
+
+    /// As [`Module::take_sample`].
+    fn take_sample(
+        &mut self,
+        sample: &std::sync::Arc<calmsynth_dsp::sample::Prepared>,
+        was: &mut dyn FnMut(std::sync::Arc<calmsynth_dsp::sample::Prepared>),
+    ) {
+        let _ = (sample, was);
     }
 }
 
@@ -2118,6 +2250,16 @@ impl<V: Voice> Module for Each<V> {
         rest.iter()
             .all(|voice| voice.held(port).is_some_and(|other| other.to_bits() == value.to_bits()))
             .then_some(value)
+    }
+
+    fn take_sample(
+        &mut self,
+        sample: &std::sync::Arc<calmsynth_dsp::sample::Prepared>,
+        was: &mut dyn FnMut(std::sync::Arc<calmsynth_dsp::sample::Prepared>),
+    ) {
+        for voice in &mut self.voices {
+            voice.take_sample(sample, was);
+        }
     }
 
     fn forget(&mut self) {
@@ -2276,6 +2418,14 @@ impl Module for Triggered {
 
     fn held(&self, port: usize) -> Option<f32> {
         self.inner.held(port)
+    }
+
+    fn take_sample(
+        &mut self,
+        sample: &std::sync::Arc<calmsynth_dsp::sample::Prepared>,
+        was: &mut dyn FnMut(std::sync::Arc<calmsynth_dsp::sample::Prepared>),
+    ) {
+        self.inner.take_sample(sample, was);
     }
 
     fn forget(&mut self) {
@@ -2467,6 +2617,18 @@ pub trait ModuleSpec: Debug + Send + Sync {
     ) -> Result<(std::sync::Arc<dyn ModuleSpec>, Vec<Option<usize>>), crate::document::EditError> {
         let _ = (change, rests);
         Err(crate::document::EditError::NoPoints)
+    }
+
+    /// The same module with its sample's audio replaced while it plays: the spec the document
+    /// then holds, and the sample prepared, for [`Module::take_sample`]. None, as most specs
+    /// have it, and for a change that is to build the module anew: a sample newly chosen, whose
+    /// points start again, or a first sample.
+    fn with_sample_playing(
+        &self,
+        change: &crate::samples::SampleChange,
+    ) -> Option<(std::sync::Arc<dyn ModuleSpec>, std::sync::Arc<calmsynth_dsp::sample::Prepared>)> {
+        let _ = change;
+        None
     }
 
     /// The same module with one setting changed, where the change moves its inputs to other

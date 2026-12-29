@@ -1939,6 +1939,19 @@ static ABOUT: &[About] = &[
         ],
     },
     About {
+        name: "note timing",
+        text: "What the host's score says about the note a voice plays, as a signal: how long the note is written, where it starts in the song or in its section, or how long it is until the next note. Its reads setting chooses which. Every value is in minims, so a minim is 1, a crotchet 0.5, and a quaver 0.25. That's the same scale as tempo sync, where a second lasts a minim: a time in seconds on a tempo-synced module that is given the length lasts exactly as long as the note is written, at any tempo.\n\nThe value is taken when the note starts and stays the same for as long as it sounds. Only a host that has the score can say any of this, which Music Editor does. In any other host every note counts as a crotchet at the start of the song with the next note a crotchet later, and this module isn't offered in the list of modules. In Music Editor, a key you play by hand counts as a note of the grid's length.",
+        inputs: &[],
+        outputs: &[(
+            "value",
+            "What its reads setting chooses about this voice's note, in minims.",
+        )],
+        settings: &[(
+            "reads",
+            "Which fact about the note it gives. Length is how long the note is written, however it's articulated or played. Position in song is how far into the song the note starts, counted along the way the song is played, repeats included. Position in section is how far into its section the note starts, counted from the start of the section the note is written in, and it's the position in the song for a note that isn't in a section. Time until next note is how long after this note starts the next one starts on the same track, and it's the note's own length for the last note.",
+        )],
+    },
+    About {
         name: "flip-flop",
         text: "It jumps between -1 and 1 each time its trigger opens, so it flips at half the rate of its input. When you feed it a square wave, it outputs a square an octave lower, which is how classic synthesizers made their sub-oscillators. When you feed it a clock or a gate, it halves it, opening every other time.\n\nIts jumps are smoothed by polyBLEP, like the basic waves oscillator's, so it doesn't alias and is clean enough to use as audio. The cost is one sample of latency.",
         inputs: &[("trigger", TRIGGER)],
@@ -2286,6 +2299,64 @@ static ABOUT: &[About] = &[
         settings: &[],
     },
     About {
+        name: "filter clasp",
+        text: "A low pass and a high pass that close on one point. Each has its own cutoff while the clasp is open, and both move to the midpoint as morph goes from 0 to 1.\n\nSide by side, the default, both filters hear the sound and are added together. With the low pass set below the high pass, the band between them is removed, and closing the clasp narrows that gap. What it closes to depends on the slope. At 12 dB it closes to a notch at the midpoint. At 6 dB, and at 24 dB with a Q of 0.71, it closes to the plain sound, so the gap disappears. In a row, the high pass filters what the low pass lets through. Open, that is nearly silent. Closed, it is a band pass that rings at the midpoint, more with a higher Q.\n\nYou can also set the low pass above the high pass. Side by side, the band they share is then twice as loud as the rest. In a row, it is a wide band pass that narrows as the clasp closes.\n\nThe downsampler is a sample and hold after the filters, so the filters decide what it folds. With a gap open, the highs above the high pass fold down into the gap and fill it again. Its rate is counted in multiples of the note's pitch, and moves from its start to its end with the same morph. At a whole multiple, everything that folds lands on a harmonic of the note, so the gap fills with pitched sound. Between whole multiples it lands between the harmonics, and glides as the multiple moves. For this the sound must be at the note's own pitch: detune, vibrato or a chord will beat against it.\n\nWith the downsampler on, the module is two samples late, which the host makes up.",
+        inputs: &[
+            ("audio", FILTERED),
+            ("low pass", "The low pass's cutoff while the clasp is open, in Hz."),
+            ("high pass", "The high pass's cutoff while the clasp is open, in Hz."),
+            ("midpoint", "Where both cutoffs meet when the clasp is closed, in Hz."),
+            (
+                "morph",
+                "How far the clasp is closed, from 0 to 1. At 0 each filter is at its own cutoff. At 1 both are at the midpoint. Each cutoff moves evenly in pitch, so at 0.5 it is halfway there in octaves.",
+            ),
+            (
+                "Q",
+                "The resonance of both filters. At 0.71 neither has a peak. Higher values ring at each cutoff, and where the two meet.",
+            ),
+            (
+                "downsampler start",
+                "The downsampler's rate while the clasp is open, as a multiple of the pitch. At 64, it takes 64 samples for every cycle of the note.",
+            ),
+            (
+                "downsampler end",
+                "The downsampler's rate when the clasp is closed, as a multiple of the pitch. The rate moves from the start to this as morph goes from 0 to 1, evenly in pitch.",
+            ),
+            (
+                "downsampler offset",
+                "Moves every sample the downsampler takes later, from 0 to 1 of the time between two samples. It changes which points of each cycle are taken, so it changes the tone of what folds and leaves its pitch alone. Modulate it slowly for movement that stays in tune.",
+            ),
+            (
+                "downsampler frequency",
+                "The pitch the downsampler's multiples are counted from, in Hz, when its key tracking is off. Connect whatever sets the pitch of the sound. At 1 Hz, the start and end are plain rates in Hz.",
+            ),
+        ],
+        outputs: &[("audio", FILTERED_OUT)],
+        settings: &[
+            (
+                "wiring",
+                "How the two filters are joined. Side by side: both hear the sound and are added. In a row: the high pass filters what the low pass lets through.",
+            ),
+            (
+                "slope",
+                "How steep both filters are: 6, 12, or 24 dB per octave. It also decides what the clasp closes to side by side: the plain sound at 6 dB, a notch at 12 dB, and the plain sound again at 24 dB with a Q of 0.71. The 6 dB filters have no Q.",
+            ),
+            (
+                "key tracking",
+                "How far the low pass, the high pass and the midpoint follow the note, from 0 to 1. What you set applies at the A at 440 Hz. At 1 all three double with every octave up.",
+            ),
+            ("downsampler", "Turns on the sample and hold after the filters."),
+            (
+                "downsampler key tracking",
+                "On: the downsampler's multiples are counted from the note's pitch. Off: they are counted from the downsampler frequency.",
+            ),
+            (
+                "whole multiples",
+                "Rounds the downsampler's multiple to a whole number, so that what folds always lands on harmonics. A morph then steps from one multiple to the next where it would glide.",
+            ),
+        ],
+    },
+    About {
         name: "filter wheel",
         text: "It sweeps several filters of one kind, evenly spaced and moving together. Each filter fades in as it starts and fades out as it ends, so the sweep rises or falls forever without a jump, like a Shepard tone. The barber-pole phaser and flanger are two examples of this kind of wheel. A filter that reaches the end of its span wraps to the start only while it is silent, so you never hear the wrap.\n\nAnything that sweeps can be used: low passes, band passes, high passes, notches, peaks, combs and vowels. Its rate is how many filters enter the wheel each second, so it sets the rhythm regardless of the count and span, and it supports tempo sync. A wheel of vowels needs a span of five octaves or more to pass through many of them.\n\nIt needs at least two filters. More filters make the wheel smoother and make the pulse of the fading less audible.",
         inputs: &[
@@ -2355,6 +2426,216 @@ static ABOUT: &[About] = &[
             "smoothing",
             "How each switch is smoothed. Off: hard, with no delay. PolyBLEP: removes aliasing and clicks and keeps the chop, with one sample of delay. Fade: a crossfade for the length that fade sets, with no delay.",
         )],
+    },
+    About {
+        name: "spectral waves",
+        text: "Moving patterns laid along the spectrum. The sound is split into narrow bands, and a pattern decides what happens to each band in each channel: how loud it is, or how it is combed. The pattern then moves. It can do what phasers and flangers do, in ways they can't: notches that rise forever and never come back down, notches spaced by octaves or by harmonics of the note, and a widener that leaves the level of the sound alone.\n\nThere are six modes, each with its own inputs, shown straight after the mode. A mode's inputs keep their values and connections while another mode is selected.\n\nPan wave pans each band left or right by a wave along the octaves, which rises forever. Every band stays as loud as it was, so it widens without changing the tone. Shimmer does the same with a smooth random pattern in place of the wave, separately for each channel, so bands come and go. Phaser cuts notches at even spacing in octaves and moves them up forever. Flanger cuts notches at even spacing in hertz, like a short delay mixed with the sound, and moves them up forever. Chorus adds copies of the sound, each a few milliseconds late and shifted by a few hertz, which makes slow combs that cross each other, some rising and some falling. Water is what several choruses in a row do to a sound: every harmonic fades in and out on its own, separately in each channel. Unlike the choruses, you set how deep that goes, whether the wave keeps its shape, and whether the loudness is held steady, so it needs no compressor after it.\n\nIt adds latency, which is reported to the host: the window plus one hop, about 48 milliseconds at the defaults. A longer window gives finer bands, which patterns spaced by octaves need in the bass, but more latency, and it blurs fast movement: at the default window a pattern keeps its full depth up to about 10 cycles a second, at 512 up to about 40, and at 8192 only up to about 2.\n\nIt applies to all voices together when first added. Set per voice, every voice runs a whole analysis of its own.",
+        inputs: &[
+            ("audio", PROCESSED),
+            (
+                "offset",
+                "Moves the pattern along, in cycles, on top of its own movement. With a mode's rate at 0 this is the pattern's position, so an envelope or an LFO can place the notches or the wave by hand.",
+            ),
+            (
+                "from",
+                "The frequency, in hertz, below which nothing is changed. The effect fades in above it and is complete at three times this frequency, so the bass stays solid and in the middle.",
+            ),
+            ("mix", MIX),
+            (
+                "pan wave rate",
+                "How fast the wave moves, in cycles per second. Above 0 it rises, below 0 it falls. At 0 it stays where the offset puts it.",
+            ),
+            (
+                "pan wave density",
+                "How many cycles of the wave fit in each octave. At 1.5, bands two thirds of an octave apart are panned the same way.",
+            ),
+            (
+                "pan wave depth",
+                "How far the wave pans, from 0 for not at all to 1 for fully left and right at its peaks. Above 1 the wave is squared off, so more bands are fully to one side.",
+            ),
+            (
+                "pan wave stereo",
+                "How far the right channel's wave is ahead of the left's, in cycles. At 0.5, the default, what one channel loses the other gains, which is a pan. At 0 both channels rise and fall together, a ripple in level with no stereo.",
+            ),
+            ("shimmer rate", "How fast the random pattern changes, in new values per second for each band."),
+            (
+                "shimmer density",
+                "How many separately moving bands there are in each octave. Low values move wide bands together. High values move narrow ones, down to single harmonics.",
+            ),
+            (
+                "shimmer depth",
+                "How far bands rise and fall, from 0 for not at all. At 1 a band can vanish or come up by 3 dB at the extremes. Above 1 bands spend more time fully gone or fully up.",
+            ),
+            (
+                "shimmer stereo",
+                "How the two channels relate. At 1 each channel has its own pattern. At 0 both share one, so the sound stays in the middle. At -1 the right channel does the opposite of the left, which pans each band and keeps its level.",
+            ),
+            (
+                "phaser rate",
+                "How fast the notches move, in notches passing per second. Above 0 they rise forever, below 0 they fall. At 0 they stay where the offset puts them.",
+            ),
+            ("phaser density", "How many notches there are in each octave."),
+            ("phaser depth", "How deep the notches are, from 0 for none to 1 for silent at their centres."),
+            (
+                "phaser feedback",
+                "Sharpens the pattern, from -0.99 to 0.99. Above 0 the peaks between the notches get narrower and louder, 6 dB louder at 0.75, while the overall level stays the same. Below 0 the notches get narrower.",
+            ),
+            (
+                "phaser stereo",
+                "How far the right channel's notches are ahead of the left's, in cycles. At 0 both channels are the same. At 0.25 or 0.5 they are spread apart, which sounds wide.",
+            ),
+            (
+                "flanger rate",
+                "How fast the notches move, in notches passing per second. Above 0 they rise forever, below 0 they fall. At 0 they stay where the offset puts them. For an ordinary flanger sweep, leave this at 0 and modulate the delay.",
+            ),
+            (
+                "flanger delay",
+                "The delay behind the notches, in milliseconds. The notches are 1000 divided by this many hertz apart: 500 Hz at 2 ms. The delay and its repeats from feedback need to fit well inside the window, 43 ms at the default. If they don't, the part that doesn't fit is heard before the sound: use a longer window for long delays or high feedback.",
+            ),
+            (
+                "flanger cycles",
+                "The delay in cycles of the note, used with key tracking. The notches are then spaced in harmonics: at 0.25 one notch every four harmonics, at 0.5 every other harmonic. At 1 all harmonics rise and fall together.",
+            ),
+            ("flanger depth", "How deep the notches are, from 0 for none to 1 for silent at their centres."),
+            (
+                "flanger feedback",
+                "Sharpens the pattern, from -0.99 to 0.99. Above 0 the peaks get narrower and louder, like a tuned comb, while the overall level stays the same. Below 0 the notches get narrower.",
+            ),
+            (
+                "flanger stereo",
+                "How far the right channel's notches are ahead of the left's, in cycles. At 0 both channels are the same.",
+            ),
+            (
+                "chorus rate",
+                "The most any copy is shifted, in hertz. Each copy is shifted by its own share of this, up or down, so every pair of copies beats at its own speed. Every harmonic beats at those same speeds, however high it is.",
+            ),
+            (
+                "chorus delay",
+                "How late the latest copy is, in milliseconds. The copies are spread between the sound and this. Longer gives combs with closer teeth.",
+            ),
+            (
+                "chorus stereo",
+                "How different the right channel's copies are from the left's, from 0 for the same to 1 for its own.",
+            ),
+            (
+                "water rate",
+                "How fast the pattern churns, in hertz. Each of the sixteen paths is turned by its own share of this, so every harmonic comes and goes at the same few speeds, however high it is. At 0, with the drift at 0 too, the pattern stands still.",
+            ),
+            (
+                "water drift",
+                "How fast the paths' delays wander. It is the most a harmonic at 1 kHz is made to beat by it, in hertz, and higher harmonics beat faster in proportion, as they do under a real chorus. Keep it low: movement that is too fast for the window is blurred away, which happens in the treble first.",
+            ),
+            (
+                "water spread",
+                "How far apart in time the sixteen paths are, in milliseconds. It sets how fine the pattern is: harmonics closer together than 1000 divided by this many hertz rise and fall together, 50 Hz at 20 ms. A longer spread also smears the sound more when the phase is up. It needs to fit well inside the window.",
+            ),
+            (
+                "water cycles",
+                "The spread in cycles of the note, used with key tracking. The pattern is then the same on every key: at 1, neighbouring harmonics move mostly on their own, and at lower values several move together.",
+            ),
+            (
+                "water depth",
+                "How far harmonics rise and fall. At 1 they do what many chorus copies do: often nearly silent, sometimes 6 dB up. At 0.5 the same pattern is half as deep in dB. At 0 no levels change. Above 1 it is exaggerated, up to 8, where a few harmonics at a time stand out of near silence. The overall level is the same at every depth.",
+            ),
+            (
+                "water phase",
+                "How much the paths smear the sound in time. At 1 it is what the chorus copies do: the wave's shape is taken apart and a click is spread over the spread, like a very small reverb. At 0 only the levels change, and the wave keeps its shape, which sounds clean and close.",
+            ),
+            (
+                "water keep power",
+                "Puts back the loudness the pattern takes away. Most of a bass sound's power is in its lowest few harmonics, so when the pattern fades those, the whole sound dips, which is why a stack of choruses wants a compressor after it. At 1, every octave of each channel is kept as loud as it came in, instantly, while the harmonics inside it still trade places. At 0 nothing is put back. It goes from -1 to 2: above 1 it overcorrects, so an octave the pattern made quiet comes out loud, and below 0 it exaggerates the dips.",
+            ),
+            (
+                "water stereo",
+                "How different the right channel's paths are from the left's, from 0 for the same to 1 for its own.",
+            ),
+        ],
+        outputs: &[("audio", PROCESSED_OUT)],
+        settings: &[
+            (
+                "mode",
+                "What the pattern is and what it does: pan wave, shimmer, phaser, flanger, chorus, or water. Each has its own inputs, which are shown straight after this. Choosing water sets a window shorter than 4096 to 8192.",
+            ),
+            (
+                "window",
+                "How many samples each analysis uses, from 256 to 16384. Longer gives finer bands, which patterns spaced by octaves need in the bass and water needs everywhere, but blurs fast movement and adds latency: 2048, the default, is about 48 milliseconds late at 48 kHz, 512 about 12, and 8192 about 190.",
+            ),
+            (
+                "overlap",
+                "How many windows overlap at any moment: 4, 8, or 16. More is smoother when the pattern moves fast and costs more CPU.",
+            ),
+            (
+                "key tracking",
+                "On: patterns spaced by octaves start from the note being played, so every harmonic keeps its place in the pattern whatever the key, and the flanger's delay and the water's spread are set in cycles of the note. Off: they start from 20 Hz.",
+            ),
+            ("voices", "How many copies the chorus adds, from 2 to 16. The level stays the same however many."),
+        ],
+    },
+    About {
+        name: "ultracomb",
+        text: "Up to 32 short delay lines for each channel, side by side, whose lengths are placed by a pattern and moved by a motion. With scattered lengths and slow movement it is the dense, moving comb sound of several choruses in a row, without their drop in level: within 30 milliseconds it sounds like a small reverb, and within 8 like unison that keeps the shape of the wave. With evenly spaced lengths it is one sharp comb. With harmonic lengths and feedback it rings at a pitch and its harmonics.\n\nEach line's output is added with a sign. With alternating signs the lines cancel in the bass, where they all say nearly the same thing, so the sound below the from frequency is passed through untouched to fill that in. With the same sign they add up in the bass instead, which is much louder there. A short pattern cancels higher up: if the low mids thin out, raise from.\n\nWith feedback every line rings at its own pitch, through a low pass set by the damping.\n\nWith key tracking the pattern is measured in cycles of the note, which makes effects that keep their tone at every key. Scattered lines within one cycle give each harmonic a fixed level of its own, a different tone for every seed. Even lines of the same sign pick out single harmonics: 8 lines from an eighth of a cycle to one cycle pass the 8th harmonic and its multiples and almost nothing else, and moving the longest length glides that through the harmonics.\n\nThe motion bends the pitch of each line a little, which is where the chorus-like thickness comes from: by up to about 15 cents at the default depth and rate, and in proportion to both.\n\nIt applies to all voices together when first added. Set per voice, each voice has its own set of lines, chosen by the seed, and keeps about a megabyte of them.",
+        inputs: &[
+            ("audio", PROCESSED),
+            (
+                "taps",
+                "How many delay lines each channel uses, from 1 to 32. It moves smoothly: the next line fades in as the number rises. The level stays the same however many.",
+            ),
+            ("shortest", "The shortest delay in the pattern, in milliseconds."),
+            (
+                "longest",
+                "The longest delay in the pattern, in milliseconds, up to 60. With the harmonic pattern this is the only length: the lines are this, half of it, a third of it, and so on.",
+            ),
+            ("shortest cycles", "The shortest delay in the pattern, in cycles of the note, used with key tracking."),
+            (
+                "longest cycles",
+                "The longest delay in the pattern, in cycles of the note, used with key tracking. With the harmonic pattern at 1, the lines ring on the note's own harmonics.",
+            ),
+            (
+                "depth",
+                "How far the motion moves each delay, in milliseconds. In sweep, how far it stretches the longest delay, with the others stretched in proportion.",
+            ),
+            (
+                "rate",
+                "How fast the motion goes, in hertz. In drift and sines each line moves at its own share of this, from a tenth of it to a little over it.",
+            ),
+            (
+                "feedback",
+                "How much of each line's output goes back into it, from -1 to 1. Each line then rings at its own pitch. Below 0 it rings an octave lower with odd harmonics only.",
+            ),
+            (
+                "damping",
+                "The cutoff of the low pass inside each line's feedback, in hertz. Lower makes the ringing duller and shorter in the highs.",
+            ),
+            (
+                "from",
+                "The frequency, in hertz, below which the sound is passed through untouched. The lines only hear what is above it.",
+            ),
+            (
+                "width",
+                "How different the right channel's lines are from the left's, from 0 for the same lines and the same movement to 1 for its own.",
+            ),
+            ("mix", MIX),
+        ],
+        outputs: &[("audio", PROCESSED_OUT)],
+        settings: &[
+            (
+                "pattern",
+                "Where the delays sit between the shortest and the longest. Scattered: at random, set by the seed. Even: equally spaced, which makes one comb with sharp teeth. Geometric: closer together toward the short end. Harmonic: the longest divided by 1, 2, 3 and so on, which with feedback rings at a pitch and its harmonics.",
+            ),
+            (
+                "motion",
+                "How the delays move. Drift: each wanders on its own. Sines: each swings at its own speed. Wave: one swing passes down the lines in turn. Sweep: all the delays stretch and shrink together, so the pattern keeps its shape. Still: nothing moves.",
+            ),
+            (
+                "signs",
+                "Alternating: every other line is inverted, so the lines cancel in the bass and add up elsewhere. Same: none is inverted, so they add up in the bass, up to 15 dB louder there with 32 lines.",
+            ),
+            (
+                "key tracking",
+                "On: the shortest and longest delays are set in cycles of the note being played, so the pattern has the same tone at every key. Off: they are set in milliseconds.",
+            ),
+            ("seed", "Which random set of delays and movements is used, a whole number from 0 to 999999."),
+        ],
     },
     About {
         name: "whipcrack",

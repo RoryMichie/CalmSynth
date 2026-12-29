@@ -363,12 +363,24 @@ pub(crate) mod options {
         &["low pass", "band pass", "high pass", "notch", "peak", "comb", "negative comb", "vowel"];
     pub const INTERLEAVER_SMOOTHING: &[&str] = &["off", "polyBLEP", "fade"];
     pub const ALTERNATOR_ORDERS: &[&str] = &["in turn", "at random"];
+    /// What the note timing gives of what the host's score says of a note.
+    pub const NOTE_TIMINGS: &[&str] = &["length", "position in song", "position in section", "time until next note"];
     pub const RESPONSES: &[&str] =
         &["low pass", "band pass", "high pass", "notch", "peak", "low pass 6 dB", "high pass 6 dB"];
     /// The part a mid side processor has its modules work on.
     pub const MID_SIDE: &[&str] = &["mid", "side", "both"];
     /// How steep a band reject's edges are: the poles of the low pass it is made from.
     pub const BAND_REJECT_SLOPES: &[&str] = &["6 dB", "12 dB", "24 dB"];
+    /// How a filter clasp's low pass and high pass are joined, in the order of
+    /// calmsynth_dsp::clasp::Wiring.
+    pub const CLASP_WIRINGS: &[&str] = &["side by side", "in a row"];
+    /// Where an Ultracomb's combs lie, how they move, and the signs they are added up with, in
+    /// the order of calmsynth_dsp::ultracomb's Pattern, Motion, and Signs.
+    pub const ULTRACOMB_PATTERNS: &[&str] = &["scattered", "even", "geometric", "harmonic"];
+    pub const ULTRACOMB_MOTIONS: &[&str] = &["drift", "sines", "wave", "sweep", "still"];
+    pub const ULTRACOMB_SIGNS: &[&str] = &["alternating", "same"];
+    /// The spectral waves' modes, in the order of calmsynth_dsp::spectral_waves::Mode.
+    pub const SPECTRAL_WAVES_MODES: &[&str] = &["pan wave", "shimmer", "phaser", "flanger", "chorus", "water"];
     pub const CHAMBERLIN_RESPONSES: &[&str] = &[
         "low pass",
         "band pass",

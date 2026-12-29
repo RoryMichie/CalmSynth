@@ -6,7 +6,11 @@ The files: CalmSynthProgram.cs (the program, instances, clients, settings), Link
 
 ## 1. Instances
 
-The controller listens while its task is open. Each plugin that connects becomes a tree of its own (a `PatchTree` over a `PatchView`), named by the patch's name where the player has given one, else by the host's name for the instance, else "Instance 1", "Instance 2", in order of arrival. Tab goes from one instance's tree to the next; an instance coming or going adds or removes its tree. With nothing connected there is only a label, "No instances connected"; a plugin refused (another protocol) or a socket that could not listen is shown on that label and not announced, since a plugin tries again every second.
+The controller listens while its task is open. Each plugin that connects becomes a tree of its own (a `PatchTree` over a `PatchView`), named by the patch's name where the player has given one, else by the host's name for the instance, else "Instance 1", "Instance 2", in order of arrival. Where another is called that already, letter case aside, it has the first number free after it, from 2 (Viv, 20 December 2026, REAPER naming every track "CalmSynth"): "CalmSynth2", or "Pad 1 2" after a name that ends in a digit. It keeps its number until it is named otherwise, whatever others come and go (`Call`); the number is the controller's alone, given to clients too but never sent to the plugin or saved. Tab goes from one instance's tree to the next; an instance coming or going adds or removes its tree. With nothing connected there is only a label, "No instances connected"; a plugin refused (another protocol) or a socket that could not listen is shown on that label and not announced, since a plugin tries again every second.
+
+**An instance just added** (Viv, 20 December 2026, a friend's idea) takes the player to it: every dialog is closed, as Escape closes it, and its tree is focused (`GoTo`). The plugin says which those are (`info`'s `just_added`, docs/plugin/clap.md, section 8), so a project opened, a track duplicated, or the controller opened after its instances moves nobody. Code being typed is kept, and its setting opens on it again (`PatchView.KeepCode`); a fit, running or waiting to be kept, is left open, and the player in it. A controller built into another program does none of this.
+
+An instance that arrives while a dialog is open is sent the folders and the safety at once, but its tree is made when the dialog closes (`MakeTrees`): made before, it would be in the dialog's layer and go with it.
 
 The listeners own only their sockets and hand what they hear to the program through a channel drained on a ticker (20 ms, up to 32 events a tick), never pushed; the link holds no widget, as Lightspeed's MUD session does.
 
@@ -105,7 +109,7 @@ A module's line is its name, then " (x8)" where its autostack setting is above 1
 5. Its categories (section 4.1).
 6. Its meta ports, last, after the minimixer (Rory, 29 November 2026; docs/engine/metamodules.md): a metamodule has "meta out", with the modules it governs inside, each by its name, ", delayed" where it is; every other module but those every patch has and modulations has "meta in", with the metamodules that govern it inside, empty until one does. Right on either's connection leads to the other end; Delete takes the governing away. A metamodule is placed above what it governs, as a modulator is.
 
-Inputs come before settings within a module and within a category.
+Inputs come before settings within a module and within a category, but for a setting some input follows (`follows` in the protocol, `Input::following` in the engine; Rory, 12 December 2026, of the spectral waves: "I wouldn't like a category, I just want them next to each other"): that setting is among the inputs, straight before the first input in use that follows it, and not among the settings. So a spectral waves reads "mix 1", "mode water", "rate 0.5 Hz", "drift 0.25 Hz", and on through what the water has, each input by its label, then the voicing and the other settings. A setting no input in use follows is among the settings as ever. `ASettingItsInputsFollowIsAmongTheInputsStraightBeforeThem` holds it.
 
 ### 4.1. Categories
 

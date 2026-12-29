@@ -4,7 +4,8 @@ use calmsynth_dsp::pitch::frequency_of_key;
 
 use crate::document::{End, ModuleId};
 use crate::module::{
-    CHUNK, MACROS, MIDI_CONTROLS, MOST_GROUPS, MOST_LANES, MOST_RUNNING_VOICES, Note, Report, SYNC_TEMPO, midi_place,
+    CHUNK, MACROS, MIDI_CONTROLS, MOST_GROUPS, MOST_LANES, MOST_RUNNING_VOICES, Note, NoteTiming, Report, SYNC_TEMPO,
+    midi_place,
 };
 use crate::modules::stack::{MOST_SOURCES, MOST_STACKED};
 use crate::plan::{GroupPlaying, Handover, Parallel, Playing, Serial, Tapped};
@@ -62,6 +63,10 @@ pub enum Played {
     Aftertouch { value: f32 },
     /// The pressure on one key, 0 to 1: poly aftertouch, or the host's pressure expression.
     KeyPressure { key: u8, value: f32 },
+    /// What the host's score says of the notes that begin from this sample until it says again
+    /// (docs/engine/voices.md, section 1.2): a host that has the score says it before each note.
+    /// Until it is told, every note has [`NoteTiming::UNTOLD`].
+    Timing { timing: NoteTiming },
 }
 
 /// Something a player did, and when.
@@ -195,6 +200,10 @@ struct Host {
     held_notes: [(u8, u32); MOST_HELD_NOTES],
     held_count: usize,
     plain: [bool; 256],
+    /// What the host's score last said of the notes to come, and what it had said when each key
+    /// last went down, which is that key's note's.
+    timing: NoteTiming,
+    timing_of: [NoteTiming; 128],
 }
 
 impl Host {
@@ -216,6 +225,8 @@ impl Host {
             held_notes: [(0, 0); MOST_HELD_NOTES],
             held_count: 0,
             plain: [false; 256],
+            timing: NoteTiming::UNTOLD,
+            timing_of: [NoteTiming::UNTOLD; 128],
         }
     }
 
@@ -283,6 +294,7 @@ impl Host {
                     self.key_pressure[usize::from(key & 0x7F)] = value.clamp(0.0, 1.0);
                 }
             }
+            Played::Timing { timing } => self.timing = timing.sound(),
             // The keys and the pedal are each group's (Engine::play).
             Played::Pressed { .. }
             | Played::Released { .. }
@@ -302,6 +314,9 @@ impl Host {
     /// up, with the number its voices are known by; or, for a note ending while its key is
     /// still held, the number whose voices alone are let go.
     fn told(&mut self, played: Played) -> (Played, Option<u32>, Option<(u8, Option<u32>)>) {
+        if let Played::Pressed { key, .. } | Played::PressedNote { key, .. } = played {
+            self.timing_of[usize::from(key & 0x7F)] = self.timing;
+        }
         match played {
             Played::Pressed { key, .. } => {
                 self.plain[usize::from(key)] = true;
@@ -579,6 +594,7 @@ impl Keys {
             pedal: host.pedal,
             lane: key,
             number: self.number,
+            timing: host.timing_of[lane],
             ..Note::NONE
         };
         if !self.sounding().contains(&lane) {
@@ -961,6 +977,13 @@ impl VoiceBoard {
         self.sounding().iter().copied().filter(|&voice| which(voice)).min_by_key(|&voice| self.began[voice])
     }
 
+    /// What the host's score said of the note a key plays: what it had said when the key went
+    /// down, or for a group that plays its cables' notes, whose keys are channels, what it last
+    /// said.
+    fn timing_of(&self, key: u8, host: &Host) -> NoteTiming {
+        if self.cabled { host.timing } else { host.timing_of[usize::from(key & 0x7F)] }
+    }
+
     /// Gives a voice to a key, and says which voice and whether it is a first note: no key held
     /// beforehand, and the voice not one reused, still sounding the key.
     ///
@@ -1067,6 +1090,7 @@ impl VoiceBoard {
             random_2: random_of(self.random_place(host) ^ SECOND_RANDOM),
             held_order,
             sounding_order,
+            timing: self.timing_of(key, host),
             ..Note::NONE
         };
         self.notes[voice] = note;
@@ -1326,6 +1350,20 @@ impl Engine {
     /// plan built after the setting has the value from the document, which is the same.
     pub fn set_rest(&mut self, input: End, value: f32) -> bool {
         self.running.as_mut().is_some_and(|running| running.set_rest(input, value))
+    }
+
+    /// Gives a module a sample in place of the one it is playing, from the next sample made,
+    /// with no new plan: no note is cut, and each voice reads on from where it was. Every
+    /// reference the module held to the sample before is handed to `was`, for the caller to
+    /// drop where it may free. Says whether the patch has the module; a plan built after has
+    /// the sample from the document, which is the same.
+    pub fn set_sample(
+        &mut self,
+        module: crate::document::ModuleId,
+        sample: &std::sync::Arc<calmsynth_dsp::sample::Prepared>,
+        was: &mut dyn FnMut(std::sync::Arc<calmsynth_dsp::sample::Prepared>),
+    ) -> bool {
+        self.running.as_mut().is_some_and(|running| running.set_sample(module, sample, was))
     }
 
     /// How many samples late the output is.
@@ -2416,6 +2454,7 @@ fn make_moves(
                 voices.notes[voice].key = key;
                 voices.notes[voice].lane = key;
                 voices.notes[voice].number = voices.number_of[usize::from(key)];
+                voices.notes[voice].timing = voices.timing_of(key, host);
                 voices.notes[voice].frequency = voices.gliders[voice].frequency();
                 voices.global[0] = Note {
                     frequency: frequency_of_key(key),
@@ -2477,6 +2516,7 @@ fn play_mono(
             voices.notes[voice].key = voices.key_of(key);
             voices.notes[voice].lane = key;
             voices.notes[voice].number = voices.number_of[usize::from(key)];
+            voices.notes[voice].timing = voices.timing_of(key, host);
             voices.pressure[voice] = voices.pressure_of[usize::from(key)];
             voices.notes[voice].frequency = voices.mono.frequency();
             running.note_moved(group, voice);

@@ -45,7 +45,7 @@ use crate::module::{
 };
 use crate::modules::Retrigger;
 use crate::modules::random::{draw, seed};
-use crate::samples::{CarriedSample, SampleAudio, SampleReference};
+use crate::samples::{CarriedSample, SampleAudio, SampleChange, SampleReference};
 use crate::settings::{Setting, SettingChange, SettingValue, options};
 
 /// An oscillator that plays a sample: once, or looping, from its start point to its end point, a
@@ -229,6 +229,18 @@ impl Sampler {
 }
 
 impl ModuleSpec for Sampler {
+    fn with_sample_playing(&self, change: &SampleChange) -> Option<(Arc<dyn ModuleSpec>, Arc<Prepared>)> {
+        if change.fresh || self.audio.is_none() || change.audio.is_none() {
+            return None;
+        }
+        let mut sampler = self.clone();
+        sampler.take(change.audio.clone(), change.reference.clone(), false);
+        // What was made of the audio is how the patch now has it, and not a file found changed.
+        sampler.changed = false;
+        let prepared = sampler.prepared()?;
+        Some((Arc::new(sampler), prepared))
+    }
+
     fn name(&self) -> &'static str {
         "sampler"
     }
@@ -433,6 +445,8 @@ impl ModuleSpec for Sampler {
                 seed(numbering.seed(voice - 1))
             },
             random_frames: prepared.as_ref().map_or(0.0, |p| self.random_start * p.rate()),
+            random_start: self.random_start,
+            per_rate: 1.0 / config.sample_rate / reference,
             prepared: prepared.clone(),
             looping: self.looping,
             likeness: Likeness::default(),
@@ -467,6 +481,11 @@ pub const MOST_COPIES: usize = 16;
 /// the first pair is the copy in the middle, one lane read once and heard in both channels.
 struct SamplerVoice {
     prepared: Option<Arc<Prepared>>,
+    /// What the speed and the random start are worked out from for a sample of any rate, kept
+    /// for a sample taken while playing: the seconds a note may start late by, and the speed
+    /// for each hertz and each frame a second of the sample.
+    random_start: f64,
+    per_rate: f64,
     looping: bool,
     /// How alike the two stretches of the loop's crossfade are, for the loop as it is now.
     likeness: Likeness,
@@ -579,6 +598,24 @@ impl SamplerVoice {
 }
 
 impl Voice for SamplerVoice {
+    /// The sample in place of the one being played: each copy reads on from the frame it was
+    /// at, held within the new sample as its points are, as it plays; the speed and the random
+    /// start are worked out again, the new sample's rate being its own. What is known of the
+    /// loop's crossfade was the old sample's, and is found again.
+    fn take_sample(&mut self, sample: &Arc<Prepared>, was: &mut dyn FnMut(Arc<Prepared>)) {
+        self.per_hertz = sample.rate() * self.per_rate;
+        self.random_frames = self.random_start * sample.rate();
+        self.likeness = Likeness::default();
+        // Where each copy is, is a time: in a sample of another rate, another frame.
+        if let Some(before) = self.prepared.as_ref().filter(|before| before.rate() != sample.rate()) {
+            let ratio = sample.rate() / before.rate();
+            self.positions.iter_mut().for_each(|position| *position *= ratio);
+        }
+        if let Some(before) = self.prepared.replace(sample.clone()) {
+            was(before);
+        }
+    }
+
     fn process(&mut self, _: &Note, inputs: VoiceInputs<'_>, mut outputs: VoiceOutputs<'_>) {
         let hertz = inputs.stereo(Sampler::PITCH);
         let start = inputs.mono(Sampler::START);
