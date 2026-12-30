@@ -3994,6 +3994,20 @@ static ABOUT: &[About] = &[
         settings: &[],
     },
     About {
+        name: "compressor (Electra X)",
+        text: "It's Tone2 Electra X's Compressor: it follows the peaks of the sound and turns it down when they pass its threshold. At full depth it's a limiter, holding the peaks at the threshold; at less, it only ever takes away so much.\n\nElectra presets brought in with calmsynth import use it for their Compressor.",
+        inputs: &[
+            ("audio", "The sound to be compressed."),
+            ("threshold", "Where it begins: the peak level, from 0 to 1, is 0.62 times this squared."),
+            ("attack", "How fast it turns down as the sound grows louder: about 50 ms at 0 to 1.7 seconds at 1."),
+            ("release", "How fast it lets go as the sound falls: about 50 ms at 0 to 3 seconds at 1."),
+            ("depth", "How much it can take away: at 1 it holds the sound at the threshold, at 0.25 it takes away at most half."),
+            ("mix", MIX),
+        ],
+        outputs: &[("audio", "The compressed sound.")],
+        settings: &[],
+    },
+    About {
         name: "reverb (Electra X)",
         text: "It's a reverb made to sound like Tone2 Electra X's: a network of eight delay lines whose decay is set at three bands, so the lows, middle, and highs can each ring for their own time, as Electra's reverb types do. Its level sets how loud the reverb is against the sound, whatever its decay.\n\nElectra presets brought in with calmsynth import use it for their reverbs, its decays, predelay, and level worked out from Electra's controls by readings taken from each of Electra's reverb types.",
         inputs: &[

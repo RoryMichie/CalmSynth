@@ -1498,6 +1498,16 @@ impl Builder<'_> {
             self.m.say(format!("The {name}: Electra's {} delay, {:.3} beats.", d.name(), delay::beats(p1)));
             return Some(name.to_string());
         }
+        if index == 18 {
+            self.m.add("compressor (Electra X)", name, None);
+            self.m.set(name, "threshold", f64::from(p1));
+            self.m.set(name, "attack", f64::from(p2));
+            self.m.set(name, "release", f64::from(p3));
+            self.m.set(name, "depth", f64::from(p4));
+            self.m.set(name, "mix", f64::from(mix));
+            self.m.say(format!("The {name}: Electra's Compressor."));
+            return Some(name.to_string());
+        }
         if index == 17 {
             self.m.add("trance gate (Electra X)", name, None);
             self.m.set(name, "pattern", f64::from(p1));
