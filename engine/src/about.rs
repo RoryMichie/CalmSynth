@@ -4050,6 +4050,20 @@ static ABOUT: &[About] = &[
         settings: &[],
     },
     About {
+        name: "hyper unison (Electra X)",
+        text: "It's Tone2 Electra X's Hyper Unison, measured from Electra: up to four copies a side of the sound, each a little late and drifting in pitch, the way a stack of detuned voices thickens a single one.\n\nElectra presets brought in with calmsynth import use it for their Hyper Unison.",
+        inputs: &[
+            ("audio", "The sound to be thickened."),
+            ("voices", "How many copies a side, 1 to 4."),
+            ("depth", "How far each copy's pitch drifts, from 0 to 1."),
+            ("rate", "How fast the copies drift, in hertz."),
+            ("width", "How far apart the sides' copies sit, from 0, both in the middle, to 1, each side's on its own side."),
+            ("mix", MIX),
+        ],
+        outputs: &[("audio", "The thickened sound.")],
+        settings: &[],
+    },
+    About {
         name: "trance gate (Electra X)",
         text: "It's Tone2 Electra X's Trance Gate: it chops the sound in time with the song by one of Electra's 22 rhythms, each 32 steps long, some steps fully open and some only partly. The steps follow the host's song while it plays; while it's stopped they run on at the host's tempo.\n\nElectra presets brought in with calmsynth import use it for their Trance Gate.",
         inputs: &[

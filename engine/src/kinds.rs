@@ -965,6 +965,13 @@ pub fn kinds() -> &'static [Kind] {
             make: || Arc::new(crate::modules::electra::ElectraRotaryModule::default()),
         },
         Kind {
+            key: "hyper unison (Electra X)",
+            title: "hyper unison",
+            tags: &["effects", "Electra X"],
+            insertable: true,
+            make: || Arc::new(crate::modules::electra::ElectraUnisonModule::default()),
+        },
+        Kind {
             key: "reverb (Electra X)",
             title: "reverb",
             tags: &["effects", "Electra X"],
