@@ -23,7 +23,8 @@ Said in the report wherever a preset uses one:
 
 * Filter types not yet ported are stood in for by the nearest measured type: LP FM, LP Shape and FractalL by LP 12dB or 18dB, FractalF by EQ Peak, Vocals 2 by Vocals, M Shape, Phys Str and Phys Flu by BP 12dB. Blank slots in Electra's list are a bypass, as in Electra.
 * LFO wave 11, band-limited random, by smooth random.
-* Effects not yet ported, among them the stereo widener and a second vocoder, are left out. About a dozen presets use one.
+* Filter types 36 and 37 are not made yet, and the sound passes them unfiltered. About a dozen presets use one.
+* Effect 16, shown in Electra as a dash, passes the sound untouched, so it is left out. Every other effect is made.
 * Matrix slots whose destination nothing in the layer has, and slots moved by a slot that is not made, are left out.
 
 ## 4. Measured
@@ -38,7 +39,7 @@ electra/src/lib.rs: a preset reads as written; what is not an Electra preset is 
 
 ## 6. Open
 
-* The rest of the filter types and effects in section 3.
+* The filter types stood in for or not made in section 3.
 * LFO waves digital (10), the squares (19 to 25), and the stairs (27 to 30).
 * Matrix source 22 (key and saturation) and destinations 8, 42, 43, and 84 to 86.
 * The controller's Open patch on an Electra preset.
