@@ -500,9 +500,34 @@ struct Builder<'a> {
     levels: Vec<String>,
     /// Rests set at the end of a layer, after the matrix's Static has added to them.
     rests: Vec<(String, String, f64)>,
+    /// The flow the layers being made go into, with voices of its own, and their note: none and
+    /// the patch's, but for layers Electra arpeggiates otherwise than the first that arpeggiates.
+    flow: Option<String>,
+    note: String,
 }
 
 impl Builder<'_> {
+    /// Everything of a layer's arp, as bits: two layers play alike where theirs are the same.
+    fn arp_settings(&self, layer: usize) -> Vec<u32> {
+        crate::NAMES[crate::GLOBALS..crate::GLOBALS + crate::LAYER]
+            .iter()
+            .filter(|n| n.starts_with("Arp"))
+            .map(|n| self.p(layer, n).to_bits())
+            .collect()
+    }
+
+    /// A module into the flow of the layers being made.
+    fn add(&mut self, kind: &str, name: &str) {
+        let flow = self.flow.clone();
+        self.m.add(kind, name, flow.as_deref());
+    }
+
+    /// A function into the flow of the layers being made.
+    fn function(&mut self, name: &str, formula: &str) {
+        let flow = self.flow.clone();
+        self.m.function(name, formula, flow.as_deref());
+    }
+
     fn p(&self, layer: usize, name: &str) -> f32 {
         self.preset.layer_named(layer, name)
     }
@@ -523,7 +548,7 @@ impl Builder<'_> {
 
     /// Envelope `k` (1 volume, 2 filter, 3 and 4 aux) of a layer, named `name`.
     fn envelope(&mut self, layer: usize, k: usize, name: &str) {
-        self.m.add("envelope (Electra X)", name, None);
+        self.add("envelope (Electra X)", name);
         let q = |s: &str| format!("{s}{k}");
         let (a, h, d, s, r, shape) = (
             self.p(layer, &q("EnvA")),
@@ -545,7 +570,7 @@ impl Builder<'_> {
     /// LFO `k` (1 to 3) of a layer, named `name`.
     fn lfo(&mut self, layer: usize, k: usize, name: &str) {
         use calmsynth_dsp::electra::lfo::{beats, hertz};
-        self.m.add("LFO (Electra X)", name, None);
+        self.add("LFO (Electra X)", name);
         let wave = pick(self.p(layer, &format!("LfoWave{k}")));
         let (chosen, made) = match wave {
             0 => ("off", true),
@@ -587,23 +612,27 @@ impl Builder<'_> {
         let l = layer + 1;
         self.rests.clear();
         let amp = format!("L{l} amp");
-        self.m.add("gain", &amp, None);
+        self.add("gain", &amp);
         let env = format!("L{l} volume envelope");
         self.envelope(layer, 1, &env);
         let layer_volume = self.p(layer, "LayerVol");
-        let volume = squared(layer_volume) * squared(self.preset.global("Volume")) * LEVEL;
+        // The master volume comes after the effects (section on the master, below).
+        let volume = squared(layer_volume) * LEVEL;
         // The amp rests at the layer's volume, multiplied by the envelope.
         self.m.set(&amp, "amplitude", volume);
         let name = self.m.fresh(&format!("L{l} volume envelope to amp"));
         self.m.modulate(&env, "level", &amp, "amplitude", 0.0, 1.0, &name);
         self.m.combines(&name, true);
         let values = ["FxInType", "FxInMix", "FxInPar1", "FxInPar2", "FxInPar3", "FxInPar4"].map(|n| self.p(layer, n));
+        // A flow's layers go out summed to the global mix of the layers; the patch's own, to the
+        // voice sum, which goes there too.
+        let out = if self.flow.is_some() { LAYERS } else { "voice sum" };
         match self.effect(&format!("L{l} insert effect"), values) {
             Some(fx) => {
                 self.m.connect(&amp, "audio", &fx, "audio");
-                self.m.connect(&fx, "audio", "voice sum", "audio");
+                self.m.connect(&fx, "audio", out, "audio");
             }
-            None => self.m.connect(&amp, "audio", "voice sum", "audio"),
+            None => self.m.connect(&amp, "audio", out, "audio"),
         }
 
         // The filters, each into its volume and pan, into the amp.
@@ -616,7 +645,7 @@ impl Builder<'_> {
         for f in 0..2 {
             let n = f + 1;
             let vol = format!("L{l} filter {n} volume");
-            self.m.add("gain", &vol, None);
+            self.add("gain", &vol);
             // Electra's pan, measured: the near side (1 + p)(3 - p)/3 of the middle and the far
             // side (1 - p)(3 + p)/3, p how far from the middle. A balance pan turns the far side
             // down, and the volume gives the near side its lift.
@@ -624,7 +653,7 @@ impl Builder<'_> {
             let (near, far) = ((1.0 + place.abs()) * (3.0 - place.abs()) / 3.0, (1.0 - place.abs()) * (3.0 + place.abs()) / 3.0);
             self.rest(&vol, "amplitude", 2.0 * f64::from(self.p(layer, &format!("FilVol{n}"))) * near);
             let pan = format!("L{l} filter {n} pan");
-            self.m.add("pan", &pan, None);
+            self.add("pan", &pan);
             self.rest(&pan, "pan", place.signum() * (1.0 - far / near));
             self.m.connect(&vol, "audio", &pan, "audio");
             self.m.connect(&pan, "audio", &amp, "audio");
@@ -636,7 +665,7 @@ impl Builder<'_> {
                 // The ring modulator and, in series, filter 2 hear each filter's output before
                 // its volume: a gain of 1 to hear it at.
                 let tap = format!("L{l} filter {n} out");
-                self.m.add("gain", &tap, None);
+                self.add("gain", &tap);
                 self.m.set(&tap, "amplitude", 1.0);
                 self.m.connect(&tap, "audio", &vol, "audio");
                 into = tap.clone();
@@ -644,7 +673,7 @@ impl Builder<'_> {
             }
             if dist != calmsynth_dsp::electra::drive::Kind::Off {
                 let d = format!("L{l} distortion {n}");
-                self.m.add("distortion (Electra X)", &d, None);
+                self.add("distortion (Electra X)", &d);
                 self.m.setting(&d, "type", dist.name());
                 let drive = f64::from(self.p(layer, &format!("Drive{n}")));
                 self.rest(&d, "drive", drive);
@@ -667,7 +696,7 @@ impl Builder<'_> {
                 match ported {
                     Some(type_name) => {
                         let filter = format!("L{l} filter {n}");
-                        self.m.add("filter (Electra X)", &filter, None);
+                        self.add("filter (Electra X)", &filter);
                         self.m.setting(&filter, "type", type_name);
                         self.rest(&filter, "cutoff", f64::from(self.p(layer, &format!("Cutoff{n}"))));
                         self.rest(&filter, "resonance", f64::from(self.p(layer, &format!("Reso{n}"))));
@@ -677,7 +706,7 @@ impl Builder<'_> {
                         if follow.abs() > 1e-3 {
                             let per_key = follow / 12.0 / 400f64.log2();
                             let name = self.m.fresh(&format!("L{l} key to filter {n}"));
-                            self.m.modulate("note", "key", &filter, "cutoff", -64.0 * per_key, 63.0 * per_key, &name);
+                            self.m.modulate(&self.note, "key", &filter, "cutoff", -64.0 * per_key, 63.0 * per_key, &name);
                         }
                         let depth = 2.0 * f64::from(self.p(layer, &format!("FilEnv{n}"))) - 1.0;
                         if depth.abs() > 1e-3 {
@@ -699,7 +728,7 @@ impl Builder<'_> {
             // in the middle, whatever the filters' volumes and pans. In series, filter 2 hears
             // filter 1, so the product has filter 1 times itself too.
             let name = format!("L{l} ring modulator");
-            self.m.add("gain", &name, None);
+            self.add("gain", &name);
             self.m.set(&name, "amplitude", 1.0);
             self.m.connect(&taps[0], "audio", &name, "audio");
             let depth = RING_DEPTH * ring * ring;
@@ -825,12 +854,12 @@ impl Builder<'_> {
             9 => out(format!("L{l} aux 1 envelope"), "level", 0.0, 1.0),
             10 => out(format!("L{l} aux 2 envelope"), "level", 0.0, 1.0),
             12 => Some(Source::Static),
-            13 => out("note".into(), "random", 0.0, 1.0),
-            17 => out("note".into(), "key", -64.0 / 128.0, 63.0 / 128.0),
-            18 => out("note".into(), "velocity", 0.0, 127.0 / 128.0),
-            19 => out("note".into(), "mod wheel", 0.0, 1.0),
-            20 => out("note".into(), "pitch bend", -1.0, 1.0),
-            21 => out("note".into(), "aftertouch", 0.0, 1.0),
+            13 => out(self.note.clone(), "random", 0.0, 1.0),
+            17 => out(self.note.clone(), "key", -64.0 / 128.0, 63.0 / 128.0),
+            18 => out(self.note.clone(), "velocity", 0.0, 127.0 / 128.0),
+            19 => out(self.note.clone(), "mod wheel", 0.0, 1.0),
+            20 => out(self.note.clone(), "pitch bend", -1.0, 1.0),
+            21 => out(self.note.clone(), "aftertouch", 0.0, 1.0),
             5 => out(format!("L{l} step LFO"), "level", 0.0, 1.0),
             14 => out(format!("L{l} flipflop"), "step", -1.0, 1.0),
             // Measured: a new value about every 8 ms, spread as a bell with a deviation of 0.2;
@@ -850,13 +879,13 @@ impl Builder<'_> {
         if used(14) {
             // Measured: -1 for a note, 1 for the next, and so on.
             let name = format!("L{l} flipflop");
-            self.m.add("round robin", &name, None);
+            self.add("round robin", &name);
             self.m.setting(&name, "steps", "2");
         }
         if used(5) {
             use calmsynth_dsp::electra::steps;
             let name = format!("L{l} step LFO");
-            self.m.add("step LFO (Electra X)", &name, None);
+            self.add("step LFO (Electra X)", &name);
             let index = pick(self.p(layer, "StepShap"));
             let shape = steps::shape_of(index).unwrap_or_else(|| {
                 self.m.say(format!("{name}: Electra's shape {index} is not made yet; it holds each step."));
@@ -880,7 +909,7 @@ impl Builder<'_> {
         }
         if used(15) {
             let name = format!("L{l} noise source");
-            self.m.add("sample and hold", &name, None);
+            self.add("sample and hold", &name);
             self.m.setting(&name, "key tracking", "0");
             self.m.setting(&name, "retrigger", "free running");
             self.m.set(&name, "frequency", 125.0);
@@ -892,7 +921,7 @@ impl Builder<'_> {
         for (k, &named) in DECAYS.iter().enumerate() {
             if used(36 + k) {
                 let name = format!("L{l} decay {k}");
-                self.m.add("envelope (Electra X)", &name, None);
+                self.add("envelope (Electra X)", &name);
                 let seconds = 4.6 * 0.625 * named.powf(1.2);
                 for (input, v) in [("attack", 0.0), ("hold", 0.0), ("decay", seconds), ("sustain", 0.0), ("release", seconds), ("shape", 1.0)] {
                     self.m.set(&name, input, v);
@@ -905,7 +934,7 @@ impl Builder<'_> {
         for (k, &hz) in SINES.iter().enumerate() {
             if used(54 + k) {
                 let name = format!("L{l} sine {k}");
-                self.m.add("LFO (Electra X)", &name, None);
+                self.add("LFO (Electra X)", &name);
                 self.m.voicing(&name, false);
                 self.m.setting(&name, "wave", "sine");
                 self.m.set(&name, "rate", hz);
@@ -919,7 +948,8 @@ impl Builder<'_> {
     fn product(&mut self, layer: usize, tag: &str, a: &Source, b: &Source, targets: Vec<(String, &'static str, f64)>) -> bool {
         let l = layer + 1;
         // A source whose output reads as its value, for the gain's sound.
-        let plain = |s: &Source| matches!(s, Source::Output { module, output, .. } if !(module == "note" && *output == "key"));
+        let note = self.note.clone();
+        let plain = |s: &Source| matches!(s, Source::Output { module, output, .. } if !(*module == note && *output == "key"));
         match (a, b) {
             (Source::Static, Source::Static) => {
                 for (module, input, depth) in targets {
@@ -942,7 +972,7 @@ impl Builder<'_> {
                     return false;
                 };
                 let gain = self.m.fresh(&format!("L{l} {tag} product"));
-                self.m.add("gain", &gain, None);
+                self.add("gain", &gain);
                 // The amplitude multiplies its modulations, so its rest is 1.
                 self.m.set(&gain, "amplitude", 1.0);
                 self.m.connect(sm, so, &gain, "audio");
@@ -1028,7 +1058,7 @@ impl Builder<'_> {
                     Source::Static => {
                         if multiplies {
                             let name = format!("L{l} matrix {n} speed");
-                            self.m.add("constant", &name, None);
+                            self.add("constant", &name);
                             self.m.set(&name, "value", at(0.0));
                             let m = self.m.fresh(&format!("{name} to {module}"));
                             self.m.modulate(&name, "out", &module, input, at(0.0), at(0.0), &m);
@@ -1039,7 +1069,7 @@ impl Builder<'_> {
                     }
                     Source::Output { module: from, output, .. } => {
                         let f = format!("L{l} matrix {n} curve");
-                        self.m.function(&f, &formula, None);
+                        self.function(&f, &formula);
                         let name = self.m.fresh(&format!("{f} in"));
                         self.m.modulate(from, output, &f, "x", 0.0, 1.0, &name);
                         let name = self.m.fresh(&format!("{f} out"));
@@ -1106,7 +1136,7 @@ impl Builder<'_> {
                     Source::Static => {
                         let factor = (1.0 + amount / v).max(0.0).powi(2);
                         let name = format!("L{l} matrix {n} volume");
-                        self.m.add("gain", &name, None);
+                        self.add("gain", &name);
                         self.m.set(&name, "amplitude", factor);
                         self.m.say(format!("Layer {l} matrix {n}: a steady volume change, a gain of {factor:.3}."));
                     }
@@ -1114,7 +1144,7 @@ impl Builder<'_> {
                         let f = format!("L{l} matrix {n} volume");
                         let (a, b) = (lo * amount / v, (hi - lo) * amount / v);
                         let formula = format!("clamp(1 + {} + {} * x, 0, 100) ^ 2", figures(a), figures(b));
-                        self.m.function(&f, &formula, None);
+                        self.function(&f, &formula);
                         let at = |x: f64| (1.0 + a + b * x).clamp(0.0, 100.0).powi(2);
                         let name = self.m.fresh(&format!("{f} in"));
                         self.m.modulate(&module, output, &f, "x", 0.0, 1.0, &name);
@@ -1205,7 +1235,7 @@ impl Builder<'_> {
                 })?;
                 let bytes = table_wav(&va)?;
                 let file = self.scratch_file(table, &bytes)?;
-                self.m.add("wavetable (Electra X)", osc, None);
+                self.add("wavetable (Electra X)", osc);
                 self.m.step(Step::Wavetable { module: osc.into(), file });
                 self.rest(osc, "position", pw);
                 Ok(format!("wavetable {table}"))
@@ -1215,7 +1245,7 @@ impl Builder<'_> {
                 let hyper = HYPERSAWS.iter().find(|h| h.index == index).ok_or_else(|| format!("hypersaw wave {index}, not made yet"))?;
                 let bytes = frames_wav(&[hyper.wave.frame(10f32.powf(hyper.level / 20.0) / ELECTRA_GAIN)])?;
                 let file = self.scratch_file(&format!("hypersaw {}", hyper.name), &bytes)?;
-                self.m.add("wavetable (Electra X)", osc, None);
+                self.add("wavetable (Electra X)", osc);
                 self.m.step(Step::Wavetable { module: osc.into(), file });
                 self.m.setting(osc, "voices", &hyper.voices.to_string());
                 // Measured: the outermost voices are the most cents times Pw squared away.
@@ -1231,13 +1261,13 @@ impl Builder<'_> {
                     Sound::Wave(semitones, harmonics) => {
                         let bytes = frames_wav(&[harmonics_frame(harmonics, rms)])?;
                         let file = self.scratch_file(&format!("noise {}", noise.name), &bytes)?;
-                        self.m.add("wavetable (Electra X)", osc, None);
+                        self.add("wavetable (Electra X)", osc);
                         self.m.step(Step::Wavetable { module: osc.into(), file });
                         self.pitch_offsets.push((osc.into(), semitones));
                         return Ok(format!("noise {}, which Electra plays as a tone, made as a wave", noise.name));
                     }
                     Sound::Colour(colour) => {
-                        self.m.add("noise (Electra X)", osc, None);
+                        self.add("noise (Electra X)", osc);
                         let (shown, times, shape) = match colour {
                             Colour::White => ("white", 1.0, 1.0),
                             Colour::Pink => ("pink", 1.0, 1.0),
@@ -1255,7 +1285,7 @@ impl Builder<'_> {
                             self.m.setting(osc, "shape", &number(f64::from(shape)));
                         }
                         let level = format!("{osc} level");
-                        self.m.add("gain", &level, None);
+                        self.add("gain", &level);
                         self.m.set(&level, "amplitude", f64::from(rms));
                         self.levels.push(level);
                     }
@@ -1267,7 +1297,7 @@ impl Builder<'_> {
                 let sample = sample.ok_or("a sample oscillator with no sample in the preset")?;
                 let bytes = sample_wav(&sample)?;
                 let file = self.scratch_file("sample", &bytes)?;
-                self.m.add("sampler", osc, None);
+                self.add("sampler", osc);
                 self.m.step(Step::Sample { module: osc.into(), file });
                 self.m.setting(osc, "embedded", "on");
                 // Electra plays a sample as recorded at its key 60, 130.81 Hz, CalmSynth's C3.
@@ -1288,7 +1318,7 @@ impl Builder<'_> {
                     self.m.set(osc, "start point", start * length);
                 }
                 let level = format!("{osc} level");
-                self.m.add("gain", &level, None);
+                self.add("gain", &level);
                 self.m.set(&level, "amplitude", f64::from(SAMPLE_GAIN));
                 self.levels.push(level);
                 Ok(format!("sample of {:.2} s{}", length, if looped { ", looped" } else { "" }))
@@ -1300,7 +1330,7 @@ impl Builder<'_> {
                 let frames: Vec<Vec<f32>> = (0..WARPS).map(|f| warped(&wave, f as f32 / (WARPS - 1) as f32)).collect();
                 let bytes = frames_wav(&frames)?;
                 let file = self.scratch_file("custom wave", &bytes)?;
-                self.m.add("wavetable (Electra X)", osc, None);
+                self.add("wavetable (Electra X)", osc);
                 self.m.step(Step::Wavetable { module: osc.into(), file });
                 self.rest(osc, "position", pw);
                 Ok("custom wave".into())
@@ -1315,7 +1345,7 @@ impl Builder<'_> {
                 };
                 let bytes = frames_wav(&frames)?;
                 let file = self.scratch_file(&format!("analog {}", analog.name), &bytes)?;
-                self.m.add("wavetable (Electra X)", osc, None);
+                self.add("wavetable (Electra X)", osc);
                 self.m.step(Step::Wavetable { module: osc.into(), file });
                 if analog.shape == Shape::PulseWidth {
                     self.rest(osc, "position", pw);
@@ -1367,7 +1397,7 @@ impl Builder<'_> {
             });
             if tone.abs() > 0.005 || turned {
                 let t = format!("{osc} tone");
-                self.m.add("tone (Electra X)", &t, None);
+                self.add("tone (Electra X)", &t);
                 self.m.setting(&t, "key tracking", &number(track));
                 self.rest(&t, "pitch", offset - 21.0 + 9.0 * track);
                 self.rest(&t, "tone", tone);
@@ -1386,7 +1416,7 @@ impl Builder<'_> {
             }
         }
         let gain = format!("L{l} osc {n} volume");
-        self.m.add("gain", &gain, None);
+        self.add("gain", &gain);
         self.rest(&gain, "amplitude", f64::from(self.p(layer, &format!("Vol{n}"))));
         let level = format!("{osc} level");
         let mut last = osc.clone();
@@ -1403,9 +1433,9 @@ impl Builder<'_> {
         if low > 0.0 || high < 127.0 {
             let keys = format!("L{l} osc {n} keys");
             let formula = format!("if(x * 127 >= {}, if(x * 127 <= {}, 1, 0), 0)", low - 0.5, high + 0.5);
-            self.m.function(&keys, &formula, None);
+            self.function(&keys, &formula);
             let name = self.m.fresh(&format!("{keys} in"));
-            self.m.modulate("note", "key", &keys, "x", 0.0, 1.0, &name);
+            self.m.modulate(&self.note, "key", &keys, "x", 0.0, 1.0, &name);
             let name = self.m.fresh(&format!("{keys} out"));
             self.m.modulate(&keys, "out", &gain, "amplitude", 0.0, 1.0, &name);
             self.m.combines(&name, true);
@@ -1420,7 +1450,7 @@ impl Builder<'_> {
         } else {
             for (f, share) in [(0, 1.0 - mix), (1, mix)] {
                 let send = format!("L{l} osc {n} to filter {}", f + 1);
-                self.m.add("gain", &send, None);
+                self.add("gain", &send);
                 self.m.set(&send, "amplitude", share);
                 self.m.connect(&gain, "audio", &send, "audio");
                 self.m.connect(&send, "audio", &filter_in[f], "audio");
@@ -1522,7 +1552,7 @@ impl Builder<'_> {
             return None;
         }
         if let Some(d) = delay::Kind::of(index) {
-            self.m.add("delay (Electra X)", name, None);
+            self.add("delay (Electra X)", name);
             self.m.setting(name, "type", d.name());
             self.m.setting(name, "tempo sync", "on");
             // Seconds at 120 beats a minute, half a second a beat.
@@ -1534,7 +1564,7 @@ impl Builder<'_> {
             return Some(name.to_string());
         }
         if index == 18 {
-            self.m.add("compressor (Electra X)", name, None);
+            self.add("compressor (Electra X)", name);
             self.m.set(name, "threshold", f64::from(p1));
             self.m.set(name, "attack", f64::from(p2));
             self.m.set(name, "release", f64::from(p3));
@@ -1544,7 +1574,7 @@ impl Builder<'_> {
             return Some(name.to_string());
         }
         if index == 17 {
-            self.m.add("trance gate (Electra X)", name, None);
+            self.add("trance gate (Electra X)", name);
             self.m.set(name, "pattern", f64::from(p1));
             self.m.set(name, "rate", f64::from(p2));
             self.m.set(name, "smoothing", f64::from(p3));
@@ -1554,7 +1584,7 @@ impl Builder<'_> {
             return Some(name.to_string());
         }
         if index == 22 {
-            self.m.add("vocoder (Electra X)", name, None);
+            self.add("vocoder (Electra X)", name);
             self.m.set(name, "formant", f64::from(p1));
             self.m.set(name, "stereo", f64::from(p2));
             self.m.set(name, "mix", f64::from(mix));
@@ -1562,7 +1592,7 @@ impl Builder<'_> {
             return Some(name.to_string());
         }
         if index == 19 {
-            self.m.add("tube amp (Electra X)", name, None);
+            self.add("tube amp (Electra X)", name);
             self.m.set(name, "drive", f64::from(p1));
             self.m.set(name, "gain", f64::from(p2));
             self.m.set(name, "mix", f64::from(mix));
@@ -1570,7 +1600,7 @@ impl Builder<'_> {
             return Some(name.to_string());
         }
         if index == 9 {
-            self.m.add("multitap (Electra X)", name, None);
+            self.add("multitap (Electra X)", name);
             self.m.setting(name, "tempo sync", "on");
             self.m.set(name, "time", f64::from(calmsynth_dsp::electra::multitap::beats(p1)) * 0.5);
             self.m.set(name, "feedback", f64::from(p2));
@@ -1581,7 +1611,7 @@ impl Builder<'_> {
         }
         if index == 11 {
             use calmsynth_dsp::electra::chorus;
-            self.m.add("chorus (Electra X)", name, None);
+            self.add("chorus (Electra X)", name);
             self.m.setting(name, "type", "chorus");
             self.m.set(name, "rate", f64::from(chorus::chorus_rate(p1)));
             self.m.set(name, "depth", f64::from(p2));
@@ -1591,7 +1621,7 @@ impl Builder<'_> {
         }
         if index == 12 {
             use calmsynth_dsp::electra::chorus;
-            self.m.add("chorus (Electra X)", name, None);
+            self.add("chorus (Electra X)", name);
             self.m.setting(name, "type", "ensemble");
             self.m.set(name, "rate", f64::from(chorus::ensemble_rate(p1)));
             self.m.set(name, "depth", f64::from(p2));
@@ -1601,7 +1631,7 @@ impl Builder<'_> {
         }
         if index == 33 {
             let s = calmsynth_dsp::electra::phaser::settings(p1, p2, p3, p4);
-            self.m.add("phaser (Electra X)", name, None);
+            self.add("phaser (Electra X)", name);
             for (input, v) in ["dry", "wet", "feedback", "top", "octaves", "rate"].iter().zip(s) {
                 self.m.set(name, input, f64::from(v));
             }
@@ -1611,7 +1641,7 @@ impl Builder<'_> {
         }
         if index == 32 {
             use calmsynth_dsp::electra::chorus;
-            self.m.add("chorus (Electra X)", name, None);
+            self.add("chorus (Electra X)", name);
             self.m.setting(name, "type", "wide");
             self.m.set(name, "rate", f64::from(chorus::rate(p1)));
             self.m.set(name, "depth", f64::from(p2));
@@ -1621,7 +1651,7 @@ impl Builder<'_> {
             return Some(name.to_string());
         }
         if let Some(r) = calmsynth_dsp::electra::reverb::shape(index, p1, p2, p4) {
-            self.m.add("reverb (Electra X)", name, None);
+            self.add("reverb (Electra X)", name);
             self.m.set(name, "low decay", f64::from(r.low));
             self.m.set(name, "decay", f64::from(r.mid));
             self.m.set(name, "high decay", f64::from(r.high));
@@ -1637,13 +1667,13 @@ impl Builder<'_> {
 
     /// The note's polyphony, glide, and bend range, as the first sounding layer's play mode,
     /// glide, and pitch wheel have them.
-    fn voices(&mut self) {
-        let Some(layer) = (0..4).find(|&l| self.preset.layer_on(l)) else {
+    fn voices(&mut self, layers: &[usize]) {
+        let Some(&layer) = layers.first() else {
             return;
         };
         let mode = pick(self.p(layer, "PlayMode"));
         let glide = self.p(layer, "GlideSpd");
-        let others: Vec<usize> = (0..4).filter(|&l| l != layer && self.preset.layer_on(l)).collect();
+        let others: Vec<usize> = layers[1..].to_vec();
         if others.iter().any(|&l| pick(self.p(l, "PlayMode")).min(2) != mode.min(2) || self.p(l, "GlideSpd") != glide) {
             self.m.say(format!("Layers play differently; the note plays as layer {} does.", layer + 1));
         }
@@ -1653,39 +1683,39 @@ impl Builder<'_> {
         let seconds = 4.6 * constant;
         let glides = glide > 0.0 && seconds >= 0.005;
         match mode {
-            0 => self.m.setting("note", "polyphony", if glides { "mono with glide" } else { "mono retriggering" }),
-            1 => self.m.setting("note", "polyphony", "mono with glide"),
+            0 => self.m.setting(&self.note, "polyphony", if glides { "mono with glide" } else { "mono retriggering" }),
+            1 => self.m.setting(&self.note, "polyphony", "mono with glide"),
             _ => {
                 if glides {
-                    self.m.setting("note", "smart glide", "from the last note");
+                    self.m.setting(&self.note, "smart glide", "from the last note");
                 }
             }
         }
         if glides {
-            self.m.setting("note", "glide by", "time");
-            self.m.setting("note", "glide time", &number(seconds));
+            self.m.setting(&self.note, "glide by", "time");
+            self.m.setting(&self.note, "glide time", &number(seconds));
             // Nine tenths of the way halfway through, as an exponential is.
-            self.m.setting("note", "glide halfway", "0.9");
+            self.m.setting(&self.note, "glide halfway", "0.9");
         }
         const BENDS: [f64; 8] = [0.0, 1.0, 2.0, 3.0, 4.0, 7.0, 12.0, 24.0];
         let bend = BENDS[pick(self.preset.global("PitchWhl")).min(7)];
-        self.m.setting("note", "bend range", &number(bend));
+        self.m.setting(&self.note, "bend range", &number(bend));
         let shown = match mode {
             0 => "mono",
             1 => "legato",
             _ => "poly",
         };
         if glides {
-            self.m.say(format!("The note: {shown}, gliding over {seconds:.3} s, the bend {bend} semitones."));
+            self.m.say(format!("The {}: {shown}, gliding over {seconds:.3} s, the bend {bend} semitones.", self.note));
         } else {
-            self.m.say(format!("The note: {shown}, the bend {bend} semitones."));
+            self.m.say(format!("The {}: {shown}, the bend {bend} semitones.", self.note));
         }
     }
 
-    /// The arpeggiator, CalmSynth's own, from the first layer that has one on, playing the
-    /// patch's note.
-    fn arpeggiator(&mut self) {
-        let Some(layer) = (0..4).find(|&l| self.preset.layer_on(l) && pick(self.p(l, "ArpType")) >= 2) else {
+    /// The arpeggiator, CalmSynth's own, from the first of `layers` that has one on, playing
+    /// their note.
+    fn arpeggiator(&mut self, layers: &[usize]) {
+        let Some(layer) = layers.iter().copied().find(|&l| pick(self.p(l, "ArpType")) >= 2) else {
             return;
         };
         let l = layer + 1;
@@ -1704,8 +1734,9 @@ impl Builder<'_> {
         };
         // Measured: Stack and Chord root leave the steps' semitones aside.
         let transposes = !matches!(kind, 17 | 18);
-        let arp = "Arpeggiator";
-        self.m.add("arpeggiator", arp, None);
+        let arp_name = if self.flow.is_none() { "Arpeggiator".to_string() } else { format!("L{l} arpeggiator") };
+        let arp = arp_name.as_str();
+        self.add("arpeggiator", arp);
         self.m.setting(arp, "mode", mode);
         self.m.set(arp, "octaves", octaves as f64);
         let speed = ARP_SPEEDS[pick(self.p(layer, "ArpSpeed")).min(ARP_SPEEDS.len() - 1)];
@@ -1749,7 +1780,7 @@ impl Builder<'_> {
         let run = runs[runs.len() / 2] as f64;
         self.m.set(arp, "note length", run * step * 0.5);
         for (from, to) in [("pitch", "pitch in"), ("gate", "gate in"), ("velocity", "velocity in")] {
-            self.m.connect(arp, from, "note", to);
+            self.m.connect(arp, from, &self.note, to);
         }
         let mut notes = vec![format!(
             "Arpeggiator: from layer {l}, {shown} over {octaves} octave{}, a step a {} of a beat, {length} steps.",
@@ -1775,45 +1806,97 @@ impl Builder<'_> {
             self.m.set(arp, "swing", swing.min(1.0));
             self.m.set(arp, "swing steps", 2.0);
         }
-        if (0..4).filter(|&k| self.preset.layer_on(k) && pick(self.p(k, "ArpType")) >= 2).count() > 1
-            || (0..4).any(|k| self.preset.layer_on(k) && pick(self.p(k, "ArpType")) < 2)
-        {
-            notes.push("Arpeggiator: it plays every layer, where Electra's plays its own.".into());
-        }
         for note in notes {
             self.m.say(note);
         }
     }
 }
 
+/// The global mix of the layers, where some play in flows of their own.
+const LAYERS: &str = "Layers";
+
 /// The steps that make `preset`, with their report.
 pub fn import(preset: &Preset, places: &Places) -> Import {
-    let mut b = Builder { preset, places, m: Maker::default(), written: 0, kinds: Vec::new(), hypersaws: Vec::new(), pitch_offsets: Vec::new(), levels: Vec::new(), tones: Vec::new(), fm_carriers: Vec::new(), distortions: Vec::new(), sample_lengths: Vec::new(), resolved: Vec::new(), later: Vec::new(), rests: Vec::new() };
+    let mut b = Builder { preset, places, m: Maker::default(), flow: None, note: "note".into(), written: 0, kinds: Vec::new(), hypersaws: Vec::new(), pitch_offsets: Vec::new(), levels: Vec::new(), tones: Vec::new(), fm_carriers: Vec::new(), distortions: Vec::new(), sample_lengths: Vec::new(), resolved: Vec::new(), later: Vec::new(), rests: Vec::new() };
     let name = preset.name.trim().to_string();
     b.m.step(Step::Name(if name.is_empty() { "Electra X preset".into() } else { name.clone() }));
     b.m.step(Step::Author("from Electra X".into()));
     b.m.say(format!("\"{name}\", an Electra X preset."));
     b.m.remove("waves1");
     b.m.set("voice sum", "amplitude", 1.0);
-    let mut any = false;
-    for layer in 0..4 {
-        if preset.layer_on(layer) {
-            b.layer(layer);
-            any = true;
-        }
-    }
-    if !any {
+    // Electra arpeggiates each layer by its own arp. The layers arpeggiated as the first that is,
+    // or every layer where none is, are the patch's voices; each other way of playing, the keys
+    // or another arp, is a flow with voices of its own, its own note, and its own arpeggiator.
+    let on: Vec<usize> = (0..4).filter(|&l| preset.layer_on(l)).collect();
+    if on.is_empty() {
         b.m.say("No layer is on: the patch is silent.");
     }
-    b.voices();
-    b.arpeggiator();
-    let values = ["Fx1Type", "Fx1Mix", "Fx1Par1", "Fx1Par2", "Fx1Par3", "Fx1Par4"].map(|n| preset.global(n));
+    // A layer's way of playing: none for the keys, or its arp's settings.
+    let way = |b: &Builder, l: usize| (pick(b.p(l, "ArpType")) >= 2).then(|| b.arp_settings(l));
+    let first = on.iter().copied().find(|&l| pick(b.p(l, "ArpType")) >= 2).and_then(|l| way(&b, l));
+    let mut groups: Vec<(Option<Vec<u32>>, Vec<usize>)> = vec![(first, Vec::new())];
+    for &l in &on {
+        let key = way(&b, l);
+        match groups.iter_mut().find(|(k, _)| *k == key) {
+            Some((_, layers)) => layers.push(l),
+            None => groups.push((key, vec![l])),
+        }
+    }
     let mut last = "voice sum".to_string();
-    if let Some(fx) = b.effect("master effect", values) {
+    if groups.iter().filter(|(_, layers)| !layers.is_empty()).count() > 1 {
+        // A group gives its voices out summed only to a global module (docs/engine/voices.md,
+        // section 2.1): into the voice sum, each of the patch's voices would add them again.
+        b.m.add("gain", LAYERS, None);
+        b.m.voicing(LAYERS, false);
         b.m.step(Step::Disconnect { from: "voice sum".into(), to: "master".into() });
-        b.m.connect("voice sum", "audio", &fx, "audio");
+        b.m.connect("voice sum", "audio", LAYERS, "audio");
+        b.m.connect(LAYERS, "audio", "master", "audio");
+        last = LAYERS.to_string();
+    }
+    for (g, (_, layers)) in groups.iter().enumerate() {
+        if layers.is_empty() {
+            continue;
+        }
+        if g > 0 {
+            let numbers: Vec<String> = layers.iter().map(|l| (l + 1).to_string()).collect();
+            let flow = if layers.len() == 1 { format!("Layer {}", numbers[0]) } else { format!("Layers {}", numbers.join(" and ")) };
+            b.m.add("flow", &flow, None);
+            b.m.setting(&flow, "voicing", "its own voices");
+            let note = format!("{flow} note");
+            // The note a flow given voices of its own makes is the first free "noteN": "note1",
+            // as the last flow's was renamed.
+            b.m.step(Step::Rename { module: "note1".into(), name: note.clone() });
+            b.m.claim(&note);
+            b.m.say(format!("{flow}: played by Electra otherwise than layer {}, so a flow with voices of its own.", groups[0].1.first().map_or(1, |l| l + 1)));
+            b.flow = Some(flow);
+            b.note = note;
+        }
+        for &l in layers {
+            b.layer(l);
+        }
+        b.voices(layers);
+        b.arpeggiator(layers);
+    }
+    b.flow = None;
+    b.note = "note".into();
+    let values = ["Fx1Type", "Fx1Mix", "Fx1Par1", "Fx1Par2", "Fx1Par3", "Fx1Par4"].map(|n| preset.global(n));
+    if let Some(fx) = b.effect("master effect", values) {
+        b.m.step(Step::Disconnect { from: last.clone(), to: "master".into() });
+        b.m.connect(&last, "audio", &fx, "audio");
         b.m.connect(&fx, "audio", "master", "audio");
         last = fx;
+    }
+    // Measured: the master volume comes after the master effect, so a vocoder hears the layers as
+    // they are, and its product is turned down once.
+    let volume = squared(preset.global("Volume"));
+    if (volume - 1.0).abs() > 1e-6 {
+        b.m.add("gain", "Volume", None);
+        b.m.voicing("Volume", false);
+        b.m.set("Volume", "amplitude", volume);
+        b.m.step(Step::Disconnect { from: last.clone(), to: "master".into() });
+        b.m.connect(&last, "audio", "Volume", "audio");
+        b.m.connect("Volume", "audio", "master", "audio");
+        last = "Volume".to_string();
     }
     // The EQ and sound mode, last, where either changes the sound.
     let [low, mid, high] = ["EqLow", "EqMid", "EqHigh"].map(|n| preset.global(n));

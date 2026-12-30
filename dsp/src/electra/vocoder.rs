@@ -29,7 +29,7 @@ const TILT: f32 = 0.145;
 /// The level follower's time constant, in seconds.
 const FOLLOW: f32 = 0.008;
 /// The wet level, against Electra's.
-pub const GAIN: f32 = 60.0;
+pub const GAIN: f32 = 70.0;
 
 /// How far the formant control moves the carrier's bands from the modulator's, as a ratio.
 pub fn shift(formant: f32) -> f32 {
