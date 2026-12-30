@@ -9,6 +9,10 @@
 //!   second is 5.2 dB louder after a second than in Linear, and a steady sound no louder than the
 //!   mode's curve makes it.
 //!
+//! - Electra's Equalizer effect (its effect 20) is this EQ with its mid band's frequency on a
+//!   control of its own, from 0.19 to 3.7 times the master's (MID_PLACES), its mix doing nothing
+//!   (E:/pypy/electra-work/eq20.py, eq21.py).
+//!
 //! Tested below and in testing/tests/electra.rs.
 
 use core::f32::consts::PI;
@@ -29,6 +33,18 @@ pub const MODE_NAMES: [&str; 11] = [
     "transient",
     "dynamic transient",
 ];
+
+/// The mid band's frequency as a share of the master EQ's, by the Equalizer effect's third control
+/// at 0, 1/8, ... 1 (measured).
+pub const MID_PLACES: [f32; 9] = [0.1917, 0.2403, 0.3873, 0.637, 1.0, 1.4877, 2.1009, 2.8316, 3.663];
+
+/// The mid band's share by its place control, between the points measured, in octaves.
+pub fn mid_place(control: f32) -> f32 {
+    let at = control.clamp(0.0, 1.0) * 8.0;
+    let k = (at.floor() as usize).min(7);
+    let f = at - k as f32;
+    libm::expf(libm::logf(MID_PLACES[k]) * (1.0 - f) + libm::logf(MID_PLACES[k + 1]) * f)
+}
 
 /// Whether the mode holds falling sounds up.
 pub fn dynamic(mode: usize) -> bool {
@@ -98,7 +114,7 @@ impl Biquad {
 pub struct ElectraEq {
     rate: f32,
     mode: usize,
-    held: [f32; 3],
+    held: [f32; 4],
     bands: [Biquad; 6],
     gain: f32,
     level: f32,
@@ -117,7 +133,7 @@ impl ElectraEq {
         let mut eq = Self {
             rate,
             mode: mode.min(10),
-            held: [-1.0; 3],
+            held: [-1.0; 4],
             bands: [Biquad::default(); 6],
             gain: 1.0,
             level: -120.0,
@@ -148,12 +164,21 @@ impl ElectraEq {
 
     /// The next sample of `x` with the EQ's three controls.
     pub fn next(&mut self, x: [f32; 2], low: f32, mid: f32, high: f32) -> [f32; 2] {
-        let controls = [low, mid, high];
+        self.next_placed(x, low, mid, 0.5, high)
+    }
+
+    /// The next sample of `x` with the EQ's three controls and the mid band's place, as the
+    /// Equalizer effect has it (0.5 is the master EQ's).
+    pub fn next_placed(&mut self, x: [f32; 2], low: f32, mid: f32, place: f32, high: f32) -> [f32; 2] {
+        let controls = [low, mid, high, place];
         if controls != self.held {
             self.held = controls;
             let tables = [(&LOW, Shape::Low), (&MID, Shape::Peak), (&HIGH, Shape::High)];
             for (i, (table, shape)) in tables.iter().enumerate() {
-                let [hz, q, db] = band(table, controls[i]);
+                let [mut hz, q, db] = band(table, controls[i]);
+                if i == 1 {
+                    hz *= mid_place(place);
+                }
                 self.bands[i].c = coefficients(*shape, self.rate, hz, q, db);
             }
         }
@@ -199,6 +224,19 @@ mod tests {
         assert!((level(&mut eq, 50.0, [1.0, 0.5, 0.5]) - 10.9).abs() < 1.0);
         let mut eq = ElectraEq::new(48_000.0, 0);
         assert!((level(&mut eq, 12_000.0, [0.5, 0.5, 0.0]) + 10.3).abs() < 1.0);
+    }
+
+    #[test]
+    fn the_equalizers_mid_moves_with_its_place() {
+        // Electra's Equalizer, its mid at full: at a place of 0, 250 Hz; at 1, 4.75 kHz.
+        let run = |hz: f32, place: f32| {
+            let mut eq = ElectraEq::new(48_000.0, 0);
+            let y: Vec<f32> = (0..24_000)
+                .map(|n| eq.next_placed([libm::sinf(2.0 * PI * hz * n as f32 / 48_000.0); 2], 0.5, 1.0, place, 0.5)[0])
+                .collect();
+            20.0 * y[12_000..].iter().fold(0.0f32, |m, v| m.max(v.abs())).log10()
+        };
+        assert!(run(250.0, 0.0) > 11.0 && run(4750.0, 1.0) > 11.0 && run(4750.0, 0.0) < 4.0);
     }
 
     #[test]

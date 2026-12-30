@@ -3918,12 +3918,13 @@ static ABOUT: &[About] = &[
     },
     About {
         name: "EQ (Electra X)",
-        text: "It's Tone2 Electra X's master EQ and sound mode. The EQ has three bands: a low shelf around 150 Hz, a broad bell around 1.3 kHz, and a high shelf around 5.5 kHz, each flat at 0.5 and cutting or boosting toward 0 and 1, as Electra's do. The sound mode is a fixed tone curve of Electra's; Dynamic and the modes like it also hold a fading sound up as it falls, by up to 5.6 dB.\n\nElectra presets brought in with calmsynth import end with it.",
+        text: "It's Tone2 Electra X's master EQ and sound mode. The EQ has three bands: a low shelf around 150 Hz, a broad bell around 1.3 kHz, and a high shelf around 5.5 kHz, each flat at 0.5 and cutting or boosting toward 0 and 1, as Electra's do. The sound mode is a fixed tone curve of Electra's; Dynamic and the modes like it also hold a fading sound up as it falls, by up to 5.6 dB.\n\nElectra presets brought in with calmsynth import end with it, and use it for their Equalizer effect, which is the same EQ with the bell's frequency on a control of its own.",
         inputs: &[
             ("audio", "The sound to be equalized."),
             ("low", "The low shelf: 0.5 is flat, 0 cuts, 1 boosts about 11 dB in the deep bass."),
             ("mid", "The bell: 0.5 is flat, 0 cuts about 13 dB, 1 boosts as much."),
             ("high", "The high shelf: 0.5 is flat, 0 cuts about 11 dB, 1 boosts as much."),
+            ("mid frequency", "Where the bell is, as Electra's Equalizer has it: 0.5 is the master EQ's 1.3 kHz, 0 is 250 Hz, and 1 is 4.75 kHz."),
         ],
         outputs: &[("audio", "The sound equalized.")],
         settings: &[("sound mode", "Which of Electra's sound modes it applies.")],
@@ -3992,6 +3993,20 @@ static ABOUT: &[About] = &[
             ("mix", MIX),
         ],
         outputs: &[("audio", "The vocoded sound.")],
+        settings: &[],
+    },
+    About {
+        name: "flanger (Electra X)",
+        text: "It's Tone2 Electra X's Flanger, measured from Electra: the sound with an echo of itself a millisecond or so later, the echo's delay swept up and down by a triangle, so a comb of notches rises and falls through the sound. With feedback, the echo comes back again and again, each time rising and falling back in turn, as Electra's does, which rings the comb into a metallic whoosh.\n\nElectra presets brought in with calmsynth import use it for their Flanger.",
+        inputs: &[
+            ("audio", "The sound to be flanged."),
+            ("rate", "How fast the delay sweeps, in hertz."),
+            ("depth", "How far the delay sweeps, from 0, not at all, to 1, 2.2 ms up from its shortest."),
+            ("feedback", "How much the echo comes back, from 0, once only, to 1, ringing longest."),
+            ("delay", "The shortest delay, from 0, 1.5 ms, to 1, none at all."),
+            ("mix", MIX),
+        ],
+        outputs: &[("audio", "The flanged sound.")],
         settings: &[],
     },
     About {

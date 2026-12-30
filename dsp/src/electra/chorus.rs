@@ -43,23 +43,23 @@ pub fn rate(control: f32) -> f32 {
 
 /// A delay line read between samples (cubic).
 #[derive(Clone, Debug)]
-struct Line {
+pub(crate) struct Line {
     samples: Vec<f32>,
     at: usize,
 }
 
 impl Line {
-    fn new(length: usize) -> Self {
+    pub(crate) fn new(length: usize) -> Self {
         Self { samples: vec![0.0; length.max(8)], at: 0 }
     }
 
-    fn push(&mut self, x: f32) {
+    pub(crate) fn push(&mut self, x: f32) {
         self.samples[self.at] = x;
         self.at = (self.at + 1) % self.samples.len();
     }
 
     /// The sound `back` samples ago, `back` at least 1.
-    fn read(&self, back: f32) -> f32 {
+    pub(crate) fn read(&self, back: f32) -> f32 {
         let n = self.samples.len();
         let back = back.clamp(1.0, (n - 3) as f32);
         let whole = back.floor();
@@ -75,7 +75,7 @@ impl Line {
         ((c3 * f + c2) * f + c1) * f + y1
     }
 
-    fn clear(&mut self) {
+    pub(crate) fn clear(&mut self) {
         self.samples.iter_mut().for_each(|s| *s = 0.0);
     }
 }

@@ -1699,6 +1699,28 @@ impl Builder<'_> {
             self.m.say(format!("The {name}: Electra's Ensemble."));
             return Some(name.to_string());
         }
+        if index == 14 {
+            use calmsynth_dsp::electra::flanger;
+            self.add("flanger (Electra X)", name);
+            self.m.set(name, "rate", f64::from(flanger::rate(p1)));
+            self.m.set(name, "depth", f64::from(p2));
+            self.m.set(name, "feedback", f64::from(p3));
+            self.m.set(name, "delay", f64::from(p4));
+            self.m.set(name, "mix", f64::from(mix));
+            self.m.say(format!("The {name}: Electra's Flanger."));
+            return Some(name.to_string());
+        }
+        if index == 20 {
+            // Measured: the master EQ with the mid band's frequency on the third control; its mix
+            // does nothing.
+            self.add("EQ (Electra X)", name);
+            self.m.set(name, "low", f64::from(p1));
+            self.m.set(name, "mid", f64::from(p2));
+            self.m.set(name, "mid frequency", f64::from(p3));
+            self.m.set(name, "high", f64::from(p4));
+            self.m.say(format!("The {name}: Electra's Equalizer."));
+            return Some(name.to_string());
+        }
         if index == 33 {
             let s = calmsynth_dsp::electra::phaser::settings(p1, p2, p3, p4);
             self.add("phaser (Electra X)", name);

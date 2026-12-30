@@ -1,4 +1,5 @@
-//! The EQ (Electra X): Electra X's master EQ and sound modes. The arithmetic is
+//! The EQ (Electra X): Electra X's master EQ and sound modes, and its Equalizer effect, the same
+//! EQ with its mid band's frequency on a control of its own. The arithmetic is
 //! calmsynth_dsp::electra::eq, which says what was measured; here are the module's ports.
 //!
 //! Tested in dsp/src/electra/eq.rs and testing/tests/electra.rs.
@@ -21,6 +22,7 @@ pub struct ElectraEqModule {
     pub low: f32,
     pub mid: f32,
     pub high: f32,
+    pub place: f32,
 }
 
 impl ElectraEqModule {
@@ -28,11 +30,12 @@ impl ElectraEqModule {
     pub const LOW: usize = 1;
     pub const MID: usize = 2;
     pub const HIGH: usize = 3;
+    pub const PLACE: usize = 4;
 }
 
 impl Default for ElectraEqModule {
     fn default() -> Self {
-        Self { mode: 0, low: 0.5, mid: 0.5, high: 0.5 }
+        Self { mode: 0, low: 0.5, mid: 0.5, high: 0.5, place: 0.5 }
     }
 }
 
@@ -64,6 +67,7 @@ impl ModuleSpec for ElectraEqModule {
             Input::parameter("low", self.low, Combines::Adds).range(0.0, 1.0),
             Input::parameter("mid", self.mid, Combines::Adds).range(0.0, 1.0),
             Input::parameter("high", self.high, Combines::Adds).range(0.0, 1.0),
+            Input::parameter("mid frequency", self.place, Combines::Adds).range(0.0, 1.0),
         ]
     }
 
@@ -94,9 +98,10 @@ impl Voice for EqVoice {
         type E = ElectraEqModule;
         let [in_left, in_right] = inputs.stereo(E::AUDIO);
         let (low, mid, high) = (inputs.mono(E::LOW), inputs.mono(E::MID), inputs.mono(E::HIGH));
+        let place = inputs.mono(E::PLACE);
         let [left, right] = outputs.stereo(0);
         for at in 0..left.len() {
-            let [l, r] = self.eq.next([in_left[at], in_right[at]], low[at], mid[at], high[at]);
+            let [l, r] = self.eq.next_placed([in_left[at], in_right[at]], low[at], mid[at], place[at], high[at]);
             left[at] = l;
             right[at] = r;
         }
