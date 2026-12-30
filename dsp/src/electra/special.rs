@@ -1,6 +1,12 @@
 //! Electra X's filter types that are not a low, band, or high pass, each measured from white noise
 //! through it at nine cutoffs and five resonances (E:/pypy/electra-work/fl*.py), and found to be:
 //!
+//! - EQ LoSh and EQ HiSh: an RBJ low or high shelf of 24 r dB at Q 0.7 + 0.1 r, and the whole
+//!   -12 r dB: a tilt about the corner.
+//! - EQ Wide: two RBJ peaking sections alike, at Q 0.85 to 0.09 by the resonance (WIDE_Q), their
+//!   gain, the whole's level, and the corner's share of EQ_CORNERS from WIDE by the cutoff and
+//!   resonance: a bell that becomes a steep band pass. At full resonance and middle cutoffs its
+//!   top is sharper than two sections make, by up to 4 dB.
 //! - EQ Peak: an RBJ peaking section of 39.5 r dB at Q 3.7 - 2.1 r, and the whole -13.5 r^2 dB.
 //! - EQ Notch: an RBJ peaking section of -25 dB at Q 12 e^(-3.95 r), and the whole +2.3 dB.
 //!   Both at EQ_CORNERS by the cutoff.
@@ -23,8 +29,20 @@
 //! Tested below and in testing/tests/electra.rs.
 
 /// The types here: Electra's index for each and its name.
-pub const SPECIAL: &[(usize, &str)] =
-    &[(20, "EQ Peak"), (21, "EQ Notch"), (23, "Phaser"), (24, "Comb+"), (25, "Comb-"), (26, "Vocals"), (27, "Aliaser"), (28, "Ringmod")];
+/// New types go at the end: a patch saves the type by its place.
+pub const SPECIAL: &[(usize, &str)] = &[
+    (20, "EQ Peak"),
+    (21, "EQ Notch"),
+    (23, "Phaser"),
+    (24, "Comb+"),
+    (25, "Comb-"),
+    (26, "Vocals"),
+    (27, "Aliaser"),
+    (28, "Ringmod"),
+    (17, "EQ LoSh"),
+    (18, "EQ HiSh"),
+    (19, "EQ Wide"),
+];
 
 /// The place in [`SPECIAL`] of Electra's type `index`, where it is made here.
 pub fn special(index: usize) -> Option<usize> {
@@ -33,6 +51,40 @@ pub fn special(index: usize) -> Option<usize> {
 
 /// The EQ types' corner by the cutoff at 0, 1/8, ... 1, in Hz.
 const EQ_CORNERS: [f32; 9] = [49.0, 103.0, 228.0, 478.0, 1009.0, 2125.0, 4496.0, 9490.0, 19361.0];
+/// EQ Wide's Q by the resonance at 0, 1/4, ... 1.
+const WIDE_Q: [f32; 5] = [0.85, 0.85, 0.53, 0.25, 0.09];
+/// EQ Wide's sections' gain in dB, the whole's level in dB, and the corner as a share of
+/// EQ_CORNERS, by the cutoff at 0, 1/8, ... 1 and the resonance at 1/4, 1/2, 3/4, 1 (fitted;
+/// none of them at no resonance).
+const WIDE: [[(f32, f32, f32); 4]; 9] = [
+    [(2.6, -1.3, 1.04), (10.8, -14.5, 1.02), (24.6, -39.0, 1.03), (43.5, -73.5, 1.07)],
+    [(2.7, -1.3, 1.07), (11.2, -14.5, 1.01), (24.5, -39.0, 1.04), (41.7, -71.0, 1.03)],
+    [(2.9, -1.3, 1.00), (10.9, -14.5, 0.99), (24.4, -38.8, 1.00), (37.4, -64.8, 0.89)],
+    [(2.9, -1.3, 1.03), (10.8, -14.5, 1.01), (23.8, -38.0, 1.00), (32.3, -56.8, 0.80)],
+    [(2.8, -1.3, 0.97), (10.8, -14.3, 1.00), (22.4, -36.0, 0.98), (33.1, -58.2, 0.93)],
+    [(2.8, -1.2, 1.00), (10.5, -13.8, 1.00), (20.1, -32.2, 0.99), (35.9, -62.0, 1.04)],
+    [(2.8, -1.0, 1.02), (9.7, -12.4, 1.03), (20.2, -31.7, 1.07), (36.5, -62.3, 1.08)],
+    [(2.8, -0.7, 1.04), (10.2, -12.1, 1.06), (22.0, -33.2, 1.07), (37.1, -61.7, 1.09)],
+    [(2.5, -1.0, 0.86), (9.9, -13.6, 0.84), (22.2, -36.0, 0.82), (35.9, -61.1, 0.87)],
+];
+
+/// EQ Wide's gain, level, and corner share at a cutoff and resonance, going between the table's.
+fn wide(cut: f32, r: f32) -> (f32, f32, f32) {
+    let v = cut.clamp(0.0, 1.0) * 8.0;
+    let i = (v as usize).min(7);
+    let f = v - i as f32;
+    let at = |row: &[(f32, f32, f32); 4]| {
+        let w = r.clamp(0.0, 1.0) * 4.0;
+        let j = (w as usize).min(3);
+        let g = w - j as f32;
+        let below = if j == 0 { (0.0, 0.0, row[0].2) } else { row[j - 1] };
+        let above = row[j];
+        (below.0 + (above.0 - below.0) * g, below.1 + (above.1 - below.1) * g, below.2 + (above.2 - below.2) * g)
+    };
+    let (a, b) = (at(&WIDE[i]), at(&WIDE[i + 1]));
+    (a.0 + (b.0 - a.0) * f, a.1 + (b.1 - a.1) * f, a.2 + (b.2 - a.2) * f)
+}
+
 /// The phaser's corner by the cutoff at 0, 1/16, ... 1, in Hz.
 const PHASER_CORNERS: [f32; 17] = [
     52.7, 76.2, 117.2, 164.1, 240.2, 345.7, 509.8, 744.1, 1095.7, 1611.3, 2384.8, 3562.5, 5337.9, 8214.8, 12556.6,
@@ -77,6 +129,35 @@ impl Coefficients {
         let c = libm::cosf(w);
         let a0 = 1.0 + alpha / a;
         Self([(1.0 + alpha * a) / a0, -2.0 * c / a0, (1.0 - alpha * a) / a0, -2.0 * c / a0, (1.0 - alpha / a) / a0])
+    }
+
+    /// An RBJ shelf, low or high.
+    fn shelf(rate: f32, hertz: f32, q: f32, db: f32, low: bool) -> Self {
+        let a = libm::powf(10.0, db / 40.0);
+        let w = core::f32::consts::TAU * hertz.min(0.45 * rate) / rate;
+        let alpha = libm::sinf(w) / (2.0 * q.max(0.05));
+        let c = libm::cosf(w);
+        let s = 2.0 * libm::sqrtf(a) * alpha;
+        let (b0, b1, b2, a0, a1, a2) = if low {
+            (
+                a * ((a + 1.0) - (a - 1.0) * c + s),
+                2.0 * a * ((a - 1.0) - (a + 1.0) * c),
+                a * ((a + 1.0) - (a - 1.0) * c - s),
+                (a + 1.0) + (a - 1.0) * c + s,
+                -2.0 * ((a - 1.0) + (a + 1.0) * c),
+                (a + 1.0) + (a - 1.0) * c - s,
+            )
+        } else {
+            (
+                a * ((a + 1.0) + (a - 1.0) * c + s),
+                -2.0 * a * ((a - 1.0) + (a + 1.0) * c),
+                a * ((a + 1.0) + (a - 1.0) * c - s),
+                (a + 1.0) - (a - 1.0) * c + s,
+                2.0 * ((a - 1.0) - (a + 1.0) * c),
+                (a + 1.0) - (a - 1.0) * c - s,
+            )
+        };
+        Self([b0 / a0, b1 / a0, b2 / a0, a1 / a0, a2 / a0])
     }
 
     /// A band pass whose peak is 1.
@@ -164,6 +245,18 @@ impl Special {
         let rate = self.rate;
         let mut s = Settings { level: 1.0, ..Settings::default() };
         match SPECIAL[t].0 {
+            17 | 18 => {
+                s.first = Coefficients::shelf(rate, octaves(&EQ_CORNERS, cut), 0.7 + 0.1 * r, 24.0 * r, SPECIAL[t].0 == 17);
+                s.level = libm::powf(10.0, -12.0 * r / 20.0);
+            }
+            19 => {
+                let (gain, level, share) = wide(cut, r);
+                let w = r.clamp(0.0, 1.0) * 4.0;
+                let j = (w as usize).min(3);
+                let q = libm::exp2f(libm::log2f(WIDE_Q[j]) * (1.0 + j as f32 - w) + libm::log2f(WIDE_Q[j + 1]) * (w - j as f32));
+                s.first = Coefficients::peaking(rate, octaves(&EQ_CORNERS, cut) * share, q, gain);
+                s.level = libm::powf(10.0, level / 20.0);
+            }
             20 => {
                 s.first = Coefficients::peaking(rate, octaves(&EQ_CORNERS, cut), 3.7 - 2.1 * r, 39.5 * r);
                 s.level = libm::powf(10.0, -13.5 * r * r / 20.0);
@@ -231,7 +324,11 @@ impl Special {
         }
         let s = self.settings;
         let y = match SPECIAL[t].0 {
-            20 | 21 => s.level * self.a.run(x, &s.first),
+            17 | 18 | 20 | 21 => s.level * self.a.run(x, &s.first),
+            19 => {
+                let y = self.a.run(x, &s.first);
+                s.level * self.b.run(y, &s.first)
+            }
             23 => {
                 let mut u = x;
                 for state in self.allpasses.iter_mut().take(s.stages) {
@@ -320,6 +417,18 @@ mod tests {
         // The vocal's first formant at the middle, 698.7 Hz, 14.5 dB up (12.5 to 14.7 across
         // Electra's settings, which one shape holds within the noise).
         assert!((gain(26, 0.5, 0.0, 698.7) - 14.5).abs() < 2.5);
+        // The shelves at cutoff 0.5, full resonance: Electra's +12.6 dB at 100 Hz and -13.1 at
+        // 14 kHz for the low one, and the other way about for the high one.
+        assert!((gain(17, 0.5, 1.0, 100.0) - 12.6).abs() < 1.5);
+        assert!((gain(17, 0.5, 1.0, 14_000.0) + 13.1).abs() < 1.5);
+        assert!((gain(18, 0.5, 1.0, 100.0) + 12.0).abs() < 1.5);
+        assert!((gain(18, 0.5, 1.0, 14_000.0) - 12.0).abs() < 1.5);
+        // EQ Wide at cutoff 0.5: Electra's +6.7 dB at 1 kHz and -13.9 at 100 Hz at half
+        // resonance. At full, +12.1 and -26.9, where two sections round its sharp top 4 dB low.
+        assert!((gain(19, 0.5, 0.5, 1000.0) - 6.7).abs() < 1.5);
+        assert!((gain(19, 0.5, 0.5, 100.0) + 13.9).abs() < 1.5);
+        assert!((gain(19, 0.5, 1.0, 1000.0) - 12.1).abs() < 4.5);
+        assert!((gain(19, 0.5, 1.0, 100.0) + 26.9).abs() < 5.0);
     }
 
     #[test]

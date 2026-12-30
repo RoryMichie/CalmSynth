@@ -170,12 +170,18 @@ pub fn table_wav(va: &Path) -> Result<Vec<u8>, String> {
     Ok(bytes.into_inner())
 }
 
-/// What Electra's output is of a table's value, as measured: VA_Triangle_Saw's first and last
-/// frames play at 0.8645 of the table's level. The generated waves are made to that.
 /// How far the ring modulator multiplies at full: the product of the two filters' outputs times
 /// this, times the ring control squared (measured).
 const RING_DEPTH: f64 = 12.6;
+/// Below this layer volume the matrix's volume slots count from REFERENCE_VOLUME, so that a layer
+/// silent at rest can be raised by them.
+const VOLUME_FLOOR: f64 = 0.05;
+const REFERENCE_VOLUME: f64 = 0.5;
+/// The ring modulator's depth with the filters in series, as a share of its depth in parallel.
+const RING_SERIES: f64 = 0.556;
 
+/// What Electra's output is of a table's value, as measured: VA_Triangle_Saw's first and last
+/// frames play at 0.8645 of the table's level. The generated waves are made to that.
 const ELECTRA_GAIN: f32 = 0.8645;
 
 /// What Electra's output is of a sample's value, against a table's.
@@ -504,6 +510,8 @@ struct Builder<'a> {
     /// the patch's, but for layers Electra arpeggiates otherwise than the first that arpeggiates.
     flow: Option<String>,
     note: String,
+    /// The matrix slots moving the volume of the layer being made, so far.
+    volume_slots: usize,
 }
 
 impl Builder<'_> {
@@ -611,6 +619,7 @@ impl Builder<'_> {
     fn layer(&mut self, layer: usize) {
         let l = layer + 1;
         self.rests.clear();
+        self.volume_slots = 0;
         let amp = format!("L{l} amp");
         self.add("gain", &amp);
         let env = format!("L{l} volume envelope");
@@ -688,11 +697,16 @@ impl Builder<'_> {
                 ));
             }
             let kind = pick(self.p(layer, &format!("FilType{n}")));
-            let ported = calmsynth_dsp::electra::filter::ported(kind)
-                .map(|t| calmsynth_dsp::electra::filter::TYPES[t].1)
-                .or_else(|| calmsynth_dsp::electra::special::special(kind).map(|t| calmsynth_dsp::electra::special::SPECIAL[t].1));
+            let made = |k: usize| {
+                calmsynth_dsp::electra::filter::ported(k)
+                    .map(|t| calmsynth_dsp::electra::filter::TYPES[t].1)
+                    .or_else(|| calmsynth_dsp::electra::special::special(k).map(|t| calmsynth_dsp::electra::special::SPECIAL[t].1))
+            };
+            let stood_in = stand_in(kind);
+            let ported = made(kind).or_else(|| stood_in.and_then(|(k, _)| made(k)));
             filter_in[f] = into.clone();
-            if kind != 0 {
+            // Measured: the blank places in Electra's list of types pass the sound as Bypass does.
+            if !matches!(kind, 0 | 1 | 6 | 11 | 16 | 22 | 29 | 33 | 40 | 46 | 49) {
                 match ported {
                     Some(type_name) => {
                         let filter = format!("L{l} filter {n}");
@@ -712,7 +726,12 @@ impl Builder<'_> {
                         if depth.abs() > 1e-3 {
                             uses_filter_env = true;
                         }
-                        self.m.say(format!("Layer {l} filter {n}: {type_name}."));
+                        match stood_in.filter(|_| made(kind).is_none()) {
+                            Some((_, electra)) => {
+                                self.m.say(format!("Layer {l} filter {n}: Electra's {electra}, stood in for by {type_name}, the nearest measured."))
+                            }
+                            None => self.m.say(format!("Layer {l} filter {n}: {type_name}.")),
+                        }
                         filter_in[f] = filter.clone();
                         filters[f] = Some(filter);
                     }
@@ -731,7 +750,8 @@ impl Builder<'_> {
             self.add("gain", &name);
             self.m.set(&name, "amplitude", 1.0);
             self.m.connect(&taps[0], "audio", &name, "audio");
-            let depth = RING_DEPTH * ring * ring;
+            // Measured: in series the product is 5.1 dB quieter, whatever the filters' volumes.
+            let depth = RING_DEPTH * ring * ring * if serial { RING_SERIES } else { 1.0 };
             let m = self.m.fresh(&format!("{name} by filter 2"));
             self.m.modulate(&taps[1], "audio", &name, "amplitude", -depth, depth, &m);
             self.m.combines(&m, true);
@@ -962,6 +982,10 @@ impl Builder<'_> {
                 for (module, input, depth) in targets {
                     let name = self.m.fresh(&format!("L{l} {tag} to {module} {input}"));
                     self.m.modulate(from, output, &module, input, lo * depth, hi * depth, &name);
+                    // Electra adds to a volume; a gain's amplitude would multiply.
+                    if input == "amplitude" {
+                        self.m.combines(&name, false);
+                    }
                 }
                 true
             }
@@ -982,6 +1006,11 @@ impl Builder<'_> {
                 for (module, input, depth) in targets {
                     let name = self.m.fresh(&format!("L{l} {tag} to {module} {input}"));
                     self.m.modulate(&gain, "audio", &module, input, -depth, depth, &name);
+                    // Electra adds to a volume; a gain's amplitude would multiply, and the
+                    // product at rest would silence it.
+                    if input == "amplitude" {
+                        self.m.combines(&name, false);
+                    }
                 }
                 true
             }
@@ -1130,11 +1159,26 @@ impl Builder<'_> {
         let mut targets: Vec<(String, &'static str, f64)> = Vec::new();
         match dst {
             2 => {
-                // Volume: (2 (v + m))^2 over (2 v)^2, a function multiplying the amp.
-                let v = f64::from(layer_volume).max(1e-3);
+                // Volume: (2 (v + m))^2 over (2 v)^2, a function multiplying the amp. A layer at
+                // no volume sounds only by what moves it: its amp rests at a volume of a half
+                // instead, and the function counts from there.
+                if amount == 0.0 {
+                    return;
+                }
+                let real = f64::from(layer_volume);
+                let v = if real < VOLUME_FLOOR {
+                    self.m.set(amp, "amplitude", squared(REFERENCE_VOLUME as f32) * LEVEL);
+                    REFERENCE_VOLUME
+                } else {
+                    real
+                };
+                // The first slot counts from the layer's own volume; each after it multiplies
+                // what that leaves, as a slot on a sounding layer does.
+                let base = if self.volume_slots == 0 { real / v } else { 1.0 };
+                self.volume_slots += 1;
                 match source {
                     Source::Static => {
-                        let factor = (1.0 + amount / v).max(0.0).powi(2);
+                        let factor = (base + amount / v).max(0.0).powi(2);
                         let name = format!("L{l} matrix {n} volume");
                         self.add("gain", &name);
                         self.m.set(&name, "amplitude", factor);
@@ -1143,9 +1187,9 @@ impl Builder<'_> {
                     Source::Output { module, output, lo, hi } => {
                         let f = format!("L{l} matrix {n} volume");
                         let (a, b) = (lo * amount / v, (hi - lo) * amount / v);
-                        let formula = format!("clamp(1 + {} + {} * x, 0, 100) ^ 2", figures(a), figures(b));
+                        let formula = format!("clamp({} + {} + {} * x, 0, 100) ^ 2", figures(base), figures(a), figures(b));
                         self.function(&f, &formula);
-                        let at = |x: f64| (1.0 + a + b * x).clamp(0.0, 100.0).powi(2);
+                        let at = |x: f64| (base + a + b * x).clamp(0.0, 100.0).powi(2);
                         let name = self.m.fresh(&format!("{f} in"));
                         self.m.modulate(&module, output, &f, "x", 0.0, 1.0, &name);
                         let name = self.m.fresh(&format!("{f} out"));
@@ -1812,12 +1856,31 @@ impl Builder<'_> {
     }
 }
 
+/// The made type standing in for an Electra filter type that is not made, and Electra's name for
+/// it: the type whose response to noise comes nearest Electra's over cutoffs and resonances
+/// (E:/pypy/electra-work/stand.py). FractalF is flat but for a resonant peak that grows to
+/// 40 dB, which EQ Peak has and Bypass has not.
+fn stand_in(kind: usize) -> Option<(usize, &'static str)> {
+    match kind {
+        38 | 39 => Some((20, "FractalF")),
+        31 => Some((2, "LP FM")),
+        32 => Some((2, "LP Shape")),
+        34 => Some((2, "FractalL")),
+        35 => Some((3, "FractalL")),
+        41 => Some((26, "Vocals 2")),
+        45 => Some((12, "M Shape")),
+        47 => Some((12, "Phys Str")),
+        48 => Some((12, "Phys Flu")),
+        _ => None,
+    }
+}
+
 /// The global mix of the layers, where some play in flows of their own.
 const LAYERS: &str = "Layers";
 
 /// The steps that make `preset`, with their report.
 pub fn import(preset: &Preset, places: &Places) -> Import {
-    let mut b = Builder { preset, places, m: Maker::default(), flow: None, note: "note".into(), written: 0, kinds: Vec::new(), hypersaws: Vec::new(), pitch_offsets: Vec::new(), levels: Vec::new(), tones: Vec::new(), fm_carriers: Vec::new(), distortions: Vec::new(), sample_lengths: Vec::new(), resolved: Vec::new(), later: Vec::new(), rests: Vec::new() };
+    let mut b = Builder { preset, places, m: Maker::default(), flow: None, note: "note".into(), volume_slots: 0, written: 0, kinds: Vec::new(), hypersaws: Vec::new(), pitch_offsets: Vec::new(), levels: Vec::new(), tones: Vec::new(), fm_carriers: Vec::new(), distortions: Vec::new(), sample_lengths: Vec::new(), resolved: Vec::new(), later: Vec::new(), rests: Vec::new() };
     let name = preset.name.trim().to_string();
     b.m.step(Step::Name(if name.is_empty() { "Electra X preset".into() } else { name.clone() }));
     b.m.step(Step::Author("from Electra X".into()));
