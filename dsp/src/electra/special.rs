@@ -52,6 +52,9 @@ pub const SPECIAL: &[(usize, &str)] = &[
     (18, "EQ HiSh"),
     (19, "EQ Wide"),
     (44, "BP Boobs"),
+    // Made by calmsynth_dsp::electra::string, which the filter module runs for it.
+    (47, "Phys Str"),
+    (48, "Phys Flu"),
 ];
 
 /// BP Boobs's centre by the cutoff at 0, 1/8, ... 1, in Hz.

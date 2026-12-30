@@ -250,6 +250,7 @@ const HYPERSAWS: [Hyper; 12] = [
 
 /// What one of Electra's noises is: noise of a colour, or, for five that measure as tones, a
 /// wave of harmonics (each its number and dB) this many semitones from the pitch.
+#[derive(Clone, Copy)]
 enum Sound {
     Colour(Colour),
     Wave(f64, &'static [(usize, f32)]),
@@ -269,12 +270,12 @@ const FRACTAL_1: [(usize, f32); 21] = [(1, -0.0), (3, -0.4), (5, -1.1), (7, -2.1
 /// colours, and the tones to their waves on a C3 (docs/electra.md, section 5.2).
 const NOISES: [Noise; 14] = [
     Noise { name: "White", sound: Sound::Colour(Colour::White), level: -13.7 },
-    Noise { name: "Lowpass", sound: Sound::Colour(Colour::Low(0.8)), level: -14.9 },
-    Noise { name: "Bandpass", sound: Sound::Colour(Colour::Band(1.0, 1.5)), level: -14.1 },
+    Noise { name: "Lowpass", sound: Sound::Colour(Colour::Resonant(1.0, 1.1)), level: -14.5 },
+    Noise { name: "Bandpass", sound: Sound::Colour(Colour::Band(1.0, 1.1)), level: -14.2 },
     Noise { name: "Random", sound: Sound::Colour(Colour::Soft(0.5)), level: -15.6 },
     Noise { name: "Random R", sound: Sound::Colour(Colour::Low(0.5)), level: -14.8 },
     Noise { name: "Digital", sound: Sound::Colour(Colour::Soft(0.5)), level: -14.5 },
-    Noise { name: "Bandlimited", sound: Sound::Wave(0.0, &[(1, 0.0), (3, -24.0), (7, -37.0), (9, -38.0), (11, -42.0)]), level: -13.5 },
+    Noise { name: "Bandlimited", sound: Sound::Colour(Colour::Square(0.0)), level: -13.5 },
     Noise { name: "Synced", sound: Sound::Colour(Colour::White), level: -19.1 },
     Noise { name: "Fractal 1", sound: Sound::Wave(-12.0, &FRACTAL_1), level: -19.7 },
     Noise { name: "Fractal 2", sound: Sound::Wave(11.65, &[(1, 0.0)]), level: -15.6 },
@@ -637,6 +638,29 @@ impl Builder<'_> {
         let name = self.m.fresh(&format!("L{l} volume envelope to amp"));
         self.m.modulate(&env, "level", &amp, "amplitude", 0.0, 1.0, &name);
         self.m.combines(&name, true);
+        // Split and VelRange, the keys and velocities the layer plays (measured, MIDI numbers):
+        // 2 and 3 the halves, 5 to 8 the octaves below C4, C4, C5, and from C6 up, or the
+        // quarters; any other, all.
+        for (setting, output, what, ranges) in [
+            ("Split", "key", "keys", [(0.0, 59.0), (60.0, 127.0), (0.0, 47.0), (48.0, 59.0), (60.0, 71.0), (72.0, 127.0)]),
+            ("VelRange", "velocity", "velocities", [(0.0, 63.0), (64.0, 127.0), (0.0, 31.0), (32.0, 63.0), (64.0, 95.0), (96.0, 127.0)]),
+        ] {
+            let (low, high) = match pick(self.p(layer, setting)) {
+                2 => ranges[0],
+                3 => ranges[1],
+                k @ 5..=8 => ranges[k - 3],
+                _ => continue,
+            };
+            let gate = format!("L{l} {what}");
+            let formula = format!("if(x * 127 >= {}, if(x * 127 <= {}, 1, 0), 0)", low - 0.5, high + 0.5);
+            self.function(&gate, &formula);
+            let name = self.m.fresh(&format!("{gate} in"));
+            self.m.modulate(&self.note, output, &gate, "x", 0.0, 1.0, &name);
+            let name = self.m.fresh(&format!("{gate} out"));
+            self.m.modulate(&gate, "out", &amp, "amplitude", 0.0, 1.0, &name);
+            self.m.combines(&name, true);
+            self.m.say(format!("Layer {l}: {what} {low} to {high} only."));
+        }
         let values = ["FxInType", "FxInMix", "FxInPar1", "FxInPar2", "FxInPar3", "FxInPar4"].map(|n| self.p(layer, n));
         // A flow's layers go out summed to the global mix of the layers; the patch's own, to the
         // voice sum, which goes there too.
@@ -718,10 +742,22 @@ impl Builder<'_> {
                         self.rest(&filter, "cutoff", f64::from(self.p(layer, &format!("Cutoff{n}"))));
                         self.rest(&filter, "resonance", f64::from(self.p(layer, &format!("Reso{n}"))));
                         self.m.connect(&filter, "audio", &into, "audio");
-                        // Key tracking: FilKey 100 is an octave an octave, from key 64.
+                        // Key tracking: FilKey 100 is an octave an octave, from key 64; Phys Str's
+                        // and Phys Flu's own octave is 8.573 of its cutoff, and it tracks 1.0031
+                        // (measured).
                         let follow = 2.0 * f64::from(self.p(layer, &format!("FilKey{n}"))) - 1.0;
+                        let string = matches!(kind, 47 | 48);
+                        if string {
+                            let analog = f64::from(self.p(layer, "FilAnalo"));
+                            self.rest(&filter, "analog", analog);
+                        }
                         if follow.abs() > 1e-3 {
-                            let per_key = follow / 12.0 / 400f64.log2();
+                            use calmsynth_dsp::electra::string::{OCTAVES, TRACKING};
+                            let per_key = if string {
+                                follow * f64::from(TRACKING) / 12.0 / f64::from(OCTAVES)
+                            } else {
+                                follow / 12.0 / 400f64.log2()
+                            };
                             let name = self.m.fresh(&format!("L{l} key to filter {n}"));
                             self.m.modulate(&self.note, "key", &filter, "cutoff", -64.0 * per_key, 63.0 * per_key, &name);
                         }
@@ -1218,6 +1254,14 @@ impl Builder<'_> {
             36 | 37 => targets.push((format!("L{l} distortion {}", dst - 35), "drive", 1.0)),
             38 | 39 => targets.push((format!("L{l} filter {} volume", dst - 37), "amplitude", 2.0)),
             40 | 41 => targets.push((format!("L{l} filter {} pan", dst - 39), "pan", 2.0)),
+            // Analog, both filters', which Phys Str alone hears.
+            42 => {
+                for (f, name) in filters.iter().enumerate() {
+                    if let Some(name) = name.as_ref().filter(|_| matches!(pick(self.p(layer, &format!("FilType{}", f + 1))), 47 | 48)) {
+                        targets.push((name.clone(), "analog", 1.0));
+                    }
+                }
+            }
             // Measured: the start moves by the source times the amount, a whole cycle a unit.
             81..=83 => targets.extend(osc(dst - 81).map(|o| (o, "start offset", 1.0))),
             // Electra's unnamed destinations, which move nothing there either (measured for 31,
@@ -1306,7 +1350,17 @@ impl Builder<'_> {
                 let index = pick(self.p(layer, &format!("NoiWave{n}")));
                 let noise = NOISES.get(index).ok_or_else(|| format!("noise {index}, not made yet"))?;
                 let rms = 10f32.powf(noise.level / 20.0) / ELECTRA_GAIN;
-                match noise.sound {
+                // The pulse width spreads Bandlimited's square from a tone to a noise, and is the
+                // Q of Lowpass and Bandpass (measured).
+                use calmsynth_dsp::electra::noise::{square_jitter, width_q};
+                let width = self.p(layer, &format!("Pw{n}"));
+                let sound = match noise.sound {
+                    Sound::Colour(Colour::Square(_)) => Sound::Colour(Colour::Square(square_jitter(width))),
+                    Sound::Colour(Colour::Resonant(t, _)) => Sound::Colour(Colour::Resonant(t, width_q(width))),
+                    Sound::Colour(Colour::Band(t, _)) => Sound::Colour(Colour::Band(t, width_q(width))),
+                    _ => noise.sound,
+                };
+                match sound {
                     Sound::Wave(semitones, harmonics) => {
                         let bytes = frames_wav(&[harmonics_frame(harmonics, rms)])?;
                         let file = self.scratch_file(&format!("noise {}", noise.name), &bytes)?;
@@ -1325,12 +1379,14 @@ impl Builder<'_> {
                             Colour::Soft(t) => ("soft", t, 1.0),
                             Colour::Band(t, q) => ("band", t, q),
                             Colour::Held(t, l) => ("held", t, l),
+                            Colour::Square(j) => ("square", 1.0, j.max(0.01)),
+                            Colour::Resonant(t, q) => ("resonant", t, q),
                         };
                         self.m.setting(osc, "colour", shown);
-                        if !matches!(shown, "white" | "pink" | "brown") {
+                        if !matches!(shown, "white" | "pink" | "brown" | "square") {
                             self.m.setting(osc, "times", &number(f64::from(times)));
                         }
-                        if matches!(shown, "band" | "held") {
+                        if matches!(shown, "band" | "held" | "square" | "resonant") {
                             self.m.setting(osc, "shape", &number(f64::from(shape)));
                         }
                         let level = format!("{osc} level");
@@ -1986,8 +2042,8 @@ impl Builder<'_> {
         // and 15 a dash, 2 to 9 velocities 1 to 8, 11 Release, 13 Loop, 14 End.
         let marks: Vec<usize> = (1..=32).map(|k| pick(self.p(layer, &format!("ArpVol{k}")))).collect();
         // Measured: Loop (13) goes back to the first step, taking no step of its own, and End
-        // (14) stops the pattern for good, which the arpeggiator cannot: the steps after it, to
-        // the sixteenth, are off. Without either, the pattern is 16 steps.
+        // (14) stops the pattern for good: the steps after it, to the sixteenth, are off, and the
+        // pattern does not repeat. Without either, the pattern is 16 steps.
         let end = marks[..16].iter().position(|&m| m == 13 || m == 14);
         let length = match end {
             Some(k) if marks[k] == 13 => k.max(1),
@@ -2023,6 +2079,9 @@ impl Builder<'_> {
         }
         self.m.set(arp, "pattern", 1.0);
         self.m.set(arp, "pattern length", length as f64);
+        if matches!(end, Some(k) if pick(self.p(layer, &format!("ArpVol{}", k + 1))) == 14) {
+            self.m.setting(arp, "pattern repeats", "off");
+        }
         // A dot ties the step before: each note as long as the most common run to the next played
         // step, in seconds at 120 beats a minute, as the arpeggiator's note length is.
         runs.sort_unstable();
@@ -2077,8 +2136,6 @@ fn stand_in(kind: usize) -> Option<(usize, &'static str)> {
         35 => Some((3, "FractalL")),
         41 => Some((26, "Vocals 2")),
         45 => Some((12, "M Shape")),
-        47 => Some((12, "Phys Str")),
-        48 => Some((12, "Phys Flu")),
         _ => None,
     }
 }

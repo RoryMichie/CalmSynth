@@ -12,6 +12,7 @@ use std::sync::Arc;
 
 use calmsynth_dsp::electra::filter::{ElectraFilter as Filter, TYPES, numbers};
 use calmsynth_dsp::electra::special::{SPECIAL, Special};
+use calmsynth_dsp::electra::string::PhysString;
 
 use crate::document::EditError;
 use crate::module::{
@@ -34,24 +35,40 @@ pub struct ElectraFilter {
     pub kind: usize,
     pub cutoff: f32,
     pub resonance: f32,
+    pub analog: f32,
 }
 
 impl ElectraFilter {
     pub const AUDIO: usize = 0;
     pub const CUTOFF: usize = 1;
     pub const RESONANCE: usize = 2;
+    pub const ANALOG: usize = 3;
 }
 
 impl Default for ElectraFilter {
     fn default() -> Self {
-        Self { kind: 2, cutoff: 0.5, resonance: 0.0 }
+        Self { kind: 2, cutoff: 0.5, resonance: 0.0, analog: 0.0 }
     }
 }
 
 struct FilterVoice {
     filters: [Filter; 2],
     specials: [Special; 2],
+    /// Phys Str's strings or Phys Flu's pipes, a side each, only where it is the type.
+    strings: Vec<PhysString>,
     kind: usize,
+}
+
+impl ElectraFilter {
+    /// Electra's index of a special type, if it is one.
+    fn special(&self) -> Option<usize> {
+        self.kind.checked_sub(TYPES.len()).and_then(|k| SPECIAL.get(k)).map(|&(i, _)| i)
+    }
+
+    /// Whether the type is Phys Str or Phys Flu, a string or pipe with a line of its own.
+    fn is_string(&self) -> bool {
+        matches!(self.special(), Some(47 | 48))
+    }
 }
 
 impl ModuleSpec for ElectraFilter {
@@ -81,6 +98,7 @@ impl ModuleSpec for ElectraFilter {
             Input::audio("audio"),
             Input::parameter("cutoff", self.cutoff, Combines::Adds).depth(-1.0, 1.0).nudged_by(0.01),
             Input::parameter("resonance", self.resonance, Combines::Adds).nudged_by(0.01),
+            Input::parameter("analog", self.analog, Combines::Adds).nudged_by(0.01),
         ]
     }
 
@@ -96,14 +114,19 @@ impl ModuleSpec for ElectraFilter {
         0
     }
 
-    fn memory(&self, _: &EngineConfig, voices: usize) -> usize {
-        Each::<FilterVoice>::memory(voices)
+    fn memory(&self, config: &EngineConfig, voices: usize) -> usize {
+        Each::<FilterVoice>::memory(voices) + if self.is_string() { voices * 2 * PhysString::bytes(config.sample_rate) } else { 0 }
     }
 
     fn build(&self, config: &EngineConfig, numbering: Numbering) -> Box<dyn Module> {
         Each::build(numbering.count, || FilterVoice {
             filters: [Filter::new(config.sample_rate), Filter::new(config.sample_rate)],
             specials: [Special::new(config.sample_rate), Special::new(config.sample_rate)],
+            strings: match self.special() {
+                Some(47) => vec![PhysString::new(config.sample_rate), PhysString::new(config.sample_rate)],
+                Some(48) => vec![PhysString::closed(config.sample_rate), PhysString::closed(config.sample_rate)],
+                _ => Vec::new(),
+            },
             kind: self.kind.min(TYPES.len() + SPECIAL.len() - 1),
         })
     }
@@ -115,7 +138,15 @@ impl Voice for FilterVoice {
         let [in_l, in_r] = inputs.stereo(F::AUDIO);
         let cutoff = inputs.mono(F::CUTOFF);
         let resonance = inputs.mono(F::RESONANCE);
+        let analog = inputs.mono(F::ANALOG);
         let [left, right] = outputs.stereo(0);
+        if let [l, r] = &mut self.strings[..] {
+            for at in 0..left.len() {
+                left[at] = l.next(in_l[at], cutoff[at], resonance[at], analog[at]);
+                right[at] = r.next(in_r[at], cutoff[at], resonance[at], analog[at]);
+            }
+            return;
+        }
         if self.kind >= TYPES.len() {
             let t = self.kind - TYPES.len();
             for at in 0..left.len() {
@@ -144,6 +175,9 @@ impl Voice for FilterVoice {
         }
         for f in &mut self.specials {
             f.reset();
+        }
+        for s in &mut self.strings {
+            s.reset();
         }
     }
 }

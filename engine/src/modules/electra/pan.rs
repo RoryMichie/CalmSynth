@@ -61,7 +61,9 @@ impl ModuleSpec for ElectraPanModule {
     }
 
     fn voicing(&self) -> Voicing {
-        Voicing::Global
+        // Each voice's filter is panned before the layer's amp, which each voice's envelope
+        // moves: a pan for all voices would sum them there, and the amp after it with them.
+        Voicing::Follow
     }
 
     fn latency(&self, _: &EngineConfig) -> usize {

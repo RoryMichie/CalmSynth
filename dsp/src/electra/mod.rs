@@ -30,6 +30,7 @@ pub mod special;
 pub mod steps;
 pub mod unison;
 pub mod stereo;
+pub mod string;
 pub mod tape;
 pub mod tremolo;
 pub mod tube;

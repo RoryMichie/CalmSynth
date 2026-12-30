@@ -147,6 +147,9 @@ pub struct Arpeggiator {
     /// counting semitones or, `chord_in_scale`, steps of the major scale.
     pub chord: Chord,
     pub chord_in_scale: bool,
+    /// Whether its pattern begins again after its last step, or, off, is played once each time
+    /// it starts, as Electra X's arpeggiator plays up to its End mark.
+    pub repeats: bool,
 }
 
 impl Default for Arpeggiator {
@@ -158,6 +161,7 @@ impl Default for Arpeggiator {
             channels: 8,
             chord: Chord::default(),
             chord_in_scale: false,
+            repeats: true,
         }
     }
 }
@@ -247,6 +251,7 @@ impl ModuleSpec for Arpeggiator {
                 name: "chord counts",
                 value: SettingValue::Choice { chosen: usize::from(self.chord_in_scale), options: CHORD_COUNTS },
             },
+            Setting { category: "", name: "pattern repeats", value: SettingValue::Switch(self.repeats) },
         ];
         settings
     }
@@ -260,6 +265,7 @@ impl ModuleSpec for Arpeggiator {
             "notes at once" => changed.channels = change.whole(1, MOST_ARPEGGIATED as i64)? as usize,
             "chord" => changed.chord = Chord::parse(change.text()?).ok_or(EditError::OutOfRange)?,
             "chord counts" => changed.chord_in_scale = change.choice(CHORD_COUNTS)? == 1,
+            "pattern repeats" => changed.repeats = change.switch()?,
             _ => return Err(EditError::NoSuchSetting),
         }
         Ok(Arc::new(changed))
@@ -370,6 +376,7 @@ impl ModuleSpec for Arpeggiator {
             place: None,
             up: true,
             step: 0,
+            finished: false,
             turn: 0,
             number: 0,
             newest: 0,
@@ -428,6 +435,8 @@ struct ArpModule {
     place: Option<(usize, usize)>,
     up: bool,
     step: usize,
+    /// Whether a pattern that does not repeat has been played through.
+    finished: bool,
     /// How many steps the pedal modes have played since they began.
     turn: usize,
     number: u32,
@@ -442,6 +451,7 @@ impl ArpModule {
         self.place = None;
         self.tick = None;
         self.step = 0;
+        self.finished = false;
         self.turn = 0;
     }
 
@@ -677,7 +687,7 @@ impl ArpModule {
                 if self.tick != Some(tick) {
                     self.tick = Some(tick);
                     let played = self.step.min(PATTERN_STEPS - 1);
-                    let passes = !patterned || open(Arpeggiator::step(played));
+                    let passes = (!patterned || open(Arpeggiator::step(played))) && !self.finished;
                     let length = if patterned {
                         libm::roundf(inputs.mono(Arpeggiator::PATTERN_LENGTH, first)[at]).clamp(1.0, PATTERN_STEPS as f32)
                             as usize
@@ -685,6 +695,9 @@ impl ArpModule {
                         PATTERN_STEPS
                     };
                     self.step = (played + 1) % length;
+                    if patterned && !self.spec.repeats && self.step == 0 {
+                        self.finished = true;
+                    }
                     // A pattern's step moves its note and scales its velocity; with no pattern,
                     // nothing does.
                     let (transpose, scaled) = if patterned {

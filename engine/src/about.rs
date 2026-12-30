@@ -3820,6 +3820,10 @@ static ABOUT: &[About] = &[
                 "Where the filter cuts, from 0, 50 Hz, through 0.5, 1 kHz, to 1, 20 kHz. Each 0.116 is an octave.",
             ),
             ("resonance", "How much it rings at the cutoff, from 0 to 1. Near 1 it whistles."),
+            (
+                "analog",
+                "Electra's analog control, from 0 to 1. On Phys Str and Phys Flu it damps the string or pipe, which stops ringing at all at 1, and lets more of the plucked sound through; the other types ignore it.",
+            ),
         ],
         outputs: &[("audio", "The filtered sound.")],
         settings: &[("type", "Which of Electra's filter types it is.")],
@@ -4246,7 +4250,7 @@ static ABOUT: &[About] = &[
     },
     About {
         name: "noise (Electra X)",
-        text: "It's a noise oscillator made after Tone2 Electra X's. Its colours are white noise shaped by a filter that follows the pitch, so a noise played higher is brighter, as Electra's are, and each colour stays as loud as white noise on any key.\n\nWhite and pink are the same on every key. Brown falls away toward the top. Low passes the noise below a multiple of the pitch, band keeps a band about one, and held holds each value for a moment, at a multiple of the pitch, for a gritty, stepped noise. Electra presets brought in with calmsynth import use it for their noise oscillators, with each of Electra's noises given its colour.",
+        text: "It's a noise oscillator made after Tone2 Electra X's. Its colours are white noise shaped by a filter that follows the pitch, so a noise played higher is brighter, as Electra's are, and each colour stays as loud as white noise on any key.\n\nWhite and pink are the same on every key. Brown falls away toward the top. Low passes the noise below a multiple of the pitch, band keeps a band about one, and held holds each value for a moment, at a multiple of the pitch, for a gritty, stepped noise. Square is a square wave at the pitch whose every cycle is a little longer or shorter than the last: steady it is a hollow tone, and as its shape grows it blurs into a pitched noise. Resonant is low with a peak at its corner, as tall as its shape, its Q. Electra presets brought in with calmsynth import use it for their noise oscillators, with each of Electra's noises given its colour.",
         inputs: &[
             ("pitch", "The pitch the colour follows, in semitones from the note."),
             (
@@ -4256,9 +4260,9 @@ static ABOUT: &[About] = &[
         ],
         outputs: &[("audio", "The noise.")],
         settings: &[
-            ("colour", "White, pink, brown, low, band, held, or soft, a gentler low pass than low."),
+            ("colour", "White, pink, brown, low, band, held, soft (a gentler low pass than low), square, or resonant."),
             ("times", "Where the colour's filter sits, in multiples of the pitch: the low passes' corners, the band's centre, or how often the held noise takes a new value."),
-            ("shape", "For band, how narrow it is. For held, where its smoothing low pass sits, in multiples of the pitch."),
+            ("shape", "For band and resonant, how narrow its peak is, its Q. For held, where its smoothing low pass sits, in multiples of the pitch. For square, how far each cycle's length may wander, as a share of the pitch's: 0.67 at most of Electra's."),
             ("key tracking", "How far the pitch follows the keys: 1 follows them, 0 stays at one pitch."),
         ],
     },
@@ -5030,6 +5034,10 @@ static ABOUT: &[About] = &[
             (
                 "chord counts",
                 "Whether the chord's numbers are semitones, or steps of the C major scale. In steps, 0 2 4 on D plays D, F, and A. A key off the scale takes the shape of the scale note above it.",
+            ),
+            (
+                "pattern repeats",
+                "When on, the default, the pattern begins again after its last step. When off, it is played once each time the arpeggiator starts, and then it is silent until you let go of every key and play again. It needs the pattern on.",
             ),
         ],
     },

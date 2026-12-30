@@ -4,7 +4,9 @@
 //!
 //! Its colours are Electra's noises as fitted: white, pink, brown, low (a two-pole low pass at
 //! its times the pitch), band (a band pass there of its Q), held (held at its times the pitch,
-//! then low passed at its low), and soft (a one-pole low pass at its times the pitch). The import picks each of Electra's fourteen noises' colour
+//! then low passed at its low), soft (a one-pole low pass at its times the pitch), and square (a
+//! square at the pitch whose cycles' lengths wander by its shape, Electra's Bandlimited), and
+//! resonant (a two-pole low pass at its times the pitch, of its shape's Q). The import picks each of Electra's fourteen noises' colour
 //! and level.
 //!
 //! Tested in dsp/src/electra/noise.rs and testing/tests/electra.rs.
@@ -20,7 +22,7 @@ use crate::module::{
 };
 use crate::settings::{Setting, SettingChange, SettingValue};
 
-const COLOURS: &[&str] = &["white", "pink", "brown", "low", "band", "held", "soft"];
+const COLOURS: &[&str] = &["white", "pink", "brown", "low", "band", "held", "soft", "square", "resonant"];
 
 /// Electra X's noise oscillator.
 #[derive(Clone, Copy, Debug, PartialEq)]
@@ -29,7 +31,8 @@ pub struct ElectraNoiseModule {
     /// The colour's filter, in times the pitch: the low pass's corner, the band's centre, or the
     /// hold's speed.
     pub times: f64,
-    /// The band's Q, or the held noise's low pass in times the pitch.
+    /// The band's or the resonant low pass's Q, the held noise's low pass in times the pitch, or
+    /// the square's jitter.
     pub shape: f64,
     /// Semitones from the note, at rest.
     pub pitch: f32,
@@ -59,6 +62,8 @@ impl ElectraNoiseModule {
             4 => Colour::Band(times, shape),
             5 => Colour::Held(times, shape),
             6 => Colour::Soft(times),
+            7 => Colour::Square(shape),
+            8 => Colour::Resonant(times, shape),
             _ => Colour::White,
         }
     }
@@ -91,6 +96,7 @@ impl ModuleSpec for ElectraNoiseModule {
         match self.colour {
             0..=2 => vec!["times", "shape"],
             3 | 6 => vec!["shape"],
+            7 => vec!["times"],
             _ => Vec::new(),
         }
     }

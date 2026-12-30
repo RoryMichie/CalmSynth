@@ -5,8 +5,9 @@
 //!
 //! The colours were fitted to Electra's spectra at C2 and C4 (docs/electra.md, section 5.2):
 //! white; pink, the same at every pitch; brown, falling 6 dB an octave; a one-pole or two-pole
-//! low pass at a multiple of the pitch; a band pass about it; and noise held at a multiple of the pitch then
-//! low passed. The tone is the wavetable oscillator's, about the pitch.
+//! low pass at a multiple of the pitch; a band pass about it; noise held at a multiple of the
+//! pitch then low passed; a square whose cycles' lengths wander, Bandlimited; and a resonant low
+//! pass, Lowpass, whose Q, as Bandpass's, is its pulse width's. The tone is the wavetable oscillator's, about the pitch.
 
 use super::wavetable::{TONE_HARMONICS, tone_of};
 
@@ -24,6 +25,72 @@ pub enum Colour {
     Band(f32, f32),
     /// Held at this many times the pitch, then a one-pole low pass at that many.
     Held(f32, f32),
+    /// A square at the pitch, each cycle's length drawn afresh within this share either side of
+    /// its own: Electra's Bandlimited, which its pulse width spreads from a tone to a noise.
+    Square(f32),
+    /// A two-pole low pass at this many times the pitch, of this Q: Electra's Lowpass, which its
+    /// pulse width makes resonant.
+    Resonant(f32, f32),
+}
+
+/// The Q of Electra's Lowpass and Bandpass noises by their pulse width (Pw, 0 to 1), alike for
+/// both: read from each one's skirts at 2 and 3 times the pitch, its power brought to 1 (within
+/// about 15 percent of each other and of a least-squares fit up to 0.7; past 0.7 each is all but
+/// a sine) (E:/pypy/electra-work/bp2.py and bp4.py).
+pub fn width_q(width: f32) -> f32 {
+    const AT: [(f32, f32); 14] = [
+        (0.0, 1.1),
+        (0.05, 1.4),
+        (0.1, 1.9),
+        (0.15, 2.4),
+        (0.2, 3.7),
+        (0.25, 4.7),
+        (0.3, 6.8),
+        (0.4, 12.4),
+        (0.5, 28.0),
+        (0.6, 49.0),
+        (0.7, 80.0),
+        (0.8, 230.0),
+        (0.9, 260.0),
+        (1.0, 345.0),
+    ];
+    let w = width.clamp(0.0, 1.0);
+    for pair in AT.windows(2) {
+        let ((x0, y0), (x1, y1)) = (pair[0], pair[1]);
+        if w <= x1 {
+            // Between the points, evenly in its logarithm.
+            return libm::expf(libm::logf(y0) + (libm::logf(y1) - libm::logf(y0)) * (w - x0) / (x1 - x0));
+        }
+    }
+    AT[13].1
+}
+
+/// Bandlimited's jitter by its pulse width (Pw, 0 to 1), fitted to Electra's power by octave
+/// from a quarter of the pitch to eight times at C2 and C4, each within about 1 dB
+/// (E:/pypy/electra-work/bl7.py and bl8.py).
+pub fn square_jitter(width: f32) -> f32 {
+    const AT: [(f32, f32); 6] = [(0.0, 0.0), (0.03, 0.06), (0.1, 0.14), (0.3, 0.43), (0.5, 0.51), (1.0, 0.67)];
+    let w = width.clamp(0.0, 1.0);
+    for pair in AT.windows(2) {
+        let ((x0, y0), (x1, y1)) = (pair[0], pair[1]);
+        if w <= x1 {
+            return y0 + (y1 - y0) * (w - x0) / (x1 - x0);
+        }
+    }
+    AT[5].1
+}
+
+/// PolyBLEP's correction for a step of 2 at `t`, through a cycle that moves `dt` a sample.
+fn blep(t: f64, dt: f64) -> f64 {
+    if t < dt {
+        let x = t / dt;
+        2.0 * x - x * x - 1.0
+    } else if t > 1.0 - dt {
+        let x = (t - 1.0) / dt;
+        x * x + 2.0 * x + 1.0
+    } else {
+        0.0
+    }
 }
 
 /// Pink noise's parallel one-poles (Paul Kellet's), their poles and gains, and the white
@@ -48,11 +115,26 @@ pub struct ElectraNoise {
     held: f32,
     hold: f64,
     low: f32,
+    /// The square's place in its cycle and the cycle's length against the pitch's.
+    phase: f64,
+    stretch: f64,
 }
 
 impl ElectraNoise {
     pub fn new(rate: f64, seed: u32) -> Self {
-        Self { rate, seed: seed | 1, pink: [0.0; 6], last: 0.0, s1: 0.0, s2: 0.0, held: 0.0, hold: 1.0, low: 0.0 }
+        Self {
+            rate,
+            seed: seed | 1,
+            pink: [0.0; 6],
+            last: 0.0,
+            s1: 0.0,
+            s2: 0.0,
+            held: 0.0,
+            hold: 1.0,
+            low: 0.0,
+            phase: 0.0,
+            stretch: 1.0,
+        }
     }
 
     /// White noise of power 1.
@@ -136,6 +218,26 @@ impl ElectraNoise {
                 let share = (std::f64::consts::PI * corner / (f64::from(times) * hertz)).min(1.0) as f32;
                 lp / share.sqrt()
             }
+            Colour::Resonant(times, q) => {
+                let corner = (f64::from(times) * hertz).min(0.45 * self.rate);
+                // A two-pole low pass's noise bandwidth is pi / 2 times its corner times its Q.
+                let share = (std::f64::consts::PI * corner * f64::from(q.max(0.5)) / self.rate).min(1.0) as f32;
+                self.svf(w, corner, q.max(0.5)).0 / share.sqrt()
+            }
+            Colour::Square(jitter) => {
+                let dt = (hertz / self.rate / self.stretch).min(0.5);
+                let t = self.phase;
+                let mut y = if t < 0.5 { 1.0 } else { -1.0 };
+                y += blep(t, dt);
+                y -= blep((t + 0.5) % 1.0, dt);
+                self.phase += dt;
+                if self.phase >= 1.0 {
+                    self.phase -= 1.0;
+                    let u = w / 3.0_f32.sqrt();
+                    self.stretch = 1.0 + f64::from(jitter.clamp(0.0, 0.9) * u);
+                }
+                y as f32
+            }
         };
         let corner = (f64::from(TONE_HARMONICS) * hertz).clamp(1.0, 0.49 * self.rate);
         tone_of(&mut self.low, x, corner, self.rate, tone)
@@ -148,7 +250,8 @@ mod tests {
 
     fn power(colour: Colour, hertz: f64) -> f32 {
         let mut n = ElectraNoise::new(48_000.0, 7);
-        let x: Vec<f32> = (0..96_000).map(|_| n.next(colour, hertz, 0.0)).collect();
+        // Long enough that a band a few hertz wide is many bands' worth of samples.
+        let x: Vec<f32> = (0..984_000).map(|_| n.next(colour, hertz, 0.0)).collect();
         let tail = &x[24_000..];
         tail.iter().map(|v| v * v).sum::<f32>() / tail.len() as f32
     }
@@ -163,11 +266,47 @@ mod tests {
             Colour::Soft(0.5),
             Colour::Band(1.0, 3.0),
             Colour::Held(2.0, 0.52),
+            Colour::Square(0.0),
+            Colour::Square(0.5),
+            Colour::Resonant(1.0, 1.1),
+            Colour::Resonant(1.0, 28.0),
+            Colour::Band(1.0, 28.0),
         ] {
             for hertz in [65.4, 261.6] {
                 let db = 10.0 * power(colour, hertz).log10();
                 assert!(db.abs() < 2.5, "{colour:?} at {hertz} Hz: {db} dB");
             }
         }
+    }
+
+    #[test]
+    fn the_square_is_a_square_still_and_spreads_as_its_jitter_grows() {
+        // At no jitter its third harmonic is 9.5 dB under the first, and nothing is at the
+        // second; jittered, the second's octave fills as Electra's does at a pulse width of 0.3.
+        let band = |jitter: f32, lo: f64, hi: f64| {
+            let mut n = ElectraNoise::new(48_000.0, 3);
+            let x: Vec<f32> = (0..96_000).map(|_| n.next(Colour::Square(jitter), 100.0, 0.0)).collect();
+            let (mut p, mut all) = (0.0, 0.0);
+            // A plain DFT over the band, a hertz a step.
+            let mut f = 20.0;
+            while f < 2000.0 {
+                let (mut re, mut im) = (0.0f64, 0.0f64);
+                for (i, v) in x[48_000..].iter().enumerate().step_by(2) {
+                    let a = std::f64::consts::TAU * f * i as f64 / 48_000.0;
+                    re += f64::from(*v) * a.cos();
+                    im += f64::from(*v) * a.sin();
+                }
+                let e = re * re + im * im;
+                all += e;
+                if f >= lo && f < hi {
+                    p += e;
+                }
+                f += 1.0;
+            }
+            10.0 * (p / all).log10()
+        };
+        assert!(band(0.0, 141.0, 283.0) < -40.0);
+        let spread = band(square_jitter(0.3), 141.0, 283.0);
+        assert!((spread + 9.0).abs() < 3.0, "{spread}");
     }
 }

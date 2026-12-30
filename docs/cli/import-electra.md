@@ -21,7 +21,8 @@ On the saw patch, its saw taken away:
 
 Said in the report wherever a preset uses one:
 
-* Filter types not yet ported are stood in for by the nearest measured type: LP FM, LP Shape and FractalL by LP 12dB or 18dB, FractalF by EQ Peak, Vocals 2 by Vocals, M Shape, Phys Str and Phys Flu by BP 12dB. Blank slots in Electra's list are a bypass, as in Electra.
+* Filter types not yet ported are stood in for by the nearest measured type: LP FM, LP Shape and FractalL by LP 12dB or 18dB, FractalF by EQ Peak, Vocals 2 by Vocals, M Shape by BP 12dB. Blank slots in Electra's list are a bypass, as in Electra.
+* The filters' analog control (FilAnalo) changes Electra's other types' harmonics by 1 to 3 dB, more as the sound is louder; only Phys Str and Phys Flu hear it here.
 * LFO wave 11, band-limited random, by smooth random.
 * Filter types 36 and 37 are not made yet, and the sound passes them unfiltered. About a dozen presets use one.
 * Effect 16, shown in Electra as a dash, passes the sound untouched, so it is left out. Every other effect is made.
@@ -33,13 +34,21 @@ Every module was measured against Electra X, hosted with its editor open in a wi
 
 Electra's resonant filters ring on as a sine at the cutoff from a resonance of about 0.65, as loud whatever goes in; the import's filters do the same (dsp/src/electra/filter_rings.rs).
 
+Phys Str is a string: a delay line a period long, read between samples, through a one-pole low pass whose pole falls as the resonance rises, fed back at 0.999 less the analog control's square (dsp/src/electra/string.rs). Its pitch is 164.064 Hz at a cutoff of 0.5 and 8.573 octaves across the cutoff, with a table of small corrections by cutoff and resonance, and it follows the keys 1.0031 octaves an octave at full key follow. Phys Flu is the same loop half as long with its feedback turned over, so it rings at the odd harmonics, a pipe closed at one end. Both were fitted to Electra's impulse responses, deconvolved against a dry copy of the same render.
+
+A layer's key and velocity split (Split, VelRange) gates the layer's amp with a function of the key or velocity, so a split preset plays each layer only where Electra does.
+
+Bandlimited noise is a square at the pitch whose every cycle's length is drawn afresh; its pulse width sets how far, from a tone at 0 to a pitched noise at 1. Lowpass and Bandpass noise are two-pole filters at the pitch whose Q the pulse width sets, from 1.1 at 0 to over 300 at 1.
+
+The arpeggiator's End mark stops the pattern for good, with CalmSynth's "pattern repeats" off.
+
 ## 5. Tests
 
 electra/src/lib.rs: a preset reads as written; what is not an Electra preset is refused; the names are Electra's in four layers. electra/src/import.rs: the steps fall where Electra's display steps. dsp/src/electra: each module's measured laws. testing/tests/suite.rs: every module's ports and descriptions.
 
 ## 6. Open
 
-* The filter types stood in for or not made in section 3.
+* The filter types stood in for or not made in section 3, and the analog control on all but the physical types.
 * LFO waves digital (10), the squares (19 to 25), and the stairs (27 to 30).
 * Matrix source 22 (key and saturation) and destinations 8, 42, 43, and 84 to 86.
 * The controller's Open patch on an Electra preset.
