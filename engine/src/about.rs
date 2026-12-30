@@ -4022,6 +4022,18 @@ static ABOUT: &[About] = &[
         settings: &[],
     },
     About {
+        name: "vibrato (Electra X)",
+        text: "It's Tone2 Electra X's Vibrato, measured from Electra: the sound alone through a delay that swings up and back, which bends its pitch up and down, the right side bending down while the left bends up. However fast it goes, the pitch swings as far.\n\nElectra presets brought in with calmsynth import use it for their Vibrato.",
+        inputs: &[
+            ("audio", "The sound to be bent."),
+            ("rate", "How fast the pitch swings, in hertz."),
+            ("depth", "How far the pitch swings, from 0, not at all, to 1."),
+            ("mix", MIX),
+        ],
+        outputs: &[("audio", "The bent sound.")],
+        settings: &[],
+    },
+    About {
         name: "trance gate (Electra X)",
         text: "It's Tone2 Electra X's Trance Gate: it chops the sound in time with the song by one of Electra's 22 rhythms, each 32 steps long, some steps fully open and some only partly. The steps follow the host's song while it plays; while it's stopped they run on at the host's tempo.\n\nElectra presets brought in with calmsynth import use it for their Trance Gate.",
         inputs: &[

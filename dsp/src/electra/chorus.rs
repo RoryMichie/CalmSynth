@@ -58,16 +58,17 @@ impl Line {
         self.at = (self.at + 1) % self.samples.len();
     }
 
-    /// The sound `back` samples ago, `back` at least 1.
+    /// The sound `back` samples ago, `back` at least 2: the cubic reads a sample either side, and
+    /// below 2 the newer one would be the oldest in the line.
     pub(crate) fn read(&self, back: f32) -> f32 {
         let n = self.samples.len();
-        let back = back.clamp(1.0, (n - 3) as f32);
+        let back = back.clamp(2.0, (n - 3) as f32);
         let whole = back.floor();
         let f = back - whole;
         let i = whole as usize;
         let s = |k: usize| self.samples[(self.at + 2 * n - k) % n];
         // Samples at back i-1, i, i+1, i+2, interpolated at i + f.
-        // back is at least 1, so i - 1 is at least 0: the newest sample.
+        // back is at least 2, so i - 1 is at least 1: the newest sample.
         let (y0, y1, y2, y3) = (s(i - 1), s(i), s(i + 1), s(i + 2));
         let c1 = 0.5 * (y2 - y0);
         let c2 = y0 - 2.5 * y1 + 2.0 * y2 - 0.5 * y3;

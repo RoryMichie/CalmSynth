@@ -26,5 +26,6 @@ pub mod reverb_tables;
 pub mod special;
 pub mod steps;
 pub mod tube;
+pub mod vibrato;
 pub mod vocoder;
 pub mod wavetable;

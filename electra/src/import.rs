@@ -1720,6 +1720,16 @@ impl Builder<'_> {
             self.m.say(format!("The {name}: Electra's Laser Pu."));
             return Some(name.to_string());
         }
+        if index == 36 {
+            use calmsynth_dsp::electra::vibrato;
+            // Measured: its third and fourth controls do nothing.
+            self.add("vibrato (Electra X)", name);
+            self.m.set(name, "rate", f64::from(vibrato::rate(p1)));
+            self.m.set(name, "depth", f64::from(p2));
+            self.m.set(name, "mix", f64::from(mix));
+            self.m.say(format!("The {name}: Electra's Vibrato."));
+            return Some(name.to_string());
+        }
         if index == 20 {
             // Measured: the master EQ with the mid band's frequency on the third control; its mix
             // does nothing.
