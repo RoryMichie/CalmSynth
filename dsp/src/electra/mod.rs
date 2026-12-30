@@ -17,4 +17,5 @@ pub mod phaser;
 pub mod reverb;
 pub mod reverb_tables;
 pub mod steps;
+pub mod tube;
 pub mod wavetable;

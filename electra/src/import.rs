@@ -1498,6 +1498,14 @@ impl Builder<'_> {
             self.m.say(format!("The {name}: Electra's {} delay, {:.3} beats.", d.name(), delay::beats(p1)));
             return Some(name.to_string());
         }
+        if index == 19 {
+            self.m.add("tube amp (Electra X)", name, None);
+            self.m.set(name, "drive", f64::from(p1));
+            self.m.set(name, "gain", f64::from(p2));
+            self.m.set(name, "mix", f64::from(mix));
+            self.m.say(format!("The {name}: Electra's Tube Amp."));
+            return Some(name.to_string());
+        }
         if index == 9 {
             self.m.add("multitap (Electra X)", name, None);
             self.m.setting(name, "tempo sync", "on");

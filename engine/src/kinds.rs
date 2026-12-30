@@ -909,6 +909,13 @@ pub fn kinds() -> &'static [Kind] {
             make: || Arc::new(crate::modules::electra::ElectraMultitapModule::default()),
         },
         Kind {
+            key: "tube amp (Electra X)",
+            title: "tube amp",
+            tags: &["effects", "Electra X"],
+            insertable: true,
+            make: || Arc::new(crate::modules::electra::ElectraTubeModule::default()),
+        },
+        Kind {
             key: "reverb (Electra X)",
             title: "reverb",
             tags: &["effects", "Electra X"],
