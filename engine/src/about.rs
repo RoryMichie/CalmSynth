@@ -3955,6 +3955,19 @@ static ABOUT: &[About] = &[
         settings: &[("type", "Which of Electra's choruses it is.")],
     },
     About {
+        name: "multitap (Electra X)",
+        text: "It's Tone2 Electra X's Multitap delay: a rhythm of echoes on each side, at halves of its time over four times its time, that then repeats every four times its time, each repeat quieter by its feedback. Its pattern picks which of Electra's 20 rhythms it plays: steady echoes, dotted ones, ping-pong ones, echoes that fade in or out, and others.\n\nElectra presets brought in with calmsynth import use it for their Multitap.",
+        inputs: &[
+            ("audio", "The sound to be echoed."),
+            ("time", "The rhythm's step, in seconds; with tempo sync on, 0.5 is a crotchet. Electra's steps are an eighth of a beat to two beats, doubling."),
+            ("feedback", "How slowly the echoes fade: at 1 they never do."),
+            ("pattern", "Which of the 20 rhythms it plays, from 0 to 1, as Electra's third control."),
+            ("mix", MIX),
+        ],
+        outputs: &[("audio", "The sound with its echoes.")],
+        settings: &[],
+    },
+    About {
         name: "reverb (Electra X)",
         text: "It's a reverb made to sound like Tone2 Electra X's: a network of eight delay lines whose decay is set at three bands, so the lows, middle, and highs can each ring for their own time, as Electra's reverb types do. Its level sets how loud the reverb is against the sound, whatever its decay.\n\nElectra presets brought in with calmsynth import use it for their reverbs, its decays, predelay, and level worked out from Electra's controls by readings taken from each of Electra's reverb types.",
         inputs: &[

@@ -10,6 +10,8 @@ pub mod eq_tables;
 pub mod filter;
 pub mod filter_tables;
 pub mod lfo;
+pub mod multitap;
+pub mod multitap_tables;
 pub mod noise;
 pub mod phaser;
 pub mod reverb;

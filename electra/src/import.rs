@@ -1498,6 +1498,16 @@ impl Builder<'_> {
             self.m.say(format!("The {name}: Electra's {} delay, {:.3} beats.", d.name(), delay::beats(p1)));
             return Some(name.to_string());
         }
+        if index == 9 {
+            self.m.add("multitap (Electra X)", name, None);
+            self.m.setting(name, "tempo sync", "on");
+            self.m.set(name, "time", f64::from(calmsynth_dsp::electra::multitap::beats(p1)) * 0.5);
+            self.m.set(name, "feedback", f64::from(p2));
+            self.m.set(name, "pattern", f64::from(p3));
+            self.m.set(name, "mix", f64::from(mix));
+            self.m.say(format!("The {name}: Electra's Multitap, pattern {}.", calmsynth_dsp::electra::multitap::pattern(p3) + 1));
+            return Some(name.to_string());
+        }
         if index == 11 {
             use calmsynth_dsp::electra::chorus;
             self.m.add("chorus (Electra X)", name, None);
