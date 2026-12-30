@@ -24,6 +24,15 @@
 //! - Ringmod: the sound times a sine at 24.8 times 400 to the cutoff Hz (9.92 kHz at the
 //!   top), crossfaded with the sound by the resonance.
 //!
+//! - BP Boobs: a band pass of Q at F / k and a biquad of the same Q at F k whose zeros, of Q Qz,
+//!   sit at F, so that two peaks part about a notch at F as the resonance rises:
+//!   H = g (s w1 / Q) (s^2 + s w / Qz + w^2) / ((s^2 + s w1 / Q + w1^2)(s^2 + s w2 / Q + w2^2)),
+//!   F at BOOBS_CORNERS by the cutoff, k = 2^(e r), and g, Q, Qz, and e from BOOBS by the
+//!   resonance. At no resonance the zeros cancel the upper poles and it is one band pass.
+//!   Electra's peaks are sharper than two sections make: these are fitted to its peaks, within
+//!   about 1 dB, and its skirts and notch come out within 2 to 4 dB while both peaks are under
+//!   20 kHz.
+//!
 //! Each holds to within the noise of the measurement (about 1.2 dB). r is the resonance, 0 to 1.
 //!
 //! Tested below and in testing/tests/electra.rs.
@@ -42,7 +51,13 @@ pub const SPECIAL: &[(usize, &str)] = &[
     (17, "EQ LoSh"),
     (18, "EQ HiSh"),
     (19, "EQ Wide"),
+    (44, "BP Boobs"),
 ];
+
+/// BP Boobs's centre by the cutoff at 0, 1/8, ... 1, in Hz.
+const BOOBS_CORNERS: [f32; 9] = [53.0, 105.0, 223.0, 480.0, 1020.0, 2162.0, 4359.0, 9300.0, 19900.0];
+/// BP Boobs's g, Q, Qz, and e by the resonance at 0, 1/2, and 1 (fitted).
+const BOOBS: [(f32, f32, f32, f32); 3] = [(6.3, 2.29, 2.29, 4.28), (81.6, 2.30, 400.0, 4.51), (1980.0, 1.56, 30.0, 4.6)];
 
 /// The place in [`SPECIAL`] of Electra's type `index`, where it is made here.
 pub fn special(index: usize) -> Option<usize> {
@@ -158,6 +173,16 @@ impl Coefficients {
             )
         };
         Self([b0 / a0, b1 / a0, b2 / a0, a1 / a0, a2 / a0])
+    }
+
+    /// The analog (b2 s^2 + b1 s + b0) / (a2 s^2 + a1 s + a0) by the bilinear transform, s at
+    /// 2 rate (1 - 1/z) / (1 + 1/z); its frequencies are to be warped already.
+    fn analog(rate: f32, b: [f32; 3], a: [f32; 3]) -> Self {
+        let k = 2.0 * rate;
+        let k2 = k * k;
+        let at = |c: [f32; 3]| [c[2] * k2 + c[1] * k + c[0], 2.0 * (c[0] - c[2] * k2), c[2] * k2 - c[1] * k + c[0]];
+        let (n, d) = (at(b), at(a));
+        Self([n[0] / d[0], n[1] / d[0], n[2] / d[0], d[1] / d[0], d[2] / d[0]])
     }
 
     /// A band pass whose peak is 1.
@@ -291,6 +316,26 @@ impl Special {
                 s.gain = 1.0;
                 s.level = r;
             }
+            44 => {
+                // Warped below 0.45 of the rate and in proportion above it, so that the upper
+                // section's zeros and poles keep their ratio past the top.
+                let warp = |hertz: f32| {
+                    let top = 0.45 * rate;
+                    2.0 * rate * libm::tanf(core::f32::consts::PI * hertz.min(top) / rate) * (hertz / top).max(1.0)
+                };
+                let f = octaves(&BOOBS_CORNERS, cut);
+                let g = octaves(&[BOOBS[0].0, BOOBS[1].0, BOOBS[2].0], r);
+                let q = octaves(&[BOOBS[0].1, BOOBS[1].1, BOOBS[2].1], r);
+                let qz = octaves(&[BOOBS[0].2, BOOBS[1].2, BOOBS[2].2], r);
+                let e = octaves(&[BOOBS[0].3, BOOBS[1].3, BOOBS[2].3], r);
+                let k = libm::exp2f(e * r);
+                let w = warp(f);
+                let w1 = warp(f / k);
+                let w2 = warp(f * k);
+                s.first = Coefficients::analog(rate, [0.0, w1 / q, 0.0], [w1 * w1, w1 / q, 1.0]);
+                s.second = Coefficients::analog(rate, [w * w, w / qz, 1.0], [w2 * w2, w2 / q, 1.0]);
+                s.level = g;
+            }
             _ => {
                 let v = cut * 8.0;
                 let i = (v as usize).min(7);
@@ -344,6 +389,10 @@ impl Special {
                 self.at = (self.at + 1) % COMB_LENGTH;
                 self.comb[self.at] = w;
                 s.gain * (w + delayed)
+            }
+            44 => {
+                let y = self.a.run(x, &s.first);
+                s.level * self.b.run(y, &s.second)
             }
             27 => {
                 if s.step >= 1.0 {
@@ -429,6 +478,17 @@ mod tests {
         assert!((gain(19, 0.5, 0.5, 100.0) + 13.9).abs() < 1.5);
         assert!((gain(19, 0.5, 1.0, 1000.0) - 12.1).abs() < 4.5);
         assert!((gain(19, 0.5, 1.0, 100.0) + 26.9).abs() < 5.0);
+    }
+
+    #[test]
+    fn bp_boobs_parts_about_a_notch() {
+        // Electra, through noise: one peak of 16 dB at 1020 Hz at no resonance; at half resonance
+        // peaks of 10 to 11 dB near 223 Hz and 4.4 kHz, and -28.5 dB at 1 kHz.
+        assert!((gain(44, 0.5, 0.0, 1020.0) - 16.0).abs() < 1.5, "{}", gain(44, 0.5, 0.0, 1020.0));
+        assert!(gain(44, 0.5, 0.5, 1000.0) < -20.0, "{}", gain(44, 0.5, 0.5, 1000.0));
+        let top = [3800.0, 4100.0, 4400.0, 4700.0, 5000.0].map(|h| gain(44, 0.5, 0.5, h)).into_iter().fold(f32::MIN, f32::max);
+        let bottom = [200.0, 215.0, 230.0, 245.0, 260.0].map(|h| gain(44, 0.5, 0.5, h)).into_iter().fold(f32::MIN, f32::max);
+        assert!((top - 10.9).abs() < 1.5 && (bottom - 9.6).abs() < 1.5, "{top} {bottom}");
     }
 
     #[test]

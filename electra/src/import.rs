@@ -1264,6 +1264,8 @@ impl Builder<'_> {
     fn scratch_file(&mut self, stem: &str, bytes: &[u8]) -> Result<String, String> {
         let _ = std::fs::create_dir_all(&self.places.scratch);
         self.written += 1;
+        // A wave's name may hold what a file name cannot ("Pulse 1/4").
+        let stem: String = stem.chars().map(|c| if matches!(c, '/' | '\\' | ':' | '*' | '?' | '"' | '<' | '>' | '|') { ' ' } else { c }).collect();
         let file = self.places.scratch.join(format!("{stem} {}.wav", self.written));
         std::fs::write(&file, bytes).map_err(|e| format!("could not write {} ({e})", file.display()))?;
         Ok(file.to_string_lossy().into_owned())
@@ -1653,7 +1655,9 @@ impl Builder<'_> {
             self.m.say(format!("The {name}: Electra's Trance Gate, pattern {}.", calmsynth_dsp::electra::gate::pattern(p1) + 1));
             return Some(name.to_string());
         }
-        if index == 22 {
+        // Its second vocoder, 41, measured the same as 22 within a decibel wherever it sounds,
+        // only its noise floor lower.
+        if index == 22 || index == 41 {
             self.add("vocoder (Electra X)", name);
             self.m.set(name, "formant", f64::from(p1));
             self.m.set(name, "stereo", f64::from(p2));
@@ -1740,6 +1744,25 @@ impl Builder<'_> {
             self.m.set(name, "width", f64::from(p4));
             self.m.set(name, "mix", f64::from(mix));
             self.m.say(format!("The {name}: Electra's Hyper Unison."));
+            return Some(name.to_string());
+        }
+        if index == 37 || index == 38 {
+            // Measured: its second to fourth controls do nothing.
+            self.add("tremolo (Electra X)", name);
+            self.m.set(name, "rate", f64::from(calmsynth_dsp::electra::tremolo::rate(p1)));
+            if index == 38 {
+                self.m.setting(name, "sides", "opposite");
+            }
+            self.m.set(name, "mix", f64::from(mix));
+            self.m.say(format!("The {name}: Electra's Tremolo."));
+            return Some(name.to_string());
+        }
+        if index == 52 {
+            // Measured: its second to fourth controls do nothing.
+            self.add("saturate (Electra X)", name);
+            self.m.set(name, "drive", f64::from(p1));
+            self.m.set(name, "mix", f64::from(mix));
+            self.m.say(format!("The {name}: Electra's Saturate."));
             return Some(name.to_string());
         }
         if index == 50 {

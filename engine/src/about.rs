@@ -4131,6 +4131,28 @@ static ABOUT: &[About] = &[
         settings: &[],
     },
     About {
+        name: "saturate (Electra X)",
+        text: "It's Tone2 Electra X's Saturate, measured from Electra: the sound rounded off as it gets loud, harder as the drive rises, which thickens it and holds its peaks down.\n\nElectra presets brought in with calmsynth import use it for their Saturate.",
+        inputs: &[
+            ("audio", "The sound to be saturated."),
+            ("drive", "How hard the sound is rounded off, from 0, not at all, to 1."),
+            ("mix", MIX),
+        ],
+        outputs: &[("audio", "The saturated sound.")],
+        settings: &[],
+    },
+    About {
+        name: "tremolo (Electra X)",
+        text: "It's Tone2 Electra X's Tremolo, measured from Electra: the sound turned all the way down and back up again, smoothly, over and over.\n\nElectra presets brought in with calmsynth import use it for both of Electra's Tremolos.",
+        inputs: &[
+            ("audio", "The sound to be turned up and down."),
+            ("rate", "How many times a second it goes down and back up."),
+            ("mix", MIX),
+        ],
+        outputs: &[("audio", "The sound turned up and down.")],
+        settings: &[("sides", "Together turns both sides down at once, as Electra's first Tremolo does; opposite turns the right down while the left is up, as its second does.")],
+    },
+    About {
         name: "trance gate (Electra X)",
         text: "It's Tone2 Electra X's Trance Gate: it chops the sound in time with the song by one of Electra's 22 rhythms, each 32 steps long, some steps fully open and some only partly. The steps follow the host's song while it plays; while it's stopped they run on at the host's tempo.\n\nElectra presets brought in with calmsynth import use it for their Trance Gate.",
         inputs: &[
