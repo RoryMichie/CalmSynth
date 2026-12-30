@@ -1,6 +1,6 @@
 # Writing an import
 
-What the imports of other synths' presets share, and how one for another synth is written (Rory, 3 December 2026: "I have plans to add other synths as well later, so it might be worth some abstraction"). There are three: Serum's (import.md; the serum crate), Surge XT's (import-surge.md; the surge crate), and the DX7's (import-dx7.md; the dx7 crate). Each reads a preset into what its synth holds and gives the steps that make a CalmSynth patch of it; the command line carries the steps out, and the plugin's import is the command line's.
+What the imports of other synths' presets share, and how one for another synth is written (Rory, 3 December 2026: "I have plans to add other synths as well later, so it might be worth some abstraction"). There are four: Serum's (import.md; the serum crate), Surge XT's (import-surge.md; the surge crate), the DX7's (import-dx7.md; the dx7 crate), and Tone2 Electra X's (import-electra.md; the electra crate). Each reads a preset into what its synth holds and gives the steps that make a CalmSynth patch of it; the command line carries the steps out, and the plugin's import is the command line's.
 
 ## 1. The kit
 
