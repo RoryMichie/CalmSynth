@@ -46,6 +46,11 @@ internal sealed partial class PatchView(
     private ulong? _stepping;
     private (string Path, int Voice)? _stepNext;
     private bool _stepped;
+    /// <summary>Whether the plugin holds the patch while files are tried in
+    /// its place in Open patch's dialog, and whether it is to be put back
+    /// once the tried file that is loading has loaded.</summary>
+    private bool _trying;
+    private bool _releaseNext;
     /// <summary>Whether the patch has changed since it was last saved,
     /// opened, or initialized, which initializing asks about.</summary>
     private bool _unsaved;
@@ -942,7 +947,15 @@ internal sealed partial class PatchView(
         {
             _stepping = null;
             _stepped = reply.Error is null;
-            if (_stepNext is var (next, voice))
+            if (_releaseNext)
+            {
+                // Trying ended while a tried file loaded: the patch held is put back after it.
+                _releaseNext = false;
+                _stepNext = null;
+                _toSay = null;
+                PutBackQuietly();
+            }
+            else if (_stepNext is var (next, voice))
             {
                 // Stepped past while it loaded: its report is not said, and the newest is loaded.
                 _stepNext = null;
@@ -4266,9 +4279,10 @@ internal sealed partial class PatchView(
     /// <summary>Open patch: a patch file opened, or a Serum or Surge XT
     /// preset or DX7 sysex imported, told by the file's extension, from one
     /// dialog (Rory, 1 December 2026: "maybe we could combine them into
-    /// control+o"). The dialog opens in the folder of the file last opened,
-    /// imported, or stepped to, of whichever kind, and previews the file
-    /// under the cursor (<see cref="FilePreview"/>).</summary>
+    /// control+o"). The dialog opens where it was last left, on what its
+    /// cursor was on, whether a file was chosen there or not; or, a patch
+    /// stepped to or pasted since, on that file. It previews the file under
+    /// the cursor, or tries it (<see cref="FilePreview"/>).</summary>
     private void OpenPatchFile()
     {
         if (TestOpenPath is { } chosen)
@@ -4281,16 +4295,96 @@ internal sealed partial class PatchView(
             app.Announce("Files cannot be browsed here.");
             return;
         }
-        var start = settings.Browsed is { } browsed && Directory.Exists(Path.GetDirectoryName(browsed))
-            ? Path.GetDirectoryName(browsed)!
-            : PatchFolder;
-        var preview = new FilePreview(this);
+        var cursor = settings.OpenCursor ?? settings.Browsed;
+        var start = settings.OpenFolder is { } left && Directory.Exists(left)
+            ? left
+            : settings.Browsed is { } browsed && Directory.Exists(Path.GetDirectoryName(browsed))
+                ? Path.GetDirectoryName(browsed)!
+                : PatchFolder;
+        var preview = new FilePreview(this, tries: true);
+        DirectoryPane? shown = null;
         files.PushOpenFile(start, path =>
         {
             preview.Stop();
+            // Where the dialog is left, for the next: on the file chosen, or where Escape found it.
+            if (path is not null)
+            {
+                settings.OpenFolder = Path.GetDirectoryName(path);
+                settings.OpenCursor = path;
+            }
+            else if (shown is not null)
+            {
+                settings.OpenFolder = shown.CurrentDirectory;
+                settings.OpenCursor = shown.SelectedItem is { } entry ? shown.FullPathOf(entry) : null;
+            }
+            EndTry(restore: path is null, closing: true);
             if (path is not null)
                 OpenOrImport(path);
-        }, configure: preview.Follow);
+        }, configure: pane =>
+        {
+            shown = pane;
+            if (cursor is not null && SameFolder(Path.GetDirectoryName(cursor), start)
+                && (File.Exists(cursor) || Directory.Exists(cursor)))
+                pane.RevealPath(cursor);
+            preview.Follow(pane);
+        });
+    }
+
+    private static bool SameFolder(string? a, string b) =>
+        a is not null && string.Equals(Path.TrimEndingDirectorySeparator(a), Path.TrimEndingDirectorySeparator(b),
+            StringComparison.OrdinalIgnoreCase);
+
+    /// <summary>Tries a file from Open patch's dialog: the plugin keeps the
+    /// patch as it stands, once, and the file is loaded in its place as the
+    /// next and previous patch load one, its name read by the dialog and the
+    /// tree not read; while one loads, the newest tried waits, and those
+    /// between are never loaded. Nothing is asked over unsaved changes, as
+    /// the patch held comes back unsaved.</summary>
+    private void Try(string path)
+    {
+        if (!_trying)
+        {
+            SendUnheard(new HoldPatch());
+            _trying = true;
+        }
+        _releaseNext = false;
+        var voice = IsDx7(path) ? 1 : 0;
+        if (_stepping is null)
+            LoadStepped(path, voice);
+        else
+            _stepNext = (path, voice);
+    }
+
+    /// <summary>Ends the trying: the patch held is put back, or, a file
+    /// chosen, let go of. As the dialog closes over a patch put back, the
+    /// tree is read once it is back, as after Open patch; with the dialog
+    /// still open, try turned off, it is not read.</summary>
+    private void EndTry(bool restore, bool closing)
+    {
+        if (!_trying)
+            return;
+        _trying = false;
+        _stepNext = null;
+        if (closing)
+        {
+            // A tried file still loading is no step once the dialog has gone: what follows is read.
+            _stepping = null;
+            _stepped = false;
+        }
+        if (!restore)
+            SendUnheard(new ReleasePatch(false));
+        else if (closing)
+            AfterClosing(() => _loading = SendAndGo(new ReleasePatch(true)) ? _requests : null);
+        else if (_stepping is null)
+            PutBackQuietly();
+        else
+            _releaseNext = true;
+    }
+
+    private void PutBackQuietly()
+    {
+        if (Send(new ReleasePatch(true)))
+            _loading = _stepping = _requests;
     }
 
     /// <summary>A file opened as what its extension says it is.</summary>
@@ -4347,17 +4441,31 @@ internal sealed partial class PatchView(
     /// pitch, so there is no octave and only Ctrl+Up and Ctrl+Down. One
     /// file decodes at a time; a cursor that has moved on by then has the
     /// file it is on decoded next, and those between never are. The level
-    /// is the one setting for both.</para></summary>
+    /// is the one setting for both.</para>
     ///
     /// <para><paramref name="kinds"/> are the files a samples preview
     /// plays, the sampler's where none are given; Import sample to model
     /// gives the ones it reads.</para>
-    internal sealed class FilePreview(PatchView view, bool samples = false, HashSet<string>? kinds = null)
+    ///
+    /// <para>Where it <paramref name="tries"/>, as Open patch's does, Ctrl+T
+    /// switches between previewing and trying: tried, the file under the
+    /// cursor is loaded in place of the patch, for the player to play from
+    /// their own keys, each file in place of the last (<see cref="Try"/>).
+    /// Enter keeps the file; Escape, or Ctrl+T again, puts back the patch
+    /// that was there. Off a file that opens, what was tried last stays.
+    /// "Try on" and "Try off" are said, and which it is is kept in the
+    /// settings.</para></summary>
+    internal sealed class FilePreview(
+        PatchView view, bool samples = false, HashSet<string>? kinds = null, bool tries = false)
     {
         /// <summary>Whether a sample is decoding, and nothing else may.</summary>
         private bool _decoding;
         private DirectoryPane? _pane;
         private string? _heard;
+        /// <summary>The file last tried, while trying.</summary>
+        private string? _tried;
+
+        private bool Trying => tries && view.Settings.TryPatches;
         /// <summary>The file under the cursor in the dialog's Find, Ctrl+F,
         /// while that is open: previewed in place of the pane's, with the
         /// same keys (Rory, 3 December 2026).</summary>
@@ -4405,11 +4513,29 @@ internal sealed partial class PatchView(
                 Add("Preview octave up", Key.Right, () => Higher(1));
                 Add("Preview octave down", Key.Left, () => Higher(-1));
             }
+            if (tries)
+                Add("Try patches", Key.Char('t'), SwitchTrying);
             Hear();
         }
 
-        /// <summary>The file under the cursor, where it is one that opens
-        /// and the preview is not off.</summary>
+        private void SwitchTrying()
+        {
+            view.Settings.TryPatches = !view.Settings.TryPatches;
+            view.Say(Trying ? "Try on" : "Try off");
+            if (Trying)
+            {
+                // The player's own keys play what is tried: a preview's C stops.
+                Stop();
+            }
+            else
+            {
+                _tried = null;
+                view.EndTry(restore: true, closing: false);
+            }
+            Hear();
+        }
+
+        /// <summary>The file under the cursor, where it is one that opens.</summary>
         private string? Under()
         {
             var path = _pane switch
@@ -4418,7 +4544,7 @@ internal sealed partial class PatchView(
                 { SelectedItem: { IsDirectory: false } entry } => _pane.FullPathOf(entry),
                 _ => null,
             };
-            if (Level == 0 || path is null)
+            if (path is null)
                 return null;
             var extension = Path.GetExtension(path).ToLowerInvariant();
             return (samples ? (kinds ?? AudioExtensions).Contains(extension) : extension is Extension or ".fxp" or ".syx") ? path : null;
@@ -4427,6 +4553,17 @@ internal sealed partial class PatchView(
         private void Hear(bool again = false)
         {
             var path = Under();
+            if (Trying)
+            {
+                if (path is null || path == _tried)
+                    return;
+                _tried = path;
+                view.Try(path);
+                return;
+            }
+            // Previewed only where the preview is not off.
+            if (Level == 0)
+                path = null;
             if (path == _heard && !again)
                 return;
             if (path is null)
@@ -4664,6 +4801,7 @@ internal sealed partial class PatchView(
         {
             settings.Browsed = next;
             settings.BrowsedVoice = voice > 0 ? voice : null;
+            settings.OpenFolder = settings.OpenCursor = null;
             app.Announce(said);
             if (_stepping is null)
                 LoadStepped(next, voice);

@@ -277,6 +277,15 @@ The preview also works in the dialog's search. Press Ctrl+F, type part of a name
 
 The file dialog of From a patch (section 2.3.1) previews patches in the same way, with the same keys.
 
+The preview plays one note. To play a patch yourself before you decide, press Ctrl+T in the dialog. This switches from previewing to trying, and says "Try on".
+
+* While try is on, each patch you move onto is loaded into the instance, so you can play it from your keyboard.
+* Enter keeps the patch you are on.
+* Escape puts back the patch you had before you opened the dialog, including any unsaved changes.
+* Ctrl+T again says "Try off", puts your patch back, and returns to previews.
+
+The dialog remembers whether try was on. It also remembers where you left it: the next time you press Ctrl+O, it opens in the same folder with the cursor on the same file, even if you pressed Escape.
+
 The dialog where you choose a sample has the preview too. Press Enter on a sampler's sample, and each audio file plays as you move onto it, once, at its own pitch. Ctrl+Up and Ctrl+Down set the level, and it is the same level setting as for patches, so it also starts switched off. There are no octave keys, because the file is played as it is. Of a long file you hear the first 20 seconds. The wavetable editor's dialogs for choosing a recording work the same way.
 
 When you open a patch, the instance keeps its own name and its velocity add. If the patch was saved by an older version of CalmSynth, it is updated as it opens.

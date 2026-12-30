@@ -750,6 +750,19 @@ public sealed class CalmSynthSettings
     /// it with Ctrl+Left and Ctrl+Right; 3 until set.</summary>
     public int? PreviewOctave { get; set; }
 
+    /// <summary>Whether Open patch's dialog tries the file under the cursor
+    /// in place of previewing it: the file is loaded, for the player to
+    /// play, and the patch that was there comes back unless a file is
+    /// chosen. Ctrl+T in the dialog; off until set.</summary>
+    public bool TryPatches { get; set; }
+
+    /// <summary>The folder Open patch's dialog was in as it closed, and what
+    /// its cursor was on, a file or a folder, whether a file was chosen or
+    /// not: where it opens next. Forgotten when a patch is stepped to or
+    /// pasted, which the dialog then opens on.</summary>
+    public string? OpenFolder { get; set; }
+    public string? OpenCursor { get; set; }
+
     /// <summary>Where the browsed file is DX7 sysex, the voice of it, from
     /// 1, which the next and previous patch step on from through the
     /// file's voices before the folder's other files.</summary>
