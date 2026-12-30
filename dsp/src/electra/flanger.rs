@@ -76,7 +76,9 @@ impl Flanger {
         self.phase -= libm::floorf(self.phase);
         let d = depth.clamp(0.0, 1.0);
         let seconds = SHORTEST + SPAN * (1.0 - delay.clamp(0.0, 1.0)) + SWEEP * d * d * tri;
-        let back = (seconds * self.rate).max(1.0);
+        // At least the two samples the line reads back, so the second echo stays twice the first:
+        // clamped apart, the recursion can run away.
+        let back = (seconds * self.rate).max(2.0);
         let [a, b] = feedback(feedback_control);
         let m = mix.clamp(0.0, 1.0);
         let mut out = [0.0; 2];
@@ -111,5 +113,9 @@ mod tests {
             assert!((echo(k) - want).abs() < 0.05, "echo {k}: {} for {want}", echo(k));
         }
         assert!((super::rate(0.5) - 0.675).abs() < 0.01);
+        // The shortest delay at full feedback stays bounded.
+        let mut f = Flanger::new(rate);
+        let most = (0..96_000).map(|n| f.next([if n % 4800 == 0 { 1.0 } else { 0.0 }; 2], 0.15, 1.0, 1.0, 1.0, 1.0)[0].abs()).fold(0.0f32, f32::max);
+        assert!(most < 4.0, "{most}");
     }
 }
