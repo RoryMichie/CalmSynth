@@ -2,6 +2,7 @@ using System.Globalization;
 using System.Text;
 using System.Text.Json;
 using Lightspeed.Core;
+using Lightspeed.Files;
 using Srui;
 
 namespace Lightspeed.CalmSynth;
@@ -50,11 +51,13 @@ internal sealed partial class PatchView
         ("Wavetable: a wavetable of its harmonics, for a sound of one pitch", "wavetable", "wavetable"),
         ("Noise: white noise shaped by its spectrum, for wind, fire, whooshes, and blasts", "noise", "noise"),
         ("Sound script kit: the nearest blueprint, a rough sketch of a sound effect", "kit", "kit"),
+        ("Layers: an oscillator to each tone that moves and another engine for the rest, for blasters, zaps, and chirps", "layers", "layers"),
+        ("Sequence: each note of a jingle on a key of its own, and all of them in a sequencer", "sequence", "sequence"),
     ];
 
     /// <summary>The last recording modelled, by which engine, and which
     /// version; Remodel again makes the next version of it.</summary>
-    private (string Recording, int Engine, int Seed)? _lastImitation;
+    private (string Recording, int Engine, int Seed, IReadOnlyList<string> Note)? _lastImitation;
 
     /// <summary>The last model made: its recording's name and its patch,
     /// which Open model opens.</summary>
@@ -80,6 +83,20 @@ internal sealed partial class PatchView
             Category = "Patch",
             Execute = OpenModel,
         });
+        commands.Add(new Lightspeed.Core.Command
+        {
+            Name = "Audition models",
+            Category = "Patch",
+            Binding = KeyCombo.CtrlShift(Key.Char('a')),
+            Execute = AuditionModels,
+        });
+        commands.Add(new Lightspeed.Core.Command
+        {
+            Name = "Make an instrument from a note",
+            Category = "Patch",
+            Binding = KeyCombo.CtrlShift(Key.Char('i')),
+            Execute = InstrumentFromNote,
+        });
     }
 
     /// <summary>Asks for a recording, then what plays it, and models it.</summary>
@@ -103,14 +120,33 @@ internal sealed partial class PatchView
         // The file under the cursor heard as a sampler's is, Ctrl+Up and
         // Ctrl+Down louder and quieter.
         var heard = new FilePreview(this, samples: true, kinds: ImitateExtensions);
-        Files.PushOpenFile(Folder(Settings.ImitateFolder ?? Settings.SampleOpenFolder), path =>
+        var start = Folder(Settings.ImitateFolder ?? Settings.SampleOpenFolder);
+        var cursor = Settings.ImitateCursor;
+        DirectoryPane? shown = null;
+        Files.PushOpenFile(start, path =>
         {
             heard.Stop();
+            // Where the dialog is left, for the next: on the file chosen, or where Escape found it.
             if (path is null)
+            {
+                if (shown is not null)
+                {
+                    Settings.ImitateFolder = shown.CurrentDirectory;
+                    Settings.ImitateCursor = shown.SelectedItem is { } entry ? shown.FullPathOf(entry) : null;
+                }
                 return;
+            }
             Settings.ImitateFolder = Path.GetDirectoryName(path);
+            Settings.ImitateCursor = path;
             AfterClosing(() => AskEngine(path));
-        }, configure: heard.Follow);
+        }, configure: pane =>
+        {
+            shown = pane;
+            if (cursor is not null && string.Equals(Path.GetDirectoryName(cursor), Path.TrimEndingDirectorySeparator(start), StringComparison.OrdinalIgnoreCase)
+                && (File.Exists(cursor) || Directory.Exists(cursor)))
+                pane.RevealPath(cursor);
+            heard.Follow(pane);
+        });
     }
 
     /// <summary>The engine list, at the one last chosen.</summary>
@@ -256,12 +292,12 @@ internal sealed partial class PatchView
             App.Announce("Still modelling; wait for it.");
             return;
         }
-        if (_lastImitation is not var (recording, engine, seed))
+        if (_lastImitation is not var (recording, engine, seed, note))
         {
             App.Announce("Nothing modelled yet; Import sample to model first.");
             return;
         }
-        Imitate(recording, engine, seed + 1);
+        Imitate(recording, engine, seed + 1, note);
     }
 
     /// <summary>Where imitations are written, one patch file a recording,
@@ -272,7 +308,9 @@ internal sealed partial class PatchView
 
     /// <summary>Runs `imitate` on the recording; the patch replaces this
     /// one when it ends, on the ticker.</summary>
-    private void Imitate(string recording, int engine, int seed)
+    /// <remarks><paramref name="note"/> is what else to ask for a
+    /// sequence's note: its pitch, and that it goes on while held.</remarks>
+    private void Imitate(string recording, int engine, int seed, IReadOnlyList<string>? note = null)
     {
         var name = Path.GetFileName(recording);
         var runner = CommandLine;
@@ -312,6 +350,12 @@ internal sealed partial class PatchView
                 "--seed", seed.ToString(CultureInfo.InvariantCulture),
                 "--threads", ImitateThreads.ToString(CultureInfo.InvariantCulture),
                 .. ImitateSettingArguments(),
+                // Best's others are kept, to be heard beside the nearest, and
+                // a sequence's notes, to make instruments of.
+                .. ImitateEngines[engine].Engine is "best" or "sequence"
+                    ? ["--auditions", Path.Combine(ImitateFolder(), "Auditions")]
+                    : Array.Empty<string>(),
+                .. note ?? [],
             ]);
         }
         catch (Exception error) when (error is IOException or System.ComponentModel.Win32Exception or InvalidOperationException)
@@ -320,7 +364,7 @@ internal sealed partial class PatchView
             return;
         }
         _imitating = (job, name, patch, new StringBuilder());
-        _lastImitation = (recording, engine, seed);
+        _lastImitation = (recording, engine, seed, note ?? []);
         App.Announce(seed > 1 ? $"Modelling {name} again, version {seed}." : $"Modelling {name}.");
     }
 
@@ -345,10 +389,15 @@ internal sealed partial class PatchView
             return;
         }
         // What it found, without its steps as it went.
-        var lines = said.ToString()
-            .Split('\n', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries)
-            .Where(line => !IsImitateStep(line))
-            .ToList();
+        var all = said.ToString().Split('\n', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries);
+        var lines = all.Where(line => !IsImitateStep(line)).ToList();
+        var auditions = ReadAuditions(all);
+        var models = auditions.Count(audition => audition.Patch is not null);
+        if (models > 1)
+            _auditions = (name, auditions);
+        var notes = ReadNotes(all);
+        if (notes.Count > 0)
+            _notes = (name, notes);
         _report = ImitateReport($"Model of {name}", lines);
         // The player may have gone on editing while it ran, and nothing
         // undoes a patch opened over theirs: unsaved, theirs is left, and
@@ -363,10 +412,18 @@ internal sealed partial class PatchView
         var spoken = $"Modelled {name}.";
         if (kept is not null)
             spoken += " " + kept;
+        // How many notes, and where they are: by sequence, the first thing to know of the patch.
+        if (lines.FirstOrDefault(line => line.Contains(" notes were found in it, ", StringComparison.Ordinal)
+                || (line.StartsWith("It has ", StringComparison.Ordinal) && line.Contains(" notes: ", StringComparison.Ordinal))) is { } found)
+            spoken += " " + found;
         if (verdict is not null)
             spoken += " " + verdict;
         if (waits)
             spoken += " Your patch has unsaved changes, so it is still open; Open model opens the model.";
+        if (models > 1)
+            spoken += $" {models} models to audition, Ctrl+Shift+A.";
+        if (notes.Count > 0)
+            spoken += " Make an instrument from a note, Ctrl+Shift+I.";
         App.Announce(spoken);
     }
 
@@ -397,6 +454,9 @@ internal sealed partial class PatchView
         || line.StartsWith("Sweeping ", StringComparison.Ordinal)
         || line.StartsWith("Measuring ", StringComparison.Ordinal)
         || line == "Listening for what the partials leave out."
+        || line is "Finding its notes." or "Taking its notes apart." or "Following what moves in it." or "Finding what plays the rest." or "Balancing its layers." or "Matching its tone through time."
+        || line.StartsWith(AuditionLine, StringComparison.Ordinal)
+        || line.StartsWith(NoteLine, StringComparison.Ordinal)
         || line.StartsWith("Made ", StringComparison.Ordinal);
 
     /// <summary>The lines as a report: a node to each.</summary>

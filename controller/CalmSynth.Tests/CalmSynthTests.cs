@@ -4849,6 +4849,38 @@ public sealed class SampleTests
         Assert.Equal(new StopPreview(), link.Sent.OfType<Request>().Last().Command);
     }
 
+    /// <summary>Import sample to model's dialog opens where Escape left
+    /// it, in the same folder and on the same file.</summary>
+    [Fact]
+    public void ImportSampleToModelOpensWhereItWasLeft()
+    {
+        using var sandbox = new IndexSandbox();
+        sandbox.File(Path.Combine("deeper", "a.wav"), "x");
+        var second = sandbox.File(Path.Combine("deeper", "b.wav"), "x");
+        var (ui, _) = OnTheSample(sandbox, _ => new Srui.Audio.DecodedAudio([0.25f], 1, 44_100));
+        using var _ui = ui;
+        var settings = ui.Shell.Settings.Get("calmsynth", CalmSynthJsonContext.Default.CalmSynthSettings);
+        settings.ImitateFolder = Path.GetDirectoryName(second);
+        settings.ImitateCursor = null;
+        void Open()
+        {
+            ui.Press("ctrl+shift+p");
+            ui.Type("import sample to model");
+            ui.Press("enter");
+            ui.Wait(50);
+        }
+        Open();
+        ui.Press("down");
+        ui.Press("escape");
+        ui.Wait(50);
+        Assert.Equal(second, settings.ImitateCursor);
+        Open();
+        ui.Press("escape");
+        ui.Wait(50);
+        Assert.Equal(second, settings.ImitateCursor);
+        Assert.Equal(Path.GetDirectoryName(second), settings.ImitateFolder);
+    }
+
     /// <summary>A sample's root key, where its file does not say it and
     /// a program asks: from its name, the last note written as a word of
     /// its own, and otherwise from the pitch of its sound; a drum has

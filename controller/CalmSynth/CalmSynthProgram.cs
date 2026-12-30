@@ -792,6 +792,10 @@ public sealed class CalmSynthSettings
     /// model.</summary>
     public string? ImitateFolder { get; set; }
 
+    /// <summary>What the cursor was on as Import sample to model's
+    /// dialog was last left, chosen or not.</summary>
+    public string? ImitateCursor { get; set; }
+
     /// <summary>Which engine Import sample to model last used, by its
     /// place in the list.</summary>
     public int? ImitateEngine { get; set; }
@@ -818,6 +822,10 @@ public sealed class CalmSynthSettings
     public bool? ImitateLoopPastEnd { get; set; }
 
     public bool? ImitateRoom { get; set; }
+
+    /// <summary>Whether an instrument made from a sequence's note goes on
+    /// while its key is held; on until said otherwise.</summary>
+    public bool? ImitateNoteSustain { get; set; }
 
     /// <summary>The sample folder: a sample in it is saved by its path
     /// within it, so a project finds its samples on any machine where the
