@@ -20,6 +20,7 @@
 //! The sections are Zavalishin's topology-preserving ones, so a moving cutoff stays stable.
 
 use super::filter_levels::{LEVELS, LEVEL_CUTS, LEVEL_RESOS};
+use super::filter_rings::{RINGS, RING_CUTS, RING_RESOS, SILENT};
 use super::filter_tables::{CUTS, RESOS, TABLES};
 
 /// The most a ladder's feedback is let be.
@@ -78,7 +79,14 @@ pub struct Numbers {
     pub fb: f32,
     /// The level correction, a gain on the output.
     pub level: f32,
+    /// The self-oscillation's peak, in the output's units, and its pitch as a share of the
+    /// cutoff.
+    pub ring: f32,
+    pub ring_pitch: f32,
 }
+
+/// Electra's output in dB for a ring of peak 1 at the filter's output.
+pub const RING_OUTPUT: f32 = -1.3;
 
 /// Where `x` falls among `points`: the one below and the share of the way to the next.
 fn place(points: &[f32], x: f32) -> (usize, f32) {
@@ -128,7 +136,22 @@ pub fn numbers(t: usize, cut: f32, reso: f32) -> Numbers {
         let high = l[ci + 1][ri] + (l[ci + 1][ri + 1] - l[ci + 1][ri]) * rs;
         libm::powf(10.0, (low + (high - low) * cs) / 20.0)
     };
+    let (ring, ring_pitch) = {
+        let (ci, cs) = place(&RING_CUTS, cut);
+        let (ri, rs) = place(&RING_RESOS, reso);
+        let l = &RINGS[t];
+        // Between peaks, so a ring fades in from silence where it starts.
+        let peak = |(db, _): (f32, f32)| if db <= SILENT { 0.0 } else { libm::powf(10.0, (db - RING_OUTPUT) / 20.0) };
+        let mix = |f: &dyn Fn((f32, f32)) -> f32| {
+            let low = f(l[ci][ri]) + (f(l[ci][ri + 1]) - f(l[ci][ri])) * rs;
+            let high = f(l[ci + 1][ri]) + (f(l[ci + 1][ri + 1]) - f(l[ci + 1][ri])) * rs;
+            low + (high - low) * cs
+        };
+        (core::f32::consts::SQRT_2 * mix(&peak), mix(&|(_, p): (f32, f32)| p))
+    };
     Numbers {
+        ring,
+        ring_pitch,
         kw: at(0, false),
         q1: at(1, true),
         q2: at(2, true),
@@ -169,11 +192,13 @@ pub struct ElectraFilter {
     b: Svf,
     pole: f32,
     ladder: [f32; 4],
+    /// The ring's phase, in turns.
+    phase: f32,
 }
 
 impl ElectraFilter {
     pub fn new(rate: f64) -> Self {
-        Self { rate: rate as f32, a: Svf::default(), b: Svf::default(), pole: 0.0, ladder: [0.0; 4] }
+        Self { rate: rate as f32, a: Svf::default(), b: Svf::default(), pole: 0.0, ladder: [0.0; 4], phase: 0.0 }
     }
 
     pub fn reset(&mut self) {
@@ -236,8 +261,15 @@ impl ElectraFilter {
                 u
             }
         };
+        let ring = if n.ring > 0.0 {
+            self.phase += (hertz * n.ring_pitch / self.rate).min(0.5);
+            self.phase -= libm::floorf(self.phase);
+            n.ring * libm::sinf(core::f32::consts::TAU * self.phase)
+        } else {
+            0.0
+        };
         if y.is_finite() {
-            y * n.level
+            y * n.level + ring
         } else {
             self.reset();
             0.0
@@ -248,6 +280,26 @@ impl ElectraFilter {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn a_resonant_filter_rings_on_with_nothing_going_in() {
+        // LP 12dB at a cutoff control of 0.45 (739 Hz) and full resonance: Electra's ring is a
+        // sine at the cutoff, -24.2 dB at its output.
+        let rate = 48_000.0;
+        let mut f = ElectraFilter::new(rate);
+        let t = ported(2).unwrap();
+        let n = numbers(t, 0.45, 1.0);
+        let hertz = 50.0 * libm::powf(400.0, 0.45);
+        let y: Vec<f32> = (0..48_000).map(|_| f.next(t, 0.0, hertz, &n)).collect();
+        let rms = (y.iter().map(|v| v * v).sum::<f32>() / y.len() as f32).sqrt();
+        assert!((20.0 * rms.log10() - (-24.2 - RING_OUTPUT)).abs() < 0.3, "{}", 20.0 * rms.log10());
+        let crossings = y.windows(2).filter(|w| w[0] <= 0.0 && w[1] > 0.0).count() as f32;
+        assert!((crossings - hertz).abs() < hertz * 0.02, "{crossings} {hertz}");
+        // Under a resonance of about 0.65 it does not ring.
+        let quiet = numbers(t, 0.45, 0.5);
+        let mut g = ElectraFilter::new(rate);
+        assert!((0..4_800).all(|_| g.next(t, 0.0, hertz, &quiet) == 0.0));
+    }
 
     /// The filter's gain in dB at `hertz`, by a sine through it.
     fn gain(t: usize, cut: f32, reso: f32, hertz: f32) -> f32 {

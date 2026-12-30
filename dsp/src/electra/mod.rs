@@ -11,6 +11,7 @@ pub mod eq_tables;
 pub mod filter;
 pub mod filter_tables;
 pub mod filter_levels;
+pub mod filter_rings;
 pub mod gate;
 pub mod gate_tables;
 pub mod lfo;
