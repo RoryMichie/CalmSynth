@@ -12,13 +12,19 @@
 //!   Q 8.6,
 //!   at VOWELS by the cutoff, both raised by 2^(1.22 r).
 //!
+//! - Aliaser: a sample and hold at 150 times 400 to the cutoff Hz, times the rate over 3 kHz
+//!   below it; from the rate of sampling on, the sound passes as it is. The resonance does
+//!   nothing.
+//! - Ringmod: the sound times a sine at 25 times 400 to the cutoff Hz (10 kHz at the
+//!   top), crossfaded with the sound by the resonance.
+//!
 //! Each holds to within the noise of the measurement (about 1.2 dB). r is the resonance, 0 to 1.
 //!
 //! Tested below and in testing/tests/electra.rs.
 
 /// The types here: Electra's index for each and its name.
 pub const SPECIAL: &[(usize, &str)] =
-    &[(20, "EQ Peak"), (21, "EQ Notch"), (23, "Phaser"), (24, "Comb+"), (25, "Comb-"), (26, "Vocals")];
+    &[(20, "EQ Peak"), (21, "EQ Notch"), (23, "Phaser"), (24, "Comb+"), (25, "Comb-"), (26, "Vocals"), (27, "Aliaser"), (28, "Ringmod")];
 
 /// The place in [`SPECIAL`] of Electra's type `index`, where it is made here.
 pub fn special(index: usize) -> Option<usize> {
@@ -114,6 +120,8 @@ struct Settings {
     length: f32,
     feedback: f32,
     gain: f32,
+    /// The aliaser's rate of sampling, and the ring modulator's sine, each a share of the rate.
+    step: f32,
 }
 
 /// One voice's filter of one of these types.
@@ -127,6 +135,9 @@ pub struct Special {
     allpasses: [f32; 12],
     comb: [f32; COMB_LENGTH],
     at: usize,
+    /// The aliaser's or the sine's phase, and the value held.
+    phase: f32,
+    held: f32,
 }
 
 impl Special {
@@ -140,6 +151,8 @@ impl Special {
             allpasses: [0.0; 12],
             comb: [0.0; COMB_LENGTH],
             at: 0,
+            phase: 0.0,
+            held: 0.0,
         }
     }
 
@@ -174,6 +187,16 @@ impl Special {
                 if SPECIAL[t].0 == 25 {
                     s.gain = -s.gain;
                 }
+            }
+            27 => {
+                let hertz = 150.0 * libm::powf(400.0, cut);
+                s.step = hertz / rate;
+                s.level = (hertz / 3000.0).min(1.0);
+            }
+            28 => {
+                s.step = 25.0 * libm::powf(400.0, cut) / rate;
+                s.gain = 1.0;
+                s.level = r;
             }
             _ => {
                 let v = cut * 8.0;
@@ -225,6 +248,26 @@ impl Special {
                 self.comb[self.at] = w;
                 s.gain * (w + delayed)
             }
+            27 => {
+                if s.step >= 1.0 {
+                    x
+                } else {
+                    self.phase += s.step;
+                    if self.phase >= 1.0 {
+                        self.phase -= 1.0;
+                        self.held = x;
+                    }
+                    s.level * self.held
+                }
+            }
+            28 => {
+                self.phase += s.step;
+                if self.phase >= 1.0 {
+                    self.phase -= 1.0;
+                }
+                let ring = x * s.gain * libm::sinf(core::f32::consts::TAU * self.phase);
+                (1.0 - s.level) * x + s.level * ring
+            }
             _ => 0.595 * x + 3.59 * self.a.run(x, &s.first) + 4.17 * self.b.run(x, &s.second),
         };
         if y.is_finite() {
@@ -268,6 +311,12 @@ mod tests {
         // The comb's notches at odd multiples of half 591.6 Hz.
         assert!(gain(24, 0.5, 0.0, 295.8) < -20.0);
         assert!(gain(24, 0.5, 0.0, 591.6).abs() < 0.5);
+        // The aliaser leaves 880 Hz alone from cutoff 0.9; at 0.375 Electra's 880 Hz and what it
+        // folds to come to 6.5 dB under it.
+        assert!(gain(27, 0.9, 0.0, 880.0).abs() < 0.1);
+        assert!((gain(27, 0.375, 0.0, 880.0) + 6.5).abs() < 1.5);
+        // The ring modulator at full: two sidebands each 6 dB under, 3 dB in all.
+        assert!((gain(28, 0.0, 1.0, 220.0) + 3.0).abs() < 0.5);
         // The vocal's first formant at the middle, 698.7 Hz, 14.5 dB up (12.5 to 14.7 across
         // Electra's settings, which one shape holds within the noise).
         assert!((gain(26, 0.5, 0.0, 698.7) - 14.5).abs() < 2.5);
