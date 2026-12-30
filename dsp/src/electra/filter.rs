@@ -13,12 +13,17 @@
 //! * four one-poles in a loop of feedback `fb` (the ladder and the Butterworth).
 //!
 //! Each is scaled by `g`, which for most falls as the resonance rises, as Electra's do: 1 - r / 2
-//! for the analog types. The six numbers come from [`super::filter_tables`] by the cutoff control
+//! for the analog types, and by [`super::filter_levels`]'s correction, which brings each type's level
+//! on noise to Electra's. The six numbers come from [`super::filter_tables`] by the cutoff control
 //! and the resonance, each 0 to 1, between the points measured.
 //!
 //! The sections are Zavalishin's topology-preserving ones, so a moving cutoff stays stable.
 
+use super::filter_levels::{LEVELS, LEVEL_CUTS, LEVEL_RESOS};
 use super::filter_tables::{CUTS, RESOS, TABLES};
+
+/// The most a ladder's feedback is let be.
+const LADDER_MOST: f32 = 3.9;
 
 /// What a type is made of.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -71,6 +76,8 @@ pub struct Numbers {
     pub kw2: f32,
     pub g: f32,
     pub fb: f32,
+    /// The level correction, a gain on the output.
+    pub level: f32,
 }
 
 /// Where `x` falls among `points`: the one below and the share of the way to the next.
@@ -86,6 +93,15 @@ fn place(points: &[f32], x: f32) -> (usize, f32) {
     (k, (x - points[k]) / (points[k + 1] - points[k]))
 }
 
+/// A point's numbers with a pair's more resonant section first. Two sections in a row sound the
+/// same in either order, and the fits put the resonant one first at some points and second at
+/// others, so between two such points the sections' numbers, mixed as they stood, made a filter
+/// neither point is, up to 10 dB off Electra; put in order, they mix smoothly.
+fn canonical(x: [f32; 6], pair: bool) -> [f32; 6] {
+    let [kw, q1, q2, kw2, g, fb] = x;
+    if pair && q2 > q1 && kw2 > 0.0 { [kw * kw2, q2, q1, 1.0 / kw2, g, fb] } else { x }
+}
+
 /// Type `t`'s (its place in [`TYPES`]) numbers at cutoff control `cut` and resonance `reso`, each
 /// 0 to 1, between the points measured; the resonances, which change fast near the top, between
 /// their logarithms.
@@ -93,9 +109,10 @@ pub fn numbers(t: usize, cut: f32, reso: f32) -> Numbers {
     let table = &TABLES[t];
     let (ci, cs) = place(&CUTS, cut);
     let (ri, rs) = place(&RESOS, reso);
+    let pair = matches!(TYPES[t].2, Shape::Pair(_));
     let at = |field: usize, log: bool| {
         let v = |c: usize, r: usize| {
-            let x = table[c][r][field];
+            let x = canonical(table[c][r], pair)[field];
             if log { libm::logf(x.max(1e-4)) } else { x }
         };
         let low = v(ci, ri) + (v(ci, ri + 1) - v(ci, ri)) * rs;
@@ -103,7 +120,23 @@ pub fn numbers(t: usize, cut: f32, reso: f32) -> Numbers {
         let x = low + (high - low) * cs;
         if log { libm::expf(x) } else { x }
     };
-    Numbers { kw: at(0, false), q1: at(1, true), q2: at(2, true), kw2: at(3, false), g: at(4, false), fb: at(5, false) }
+    let level = {
+        let (ci, cs) = place(&LEVEL_CUTS, cut);
+        let (ri, rs) = place(&LEVEL_RESOS, reso);
+        let l = &LEVELS[t];
+        let low = l[ci][ri] + (l[ci][ri + 1] - l[ci][ri]) * rs;
+        let high = l[ci + 1][ri] + (l[ci + 1][ri + 1] - l[ci + 1][ri]) * rs;
+        libm::powf(10.0, (low + (high - low) * cs) / 20.0)
+    };
+    Numbers {
+        kw: at(0, false),
+        q1: at(1, true),
+        q2: at(2, true),
+        kw2: at(3, false),
+        g: at(4, false),
+        fb: at(5, false),
+        level,
+    }
 }
 
 /// A state-variable section.
@@ -189,8 +222,11 @@ impl ElectraFilter {
                 let s: [f32; 4] = core::array::from_fn(|i| self.ladder[i] / (1.0 + g1));
                 let sum = gg * gg * gg * s[0] + gg * gg * s[1] + gg * s[2] + s[3];
                 let g4 = gg * gg * gg * gg;
-                let y4 = (g4 * n.g * x + sum) / (1.0 + n.fb * g4);
-                let mut u = n.g * x - n.fb * y4;
+                // Below 4, where a ladder rings on forever: Electra's does not run away, and the
+                // fits reach 4.05 at full resonance.
+                let fb = n.fb.min(LADDER_MOST);
+                let y4 = (g4 * n.g * x + sum) / (1.0 + fb * g4);
+                let mut u = n.g * x - fb * y4;
                 for stage in &mut self.ladder {
                     let v = (u - *stage) * gg;
                     let lp = v + *stage;
@@ -201,7 +237,7 @@ impl ElectraFilter {
             }
         };
         if y.is_finite() {
-            y
+            y * n.level
         } else {
             self.reset();
             0.0

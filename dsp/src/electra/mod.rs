@@ -10,6 +10,7 @@ pub mod eq;
 pub mod eq_tables;
 pub mod filter;
 pub mod filter_tables;
+pub mod filter_levels;
 pub mod gate;
 pub mod gate_tables;
 pub mod lfo;
