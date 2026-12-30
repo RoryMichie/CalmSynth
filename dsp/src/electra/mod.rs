@@ -22,6 +22,7 @@ pub mod multitap_tables;
 pub mod noise;
 pub mod phaser;
 pub mod reverb;
+pub mod rotary;
 pub mod reverb_tables;
 pub mod special;
 pub mod steps;

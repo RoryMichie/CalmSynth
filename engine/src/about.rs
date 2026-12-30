@@ -4034,6 +4034,20 @@ static ABOUT: &[About] = &[
         settings: &[],
     },
     About {
+        name: "rotary (Electra X)",
+        text: "It's Tone2 Electra X's Rotary, measured from Electra: a rotating speaker, the low end on a slow drum and the top on a horn turning half as fast again, each bending the pitch and swelling the loudness as it comes round, the right side hearing it half a turn from the left. Its speed can drift up and down, as a real one does when it changes speed.\n\nElectra presets brought in with calmsynth import use it for their Rotary.",
+        inputs: &[
+            ("audio", "The sound to be spun."),
+            ("speed", "How fast the drum turns, in hertz; the horn turns 1.45 times as fast."),
+            ("depth", "How far the loudness swells as the rotors come round, from 0 to 1."),
+            ("wobble rate", "How fast the speed drifts up and down, in hertz: one drift up and back in each cycle."),
+            ("wobble", "How far the speed drifts, from 0, steady, to 1, nearly an octave and a half either way."),
+            ("mix", MIX),
+        ],
+        outputs: &[("audio", "The spun sound.")],
+        settings: &[],
+    },
+    About {
         name: "trance gate (Electra X)",
         text: "It's Tone2 Electra X's Trance Gate: it chops the sound in time with the song by one of Electra's 22 rhythms, each 32 steps long, some steps fully open and some only partly. The steps follow the host's song while it plays; while it's stopped they run on at the host's tempo.\n\nElectra presets brought in with calmsynth import use it for their Trance Gate.",
         inputs: &[

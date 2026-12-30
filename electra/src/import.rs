@@ -1720,6 +1720,17 @@ impl Builder<'_> {
             self.m.say(format!("The {name}: Electra's Laser Pu."));
             return Some(name.to_string());
         }
+        if index == 15 {
+            use calmsynth_dsp::electra::rotary;
+            self.add("rotary (Electra X)", name);
+            self.m.set(name, "speed", f64::from(rotary::speed(p1)));
+            self.m.set(name, "depth", f64::from(p2));
+            self.m.set(name, "wobble rate", f64::from(rotary::wobble_rate(p3)));
+            self.m.set(name, "wobble", f64::from(p4));
+            self.m.set(name, "mix", f64::from(mix));
+            self.m.say(format!("The {name}: Electra's Rotary."));
+            return Some(name.to_string());
+        }
         if index == 36 {
             use calmsynth_dsp::electra::vibrato;
             // Measured: its third and fourth controls do nothing.

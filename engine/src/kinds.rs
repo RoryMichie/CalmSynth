@@ -958,6 +958,13 @@ pub fn kinds() -> &'static [Kind] {
             make: || Arc::new(crate::modules::electra::ElectraVibratoModule::default()),
         },
         Kind {
+            key: "rotary (Electra X)",
+            title: "rotary",
+            tags: &["effects", "Electra X"],
+            insertable: true,
+            make: || Arc::new(crate::modules::electra::ElectraRotaryModule::default()),
+        },
+        Kind {
             key: "reverb (Electra X)",
             title: "reverb",
             tags: &["effects", "Electra X"],
