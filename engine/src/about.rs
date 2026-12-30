@@ -3980,6 +3980,18 @@ static ABOUT: &[About] = &[
         settings: &[],
     },
     About {
+        name: "vocoder (Electra X)",
+        text: "It's Tone2 Electra X's Vocoder. The left side of what goes in is the voice, and the right side is what speaks: 24 bands from 156 Hz to 15 kHz follow the left side, and each opens the same band of the right side. Pan one sound left and another right to vocode one with the other. One sound in the middle is vocoded by itself, which brings out its loudest bands and makes it louder the louder it is. Either side alone is silent.\n\nElectra presets brought in with calmsynth import use it for their Vocoder.",
+        inputs: &[
+            ("audio", "Left: the voice. Right: what speaks."),
+            ("formant", "Moves the voice's bands against the other side's: at 0.5 a band opens its own, at 1 one 1.68 times as high, at 0 one 0.59 times as high."),
+            ("stereo", "Spreads the bands, every other one to the left and the rest to the right: at 0 all are in the middle."),
+            ("mix", MIX),
+        ],
+        outputs: &[("audio", "The vocoded sound.")],
+        settings: &[],
+    },
+    About {
         name: "trance gate (Electra X)",
         text: "It's Tone2 Electra X's Trance Gate: it chops the sound in time with the song by one of Electra's 22 rhythms, each 32 steps long, some steps fully open and some only partly. The steps follow the host's song while it plays; while it's stopped they run on at the host's tempo.\n\nElectra presets brought in with calmsynth import use it for their Trance Gate.",
         inputs: &[

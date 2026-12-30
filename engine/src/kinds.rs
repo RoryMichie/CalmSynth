@@ -930,6 +930,13 @@ pub fn kinds() -> &'static [Kind] {
             make: || Arc::new(crate::modules::electra::ElectraTubeModule::default()),
         },
         Kind {
+            key: "vocoder (Electra X)",
+            title: "vocoder",
+            tags: &["effects", "Electra X"],
+            insertable: true,
+            make: || Arc::new(crate::modules::electra::ElectraVocoderModule::default()),
+        },
+        Kind {
             key: "reverb (Electra X)",
             title: "reverb",
             tags: &["effects", "Electra X"],

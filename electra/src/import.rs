@@ -1171,6 +1171,11 @@ impl Builder<'_> {
                 Source::Output { module: from, output, lo, hi } => {
                     let name = self.m.fresh(&format!("L{l} matrix {n} to {module} {input}"));
                     self.m.modulate(from, output, &module, input, lo * depth, hi * depth, &name);
+                    // A gain's amplitude multiplies what moves it, so a source at rest would
+                    // silence it; Electra adds its amount to the volume.
+                    if input == "amplitude" {
+                        self.m.combines(&name, false);
+                    }
                 }
             }
         }
@@ -1348,7 +1353,10 @@ impl Builder<'_> {
             + 12.0 * ratio.log2();
         self.m.setting(&osc, "key tracking", &number(track));
         let shift = self.pitch_offsets.iter().find(|(m, _)| *m == osc).map_or(0.0, |&(_, s)| s);
-        self.rest(&osc, "pitch", offset + shift - 21.0 + 9.0 * track);
+        // A sampler's pitch is from its root, C3, which its tracking follows from the note: at
+        // key 60, an octave up, less 12 per whole tracking, so that at none it plays as recorded.
+        let at_rest = if kind == 3 { -12.0 * track } else { -21.0 + 9.0 * track };
+        self.rest(&osc, "pitch", offset + shift + at_rest);
         let tone = f64::from(2.0 * self.p(layer, &format!("Tone{n}")) - 1.0);
         // A sample has no tone of its own: Electra's is a module after it, following its pitch,
         // made where the tone is turned or the matrix turns it.
@@ -1543,6 +1551,14 @@ impl Builder<'_> {
             self.m.set(name, "shift", f64::from(p4));
             self.m.set(name, "mix", f64::from(mix));
             self.m.say(format!("The {name}: Electra's Trance Gate, pattern {}.", calmsynth_dsp::electra::gate::pattern(p1) + 1));
+            return Some(name.to_string());
+        }
+        if index == 22 {
+            self.m.add("vocoder (Electra X)", name, None);
+            self.m.set(name, "formant", f64::from(p1));
+            self.m.set(name, "stereo", f64::from(p2));
+            self.m.set(name, "mix", f64::from(mix));
+            self.m.say(format!("The {name}: Electra's Vocoder, the left side the voice and the right what speaks."));
             return Some(name.to_string());
         }
         if index == 19 {
