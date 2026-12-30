@@ -15,7 +15,7 @@
 //! - Aliaser: a sample and hold at 150 times 400 to the cutoff Hz, times the rate over 3 kHz
 //!   below it; from the rate of sampling on, the sound passes as it is. The resonance does
 //!   nothing.
-//! - Ringmod: the sound times a sine at 25 times 400 to the cutoff Hz (10 kHz at the
+//! - Ringmod: the sound times a sine at 24.8 times 400 to the cutoff Hz (9.92 kHz at the
 //!   top), crossfaded with the sound by the resonance.
 //!
 //! Each holds to within the noise of the measurement (about 1.2 dB). r is the resonance, 0 to 1.
@@ -194,7 +194,7 @@ impl Special {
                 s.level = (hertz / 3000.0).min(1.0);
             }
             28 => {
-                s.step = 25.0 * libm::powf(400.0, cut) / rate;
+                s.step = 24.8 * libm::powf(400.0, cut) / rate;
                 s.gain = 1.0;
                 s.level = r;
             }
