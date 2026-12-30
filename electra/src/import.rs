@@ -661,14 +661,12 @@ impl Builder<'_> {
             let vol = format!("L{l} filter {n} volume");
             self.add("gain", &vol);
             // Electra's pan, measured: the near side (1 + p)(3 - p)/3 of the middle and the far
-            // side (1 - p)(3 + p)/3, p how far from the middle. A balance pan turns the far side
-            // down, and the volume gives the near side its lift.
+            // side (1 - p)(3 + p)/3, p how far from the middle, not stopped at the ends.
             let place = 2.0 * f64::from(self.p(layer, &format!("FilPan{n}"))) - 1.0;
-            let (near, far) = ((1.0 + place.abs()) * (3.0 - place.abs()) / 3.0, (1.0 - place.abs()) * (3.0 + place.abs()) / 3.0);
-            self.rest(&vol, "amplitude", 2.0 * f64::from(self.p(layer, &format!("FilVol{n}"))) * near);
+            self.rest(&vol, "amplitude", 2.0 * f64::from(self.p(layer, &format!("FilVol{n}"))));
             let pan = format!("L{l} filter {n} pan");
-            self.add("pan", &pan);
-            self.rest(&pan, "pan", place.signum() * (1.0 - far / near));
+            self.add("pan (Electra X)", &pan);
+            self.rest(&pan, "pan", place);
             self.m.connect(&vol, "audio", &pan, "audio");
             self.m.connect(&pan, "audio", &amp, "audio");
             // The distortion after the filter, where it has a type; its drive does nothing
@@ -1983,14 +1981,23 @@ impl Builder<'_> {
         // A step is a sixteenth at speed 1, as measured.
         let step = 0.25 / speed;
         self.m.set(arp, "step length", step);
-        // The steps: up to the End mark; a played step's velocity of 8, a dot a tie to the last.
+        // The steps: up to the End mark; a played step's velocity of 8, a dot or dash a tie to
+        // the last, Release (11) its end. Electra's marks, as it names them: 0 a dot, 1, 10, 12,
+        // and 15 a dash, 2 to 9 velocities 1 to 8, 11 Release, 13 Loop, 14 End.
         let marks: Vec<usize> = (1..=32).map(|k| pick(self.p(layer, &format!("ArpVol{k}")))).collect();
-        let length = marks.iter().position(|&m| m == 14).unwrap_or(32).max(1);
+        // Measured: Loop (13) goes back to the first step, taking no step of its own, and End
+        // (14) stops the pattern for good, which the arpeggiator cannot: the steps after it, to
+        // the sixteenth, are off. Without either, the pattern is 16 steps.
+        let end = marks[..16].iter().position(|&m| m == 13 || m == 14);
+        let length = match end {
+            Some(k) if marks[k] == 13 => k.max(1),
+            _ => 16,
+        };
+        let marks: Vec<usize> = match end {
+            Some(k) if marks[k] == 14 => marks.iter().enumerate().map(|(i, &m)| if i >= k { 11 } else { m }).collect(),
+            _ => marks,
+        };
         let played = |m: usize| (2..=9).contains(&m);
-        if length > 16 && (16..length).any(|k| marks[k] != marks[k - 16]) {
-            self.m.say(format!("Arpeggiator: Electra's pattern is {length} steps; its first 16 are made."));
-        }
-        let length = length.min(16);
         let mut runs = Vec::new();
         let mut slides = false;
         for k in 0..length {
@@ -2003,7 +2010,9 @@ impl Builder<'_> {
                 if semitones != 0.0 && transposes {
                     self.m.set(arp, &format!("step {} semitones", k + 1), semitones);
                 }
-                let run = (1..=length).find(|d| played(marks[(k + d) % length])).unwrap_or(length);
+                // Measured: a note rings on through the dots and dashes after it, to the next
+                // played step or a Release (11), which lets it go.
+                let run = (1..=length).find(|d| played(marks[(k + d) % length]) || marks[(k + d) % length] == 11).unwrap_or(length);
                 runs.push(run);
             }
         }
@@ -2022,6 +2031,9 @@ impl Builder<'_> {
         for (from, to) in [("pitch", "pitch in"), ("gate", "gate in"), ("velocity", "velocity in")] {
             self.m.connect(arp, from, &self.note, to);
         }
+        // Measured: Electra's arpeggiator plays a key again on the voice it sounds on, so the
+        // notes of a held key do not pile up, in phase, as they ring.
+        self.m.setting(&self.note, "reuse old voice if key is played again", "on");
         let mut notes = vec![format!(
             "Arpeggiator: from layer {l}, {shown} over {octaves} octave{}, a step a {} of a beat, {length} steps.",
             if octaves == 1 { "" } else { "s" },

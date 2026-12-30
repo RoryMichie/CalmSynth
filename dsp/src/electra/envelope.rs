@@ -4,9 +4,30 @@
 //! The attack rises from where the envelope is to full in its time, as 1 - (1 - t)^k of the way,
 //! t the share of the time gone: straight at shape 0, bowed up at shape 1 with k = 2^(1.07 shape),
 //! 2.1. The decay falls to the sustain, and the release from where it is to nothing, as
-//! (1 - t)^k2 of the way left with k2 = 2^(2.2 shape): near straight at 0, 4.6 at 1, so that a
-//! decay's half time is a seventh of its time at shape 1, as measured (0.039 at half; 0.208 at
-//! shape 0.5). Each ends at its time exactly. The sustain is an amplitude.
+//! (e^(-a t) - e^(-a)) / (1 - e^(-a)) of the way left, a from FALLS by the shape: straight at 0,
+//! and at 1 a fall of 55 dB by 0.9 of the time, within 1 dB of Electra's through it at five shapes
+//! and two times (E:/pypy/electra-work/env1.py). Each ends at its time exactly. The sustain is an
+//! amplitude.
+
+/// The decay's and release's a at the shape 0, 1/4, ... 1 (fitted).
+const FALLS: [f32; 5] = [0.0, 1.277, 2.578, 4.159, 6.391];
+
+/// The share of the way left at `t` of a fall of `a`.
+fn fall(a: f32, t: f32) -> f32 {
+    let t = t.clamp(0.0, 1.0);
+    if a < 1e-3 {
+        return 1.0 - t;
+    }
+    let end = libm::expf(-a);
+    (libm::expf(-a * t) - end) / (1.0 - end)
+}
+
+/// a by the shape.
+fn falls(shape: f32) -> f32 {
+    let at = shape.clamp(0.0, 1.0) * 4.0;
+    let k = (at as usize).min(3);
+    FALLS[k] + (FALLS[k + 1] - FALLS[k]) * (at - k as f32)
+}
 
 /// An envelope's controls: times in seconds, sustain 0 to 1, shape 0 to 1.
 #[derive(Clone, Copy, Debug, PartialEq)]
@@ -103,7 +124,7 @@ impl ElectraEnvelope {
     pub fn next(&mut self, c: &Controls) -> f32 {
         let shape = c.shape.clamp(0.0, 1.0);
         let rising = libm::exp2f(1.07 * shape);
-        let falling = libm::exp2f(2.2 * shape);
+        let falling = falls(shape);
         let sustain = c.sustain.clamp(0.0, 1.0);
         match self.stage {
             Stage::Idle => self.level = 0.0,
@@ -124,7 +145,7 @@ impl ElectraEnvelope {
             }
             Stage::Decay => {
                 let done = self.step(c.decay);
-                self.level = sustain + (1.0 - sustain) * libm::powf(1.0 - self.gone, falling);
+                self.level = sustain + (1.0 - sustain) * fall(falling, self.gone);
                 if done {
                     self.stage = Stage::Sustain;
                 }
@@ -132,7 +153,7 @@ impl ElectraEnvelope {
             Stage::Sustain => self.level = sustain,
             Stage::Release => {
                 let done = self.step(c.release);
-                self.level = self.from * libm::powf(1.0 - self.gone, falling);
+                self.level = self.from * fall(falling, self.gone);
                 if done {
                     self.level = 0.0;
                     self.stage = Stage::Idle;
@@ -196,5 +217,9 @@ mod tests {
         assert!((at(0.8) - 0.25).abs() < 1e-4);
         assert!((at(1.2) - 0.25 * 0.208).abs() < 0.01, "{}", at(1.2));
         assert_eq!(at(1.45), 0.0);
+        // Shape 1, as measured: 0.272 left at a fifth of the time, 0.042 at half, 0.010 at 0.7.
+        let steep = run(&Controls { shape: 1.0, sustain: 0.0, ..c }, 2.0, 1.0);
+        let at = |t: f32| steep[((0.1 + t * 0.4) * RATE as f32) as usize];
+        assert!((at(0.2) - 0.272).abs() < 0.03 && (at(0.5) - 0.042).abs() < 0.005 && (at(0.7) - 0.010).abs() < 0.004, "{} {} {}", at(0.2), at(0.5), at(0.7));
     }
 }

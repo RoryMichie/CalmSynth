@@ -205,3 +205,47 @@ mod tests {
         assert!((flange_rate(0.5) - 0.41875).abs() < 1e-4);
     }
 }
+
+/// Electra's filter pan, measured with a sine: the left side (1 - p)(3 + p)/3 and the right
+/// (1 + p)(3 - p)/3, p from -1, left, to 1, right. Electra does not stop it at the ends: the
+/// matrix carries p to 2 either way, where the far side is turned over at 5/3.
+#[derive(Clone, Debug, Default)]
+pub struct Pan;
+
+/// The left and right gains at `p`.
+pub fn pan_gains(p: f32) -> [f32; 2] {
+    let p = p.clamp(-2.0, 2.0);
+    [(1.0 - p) * (3.0 + p) / 3.0, (1.0 + p) * (3.0 - p) / 3.0]
+}
+
+impl Pan {
+    pub fn new(_rate: f32) -> Self {
+        Self
+    }
+
+    /// The bytes `new` takes from the heap: none.
+    pub fn bytes(_rate: f32) -> usize {
+        0
+    }
+
+    pub fn clear(&mut self) {}
+
+    pub fn next(&mut self, x: [f32; 2], p: f32) -> [f32; 2] {
+        let [l, r] = pan_gains(p);
+        [x[0] * l, x[1] * r]
+    }
+}
+
+#[cfg(test)]
+mod pan_tests {
+    use super::*;
+
+    #[test]
+    fn its_pan_runs_past_the_ends_as_electras_does() {
+        // Measured: p 0.5 gives 0.583 and 1.25; p 1, 0 and 1.333; p 2, -1.667 and 1.
+        for (p, l, r) in [(0.0, 1.0, 1.0), (0.5, 0.583, 1.25), (1.0, 0.0, 1.333), (1.5, -0.75, 1.25), (2.0, -1.667, 1.0), (-2.0, 1.0, -1.667)] {
+            let [a, b] = pan_gains(p);
+            assert!((a - l).abs() < 0.005 && (b - r).abs() < 0.005, "{p}: {a} {b}");
+        }
+    }
+}

@@ -4153,6 +4153,16 @@ static ABOUT: &[About] = &[
         settings: &[("sides", "Together turns both sides down at once, as Electra's first Tremolo does; opposite turns the right down while the left is up, as its second does.")],
     },
     About {
+        name: "pan (Electra X)",
+        text: "It's the pan after each of Tone2 Electra X's filters, measured from Electra: it turns one side down and the other up a little. It does not stop at the ends, so moved beyond them the far side comes back turned over, as Electra's does.\n\nElectra presets brought in with calmsynth import use it after their filters.",
+        inputs: &[
+            ("audio", "The sound to be placed."),
+            ("pan", "Where the sound is, from -1, left, through 0, the middle, to 1, right; beyond them, to 2 either way, the far side comes back turned over."),
+        ],
+        outputs: &[("audio", "The placed sound.")],
+        settings: &[],
+    },
+    About {
         name: "trance gate (Electra X)",
         text: "It's Tone2 Electra X's Trance Gate: it chops the sound in time with the song by one of Electra's 22 rhythms, each 32 steps long, some steps fully open and some only partly. The steps follow the host's song while it plays; while it's stopped they run on at the host's tempo.\n\nElectra presets brought in with calmsynth import use it for their Trance Gate.",
         inputs: &[

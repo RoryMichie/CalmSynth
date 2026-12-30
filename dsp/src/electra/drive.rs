@@ -7,8 +7,9 @@
 //! clipper as the drive rises (Soft rounded, at 0.24; Fuzz hard, at 0.117), within 1 to 3 dB of
 //! Electra's harmonics. Tube and Asym bend one way further than the other, within about 5 dB.
 //! Crush is a quantiser whose step is 0.55 at full drive and shrinks 66 times by none, within
-//! 2.5 dB. Shape Sine folds the sound through a sine, further as the drive rises, within 2 dB up
-//! to half its drive and 8 dB beyond. Tube and Asym hold some memory of the wave, which a curve
+//! 2.5 dB. Shape Sine folds the sound through a sine, 0.414 sin(g x), g 2.48 times 1.453 to
+//! eight times the drive, as its level out held to within 0.2 dB at seven levels in, 0.009
+//! to 0.45, and eight drives. Tube and Asym hold some memory of the wave, which a curve
 //! cannot: their second harmonics come out about 10 dB under Electra's.
 
 /// A distortion type, as DisType has them.
@@ -104,18 +105,11 @@ const ASYM: Curves = [
     [0.053, 0.1119, 55.4307, 3.4288],
 ];
 
-/// Shape Sine's w x + m sin(g x) at each eighth of the drive: w, m, g.
-const SINES: [[f32; 3]; 9] = [
-    [0.0712, 0.3547, 2.5239],
-    [0.0009, 0.4271, 3.495],
-    [-0.0094, 0.4152, 5.0645],
-    [0.0119, 0.4189, 7.4308],
-    [-0.017, 0.7219, 8.8092],
-    [0.0119, 0.2865, 19.7783],
-    [-0.0401, 0.4937, 20.238],
-    [-0.0522, 0.6645, 20.5752],
-    [-0.074, 0.4811, 20.0142],
-];
+/// Shape Sine's 0.414 sin(g x): its height and g at no drive, and g's growth an eighth of the
+/// drive.
+const SINE_HEIGHT: f32 = 0.414;
+const SINE_FOLD: f32 = 2.48;
+const SINE_GROWTH: f32 = 1.453;
 
 fn curve(c: &[f32; 4], x: f32) -> f32 {
     let [w, m, g, b] = *c;
@@ -151,12 +145,8 @@ pub fn shape(kind: Kind, drive: f32, x: f32) -> f32 {
             step * ((x / step).floor() + 0.5)
         }
         Kind::ShapeSine => {
-            let at = drive.clamp(0.0, 1.0) * 8.0;
-            let k = (at.floor() as usize).min(7);
-            let f = at - k as f32;
-            let fold = |[w, m, g]: [f32; 3]| w * x + m * (g * x).sin();
-            let a = fold(SINES[k]);
-            if f <= 0.0 { a } else { a + (fold(SINES[k + 1]) - a) * f }
+            let g = SINE_FOLD * libm::powf(SINE_GROWTH, 8.0 * drive.clamp(0.0, 1.0));
+            SINE_HEIGHT * libm::sinf(g * x)
         }
     }
 }
@@ -179,5 +169,14 @@ mod tests {
         // Fitted at full drive: Soft holds under half at 1.2 in, Fuzz 0.117.
         assert!((shape(Kind::Soft, 1.0, 1.2) - 0.47).abs() < 0.05);
         assert!((shape(Kind::Fuzz, 1.0, 1.2) - 0.117).abs() < 0.01);
+    }
+
+    #[test]
+    fn shape_sine_folds_as_electras_does() {
+        // Measured: a gain for quiet sounds of 1.41 at an eighth of the drive and 20.5 at all of
+        // it, and nothing past 0.414.
+        assert!((shape(Kind::ShapeSine, 0.125, 0.001) / 0.001 - 1.48).abs() < 0.05);
+        assert!((shape(Kind::ShapeSine, 1.0, 0.001) / 0.001 - 20.5).abs() < 0.5);
+        assert!((0..200).all(|i| shape(Kind::ShapeSine, 0.7, i as f32 / 100.0 - 1.0).abs() <= 0.4141));
     }
 }
