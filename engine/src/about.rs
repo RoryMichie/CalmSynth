@@ -5563,11 +5563,22 @@ static ABOUT: &[About] = &[
                 "depth",
                 "How much of the modulator's shape the carrier takes, from 0 to 2. At 1 it is a normal vocoder. At 0 the modulator is ignored and the carrier just passes through the bands. Above 1 the shape is exaggerated, and at 2 only the modulator's loudest moments come through.",
             ),
+            (
+                "width",
+                "How wide each band is, as a multiple of the spacing between bands, from 0.25 to 32. At 1 each band is exactly as wide as the gap to the next, as it always was. Above 1 the bands overlap: they ring less and follow the modulator faster, so many bands can stay clear instead of smearing, at the cost of a little detail. Below 1 the bands are narrower than their spacing and ring more.",
+            ),
+            (
+                "hold",
+                "At 0.5 or more, every band keeps the level it has: the vowel is frozen, and the carrier plays on through it like a pad. At 0, the bands follow the modulator as usual.",
+            ),
         ],
         outputs: &[("audio", "The carrier, shaped by the modulator.")],
         settings: &[(
             "bands",
             "How many bands the sounds are split into, from 4 to 1024. 16 by default. More bands are clearer and use more CPU. Above a hundred or so the bands ring, and the carrier takes on the modulator's pitches: a smeared, resonant, spectral sound.",
+        ), (
+            "steepness",
+            "How sharply each band cuts off either side, from 1 to 4: 6 dB an octave for each step. 1 by default, gentle bands that need many of them to be clear. At 4 the bands are as steep as an old analog vocoder's, and as few as 16 bands speak clearly and sound chunky. It uses more CPU.",
         )],
     },
     About {
