@@ -73,9 +73,15 @@ After you choose the file, it asks what should play it. Additive, wavetable and 
 * Wavetable builds a wavetable of the sound's harmonics as they change, for anything with one clear pitch: synth basses, plucks, organs, guitars, pianos. It comes very close on those and costs little CPU. It can't play bells, drums or noise, and says so.
 * Noise shapes white noise by the sound's spectrum as it changes, for wind, rain, fire, steam, whooshes, gunshots and engines.
 * Sound script kit picks the nearest of the sound script kit's blueprints and pitches it. It is only a rough sketch of the recording, but it is the thing itself, so it plays like one at every key.
+* Layers splits the sound into parts. An oscillator follows each tone that moves, such as the dive in a blaster, and another engine plays what is left, such as the blast. It suits blasters, lasers, zaps and chirps. It plays through once however long you hold the key, and has macros to turn the glides and the rest up or down.
+* Sequence is for a recording of several notes, such as a jingle or a chime. Each note gets a key of its own, from C4 up, and rings to its end when you tap it. The keys below C4 play the whole sequence while you hold them: C3 plays it as recorded, and the others play it higher or lower. The notes are in a polyphonic sequencer, so you can change their order and timing: a note's semitones say which note it plays, 0 for the one on C4. The sequence matches the recording's speed at 120 beats a minute, and follows your host's tempo. Notes struck together count as one, and a recording of a single note is refused.
 * Best of all tries every engine at once and keeps the nearest.
 
 The FM and analog versions also get a reverb, because most shots you find have one, and macros for attack, release, and the index or brightness.
+
+Best of all isn't always the one you would pick, so you can hear them all. Audition models, Control+Shift+A, lists the original recording and every engine's version, the nearest first. Each plays as you arrow to it. Space plays it again, Control+Up and Control+Down change the volume, Enter opens that version as your patch, and Escape leaves things as they are.
+
+If you like the sound of one note in a sequence, you can play it as a normal instrument. After importing with Sequence or Best of all, press Control+Shift+I for Make an instrument from a note. It lists the notes, and each plays as you arrow to it. Enter makes a new patch from that note, in tune across the whole keyboard, with chords. It sustains while you hold a key; Tab to the check box and uncheck it if you would rather the note fade as it did in the recording. If the note was struck together with others, you get them all.
 
 Remodel again, in the same category, makes another version of the last sample with the same engine. Each press gives a different take, and each is saved as its own patch, so you can go back to one you liked: they are in the Imitations folder under CalmSynth in your local application data.
 

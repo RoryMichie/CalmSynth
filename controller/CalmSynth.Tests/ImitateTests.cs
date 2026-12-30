@@ -29,7 +29,7 @@ public sealed partial class PatchTreeTests
             ui.Expect("Modelling Marimba C4.flac.", "Bass tree view osc 1 (6)");
             var patch = Path.Combine(folder, "Marimba C4.calmsynth");
             Assert.Equal(
-                ["imitate", PatchView.TestImitatePath, "--out", patch, "--force", "--engine", "best", "--seed", "1", "--threads", fake.Runs[0][^1]],
+                ["imitate", PatchView.TestImitatePath, "--out", patch, "--force", "--engine", "best", "--seed", "1", "--threads", fake.Runs[0][10], "--auditions", Path.Combine(folder, "Auditions")],
                 fake.Runs[0]);
             fake.Lines.Enqueue("Finding its modes.");
             fake.Lines.Enqueue("Its partials are harmonics of 263.78 Hz, 95 percent of it.");
@@ -52,7 +52,7 @@ public sealed partial class PatchTreeTests
             ui.Expect("Modelling Marimba C4.flac again, version 2.", "Bass tree view osc 1 (6)");
             var second = Path.Combine(folder, "Marimba C4 2.calmsynth");
             Assert.Equal(
-                ["imitate", PatchView.TestImitatePath, "--out", second, "--force", "--engine", "best", "--seed", "2", "--threads", fake.Runs[1][^1]],
+                ["imitate", PatchView.TestImitatePath, "--out", second, "--force", "--engine", "best", "--seed", "2", "--threads", fake.Runs[1][10], "--auditions", Path.Combine(folder, "Auditions")],
                 fake.Runs[1]);
         }
         finally
@@ -210,10 +210,109 @@ public sealed partial class PatchTreeTests
             ui.Expect("Modelling bell.wav.", "Bass tree view osc 1 (6)");
             Assert.Equal(
                 ["--kind", "struck", "--modes", "128", "--length-follows-pitch", "0.05", "--no-tone-match", "--no-room"],
-                fake.Runs[0].Skip(11));
+                fake.Runs[0].Skip(11).SkipLast(2));
             var settings = ui.Shell.Settings.Get("calmsynth", CalmSynthJsonContext.Default.CalmSynthSettings);
             Assert.Equal(1, settings.ImitateKind);
             Assert.False(settings.ImitateRoom);
+        }
+        finally
+        {
+            PatchView.TestImitatePath = null;
+            PatchView.TestImitateFolder = null;
+            CalmSynthProgram.TestCommandLine = null;
+            Directory.Delete(folder, recursive: true);
+        }
+    }
+
+    /// <summary>What each engine made is heard as the cursor comes onto it,
+    /// from the file the command line kept, with nothing loaded; Space plays
+    /// it again, and Enter opens the one chosen.</summary>
+    [Fact]
+    public void WhatEachEngineMadeIsAuditionedAndTheOneChosenOpened()
+    {
+        var folder = ImitateFolderForTest() + "-audition";
+        Directory.CreateDirectory(folder);
+        PatchView.TestImitatePath = Path.Combine(folder, "blaster.wav");
+        PatchView.TestImitateFolder = folder;
+        var fake = new FakeCommandLine();
+        CalmSynthProgram.TestCommandLine = fake;
+        var decoded = new System.Collections.Concurrent.ConcurrentQueue<string>();
+        var link = new FakeLink();
+        using var ui = new ShellTestUi(CalmSynthProgram.Create(() => link, decode: path =>
+        {
+            decoded.Enqueue(path);
+            return new Srui.Audio.DecodedAudio([path.EndsWith("noise.wav", StringComparison.Ordinal) ? 0.25f : 0.5f], 1, 44_100);
+        }));
+        try
+        {
+            ui.Spawn(CalmSynthProgram.ProgramName);
+            link.Heard.Enqueue(new LinkEvent.Arrived(1, new Hello(Framing.Version, "CalmSynth", "0.1.0", "a", "Bass", [new Kind("lfo", "LFO", ["modulators"], "An LFO.")])));
+            link.Heard.Enqueue(new LinkEvent.Patched(1, new PatchMessage(1, ThePatch())));
+            ui.Wait(50);
+            ui.Drain();
+            ui.Press("ctrl+shift+i");
+            ui.Expect("No notes to choose from yet; Import sample to model a jingle with Sequence first.", "Bass tree view lfo 1 (6)");
+            ui.Drain();
+            Palette(ui, "audition models");
+            ui.Expect("Nothing to audition yet; Import sample to model with Best of all first.", "Bass tree view lfo 1 (6)");
+            ui.Drain();
+            Palette(ui, "import sample to model");
+            ui.Press("enter");
+            var patch = Path.Combine(folder, "blaster.calmsynth");
+            string Wav(string engine) => Path.Combine(folder, $"blaster {engine}.wav");
+            string Line(string engine, double db) => "Audition: " + System.Text.Json.JsonSerializer.Serialize(new
+            {
+                engine, db, key = "C 4", patch = Path.Combine(folder, $"blaster {engine}.calmsynth"), wav = Wav(engine), said = new[] { $"Made by {engine}." },
+            });
+            fake.Lines.Enqueue("It has 2 notes: the sequence engine gives each a key of its own.");
+            fake.Lines.Enqueue("It is very close: 2.9 dB apart on average, band by band and moment by moment.");
+            fake.Lines.Enqueue("Audition: " + System.Text.Json.JsonSerializer.Serialize(new { engine = "recording", wav = Wav("recording") }));
+            fake.Lines.Enqueue(Line("layers", 2.93));
+            fake.Lines.Enqueue(Line("noise", 3.5));
+            foreach (var (note, key, pitch) in new[] { (1, "C 4", (string?)null), (2, "C#4", "B 2") })
+                fake.Lines.Enqueue("Note: " + System.Text.Json.JsonSerializer.Serialize(new { note, key, pitch, hertz = pitch is null ? (double?)null : 122.5, wav = Wav($"note {note}") }));
+            File.WriteAllText(patch, "{}");
+            fake.Ended = true;
+            ui.Until(() => link.Sent.Any(command => command is LoadPatch), "the model opened");
+            ui.Expect("Modelled blaster.wav. It has 2 notes: the sequence engine gives each a key of its own. It is very close: 2.9 dB apart on average, band by band and moment by moment. 2 models to audition, Ctrl+Shift+A. Make an instrument from a note, Ctrl+Shift+I.");
+            ui.Drain();
+            Assert.Equal(new LoadPatch(patch), link.Sent[^1]);
+            int Plays() => link.Sent.Count(command => command is PreviewSample);
+            ui.Press("ctrl+shift+a");
+            ui.Expect("Auditions of blaster.wav list Layers, 2.9 dB apart, plays as recorded at C4");
+            ui.Until(() => Plays() == 1, "the nearest played");
+            ui.Press("down");
+            ui.Expect("Noise, 3.5 dB apart, plays as recorded at C4");
+            ui.Until(() => Plays() == 2, "the next played");
+            ui.Press("space");
+            ui.Until(() => Plays() == 3, "played again");
+            ui.Press("up");
+            ui.Until(() => Plays() == 4, "the nearest played again");
+            // Each decoded once, and no patch loaded to hear any.
+            Assert.Equal([Wav("layers"), Wav("noise")], decoded);
+            ui.Press("home");
+            ui.Drain();
+            ui.Press("enter");
+            ui.Expect("That is the recording; choose a model to open.");
+            ui.Press("end");
+            ui.Press("enter");
+            ui.Wait(50);
+            Assert.Equal(new LoadPatch(Path.Combine(folder, "blaster noise.calmsynth")), link.Sent.OfType<LoadPatch>().Last());
+            Assert.Contains(link.Sent, command => command is StopPreview);
+            // A sequence's notes are heard the same way, and the one chosen modelled by additive.
+            ui.Drain();
+            var before = Plays();
+            ui.Press("ctrl+shift+i");
+            ui.Expect("Notes of blaster.wav list Note 1, no pitch, on C4 in the sequence");
+            ui.Until(() => Plays() == before + 1, "the first note played");
+            ui.Press("down");
+            ui.Expect("Note 2, about B2, on C#4 in the sequence");
+            ui.Until(() => Plays() == before + 2, "the second note played");
+            fake.Ended = false;
+            ui.Press("enter");
+            ui.Until(() => fake.Runs.Count == 2, "the note modelled");
+            Assert.Equal(["imitate", Wav("note 2"), "--out", Path.Combine(folder, "blaster note 2 additive.calmsynth"), "--force", "--engine", "additive"], fake.Runs[1].Take(7));
+            Assert.Equal(["--tuned", "122.5", "--sustain"], fake.Runs[1].TakeLast(3));
         }
         finally
         {

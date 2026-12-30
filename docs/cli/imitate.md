@@ -17,16 +17,17 @@ Code: cli/src/imitate.rs; reading the file, cli/src/decode.rs; the command, `imi
 
 ```
 calmsynth imitate <recording> -o <out.calmsynth> [--force] [--modes 64] [--budget 300]
-                  [--kind struck|bowed|blown|tone] [--engine physical|additive|fm|analog|wavetable|noise|kit|best] [--seed 1] [--name <name>] [--listen <file.wav>] [--threads 0]
+                  [--kind struck|bowed|blown|tone] [--engine physical|additive|fm|analog|wavetable|noise|kit|layers|sequence|best] [--seed 1] [--name <name>] [--listen <file.wav>] [--auditions <folder>] [--threads 0]
 ```
 
 * `-o`, `--out`: the patch file to write. One already there is refused unless `--force` is given.
 * `--modes`: the most modes a struck sound is given, 1 to 512; 64 unless set. More is nearer for a bell or a cymbal and costs more to play.
 * `--budget`: how many times the fit may play the patch, 300 unless set; 0 skips the fit and keeps what was measured.
 * `--kind`: struck, bowed, blown, or tone, where the guess (section 3) is wrong.
-* `--engine`: what plays it (sections 6 and 7): physical, the physical models, unless set; additive, the recording's own partials; fm, the classic FM kit; analog, basic waves through a filter; wavetable, noise, and kit (section 6.1); or best, all seven at once, each on its own thread, the nearest kept.
+* `--engine`: what plays it (sections 6 and 7): physical, the physical models, unless set; additive, the recording's own partials; fm, the classic FM kit; analog, basic waves through a filter; wavetable, noise, and kit (section 6.1); layers, several at once (section 6.2); sequence, a jingle note by note (section 6.3); or best, all eight but sequence at once, each on its own thread, the nearest kept.
 * `--seed`: which version, 1 unless set. 1 is the nearest the fit finds; any other number starts the fit elsewhere and, for a synthesizer, may pick another of the nearest waves or ratios, so each seed makes another version of the same recording.
 * `--name`: the patch's name; the recording's file name without its extension unless set.
+* `--auditions`: keeps what every engine tried made, in this folder, named for `--out`: each one's patch, a WAV file of it playing the recording's note as it was judged, and the recording as it was listened to. A line for each, "Audition: " and then JSON (engine, db, key, patch, wav, said), the recording first and then the nearest first. Nothing is rendered again for it.
 * `--listen`: also renders the patch playing the recording's note to this WAV file, for hearing beside the recording.
 * `--threads`: how many threads measure and fit at once; 0 for as many as the machine has.
 
@@ -112,6 +113,36 @@ Three more engines (`--engine wavetable`, `noise`, `kit`), each tried by best:
 
 A patch is made as loud as the recording only as far as its peak at its key stays at 0.9 of full scale: a shotgun blueprint with the recording's energy in a spike peaked 12 dB over, and the room kept for every key (section 6) took that back off the whole of it, far further from the recording.
 
+## 6.2. Layers
+
+`--engine layers`, tried by best too, plays a recording in parts, each by what suits it: a blaster is a tone that dives and a blast of noise, and no one engine does both. Code: cli/src/imitate/glides.rs, and `layer` and `layered` in cli/src/imitate.rs.
+
+1. **What moves.** The strongest tone is followed through windows of 24 ms, each heard against sines gliding at eleven slopes from 60 octaves a second down to 30 up, so that a dive of octaves in a tenth of a second is still one line. The likeliest path through them, from 100 Hz to 8 kHz, is its pitch; its level and phase are measured along it, every 3 ms where the recording is short enough, and it is taken out as its oscillator will play it. The next is looked for in what is left, up to eight, ending at one that carries under a fortieth of the recording's energy.
+2. **What is left** is modelled by additive and by noise, beside the strongest tone alone, half of them, and all of them, and by FM beside half. Each is heard together with its tones against the whole recording, and the nearest is kept.
+3. **Balance.** The tones' level and the rest's are moved up and down in ever smaller steps while the whole comes nearer.
+
+Each tone is a wavetable (additive) of one partial, `glide 1` and on, its pitch in its table (pitch track). The rest's modules are named `rest ...`. The gains `glides` and `rest` set the balance, and the macros turn each part up or down or bend the glides. It plays as recorded at C4, through once: tapped, it plays on, and held, it ends when the recording did. A recording with no tone that stands out is refused, and best goes on without it.
+
+On four blasters, layers were nearer than either additive or noise alone: 2.9 dB against 4.0 and 3.5, 1.6 against 4.2 and 1.8, 3.6 against 4.8 and 4.2, and 4.1 against 5.0 and 4.2. On a sung shout additive stayed nearer, 2.9 against 3.1.
+
+## 6.3. Sequence
+
+`--engine sequence` is for a recording of several notes: a jingle, a chime, a buzzer of two tones. Each note is given a key of its own, and a polyphonic sequencer plays them all in their time. Code: cli/src/imitate/notes.rs, and `sequence` and `sequenced` in cli/src/imitate.rs.
+
+* **Keys.** C4 and up play one note each, in order, whole though only tapped; at most 48. The keys under C4 play all of them for as long as one is held, C3 as recorded and the others moved by as far. A note played by its own key while the sequence is held stops the sequence, whose key is always the latest.
+* **The sequence** is a polyphonic sequencer module, so its notes can be moved, dropped, and put in another order: a note's semitones are which note it plays, 0 the one on C4. It keeps the recording's time at 120 beats a minute and follows the host's tempo. It comes round at a whole step of its notes, or with `--no-loop` plays once.
+* **Finding notes.** A note begins where the spectrum, in compressed levels, rises all at once, 45 ms or more after the last. One that begins too softly, or while another at its pitch is louder, is missed, and is part of the note before; notes struck together are one, a chord. A recording of one note is refused, and so is one whose notes last more than about six seconds together.
+* **Taking them apart.** A note's tones are sines followed from its beginning through the notes after it, until they have died or are struck again, so a note rings on under the next as it did, and is not in the next's own sound. What its tones leave is cut into bands, the newest note's. Both are tables of partials, `tones` and `strikes`, each note a stretch of them.
+
+Best makes a sequence too where it finds more than one note, and says so, but never keeps it for being nearest, as its keys play another way: it is among the auditions.
+
+**One note as an instrument.** With `--auditions`, each note is also written by itself, as `<name> note <n>.wav`, with a line for each, "Note: " and then JSON (note, key, pitch, hertz, wav). Imitated by additive it plays at every key, in chords. Two options are for this, and additive alone hears them:
+
+* `--tuned <hertz>`: the pitch it is known to have. The key nearest is where it plays, and every key is in tune with other instruments, where an imitation is otherwise tuned to match its recording. The patch is heard as it is played and what is left of its mistuning taken off, and it is 6 dB quieter, for chords. Its tone moves with the key, as by `--formants-move`: kept in place, a nearly pure note is silent an octave up.
+* `--sustain`: held, it goes on at the tone it has 30 ms after it is loudest, its tables standing still there and looped, and dies away when let go. Without it a held key dies away as the recording does.
+
+A note of a chord is made with the whole chord, tuned by the note its loudest tone is in.
+
 ### 7.1. Tone through time
 
 For the synthesizers and the physical models, the recording's level in bands a sixth of an octave apart, from 40 Hz to 18 kHz, each at least 100 Hz wide, is measured every 10 ms or so, up to 256 moments, and so is the patch's. A table of as many frames, a filter table's response each, says how far each band must move at each moment, three times over, each time played through the last; it is smoothed a band and a moment either side, so no one moment or band is carved. A band is lifted at most 12 dB and cut at most 40. Where the patch is all but silent, nothing is lifted: there is nothing there to bring up, and it would blare where the patch does sound, held longer. The frames after the patch falls silent take the tone of the last it sounded in, as the table holds its last frame for as long as the key is. The patch plays through it at the recording's pace by its scan, from the key's press, with a minimum-phase kernel (filter table, phase mode minimum); the tone match macro sets its resonance, how much of the response is heard. All of it is tried, and 0.6 and 0.3 of it, as its kernel's 46 ms smears a sharp onset that less of it smears less, and the nearest kept; none where it is not nearer.
@@ -126,7 +157,7 @@ Most of the time goes in playing patches, thousands of them for a fit. So:
 
 * A fit's patches have one voice and no macros: the macros rest where they change nothing, and every module costs the engine as much each sample whatever it does.
 * The recording's heard spectrogram is worked out once for each stretch measured against (cli/src/regions.rs, `Against`), not again for every patch.
-* The threads are shared: a batch of patches takes as many as are free, and gives them back as it ends, so best's seven engines, running at once, hand threads to one another. The controller asks for two thirds of the processors, since playing patches gains little from a core's second thread.
+* The threads are shared: a batch of patches takes as many as are free, and gives them back as it ends, so best's eight engines, running at once, hand threads to one another. The controller asks for two thirds of the processors, since playing patches gains little from a core's second thread.
 * A fit that has gone a quarter of its tries, and at least 120, without coming 1 percent nearer stops.
 * In the engine: an EQ band works its coefficients out again only when its frequency, gain, or Q moves, where it did every sample (dsp/src/eq.rs); and a chain of additive modules takes its members' inputs between frames only for the members that make sound (engine/src/partials.rs), where it took every member's every sample. Both give the same samples as before.
 

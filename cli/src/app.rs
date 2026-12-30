@@ -109,7 +109,8 @@ pub(crate) enum Action {
         /// What kind of sound it is, where the guess is wrong: struck, plucked, bowed, blown, or tone (a held pure tone).
         #[arg(long)]
         kind: Option<String>,
-        /// What plays it: best (each of the others, the nearest kept), physical (the physical models, as the sound is), fm (the classic FM
+        /// What plays it: best (each of the others, the nearest kept), layers (an oscillator to each tone that moves, and the engine that
+        /// plays the rest nearest: blasters, zaps, chirps), physical (the physical models, as the sound is), fm (the classic FM
         /// kit), analog (basic waves through a filter), additive (its own partials), noise (white noise through its spectrum through time),
         /// wavetable (a wavetable of its harmonics through time, for a sound of one pitch), or kit (the sound script kit's nearest blueprint).
         #[arg(long, default_value = "physical")]
@@ -124,6 +125,21 @@ pub(crate) enum Action {
         /// Also writes the patch playing the recording's note to this WAV file, to hear beside it.
         #[arg(long)]
         listen: Option<PathBuf>,
+        /// The recording's pitch in hertz, where it is known, for additive: the key nearest it plays
+        /// it, and every key is in tune with other instruments.
+        #[arg(long)]
+        tuned: Option<f64>,
+        /// Additive goes on at the tone just after its attack for as long as its key is held, as a
+        /// synthesizer's note does, where the recording dies away.
+        #[arg(long)]
+        sustain: bool,
+        /// Keeps what every engine tried made, in this folder: each one's patch, a WAV file of it
+        /// playing the recording's note as it was judged, and the recording as it was listened to,
+        /// for hearing them one after another. A line in JSON, begun "Audition: ", says each, the
+        /// nearest first. Where the sequence engine found notes, each by itself too, on a line begun
+        /// "Note: ": a recording to make an instrument of that note from.
+        #[arg(long)]
+        auditions: Option<PathBuf>,
         /// The most threads it works on, or 0 for as many as the machine has: leave some to a
         /// host's audio.
         #[arg(long, default_value_t = 0)]
@@ -1069,6 +1085,9 @@ fn run(cli: Cli) -> Result<(), String> {
             seed,
             name,
             listen,
+            auditions,
+            tuned,
+            sustain,
             threads,
             length_follows_pitch,
             no_tone_match,
@@ -1084,7 +1103,7 @@ fn run(cli: Cli) -> Result<(), String> {
                 loop_past_end: !no_loop,
                 room: !no_room,
             };
-            imitate_command(&recording, &out, force, modes, budget, kind.as_deref(), &engine, seed, name, listen.as_deref(), tune)
+            imitate_command(&recording, &out, force, modes, budget, kind.as_deref(), &engine, seed, name, listen.as_deref(), auditions.as_deref(), tuned, sustain, tune)
         }
         Action::Kinds { tags, list_tags, describe, json } => {
             if json {
@@ -1382,6 +1401,9 @@ fn imitate_command(
     seed: u64,
     name: Option<String>,
     listen: Option<&Path>,
+    auditions: Option<&Path>,
+    tuned: Option<f64>,
+    sustain: bool,
     tune: crate::imitate::Tune,
 ) -> Result<(), String> {
     if out.exists() && !force {
@@ -1393,11 +1415,14 @@ fn imitate_command(
     let name = name.unwrap_or_else(|| {
         recording.file_stem().map_or_else(|| "Imitation".into(), |s| s.to_string_lossy().into_owned())
     });
-    let options = crate::imitate::Options { modes, budget, name, kind, engine, seed: seed.max(1), tune };
+    let options = crate::imitate::Options { modes, budget, name, kind, engine, seed: seed.max(1), tuned, sustain, tune };
     let imitation = crate::imitate::imitate(&sound, &options, &mut |step| println!("{step}"))?;
     std::fs::write(out, &imitation.text).map_err(|error| format!("could not write {}: {error}", out.display()))?;
     for line in &imitation.said {
         println!("{line}");
+    }
+    if let Some(folder) = auditions {
+        write_auditions(folder, out, sound.rate, &imitation)?;
     }
     println!("Made {}.", out.display());
     if let Some(listen) = listen {
@@ -1414,6 +1439,41 @@ fn imitate_command(
         calmsynth_render::wav::write(listen, rendered.rate, &rendered.left, &rendered.right)
             .map_err(|error| format!("could not write {}: {error}", listen.display()))?;
         println!("The patch playing it: {}.", listen.display());
+    }
+    Ok(())
+}
+
+/// Every engine's patch and what it played, and the recording, written to `folder` by the name of
+/// `out`; a line said of each, for the controller's auditions (docs/cli/imitate.md, section 1).
+fn write_auditions(folder: &Path, out: &Path, rate: u32, imitation: &crate::imitate::Imitation) -> Result<(), String> {
+    std::fs::create_dir_all(folder).map_err(|error| format!("could not make {}: {error}", folder.display()))?;
+    let stem = out.file_stem().map_or_else(|| "Imitation".into(), |s| s.to_string_lossy().into_owned());
+    let hear = |name: &str, samples: &[f32]| -> Result<PathBuf, String> {
+        let path = folder.join(format!("{stem} {name}.wav"));
+        calmsynth_render::wav::write(&path, rate, samples, samples)
+            .map_err(|error| format!("could not write {}: {error}", path.display()))?;
+        Ok(path)
+    };
+    // Each note of a sequence by itself, to be heard and to make an instrument of.
+    for (k, note) in std::iter::once(imitation).chain(&imitation.others).flat_map(|i| &i.notes).enumerate() {
+        let wav = hear(&format!("note {}", k + 1), &note.sound)?;
+        println!(
+            "Note: {}",
+            serde_json::json!({ "note": k + 1, "key": crate::imitate::key_name(note.key), "pitch": note.pitch.map(crate::imitate::key_name), "hertz": note.hertz, "wav": wav })
+        );
+    }
+    let wav = hear("recording", &imitation.recording)?;
+    println!("Audition: {}", serde_json::json!({ "engine": "recording", "wav": wav }));
+    for each in std::iter::once(imitation).chain(&imitation.others) {
+        let engine = each.engine.key();
+        let patch = folder.join(format!("{stem} {engine}.calmsynth"));
+        std::fs::write(&patch, &each.text).map_err(|error| format!("could not write {}: {error}", patch.display()))?;
+        let wav = hear(engine, &each.heard)?;
+        let key = crate::imitate::key_name(each.key);
+        println!(
+            "Audition: {}",
+            serde_json::json!({ "engine": engine, "db": (each.heard_db * 100.0).round() / 100.0, "key": key, "patch": patch, "wav": wav, "said": each.said })
+        );
     }
     Ok(())
 }

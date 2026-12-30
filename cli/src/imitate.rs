@@ -55,6 +55,8 @@ pub const MOST_SECONDS: f64 = 12.0;
 /// The longest stretch the patch is fitted over, in seconds: what comes after is the modes'
 /// decays, which are measured, not fitted.
 mod design;
+mod glides;
+mod notes;
 mod track;
 
 const FITTED_SECONDS: f64 = 3.0;
@@ -83,6 +85,12 @@ pub struct Options {
     pub engine: Engine,
     /// Which version of it: 1 for the nearest, any other for another as near as it can be.
     pub seed: u64,
+    /// The recording's pitch in hertz where it is known, for additive: the key nearest plays it,
+    /// and every key is in tune with other instruments.
+    pub tuned: Option<f64>,
+    /// Whether an additive patch holds its tone from just after its attack for as long as its key
+    /// is held, where the recording dies away.
+    pub sustain: bool,
     /// The player's settings for how it is made.
     pub tune: Tune,
 }
@@ -158,6 +166,17 @@ pub struct Imitation {
     pub key: u8,
     /// How far apart the patch and the recording are heard, in dB, over the whole sound.
     pub heard_db: f64,
+    /// What plays it.
+    pub engine: Engine,
+    /// The patch playing the recording's note, as it was judged, and the recording as it was
+    /// listened to, at one level: for hearing one beside the other with nothing played again.
+    pub heard: Vec<f32>,
+    pub recording: Vec<f32>,
+    /// The others tried, where each engine was: the nearest first, this one left out.
+    pub others: Vec<Imitation>,
+    /// By the sequence engine, each note by itself.
+    pub notes: Vec<NoteAlone>,
+    model: Model,
 }
 
 // ---------------------------------------------------------------------------------------------
@@ -1238,7 +1257,76 @@ struct Model {
     /// Where it plays too loud at other keys: dB at MIDI keys, a line between them, the ends
     /// held beyond.
     key_level: Vec<(u8, f64)>,
+    /// Whether it plays through once, however long its key is held: a part of a layered patch,
+    /// which has all of the recording in its tables.
+    once: bool,
+    /// The parts it is layered from, in place of anything of its own.
+    layers: Option<Box<Layers>>,
+    /// The notes it plays, each on a key and all in a sequence, in place of anything of its own.
+    sequence: Option<Box<notes::Notes>>,
 }
+
+/// A recording played in parts, each by what plays it nearest: an oscillator to each tone that
+/// moves, and another engine for what they leave.
+#[derive(Clone, Debug)]
+struct Layers {
+    glides: Vec<GlideTable>,
+    glides_db: f64,
+    /// What plays the rest.
+    engine: Engine,
+    rest: Model,
+    rest_db: f64,
+    /// Seconds the recording lasts, which is how long the tables take.
+    seconds: f64,
+}
+
+#[derive(Clone, Debug)]
+struct GlideTable {
+    table: Arc<Wavetable>,
+    root: f64,
+}
+
+/// The key of a sequence's first note, C4; those under it play all of them, C3 as they came.
+const PADS: u8 = 60;
+const ALL_NOTES: u8 = 48;
+/// A beat of the host's, in seconds, at the 120 a minute a sequence keeps the recording's time at.
+const BEAT: f64 = 0.5;
+
+/// The step a recording's notes fall on, in seconds: the longest their beginnings are all within
+/// an eighth of a step of whole numbers of, from 60 milliseconds up. None where they keep none.
+fn sequence_step(notes: &[notes::Note]) -> Option<f64> {
+    let starts: Vec<f64> = notes.iter().skip(1).map(|n| n.start - notes[0].start).collect();
+    let shortest = notes.windows(2).map(|w| w[1].start - w[0].start).fold(f64::INFINITY, f64::min);
+    if starts.is_empty() {
+        return None;
+    }
+    (0..)
+        .map(|i| 1.15 * shortest * 0.995f64.powi(i))
+        .take_while(|step| *step > 0.06f64.max(0.3 * shortest))
+        .find(|step| starts.iter().all(|s| (s / step - (s / step).round()).abs() < 0.12))
+}
+
+/// One of a sequence's notes by itself: the key that plays it, its pitch as heard, and its sound at
+/// the recording's rate.
+#[derive(Clone, Debug)]
+pub struct NoteAlone {
+    pub key: u8,
+    pub pitch: Option<u8>,
+    pub hertz: Option<f64>,
+    pub sound: Vec<f32>,
+}
+
+/// The key nearest a pitch.
+fn key_near(hertz: f64) -> u8 {
+    (69.0 + 12.0 * (hertz / 440.0).log2()).round().clamp(0.0, 127.0) as u8
+}
+
+/// The most oscillators that follow what moves.
+const MOST_GLIDES: usize = 8;
+const GLIDE_NAMES: [&str; MOST_GLIDES] =
+    ["glide 1", "glide 2", "glide 3", "glide 4", "glide 5", "glide 6", "glide 7", "glide 8"];
+/// What the rest's modules are named after.
+const REST: &str = "rest";
 
 /// A filter table the whole voice sounds through, moving through its frames by itself.
 #[derive(Clone, Debug)]
@@ -1382,7 +1470,11 @@ impl Model {
             wires.push(wire(("voice sum", "audio"), ("master", "audio"), "adds"));
         }
         let mut macros = Vec::new();
-        if let Some(s) = &self.synth {
+        if let Some(s) = &self.sequence {
+            self.sequenced(s, &mut modules, &mut wires, &mut macros);
+        } else if let Some(l) = &self.layers {
+            self.layered(l, &mut modules, &mut wires, &mut macros);
+        } else if let Some(s) = &self.synth {
             self.synthesized(s, &mut modules, &mut wires, &mut macros);
         } else if let Some(s) = &self.sustain {
             self.sustained(s, &mut modules, &mut wires, &mut macros);
@@ -1505,7 +1597,7 @@ impl Model {
             let placeholder = || calmsynth_patchfile::saved_table(&Wavetable::from_harmonics(1, |_, h| if h == 1 { 1.0 } else { 0.0 }));
             let count = self.synth.as_ref().map_or(0, |s| {
                 usize::from(s.table.is_some()) + usize::from(s.noise_table.is_some()) + usize::from(s.attack_table.is_some())
-            }) + usize::from(self.body.is_some());
+            }) + usize::from(self.body.is_some()) + usize::from(self.layers.is_some()) + 2 * usize::from(self.sequence.is_some());
             json!((0..count).map(|_| placeholder()).collect::<Vec<_>>())
         };
         json!({
@@ -1753,28 +1845,274 @@ impl Model {
         }
     }
 
+    /// The notes of a recording, each played by a key from C4 up, and all of them in their time by
+    /// a sequencer while a key under C4 is held, from C3 as they were and from another key moved
+    /// by as far. The sequencer plays the notes by their numbers, on pitches 0 and up, which no
+    /// key reaches; the keys play theirs on 60 and up; so a voice knows by its pitch which note is
+    /// its and who asked for it. Its stretch of the tables is played once, then goes round
+    /// silence.
+    #[allow(clippy::type_complexity)]
+    fn sequenced(
+        &self,
+        s: &notes::Notes,
+        modules: &mut Vec<Value>,
+        wires: &mut Vec<Value>,
+        macros: &mut Vec<(&'static str, Vec<(&'static str, &'static str, f64, f64)>)>,
+    ) {
+        /// Between the keys that play all the notes and those that play one, from A at 440 Hz.
+        const SPLIT: f64 = PADS as f64 - 0.5 - 69.0;
+        let keys = |modules: &mut Vec<Value>, wires: &mut Vec<Value>, name: &str, from: (&str, &str), to: (&str, &str), range: (f64, f64)| {
+            modules.push(module("modulation", name, "follow", json!({ "highest": 58.0, "lowest": -69.0 }), json!({ "minimum": range.0, "maximum": range.1 })));
+            wires.push(wire(from, (name, "signal"), "adds"));
+            wires.push(wire((name, "modulation"), to, "adds"));
+        };
+        // As many voices as overlap, and room for a few keys beside them.
+        let overlapping = s
+            .notes
+            .iter()
+            .map(|n| s.notes.iter().filter(|o| o.start <= n.start && o.start + o.length > n.start).count())
+            .max()
+            .unwrap_or(1);
+        if let Some(note) = modules.iter_mut().find(|m| m["name"] == "note") {
+            note["settings"] = json!({ "spares": (overlapping + 6).clamp(8, 32) });
+        }
+        modules.push(module("MIDI notes", "MIDI notes", "per_input_note", json!({}), json!({})));
+        let mut settings = json!({
+            "loop length": self.sequence_beats(s),
+            "notes": s.notes.len(),
+            "timing": "from the first key",
+            "root": "fixed",
+            "root key": 0,
+        });
+        for (k, note) in s.notes.iter().enumerate() {
+            let begins = |k: usize| s.notes.get(k).map(|n| n.start);
+            // Written until the next begins, or as long as it sounds; it rings on past it.
+            let length = begins(k + 1).map_or(note.length, |next| next - note.start).min(note.length);
+            settings[format!("note {} start", k + 1)] = json!(note.start / BEAT);
+            settings[format!("note {} length", k + 1)] = json!((0.9 * length / BEAT).max(1.0 / 32.0));
+            settings[format!("note {} semitones", k + 1)] = json!(k);
+            settings[format!("note {} velocity", k + 1)] = json!(1.0);
+        }
+        modules.push(module("polyphonic sequencer", "sequence", "per_input_note", settings, json!({})));
+        modules.push(module("stack", "keys and sequence", "per_input_note", json!({ "sources": 2, "notes at once": 24 }), json!({})));
+        modules.push(module("comparator", "one note's key", "follow", json!({}), json!({ "b": SPLIT })));
+        wires.push(wire(("MIDI notes", "pitch"), ("one note's key", "a"), "adds"));
+        modules.push(module("gain", "one note", "follow", json!({}), json!({})));
+        wires.push(wire(("MIDI notes", "gate"), ("one note", "audio"), "adds"));
+        wires.push(wire(("one note's key", "out"), ("one note", "amplitude"), "multiplies"));
+        modules.push(module("comparator", "sequence's key", "global", json!({}), json!({ "a": SPLIT })));
+        keys(modules, wires, "latest key", ("MIDI notes", "pitch"), ("sequence's key", "b"), (-69.0, 58.0));
+        modules.push(module("gain", "all notes", "follow", json!({}), json!({})));
+        wires.push(wire(("sequence", "gate"), ("all notes", "audio"), "adds"));
+        wires.push(wire(("sequence's key", "out"), ("all notes", "amplitude"), "multiplies"));
+        for (block, source, gate) in [(1, "MIDI notes", "one note"), (2, "sequence", "all notes")] {
+            let port = |name: &str| format!("source {block} {name}");
+            wires.push(wire((source, "pitch"), ("keys and sequence", &port("pitch")), "adds"));
+            wires.push(wire((source, "velocity"), ("keys and sequence", &port("velocity")), "adds"));
+            wires.push(wire((gate, "audio"), ("keys and sequence", &port("gate")), "adds"));
+        }
+        for part in ["pitch", "gate", "velocity"] {
+            wires.push(wire(("keys and sequence", part), ("note", &format!("{part} in")), "adds"));
+        }
+        // How far the key is from C3, for the notes the sequencer plays and no others.
+        modules.push(module("comparator", "from the sequence", "per_voice", json!({}), json!({ "a": SPLIT })));
+        wires.push(wire(("note", "pitch"), ("from the sequence", "b"), "adds"));
+        modules.push(module("function", "from C3", "global", json!({ "formula": "x", "range": "any" }), json!({})));
+        let from_c3 = 69.0 - f64::from(self.key);
+        keys(modules, wires, "latest key's pitch", ("MIDI notes", "pitch"), ("from C3", "x"), (from_c3 - 69.0, from_c3 + 58.0));
+        modules.push(module("gain", "moved by", "per_voice", json!({}), json!({})));
+        wires.push(wire(("from C3", "out"), ("moved by", "audio"), "adds"));
+        wires.push(wire(("from the sequence", "out"), ("moved by", "amplitude"), "multiplies"));
+        // Which stretch is the note's, by its key over 127: a step for every key.
+        let last = (s.frames - 1) as f64;
+        let by_note = |rest: f64, value: &dyn Fn(&notes::Note) -> f64| {
+            let steps: Vec<String> = s
+                .notes
+                .iter()
+                .enumerate()
+                .map(|(k, n)| format!("{:.7}*(round(127*x)%{PADS}=={k})", value(n) - rest))
+                .collect();
+            json!({ "formula": format!("{rest:.7}+{}", steps.join("+")), "range": "0 to 1" })
+        };
+        let silent = 1.0 / last;
+        modules.push(module("function", "note begins", "per_voice", by_note(0.0, &|n| n.first as f64 / last), json!({})));
+        modules.push(module("function", "note is over", "per_voice", by_note(2.0 * silent, &|n| (n.silent as f64 + 2.0) / last), json!({})));
+        modules.push(module("function", "note lasts", "per_voice", by_note(0.01, &|n| n.length + 0.01), json!({})));
+        for name in ["note begins", "note is over", "note lasts"] {
+            keys(modules, wires, &format!("{name}, by key"), ("note", "pitch"), (name, "x"), (0.0, 1.0));
+        }
+        for (at, (name, table)) in [("tones", &s.tones), ("strikes", &s.rest)].into_iter().enumerate() {
+            modules.push(module(
+                "additive/wavetable",
+                name,
+                "per_voice",
+                json!({
+                    "partials": table.places.count,
+                    "table": { "name": name, "table": at },
+                    "root": 440.0,
+                    "one shot": true,
+                    "ratio formula": table.places.formula(440.0),
+                }),
+                json!({ "pitch": 0.0, "level": 1.0, "frame": 0.0, "scan": last * s.frame }),
+            ));
+            // The key says which note, not how high: its pitch taken back off.
+            keys(modules, wires, &format!("{name} stay"), ("note", "pitch"), (name, "pitch"), (69.0, -58.0));
+            keys(modules, wires, &format!("{name} move"), ("moved by", "audio"), (name, "pitch"), (-69.0, 58.0));
+            modulate(modules, wires, &format!("{name} begin"), ("note begins", "out"), (name, "frame"), (0.0, 1.0), "adds");
+            modulate(modules, wires, &format!("{name} end"), ("note is over", "out"), (name, "loop end"), (0.0, 1.0), "adds");
+            modulate(modules, wires, &format!("{name} rest"), ("note is over", "out"), (name, "loop start"), (-2.0 * silent, 1.0 - 2.0 * silent), "adds");
+            let sound = format!("{name} sound");
+            modules.push(module("render", &sound, "per_voice", json!({}), json!({})));
+            wires.push(wire((name, "partials"), (&sound, "partials"), "adds"));
+            wires.push(wire((&sound, "audio"), ("whole note", "audio"), "adds"));
+        }
+        // Let go, a note is heard to its end: the envelope holds it as long as it lasts.
+        modules.push(module("gain", "whole note", "per_voice", json!({}), json!({})));
+        wires.push(wire(("whole note", "audio"), ("voice sum", "audio"), "adds"));
+        modules.push(module("envelope", "to its end", "per_voice", json!({ "mode": "gated", "release shape": "timed" }), json!({ "attack": 0.0, "hold": 0.0, "decay": 0.0, "sustain": 1.0, "release": 0.0 })));
+        modulate(modules, wires, "to its end, seconds", ("note lasts", "out"), ("to its end", "release"), (0.0, 1.0), "adds");
+        modules.push(module("comparator", "sounding", "per_voice", json!({ "hysteresis": 0.0 }), json!({ "b": 0.002 })));
+        wires.push(wire(("to its end", "level"), ("sounding", "a"), "adds"));
+        wires.push(wire(("sounding", "out"), ("whole note", "amplitude"), "multiplies"));
+        modulate(modules, wires, "note velocity", ("note", "velocity"), ("whole note", "amplitude"), (0.25, 1.1875), "multiplies");
+        macros.push(("pitch up", vec![("tones", "pitch", 0.0, 12.0), ("strikes", "pitch", 0.0, 12.0)]));
+        macros.push(("pitch down", vec![("tones", "pitch", 0.0, -12.0), ("strikes", "pitch", 0.0, -12.0)]));
+        macros.push(("strikes down", vec![("strikes", "level", 0.0, -1.0)]));
+    }
+
+    /// How long the sequence goes before it comes round, in beats: to the end of the recording,
+    /// at a whole step of its notes; or where it is to play once, as long as a loop may be.
+    fn sequence_beats(&self, s: &notes::Notes) -> f64 {
+        if !self.tune.loop_past_end {
+            return 1024.0;
+        }
+        let step = sequence_step(&s.notes).unwrap_or(0.25 * BEAT);
+        let end = self.hold;
+        ((end / step - 0.2).ceil().max(1.0) * step / BEAT).clamp(0.25, 1024.0)
+    }
+
+    /// The parts of a layered patch: each glide an oscillator of its own with its pitch and level
+    /// in its table, and the rest another engine's patch, its modules named after it; each part
+    /// through a gain of its own.
+    #[allow(clippy::type_complexity)]
+    fn layered(
+        &self,
+        l: &Layers,
+        modules: &mut Vec<Value>,
+        wires: &mut Vec<Value>,
+        macros: &mut Vec<(&'static str, Vec<(&'static str, &'static str, f64, f64)>)>,
+    ) {
+        modules.push(module("gain", "glides", "per_voice", json!({}), json!({ "dB": l.glides_db })));
+        wires.push(wire(("glides", "audio"), ("voice sum", "audio"), "adds"));
+        for (name, glide) in GLIDE_NAMES.iter().zip(&l.glides) {
+            modules.push(module(
+                "additive/wavetable",
+                name,
+                "per_voice",
+                json!({ "partials": 1, "table": { "name": name, "table": 0 }, "root": glide.root, "pitch track": true, "one shot": true }),
+                json!({ "pitch": 69.0 + 12.0 * (glide.root / 440.0).log2() - f64::from(self.key), "level": 1.0, "frame": 0.0, "scan": l.seconds }),
+            ));
+            let sound = format!("{name} sound");
+            modules.push(module("render", &sound, "per_voice", json!({}), json!({})));
+            wires.push(wire((name, "partials"), (&sound, "partials"), "adds"));
+            wires.push(wire((&sound, "audio"), ("glides", "audio"), "adds"));
+        }
+        // It plays through though its key is let go, and is over when the recording is though the
+        // key is held: noise would hold its last moment, a hiss, for as long.
+        modules.push(module(
+            "envelope",
+            "through",
+            "per_voice",
+            json!({ "mode": "gated", "decay shape": "exponential", "release shape": "exponential" }),
+            json!({ "attack": 0.0, "hold": l.seconds, "decay": 0.3, "sustain": 0.0, "release": once_release(l.seconds) }),
+        ));
+        modulate(modules, wires, "through shape", ("through", "level"), ("glides", "amplitude"), (0.0, 1.0), "multiplies");
+        modulate(modules, wires, "glides velocity", ("note", "velocity"), ("glides", "amplitude"), (0.25, 1.1875), "multiplies");
+        modules.push(module("gain", REST, "per_voice", json!({}), json!({ "dB": l.rest.gain_db + l.rest_db })));
+        wires.push(wire((REST, "audio"), ("voice sum", "audio"), "adds"));
+        modulate(modules, wires, "rest through", ("through", "level"), (REST, "amplitude"), (0.0, 1.0), "multiplies");
+        if l.engine != Engine::Additive {
+            // Additive has its own.
+            modulate(modules, wires, "rest velocity", ("note", "velocity"), (REST, "amplitude"), (0.25, 1.1875), "multiplies");
+        }
+        let part = l.rest.json(Heard::All);
+        let shared = |name: &str| matches!(name, "master" | "note" | "voice sum");
+        for m in part["modules"].as_array().into_iter().flatten() {
+            let name = m["name"].as_str().unwrap_or_default();
+            if shared(name) {
+                continue;
+            }
+            let mut m = m.clone();
+            m["name"] = json!(format!("{REST} {name}"));
+            if m["settings"]["table"]["table"].is_number() {
+                m["settings"]["table"]["table"] = json!(0);
+            }
+            modules.push(m);
+        }
+        for w in part["connections"].as_array().into_iter().flatten() {
+            if w["from"][0] == "voice sum" {
+                continue;
+            }
+            let mut w = w.clone();
+            for end in ["from", "to"] {
+                let name = w[end][0].as_str().unwrap_or_default().to_string();
+                if name == "voice sum" {
+                    w[end][0] = json!(REST);
+                } else if !shared(&name) {
+                    w[end][0] = json!(format!("{REST} {name}"));
+                }
+            }
+            wires.push(w);
+        }
+        macros.push(("glides up", vec![("glides", "dB", 0.0, 12.0)]));
+        macros.push(("glides down", vec![("glides", "dB", 0.0, -40.0)]));
+        macros.push(("rest up", vec![(REST, "dB", 0.0, 12.0)]));
+        macros.push(("rest down", vec![(REST, "dB", 0.0, -40.0)]));
+        macros.push(("glide pitch", GLIDE_NAMES.iter().take(l.glides.len()).map(|n| (*n, "pitch", 0.0, 12.0)).collect()));
+    }
+
+    /// The measured tables, each by the module that plays it and the name it goes by.
+    fn tables(&self) -> Vec<(String, String, Arc<Wavetable>)> {
+        let mut found = Vec::new();
+        if let Some(s) = &self.sequence {
+            found.push(("tones".into(), "tones".into(), Arc::clone(&s.tones.table)));
+            found.push(("strikes".into(), "strikes".into(), Arc::clone(&s.rest.table)));
+        }
+        if let Some(l) = &self.layers {
+            for (name, glide) in GLIDE_NAMES.iter().zip(&l.glides) {
+                found.push(((*name).to_string(), (*name).to_string(), Arc::clone(&glide.table)));
+            }
+            found.extend(l.rest.tables().into_iter().map(|(m, n, t)| (format!("{REST} {m}"), n, t)));
+        }
+        if let Some(s) = &self.synth {
+            let measured = if s.engine == Engine::Wavetable { "wavetable" } else { "partials" };
+            for (module, name, table) in
+                [(measured, "measured", &s.table), ("noise sines", "noise", &s.noise_table), ("attack sines", "attack", &s.attack_table)]
+            {
+                if let Some(table) = table {
+                    found.push((module.to_string(), name.to_string(), Arc::clone(table)));
+                }
+            }
+        }
+        if let Some(b) = &self.body {
+            found.push(("spectrum".into(), "spectrum".into(), Arc::clone(&b.table)));
+        }
+        found
+    }
+
     fn document(&self, heard: Heard) -> Result<Document, String> {
         let text = serde_json::to_string(&self.json(heard)).map_err(|e| e.to_string())?;
         let saved = calmsynth_patchfile::from_text(&text)?;
         let mut document = calmsynth_patchfile::load(&saved)?;
-        let tables = self.synth.as_ref().map(|s| {
-            [
-                (if s.engine == Engine::Wavetable { "wavetable" } else { "partials" }, "measured", s.table.clone()),
-                ("noise sines", "noise", s.noise_table.clone()),
-                ("attack sines", "attack", s.attack_table.clone()),
-            ]
-        });
-        let body = self.body.as_ref().map(|b| ("spectrum", "spectrum", Some(Arc::clone(&b.table))));
-        for (module, name, table) in tables.into_iter().flatten().chain(body) {
-            let Some(table) = table else { continue };
+        for (module, name, table) in self.tables() {
             let id = document
                 .modules()
                 .map(|(id, _)| id)
-                .find(|&id| document.name(id) == Some(module))
+                .find(|&id| document.name(id) == Some(module.as_str()))
                 .ok_or_else(|| format!("the patch has no {module}"))?;
             let spec = document.spec(id).ok_or_else(|| format!("the patch has no {module}"))?;
             let changed = spec
-                .with_setting("table", &calmsynth_engine::settings::SettingChange::Table(table, name.into()))
+                .with_setting("table", &calmsynth_engine::settings::SettingChange::Table(table, name))
                 .map_err(|e| format!("{e:?}"))?;
             document.replace(id, changed).map_err(|e| format!("{e:?}"))?;
         }
@@ -1831,7 +2169,7 @@ fn played_on(document: &Document, key: u8, hold: f64, rate: f64, seconds: f64, f
 }
 
 /// The name of a key, as `play` reads it.
-fn key_name(key: u8) -> String {
+pub fn key_name(key: u8) -> String {
     const NAMES: [&str; 12] = ["C", "C#", "D", "Eb", "E", "F", "F#", "G", "Ab", "A", "Bb", "B"];
     format!("{}{}", NAMES[usize::from(key % 12)], i32::from(key) / 12 - 1)
 }
@@ -2011,6 +2349,12 @@ fn level_modes(model: &mut Model, modes: &[Mode], rate: f64, seconds: f64) -> Re
 
 /// How far a synthesizer's voice may be turned up, in dB.
 const SYNTH_MOST_GAIN: f64 = 40.0;
+
+/// The release of what plays through once however soon its key is let go, in seconds to fall
+/// 60 dB: so long that what is left of the recording is heard.
+fn once_release(seconds: f64) -> f64 {
+    (4.0 * seconds).max(1.0)
+}
 
 /// The voice sum's level set so the patch is as loud as the recording.
 fn level_whole(model: &mut Model, x: &[f64], rate: f64) -> Result<(), String> {
@@ -2602,12 +2946,13 @@ fn release_of(x: &[f64], rate: f64, hold: f64) -> f64 {
 
 /// How far apart the patch and the recording are heard, in dB, as the report says it.
 /// The recording's heard spectrogram, worked out once for each stretch of it that is measured
-/// against, by where that stretch is in memory and how long: every fit measures thousands of
-/// patches against a few stretches.
+/// against, by its length and its samples: every fit measures thousands of patches against a
+/// few stretches. Not by where it is in memory, which another recording may have after it.
 fn against(x: &[f64], rate: f64) -> std::sync::Arc<crate::regions::Against> {
-    type Kept = std::collections::HashMap<(usize, usize, u32), std::sync::Arc<crate::regions::Against>>;
+    type Kept = std::collections::HashMap<(u64, usize, u32), std::sync::Arc<crate::regions::Against>>;
     static KEPT: std::sync::Mutex<Option<Kept>> = std::sync::Mutex::new(None);
-    let key = (x.as_ptr() as usize, x.len(), rate as u32);
+    let samples = x.iter().fold(0xcbf2_9ce4_8422_2325_u64, |h, s| (h ^ s.to_bits()).wrapping_mul(0x0000_0100_0000_01b3).rotate_left(23));
+    let key = (samples, x.len(), rate as u32);
     if let Some(kept) = KEPT.lock().ok().and_then(|k| k.as_ref().and_then(|k| k.get(&key).cloned())) {
         return kept;
     }
@@ -2831,12 +3176,15 @@ fn verdict(db: f64) -> &'static str {
 
 /// Imitates a recording. `progress` hears each step as it begins.
 pub fn imitate(sound: &Sound, options: &Options, progress: &mut dyn FnMut(&str)) -> Result<Imitation, String> {
+    if options.engine == Engine::Sequence {
+        return sequence(prepare(sound)?, options, progress);
+    }
     if options.engine != Engine::Best {
         return imitate_with(sound, options, progress);
     }
     // Each engine in turn, the nearest kept, and what each came to said.
     // All at once, each on its own thread: a fit's tries are fewer than the cores.
-    let engines = [Engine::Additive, Engine::Physical, Engine::Fm, Engine::Analog, Engine::Noise, Engine::Wavetable, Engine::Kit];
+    let engines = [Engine::Layers, Engine::Additive, Engine::Physical, Engine::Fm, Engine::Analog, Engine::Noise, Engine::Wavetable, Engine::Kit];
     progress("Trying every engine at once.");
     let results: Vec<Result<Imitation, String>> = std::thread::scope(|scope| {
         let running: Vec<_> = engines
@@ -2856,21 +3204,262 @@ pub fn imitate(sound: &Sound, options: &Options, progress: &mut dyn FnMut(&str))
             Err(error) => failed.push(format!("{} would not: {error}", engine.words())),
         }
     }
-    let Some(best) = (0..made.len()).min_by(|&a, &b| made[a].1.heard_db.total_cmp(&made[b].1.heard_db)) else {
+    if made.is_empty() {
         return Err(failed.join("; "));
-    };
+    }
     let tried: Vec<String> =
         made.iter().map(|(engine, imitation)| format!("{} {:.1} dB", engine.words(), imitation.heard_db)).collect();
-    let (engine, mut imitation) = made.swap_remove(best);
+    made.sort_by(|a, b| a.1.heard_db.total_cmp(&b.1.heard_db));
+    let (engine, mut imitation) = made.remove(0);
     imitation.said.push(format!("Tried {}.", tried.join("; ")));
     imitation.said.push(format!("Kept {}, the nearest.", engine.words()));
     imitation.said.extend(failed);
+    imitation.others = made.into_iter().map(|(_, other)| other).collect();
+    // One with several notes is also made a sequence, to be heard among the others: never kept
+    // for being nearest, as its keys play another way.
+    let prepared = prepare(sound)?;
+    let count = notes::onsets(&prepared.x, prepared.rate).len();
+    if count > 1 {
+        if let Ok(sequence) = sequence(prepared, &Options { engine: Engine::Sequence, ..options.clone() }, &mut |_| {}) {
+            imitation.said.push(format!("It has {count} notes: the sequence engine gives each a key of its own."));
+            let at = imitation.others.iter().position(|o| o.heard_db > sequence.heard_db).unwrap_or(imitation.others.len());
+            imitation.others.insert(at, sequence);
+        }
+    }
     Ok(imitation)
 }
 
+/// A recording of several notes, each made a stretch of its own ([`notes`]), on a key of its own
+/// from C4 up, and all of them in a sequencer, in their time, on the keys below.
+fn sequence(mut prepared: Prepared, options: &Options, progress: &mut dyn FnMut(&str)) -> Result<Imitation, String> {
+    let mut report = std::mem::take(&mut prepared.said);
+    let Prepared { rate, x, noise, .. } = prepared;
+    let seconds = x.len() as f64 / rate;
+    progress("Finding its notes.");
+    let starts = notes::onsets(&x, rate);
+    if starts.len() < 2 {
+        return Err("only one note was found in it; another engine plays that at every key".into());
+    }
+    if starts.len() > notes::MOST_NOTES {
+        return Err(format!("{} notes were found in it, more than the {} there are keys for; shorten it first", starts.len(), notes::MOST_NOTES));
+    }
+    progress("Taking its notes apart.");
+    let found = notes::split(&x, rate, &starts)?;
+    let mut model = Model {
+        tune: options.tune,
+        name: options.name.clone(),
+        key: ALL_NOTES,
+        pitch: 0.0,
+        lowest: 440.0,
+        hertz: Vec::new(),
+        levels: Vec::new(),
+        groups: Vec::new(),
+        hardness: 1000.0,
+        mallet_noise: 0.0,
+        air: None,
+        burst: None,
+        gain_db: 0.0,
+        description: String::new(),
+        sustain: None,
+        tone: Vec::new(),
+        synth: None,
+        hold: seconds,
+        body: None,
+        key_level: Vec::new(),
+        once: true,
+        layers: None,
+        sequence: None,
+        stretch: None,
+    };
+    report.push(format!(
+        "{} notes were found in it, one on each key from {} to {}; {} plays them all.",
+        found.notes.len(),
+        key_name(PADS),
+        key_name(PADS + found.notes.len() as u8 - 1),
+        key_name(ALL_NOTES)
+    ));
+    let each: Vec<String> = found
+        .notes
+        .iter()
+        .enumerate()
+        .map(|(k, n)| {
+            let pitch = n.hertz.map_or_else(|| "no pitch".into(), |h| format!("about {}", key_name(key_near(h))));
+            format!("{}, note {} at {:.2} seconds, {pitch}", key_name(PADS + k as u8), k + 1, n.start)
+        })
+        .collect();
+    report.push(format!("Each has a key of its own: {}.", each.join("; ")));
+    if let Some(step) = sequence_step(&found.notes) {
+        report.push(format!("They fall on steps of about {:.0} milliseconds.", 1000.0 * step));
+    }
+    report.push(format!(
+        "The keys under {} play them all in their time, for as long as one is held: {} as recorded, the others higher or lower. It keeps the recording's time where the host is at 120 beats a minute, and follows the host's tempo from there.",
+        key_name(PADS),
+        key_name(ALL_NOTES)
+    ));
+    let alone = found
+        .notes
+        .iter()
+        .zip(PADS..)
+        .map(|(n, key)| NoteAlone { key, pitch: n.hertz.map(key_near), hertz: n.hertz, sound: n.sound.clone() })
+        .collect();
+    model.sequence = Some(Box::new(found));
+    progress("Measuring the patch against it.");
+    level_whole(&mut model, &x, rate)?;
+    let document = model.document(Heard::All)?;
+    let y = played(&document, model.key, model.hold, rate, seconds)?;
+    let as_f32 = |v: &[f64]| v.iter().map(|&s| s as f32).collect::<Vec<f32>>();
+    let heard_db = crate::regions::regions(&as_f32(&with_noise(&y, &noise)), &as_f32(&x), rate as u32).mean_db;
+    report.push(format!("It is {}: {heard_db:.1} dB apart on average, band by band and moment by moment.", verdict(heard_db)));
+    model.description = format!(
+        "Imitated from a recording by CalmSynth's imitate: every sound here is synthesized, from its notes, each a stretch of two tables of partials. The keys from {} up play one note each, in order; those below play all of them in sequence, {} as recorded at 120 beats a minute. The notes, their times, and their order are the sequence module's.",
+        key_name(PADS),
+        key_name(ALL_NOTES)
+    );
+    let (document, text) = model.text()?;
+    Ok(Imitation {
+        document,
+        text,
+        said: report,
+        key: model.key,
+        heard_db,
+        engine: Engine::Sequence,
+        heard: as_f32(&y),
+        recording: as_f32(&x),
+        others: Vec::new(),
+        notes: alone,
+        model,
+    })
+}
+
+/// Splits a recording into what moves and the rest, and has each played by what plays it nearest:
+/// one oscillator to each tone that moves, and additive, noise, or FM for the rest, by which
+/// comes nearest with the glides sounding. Returns how far it began, one glide the fewest and
+/// noise beside it, and how far it ended.
+fn layer(
+    model: &mut Model,
+    prepared: &Prepared,
+    options: &Options,
+    report: &mut Vec<String>,
+    progress: &mut dyn FnMut(&str),
+) -> Result<(f64, f64), String> {
+    let (x, noise, rate) = (&prepared.x, &prepared.noise, prepared.rate);
+    let seconds = x.len() as f64 / rate;
+    progress("Following what moves in it.");
+    let moments = ((seconds / FRAME_SECONDS).round() as usize + 1).clamp(2, calmsynth_dsp::files::MOST_FRAMES);
+    let found = glides::split(x, rate, moments, MOST_GLIDES);
+    if found.is_empty() {
+        return Err("no tone in it moves or stands out enough to be a layer of its own".into());
+    }
+    model.key = 60;
+    model.pitch = 0.0;
+    model.hold = seconds;
+    let tables: Vec<GlideTable> = found
+        .iter()
+        .map(|(g, _)| {
+            let root = g.root();
+            let bends: Vec<f64> = g.hertz.iter().map(|h| (h / root).log2()).collect();
+            GlideTable {
+                table: Arc::new(table_bent(std::slice::from_ref(&g.levels), std::slice::from_ref(&g.phases), &bends)),
+                root,
+            }
+        })
+        .collect();
+    // The strongest alone, about half of them, and all; the rest by each engine that may suit it.
+    let all = found.len();
+    let mut splits = vec![1, all.div_ceil(2), all];
+    splits.dedup();
+    let mut tries: Vec<(usize, Engine)> =
+        splits.iter().flat_map(|&count| [(count, Engine::Additive), (count, Engine::Noise)]).collect();
+    tries.push((all.div_ceil(2), Engine::Fm));
+    progress("Finding what plays the rest.");
+    let made: Vec<Option<(f64, Model)>> = crate::fit::in_parallel(tries.len(), |i| {
+        let (count, engine) = tries[i];
+        let rest = Prepared { rate, x: found[count - 1].1.clone(), noise: noise.clone(), said: Vec::new() };
+        let options = Options {
+            engine,
+            kind: None,
+            budget: if engine == Engine::Fm { options.budget / 3 } else { options.budget },
+            tune: Tune { room: false, loop_past_end: false, tone_match: true, ..options.tune },
+            ..options.clone()
+        };
+        let mut part = imitate_prepared(rest, &options, true, &mut |_| {}).ok()?.model;
+        part.key_level.clear();
+        let mut whole = model.clone();
+        whole.layers = Some(Box::new(Layers {
+            glides: tables[..count].to_vec(),
+            glides_db: 0.0,
+            engine,
+            rest: part,
+            rest_db: 0.0,
+            seconds,
+        }));
+        let apart = heard_apart(&whole, x, noise, rate).ok()?;
+        Some((apart, whole))
+    });
+    if std::env::var_os("CALMSYNTH_IMITATE_DEBUG").is_some() {
+        for ((count, engine), m) in tries.iter().zip(&made) {
+            eprintln!("layers: {count} glides and {}: {:.2} dB", engine.key(), m.as_ref().map_or(f64::NAN, |m| m.0));
+        }
+    }
+    let began = made.iter().flatten().map(|m| m.0).fold(0.0, f64::max);
+    let Some((mut apart, mut best)) = made.into_iter().flatten().min_by(|a, b| a.0.total_cmp(&b.0)) else {
+        return Err("nothing would play what its moving tones leave".into());
+    };
+    // Each part's level, by ear: up and down in ever smaller steps while it comes nearer.
+    progress("Balancing its layers.");
+    for step in [3.0, 1.5, 0.75] {
+        for of_rest in [true, false] {
+            for by in [step, -step] {
+                loop {
+                    let mut moved = best.clone();
+                    let Some(l) = moved.layers.as_mut() else { break };
+                    let db = if of_rest { &mut l.rest_db } else { &mut l.glides_db };
+                    *db += by;
+                    if db.abs() > 12.0 {
+                        break;
+                    }
+                    let now = heard_apart(&moved, x, noise, rate)?;
+                    if now >= apart - 0.005 {
+                        break;
+                    }
+                    (apart, best) = (now, moved);
+                }
+            }
+        }
+    }
+    *model = best;
+    let Some(l) = &model.layers else { return Err("its layers were lost".into()) };
+    let count = l.glides.len();
+    let share: f64 = found[..count].iter().map(|(g, _)| g.share).sum();
+    let (from, to) = found[0].0.ends();
+    report.retain(|line| !line.starts_with("It plays as recorded at") && !line.starts_with("Its partials are"));
+    report.push(format!(
+        "{} {} what moves in it, {:.0} percent of its energy; the strongest goes from {from:.0} Hz to {to:.0} Hz.",
+        if count == 1 { "One oscillator".to_string() } else { format!("{count} oscillators") },
+        if count == 1 { "follows" } else { "follow" },
+        100.0 * share
+    ));
+    report.push(format!("What is left is played by {}.", l.engine.words()));
+    report.push("It plays as recorded at C4, through once, however long the key is held.".into());
+    Ok((began, apart))
+}
+
 fn imitate_with(sound: &Sound, options: &Options, progress: &mut dyn FnMut(&str)) -> Result<Imitation, String> {
-    let prepared = prepare(sound)?;
-    let Prepared { rate, x, noise, said: mut report } = prepared;
+    imitate_prepared(prepare(sound)?, options, false, progress)
+}
+
+/// Imitates a recording made ready. A `part` of a layered patch is played at middle C and through
+/// once.
+fn imitate_prepared(
+    mut prepared: Prepared,
+    options: &Options,
+    part: bool,
+    progress: &mut dyn FnMut(&str),
+) -> Result<Imitation, String> {
+    let mut report = std::mem::take(&mut prepared.said);
+    let ready = options.engine == Engine::Layers;
+    let layering = ready.then(|| Prepared { rate: prepared.rate, x: prepared.x.clone(), noise: prepared.noise.clone(), said: Vec::new() });
+    let Prepared { rate, x, noise, .. } = prepared;
     let seconds = x.len() as f64 / rate;
     progress("Finding its modes.");
     // Additive plays every partial from one table, so it can afford three times the modes; its
@@ -2947,7 +3536,9 @@ fn imitate_with(sound: &Sound, options: &Options, progress: &mut dyn FnMut(&str)
     let top_hertz = calmsynth_dsp::string::TOP_HERTZ.max(2.0 * lowest).min(0.45 * rate);
     let name = options.name.clone();
     let mut model = Model {
-        tune: options.tune,
+        // An instrument made of one note is as loud at every key: its tone kept in place, a nearly
+        // pure note would be silent an octave up.
+        tune: Tune { fixed_formants: options.tune.fixed_formants && options.tuned.is_none(), ..options.tune },
         name,
         key,
         pitch,
@@ -2967,12 +3558,18 @@ fn imitate_with(sound: &Sound, options: &Options, progress: &mut dyn FnMut(&str)
         hold: 0.0,
         body: None,
         key_level: Vec::new(),
+        once: part,
+        layers: None,
+        sequence: None,
         stretch: match harmonic {
             Some((_, b, score)) if score >= 0.7 => Some(b),
             _ => None,
         },
     };
     let (began, ended);
+    // The key it is to play at, where that is not for its own pitch to say.
+    let tuned = options.tuned.filter(|h| options.engine == Engine::Additive && *h > 0.0);
+    let given = if part { Some(60) } else { tuned.map(key_near) };
     // A sound with no pitch, a spark, a crash, a gunshot, is played as recorded at middle C,
     // where a player reaches for it: at its loudest mode, a spark's 4.7 kHz was D8, and middle
     // C played it four octaves down, its crackle a few slow, low sines. A tuned one whose loudest
@@ -2980,7 +3577,11 @@ fn imitate_with(sound: &Sound, options: &Options, progress: &mut dyn FnMut(&str)
     // C3 to C6, so it stays in tune.
     // Played at another key, it is tuned there by its pitch, everything else as measured: moved
     // to middle C by its root, it came 0.8 dB further from a gunshot through the fit.
-    if options.engine == Engine::Additive && !pitched && !pure {
+    if let Some(key) = given {
+        // Every part of a layered patch is played by one key; a note whose pitch is known, by its.
+        model.key = key;
+        model.pitch = (exact - f64::from(key)) as f32;
+    } else if options.engine == Engine::Additive && !pitched && !pure {
         if noisy {
             model.key = 60;
             model.pitch = (exact - 60.0) as f32;
@@ -3002,7 +3603,9 @@ fn imitate_with(sound: &Sound, options: &Options, progress: &mut dyn FnMut(&str)
             }
         }
     }
-    if options.engine == Engine::Additive {
+    if let Some(ready) = &layering {
+        (began, ended) = layer(&mut model, ready, options, &mut report, progress)?;
+    } else if options.engine == Engine::Additive {
         // Two versions at once, the nearer kept: each partial's phase through time, which says its
         // drift and vibrato, and none, as where neighbours leak into one another's phases.
         progress(&format!("Measuring up to {} partials.", modes.len()));
@@ -3038,7 +3641,7 @@ fn imitate_with(sound: &Sound, options: &Options, progress: &mut dyn FnMut(&str)
                         let root = track.quantile(0.5);
                         let exact = 69.0 + 12.0 * (root / 440.0).log2();
                         model.lowest = root;
-                        model.key = exact.round().clamp(0.0, 127.0) as u8;
+                        model.key = given.unwrap_or_else(|| exact.round().clamp(0.0, 127.0) as u8);
                         model.pitch = (exact - f64::from(model.key)) as f32;
                         model.stretch = None;
                         let cents = 100.0 * f64::from(model.pitch);
@@ -3263,7 +3866,7 @@ fn imitate_with(sound: &Sound, options: &Options, progress: &mut dyn FnMut(&str)
     }
     // The recording's tone through time, for whatever is not additive.
     let toned = options.tune.tone_match || options.engine == Engine::Noise;
-    if options.engine != Engine::Additive && toned && std::env::var_os("CALMSYNTH_IMITATE_NOBODY").is_none() {
+    if !matches!(options.engine, Engine::Additive | Engine::Layers) && toned && std::env::var_os("CALMSYNTH_IMITATE_NOBODY").is_none() {
         progress("Matching its tone through time.");
         if let Some(gained) = add_body(&mut model, &x, &noise, rate, std::env::var_os("CALMSYNTH_IMITATE_DEBUG").is_some())? {
             report.push(format!(
@@ -3311,6 +3914,8 @@ fn imitate_with(sound: &Sound, options: &Options, progress: &mut dyn FnMut(&str)
             (Engine::Noise, _) => "white noise through a filter table that follows the recording's spectrum through time",
             (Engine::Wavetable, _) => "a wavetable oscillator scanning single cycles of the recording's harmonics through time",
             (Engine::Kit, _) => "the sound script kit, its nearest blueprint",
+            (Engine::Sequence, _) => "its notes, each a stretch of two tables of partials",
+            (Engine::Layers, _) => "layers: an oscillator to each tone that moves, and another engine for what they leave",
             (Engine::Best, _) => "the nearest of its engines",
             (_, kind) => match kind {
             Kind::Struck => "a mallet into resonators of the recording's modes",
@@ -3333,9 +3938,47 @@ fn imitate_with(sound: &Sound, options: &Options, progress: &mut dyn FnMut(&str)
             MEASURE_NS.load(Relaxed) as f64 * 1e-9
         );
     }
+    if let (Some(hertz), false) = (tuned, part) {
+        // Fitted at the recording's own pitch, and tuned from there.
+        let off = 69.0 + 12.0 * (hertz / 440.0).log2() - f64::from(model.key);
+        model.pitch -= off as f32;
+        // And turned down, for the chords an instrument is played in.
+        model.gain_db -= 6.0;
+        report.retain(|l| !l.starts_with("It plays as recorded at") && !l.starts_with("It has no pitch of its own"));
+        report.push(format!(
+            "It is an instrument in tune at every key: {} is its own pitch, {:.0} cents from the recording's.",
+            key_name(model.key),
+            100.0 * off.abs()
+        ));
+    }
+    if options.sustain && !part && sustain(&mut model) {
+        report.push("Held, it goes on at the tone it has just after its attack, and dies away when its key is let go.".into());
+    }
+    if tuned.is_some() && !part {
+        // Heard as it is played, and what is left of its mistuning taken off: a fit may sit a few
+        // cents from the recording, where its pitch drifts.
+        let y = played(&model.document(Heard::All)?, model.key, 0.5, rate, 0.5)?;
+        let wanted = 440.0 * ((f64::from(model.key) - 69.0) / 12.0).exp2();
+        let (from, to) = if options.sustain { (0.15, 0.45) } else { (0.005, 0.105) };
+        if let Some(off) = notes::pitch_between(&y, rate, from, to).map(|h| 12.0 * (h / wanted).log2()).filter(|off| off.abs() < 0.5) {
+            model.pitch -= off as f32;
+        }
+    }
     let (document, text) = model.text()?;
     let _ = LN_10;
-    Ok(Imitation { document, text, said: report, key: model.key, heard_db })
+    Ok(Imitation {
+        document,
+        text,
+        said: report,
+        key: model.key,
+        heard_db,
+        engine: options.engine,
+        heard: as_f32(&y),
+        recording: as_f32(&x),
+        others: Vec::new(),
+        notes: Vec::new(),
+        model,
+    })
 }
 
 // ---------------------------------------------------------------------------------------------
@@ -3361,6 +4004,10 @@ pub enum Engine {
     Wavetable,
     /// The sound script kit: the nearest of its blueprints by ear, pitched, through its tone.
     Kit,
+    /// In parts: an oscillator to each tone that moves, and what plays the rest nearest.
+    Layers,
+    /// Note by note: each of a jingle's notes on a key of its own, and all in a sequence.
+    Sequence,
 }
 
 impl Engine {
@@ -3374,12 +4021,32 @@ impl Engine {
             "noise" | "shaped noise" | "filtered noise" => Ok(Self::Noise),
             "wavetable" | "wavetables" | "wave table" => Ok(Self::Wavetable),
             "kit" | "sound script" | "script" | "foley" | "sfx" => Ok(Self::Kit),
-            _ => Err(format!("\"{text}\" is not an engine: best, additive, physical, fm, analog, noise, wavetable, or kit")),
+            "layers" | "layered" | "hybrid" | "parts" => Ok(Self::Layers),
+            "sequence" | "sequencer" | "notes" | "jingle" => Ok(Self::Sequence),
+            _ => Err(format!("\"{text}\" is not an engine: best, layers, sequence, additive, physical, fm, analog, noise, wavetable, or kit")),
+        }
+    }
+
+    /// Its name as `--engine` takes it.
+    pub fn key(self) -> &'static str {
+        match self {
+            Self::Best => "best",
+            Self::Physical => "physical",
+            Self::Fm => "fm",
+            Self::Analog => "analog",
+            Self::Additive => "additive",
+            Self::Noise => "noise",
+            Self::Wavetable => "wavetable",
+            Self::Kit => "kit",
+            Self::Layers => "layers",
+            Self::Sequence => "sequence",
         }
     }
 
     fn words(self) -> &'static str {
         match self {
+            Self::Sequence => "a sequence, each of its notes on a key of its own",
+            Self::Layers => "layers, an oscillator to each tone that moves and another engine for the rest",
             Self::Best => "the nearest of them all",
             Self::Physical => "physical models",
             Self::Fm => "the classic FM kit",
@@ -3497,6 +4164,7 @@ impl Model {
             json!({
                 "partials": ratios.len().max(1),
                 "table": { "name": "noise", "table": usize::from(s.table.is_some()) },
+                "one shot": self.once,
                 "ratio formula": table_formula(&ratios),
             }),
             json!({
@@ -3705,6 +4373,7 @@ impl Model {
                         // Its body kept where it was as it is played higher or lower.
                         "root": self.lowest,
                         "pitch track": !s.bends.is_empty(),
+                        "one shot": self.once,
                     }),
                     json!({
                         "pitch": self.pitch, "level": 1.0, "frame": 0.0, "scan": s.scan, "formants": s.formants,
@@ -3713,7 +4382,7 @@ impl Model {
                     }),
                 ));
                 // What the table cannot say: how each partial dies once the key is up.
-                let (release, ratio) = (p[at::LET_GO], p[at::LET_GO_RATIO]);
+                let (release, ratio) = if self.once { (once_release(s.scan), 1.0) } else { (p[at::LET_GO], p[at::LET_GO_RATIO]) };
                 modules.push(module(
                     "envelopes",
                     "letting go",
@@ -4004,9 +4673,10 @@ fn loudest_across_keys(model: &Model, rate: f64) -> Result<Vec<(u8, f64)>, Strin
     keys.dedup();
     let each: Vec<Option<(u8, f64)>> = crate::fit::in_parallel(keys.len(), |i| {
         let key = keys[i];
-        // At its own key it is played as the recording was, which the fit made it match: turned
-        // down there for a harder or longer note, it would no longer be the recording's level.
-        let (velocity, held) = if key == model.key { (VELOCITY, model.hold.max(0.05)) } else { (1.0, held) };
+        // At its own key it is held as the recording was, which the fit made it match: turned down
+        // there for a longer note, it would no longer be the recording's level. Struck harder it
+        // is, as a hard note there is as likely as anywhere.
+        let (velocity, held) = if key == model.key { (1.0, model.hold.max(0.05)) } else { (1.0, held) };
         let played = vec![
             play::Timed { seconds: 0.0, played: calmsynth_engine::Played::Pressed { key, velocity } },
             play::Timed { seconds: held, played: calmsynth_engine::Played::Released { key } },
@@ -4032,8 +4702,14 @@ fn keep_headroom(model: &mut Model, rate: f64, debug: bool) -> Result<(), String
     if each.iter().all(|&(_, p)| p <= 1.0) {
         return Ok(());
     }
-    // Each key turned down as far as keeps it 1 dB under full scale, and no further.
-    model.key_level = each.iter().map(|&(k, p)| (k, (20.0 * (0.9 / p.max(1e-9)).log10()).min(0.0))).collect();
+    // Each key turned down as far as keeps it 1 dB under full scale, and no further; its own
+    // key only as far as keeps it from going over, to stay as near the recording's level as it can.
+    let room = |k: u8, p: f64| match (k == model.key, p <= 1.0) {
+        (true, true) => 0.0,
+        (true, false) => 20.0 * (0.97 / p).log10(),
+        (false, _) => (20.0 * (0.9 / p.max(1e-9)).log10()).min(0.0),
+    };
+    model.key_level = each.iter().map(|&(k, p)| (k, room(k, p))).collect();
     if debug {
         let after = loudest_across_keys(model, rate)?;
         let said: Vec<String> = after.iter().map(|(k, p)| format!("{} {:.1}", key_name(*k), 20.0 * p.max(1e-9).log10())).collect();
@@ -4096,10 +4772,13 @@ fn noise_model(model: &mut Model, x: &[f64], noise: &[f64], rate: f64, report: &
     let seconds = x.len() as f64 / rate;
     at_middle_c(model);
     model.hold = match hold_of(x, rate) {
-        h if h > 0.0 => h,
+        h if h > 0.0 && !model.once => h,
         _ => seconds,
     };
-    let p = flat_controls(model, x, rate);
+    let mut p = flat_controls(model, x, rate);
+    if model.once {
+        p[at::RELEASE] = once_release(seconds);
+    }
     model.synth = Some(bare_synth(Engine::Noise, "white", p));
     level_whole(model, x, rate)?;
     let began = heard_apart(model, x, noise, rate)?;
@@ -4311,6 +4990,59 @@ fn loop_points(levels: &[Vec<f64>], hold: f64) -> Option<(f64, f64)> {
     }
     let (_, start) = best?;
     Some((start as f64 / end as f64, 1.0))
+}
+
+/// Has an additive model go on sounding while its key is held: its tables stand still from 30 ms
+/// after they are loudest, over a few frames alike, which it goes round. False where it has no
+/// tables to hold.
+fn sustain(model: &mut Model) -> bool {
+    use calmsynth_dsp::fft::Complex;
+    /// Frames alike, a loop's length at least.
+    const STILL: usize = 4;
+    let Some(s) = model.synth.as_mut().filter(|s| s.engine == Engine::Additive && s.scan > 0.0) else { return false };
+    let Some(table) = s.table.clone().filter(|t| t.frames() > 3 * STILL) else { return false };
+    let power = |t: &Wavetable, j: usize| t.spectrum(j)[1..].iter().map(|c| f64::from(c.abs()).powi(2)).sum::<f64>();
+    let last = table.frames() - 1;
+    let loudest = (0..=last).max_by(|&a, &b| power(&table, a).total_cmp(&power(&table, b))).unwrap_or(0);
+    let from = (loudest + (0.03 / s.scan * last as f64).round() as usize).min(last - STILL);
+    let (start, end) = (from as f64 / last as f64, (from + STILL) as f64 / last as f64);
+    // Each table stands still over the same stretch of time, its levels the mean of those about
+    // it, so that no one moment's flutter is what is held.
+    let still = |t: &Arc<Wavetable>| -> Arc<Wavetable> {
+        let count = t.frames();
+        let (a, b) = ((start * (count - 1) as f64).floor() as usize, ((end * (count - 1) as f64).ceil() as usize).min(count - 1));
+        let about = a.saturating_sub(2)..(b + 1).min(count);
+        let mut spectra: Vec<Vec<Complex>> = (0..count).map(|j| t.spectrum(j).to_vec()).collect();
+        let mut held = spectra[a].clone();
+        // How far each partial's phase moves a frame, which is how far off its place it sounds.
+        let mut moves = vec![Complex::new(1.0, 0.0); held.len()];
+        for (k, bin) in held.iter_mut().enumerate().skip(1) {
+            let moved = (about.start..about.end - 1)
+                .map(|j| t.spectrum(j + 1)[k] * t.spectrum(j)[k].conj())
+                .fold(Complex::ZERO, |sum, c| sum + c);
+            if moved.abs() > 1e-9 {
+                moves[k] = moved.scale(1.0 / moved.abs());
+            }
+            let own = bin.abs();
+            let mean = about.clone().map(|j| t.spectrum(j)[k].abs()).sum::<f32>() / about.len() as f32;
+            if own > 1e-9 {
+                *bin = bin.scale(mean / own);
+            }
+        }
+        for spectrum in &mut spectra[a..=b] {
+            spectrum.clone_from(&held);
+            for (bin, by) in held.iter_mut().zip(&moves) {
+                *bin = *bin * *by;
+            }
+        }
+        Arc::new(Wavetable::from_spectra(&spectra))
+    };
+    s.table = Some(still(&table));
+    s.noise_table = s.noise_table.as_ref().map(still);
+    s.looped = Some((start, end));
+    s.tail = 0.0;
+    s.p[at::LET_GO] = s.p[at::LET_GO].clamp(0.08, 0.6);
+    true
 }
 
 /// How fast a sound that falls away was falling at its end: the seconds to fall 60 dB, from
@@ -4873,7 +5605,7 @@ mod tests {
     #[test]
     fn a_struck_sound_is_imitated_at_its_key_and_near() {
         let imitation =
-            imitate(&struck(44_100), &Options { modes: 16, budget: 0, name: "test".into(), kind: None, engine: Engine::Physical, seed: 1, tune: Tune::default() }, &mut |_| {}).unwrap();
+            imitate(&struck(44_100), &Options { modes: 16, budget: 0, name: "test".into(), kind: None, engine: Engine::Physical, seed: 1, tuned: None, sustain: false, tune: Tune::default() }, &mut |_| {}).unwrap();
         assert_eq!(imitation.key, 69, "{:?}", imitation.said);
         assert!(imitation.said.iter().any(|l| l.contains("struck or plucked")), "{:?}", imitation.said);
         assert!(imitation.heard_db < 5.0, "{} dB apart: {:?}", imitation.heard_db, imitation.said);
@@ -4895,7 +5627,7 @@ mod tests {
             })
             .collect();
         let sound = Sound { rate, left: samples.clone(), right: samples };
-        let imitation = imitate(&sound, &Options { modes: 32, budget: 0, name: "held".into(), kind: None, engine: Engine::Physical, seed: 1, tune: Tune::default() }, &mut |_| {}).unwrap();
+        let imitation = imitate(&sound, &Options { modes: 32, budget: 0, name: "held".into(), kind: None, engine: Engine::Physical, seed: 1, tuned: None, sustain: false, tune: Tune::default() }, &mut |_| {}).unwrap();
         assert_eq!(imitation.key, 57, "{:?}", imitation.said);
         assert!(imitation.said.iter().any(|l| l.contains("as long as it is played")), "{:?}", imitation.said);
     }
@@ -4907,7 +5639,7 @@ mod tests {
             .map(|n| (0.1 * (TAU * 440.0 * n as f64 / f64::from(rate)).sin()) as f32)
             .collect();
         let sound = Sound { rate, left: samples.clone(), right: samples };
-        let imitation = imitate(&sound, &Options { modes: 32, budget: 40, name: "sine".into(), kind: None, engine: Engine::Physical, seed: 1, tune: Tune::default() }, &mut |_| {}).unwrap();
+        let imitation = imitate(&sound, &Options { modes: 32, budget: 40, name: "sine".into(), kind: None, engine: Engine::Physical, seed: 1, tuned: None, sustain: false, tune: Tune::default() }, &mut |_| {}).unwrap();
         assert_eq!(imitation.key, 69, "{:?}", imitation.said);
         assert!(imitation.said.iter().any(|l| l.contains("a held tone")), "{:?}", imitation.said);
         assert!(imitation.heard_db < 8.0, "{} dB apart: {:?}", imitation.heard_db, imitation.said);
@@ -4928,7 +5660,7 @@ mod tests {
     #[test]
     fn the_players_settings_reach_the_patch() {
         let made = |engine, tune| {
-            let options = Options { modes: 32, budget: 20, name: "pluck".into(), kind: None, engine, seed: 1, tune };
+            let options = Options { modes: 32, budget: 20, name: "pluck".into(), kind: None, engine, seed: 1, tuned: None, sustain: false, tune };
             imitate(&pluck(44_100), &options, &mut |_| {}).unwrap().text
         };
         let plain = made(Engine::Additive, Tune::default());
@@ -4945,7 +5677,7 @@ mod tests {
 
     #[test]
     fn a_wavetable_plays_a_pluck_at_its_key_near_and_refuses_noise() {
-        let options = |engine| Options { modes: 32, budget: 30, name: "pluck".into(), kind: None, engine, seed: 1, tune: Tune::default() };
+        let options = |engine| Options { modes: 32, budget: 30, name: "pluck".into(), kind: None, engine, seed: 1, tuned: None, sustain: false, tune: Tune::default() };
         let imitation = imitate(&pluck(44_100), &options(Engine::Wavetable), &mut |_| {}).unwrap();
         assert_eq!(imitation.key, 45, "{:?}", imitation.said);
         assert!(imitation.heard_db < 4.0, "{} dB apart: {:?}", imitation.heard_db, imitation.said);
@@ -4967,7 +5699,7 @@ mod tests {
 
     #[test]
     fn shaped_noise_follows_a_puff_of_air_at_middle_c() {
-        let options = Options { modes: 32, budget: 30, name: "puff".into(), kind: None, engine: Engine::Noise, seed: 1, tune: Tune::default() };
+        let options = Options { modes: 32, budget: 30, name: "puff".into(), kind: None, engine: Engine::Noise, seed: 1, tuned: None, sustain: false, tune: Tune::default() };
         let imitation = imitate(&hiss(44_100), &options, &mut |_| {}).unwrap();
         assert_eq!(imitation.key, 60, "{:?}", imitation.said);
         assert!(imitation.text.contains("It plays as recorded at C4, velocity"), "the description names the patch's key");
@@ -4982,7 +5714,7 @@ mod tests {
         for s in sound.left.iter_mut().chain(&mut sound.right) {
             *s *= 1.9;
         }
-        let options = Options { modes: 32, budget: 30, name: "puff".into(), kind: None, engine: Engine::Additive, seed: 1, tune: Tune::default() };
+        let options = Options { modes: 32, budget: 30, name: "puff".into(), kind: None, engine: Engine::Additive, seed: 1, tuned: None, sustain: false, tune: Tune::default() };
         let imitation = imitate(&sound, &options, &mut |_| {}).unwrap();
         for key in (24..=108).step_by(12) {
             let pressed = [play::Timed { seconds: 0.0, played: calmsynth_engine::Played::Pressed { key, velocity: 1.0 } }];
@@ -4993,8 +5725,19 @@ mod tests {
     }
 
     #[test]
+    fn a_recording_is_not_measured_by_what_was_in_its_place_in_memory() {
+        let tone = |hertz: f64| (0..22_050).map(|n| 0.3 * (TAU * hertz * n as f64 / 44_100.0).sin()).collect::<Vec<f64>>();
+        let (low, high) = (tone(220.0), tone(1760.0));
+        let mut place = low.clone();
+        let own = heard_against(&low, &place, &[], 44_100.0);
+        place.copy_from_slice(&high);
+        assert!(heard_against(&low, &place, &[], 44_100.0) > own + 3.0);
+        assert!((heard_against(&high, &place, &[], 44_100.0) - own).abs() < 1.0);
+    }
+
+    #[test]
     fn the_kit_finds_a_blueprint_for_a_puff_of_air() {
-        let options = Options { modes: 32, budget: 30, name: "puff".into(), kind: None, engine: Engine::Kit, seed: 1, tune: Tune::default() };
+        let options = Options { modes: 32, budget: 30, name: "puff".into(), kind: None, engine: Engine::Kit, seed: 1, tuned: None, sustain: false, tune: Tune::default() };
         let imitation = imitate(&hiss(44_100), &options, &mut |_| {}).unwrap();
         assert!(imitation.said.iter().any(|l| l.contains("blueprint")), "{:?}", imitation.said);
         assert!(imitation.text.contains("sound script"), "the patch plays the kit");
@@ -5004,7 +5747,7 @@ mod tests {
     #[test]
     fn the_synthesizers_play_a_pluck_at_its_key_and_load() {
         for engine in [Engine::Fm, Engine::Analog, Engine::Additive] {
-            let options = Options { modes: 32, budget: 30, name: "pluck".into(), kind: None, engine, seed: 1, tune: Tune::default() };
+            let options = Options { modes: 32, budget: 30, name: "pluck".into(), kind: None, engine, seed: 1, tuned: None, sustain: false, tune: Tune::default() };
             let imitation = imitate(&pluck(44_100), &options, &mut |_| {}).unwrap();
             assert_eq!(imitation.key, 45, "{engine:?}: {:?}", imitation.said);
             assert!(imitation.heard_db < 12.0, "{engine:?}: {} dB apart: {:?}", imitation.heard_db, imitation.said);
@@ -5057,7 +5800,7 @@ mod tests {
             })
             .collect();
         let sound = Sound { rate, left: samples.clone(), right: samples };
-        let options = Options { modes: 16, budget: 30, name: "click".into(), kind: None, engine: Engine::Additive, seed: 1, tune: Tune::default() };
+        let options = Options { modes: 16, budget: 30, name: "click".into(), kind: None, engine: Engine::Additive, seed: 1, tuned: None, sustain: false, tune: Tune::default() };
         let imitation = imitate(&sound, &options, &mut |_| {}).unwrap();
         assert!(imitation.said.iter().any(|l| l.contains("click or scrape")), "{:?}", imitation.said);
         assert!(imitation.text.contains("attack sines"), "no attack in the patch");
@@ -5102,7 +5845,7 @@ mod tests {
         let rate = 44_100u32;
         let (samples, _) = sliding(rate, 1.0);
         let sound = Sound { rate, left: samples.clone(), right: samples };
-        let options = Options { modes: 32, budget: 30, name: "slide".into(), kind: None, engine: Engine::Additive, seed: 1, tune: Tune::default() };
+        let options = Options { modes: 32, budget: 30, name: "slide".into(), kind: None, engine: Engine::Additive, seed: 1, tuned: None, sustain: false, tune: Tune::default() };
         let imitation = imitate(&sound, &options, &mut |_| {}).unwrap();
         assert!(imitation.said.iter().any(|l| l.contains("followed along it")), "{:?}", imitation.said);
         assert!(imitation.heard_db < 5.0, "{} dB apart: {:?}", imitation.heard_db, imitation.said);
@@ -5124,7 +5867,7 @@ mod tests {
             })
             .collect();
         let sound = Sound { rate, left: samples.clone(), right: samples };
-        let options = Options { modes: 32, budget: 30, name: "swell".into(), kind: None, engine: Engine::Additive, seed: 1, tune: Tune::default() };
+        let options = Options { modes: 32, budget: 30, name: "swell".into(), kind: None, engine: Engine::Additive, seed: 1, tuned: None, sustain: false, tune: Tune::default() };
         let imitation = imitate(&sound, &options, &mut |_| {}).unwrap();
         assert!(imitation.heard_db < 1.5, "{} dB apart: {:?}", imitation.heard_db, imitation.said);
     }
@@ -5145,7 +5888,7 @@ mod tests {
 
     #[test]
     fn another_seed_makes_another_version() {
-        let options = |seed| Options { modes: 32, budget: 30, name: "pluck".into(), kind: None, engine: Engine::Analog, seed, tune: Tune::default() };
+        let options = |seed| Options { modes: 32, budget: 30, name: "pluck".into(), kind: None, engine: Engine::Analog, seed, tuned: None, sustain: false, tune: Tune::default() };
         let first = imitate(&pluck(44_100), &options(1), &mut |_| {}).unwrap();
         let again = imitate(&pluck(44_100), &options(1), &mut |_| {}).unwrap();
         let other = imitate(&pluck(44_100), &options(7), &mut |_| {}).unwrap();
@@ -5214,6 +5957,142 @@ mod tests {
         }
     }
 
+    /// A dive from 3 kHz to 500 Hz in 150 ms over a burst of hiss, dying away: a blaster's shot.
+    fn shot(rate: u32) -> Sound {
+        let mut phase = 0.0;
+        let hiss = hiss(rate);
+        let samples: Vec<f32> = (0..rate as usize * 7 / 10)
+            .map(|n| {
+                let t = n as f64 / f64::from(rate);
+                phase += if t < 0.15 { 3000.0 * (1.0f64 / 6.0).powf(t / 0.15) } else { 500.0 } / f64::from(rate);
+                let fall = (-7.0 * t).exp();
+                (0.5 * fall * (TAU * phase).sin()) as f32 + 0.4 * fall as f32 * hiss.left[n % hiss.left.len()]
+            })
+            .collect();
+        Sound { rate, left: samples.clone(), right: samples }
+    }
+
+    #[test]
+    fn layers_play_a_shot_nearer_than_noise_and_once_however_long_it_is_held() {
+        let sound = shot(44_100);
+        let of = |engine| {
+            let options = Options { modes: 32, budget: 30, name: "shot".into(), kind: None, engine, seed: 1, tuned: None, sustain: false, tune: Tune::default() };
+            imitate(&sound, &options, &mut |_| {}).unwrap()
+        };
+        let (layers, noise) = (of(Engine::Layers), of(Engine::Noise));
+        assert!(layers.heard_db < noise.heard_db, "{:.2} dB, noise {:.2}", layers.heard_db, noise.heard_db);
+        assert_eq!(layers.key, 60);
+        let seconds = sound.seconds();
+        let held = played(&layers.document, 60, 3.0, 44_100.0, 3.0).unwrap();
+        let tapped = played(&layers.document, 60, 0.05, 44_100.0, 3.0).unwrap();
+        let rms = |v: &[f64], from: f64, to: f64| {
+            let v = &v[(from * 44_100.0) as usize..(to * 44_100.0) as usize];
+            (v.iter().map(|s| s * s).sum::<f64>() / v.len() as f64).sqrt()
+        };
+        // Held on, it is over; tapped, its tail is heard.
+        assert!(rms(&held, seconds + 0.6, 3.0) < 1e-3 * rms(&held, 0.0, 0.2));
+        assert!(rms(&tapped, 0.2, 0.3) > 0.4 * rms(&held, 0.2, 0.3));
+        // Its file is the patch, tables and all.
+        let read = calmsynth_patchfile::load(&calmsynth_patchfile::from_text(&layers.text).unwrap()).unwrap();
+        assert!(judge(&read, &sound, 60, seconds).unwrap() < layers.heard_db + 0.5);
+    }
+
+    /// Three notes a fifth of a second apart, each ringing on through the next: 400, 1000, and
+    /// 640 Hz.
+    fn jingle(rate: u32) -> Sound {
+        let samples: Vec<f32> = (0..rate as usize * 9 / 10)
+            .map(|n| {
+                let t = n as f64 / f64::from(rate);
+                [(0.0, 400.0), (0.2, 1000.0), (0.4, 640.0)]
+                    .iter()
+                    .filter(|(start, _)| t >= *start)
+                    .map(|(start, hertz)| {
+                        let since = t - start;
+                        0.3 * (since / 0.003).min(1.0) * (-8.0 * since).exp() * (TAU * hertz * since).sin()
+                    })
+                    .sum::<f64>() as f32
+            })
+            .collect();
+        Sound { rate, left: samples.clone(), right: samples }
+    }
+
+    #[test]
+    fn a_jingle_is_a_key_for_each_note_and_a_sequence_of_them_all() {
+        let sound = jingle(44_100);
+        let options =
+            Options { modes: 32, budget: 30, name: "jingle".into(), kind: None, engine: Engine::Sequence, seed: 1, tuned: None, sustain: false, tune: Tune::default() };
+        let imitation = imitate(&sound, &options, &mut |_| {}).unwrap();
+        assert!(imitation.said.iter().any(|l| l.starts_with("3 notes were found in it")), "{:?}", imitation.said);
+        // Over digital silence, which hears what no recording's floor would let through.
+        assert!(imitation.heard_db < 4.5, "{:.2} dB", imitation.heard_db);
+        assert_eq!(imitation.key, ALL_NOTES);
+        // From the file, as a player has it.
+        let read = calmsynth_patchfile::load(&calmsynth_patchfile::from_text(&imitation.text).unwrap()).unwrap();
+        let play = |key: u8, hold: f64| played(&read, key, hold, 44_100.0, 1.6).unwrap();
+        let level = |v: &[f64], from: f64, hertz: f64| {
+            let v = &v[(from * 44_100.0) as usize..((from + 0.05) * 44_100.0) as usize];
+            let (s, c) = v.iter().enumerate().fold((0.0, 0.0), |(s, c), (n, x)| {
+                let a = TAU * hertz * n as f64 / 44_100.0;
+                (s + x * a.sin(), c + x * a.cos())
+            });
+            2.0 * (s * s + c * c).sqrt() / v.len() as f64
+        };
+        // Each key its note alone, whole though it is only tapped.
+        for (key, own, others) in [(60, 400.0, [1000.0, 640.0]), (61, 1000.0, [400.0, 640.0]), (62, 640.0, [400.0, 1000.0])] {
+            let y = play(key, 0.05);
+            for from in [0.02, 0.15] {
+                for other in others {
+                    assert!(level(&y, from, own) > 8.0 * level(&y, from, other), "{key} at {from}: {other} Hz in it");
+                }
+            }
+            assert!(level(&y, 0.15, own) > 0.02, "{key} is cut short");
+            assert!(y[(1.3 * 44_100.0) as usize..].iter().all(|s| s.abs() < 1e-3), "{key} does not end");
+        }
+        // Each by itself is a recording that makes an instrument of that note, at its own pitch.
+        assert_eq!(imitation.notes.len(), 3);
+        for note in &imitation.notes {
+            let alone = Sound { rate: 44_100, left: note.sound.clone(), right: note.sound.clone() };
+            let options = Options { engine: Engine::Additive, tuned: note.hertz, ..options.clone() };
+            let made = imitate(&alone, &options, &mut |_| {}).unwrap();
+            assert_eq!(Some(made.key), note.pitch);
+            for (up, ratio) in [(0, 1.0), (4, (4.0f64 / 12.0).exp2()), (12, 2.0)] {
+                let y = played(&made.document, made.key + up, 0.3, 44_100.0, 0.5).unwrap();
+                // In tune: the key's own pitch, and not the recording's.
+                let hertz = 440.0 * ((f64::from(made.key) - 69.0) / 12.0).exp2();
+                assert!(level(&y, 0.05, hertz * ratio) > 0.025, "{hertz} Hz, {up} semitones up");
+            }
+        }
+        // And one that goes on while it is held, a chord of it too, and ends when let go.
+        let note = &imitation.notes[1];
+        let alone = Sound { rate: 44_100, left: note.sound.clone(), right: note.sound.clone() };
+        let options_held = Options { engine: Engine::Additive, tuned: note.hertz, sustain: true, ..options.clone() };
+        let made = imitate(&alone, &options_held, &mut |_| {}).unwrap();
+        let y = played(&made.document, made.key, 2.0, 44_100.0, 3.5).unwrap();
+        let rms = |from: f64| {
+            let v = &y[(from * 44_100.0) as usize..((from + 0.1) * 44_100.0) as usize];
+            (v.iter().map(|s| s * s).sum::<f64>() / v.len() as f64).sqrt()
+        };
+        assert!((rms(1.8) / rms(0.5) - 1.0).abs() < 0.1, "{:.3} then {:.3}", rms(0.5), rms(1.8));
+        assert!(rms(1.8) > 0.3 * rms(0.05) && rms(3.2) < 1e-3 * rms(1.8));
+        // C3 all three in their time, and G3 a fifth up; a key with no note, nothing.
+        let (all, up) = (play(48, 0.8), play(55, 0.8));
+        for (from, hertz) in [(0.05, 400.0), (0.25, 1000.0), (0.45, 640.0)] {
+            assert!(level(&all, from, hertz) > 0.1, "{hertz} Hz at {from}");
+            assert!(level(&up, from, hertz * (7.0f64 / 12.0).exp2()) > 0.1, "{hertz} Hz a fifth up at {from}");
+        }
+        assert!(play(70, 0.5).iter().all(|s| s.abs() < 1e-3));
+        // Held, it comes round; asked to play once, it does not.
+        let heard = |document: &Document| {
+            let y = played(document, 48, 2.4, 44_100.0, 2.4).unwrap();
+            y[(1.1 * 44_100.0) as usize..].iter().any(|s| s.abs() > 0.02)
+        };
+        assert!(heard(&read));
+        let once = Options { tune: Tune { loop_past_end: false, ..Tune::default() }, ..options.clone() };
+        assert!(!heard(&imitate(&sound, &once, &mut |_| {}).unwrap().document));
+        // One note is no sequence.
+        assert!(imitate(&pluck(44_100), &options, &mut |_| {}).is_err_and(|e| e.contains("only one note")));
+    }
+
     #[test]
     fn engines_are_read_by_their_names() {
         assert_eq!(Engine::parse("FM").unwrap(), Engine::Fm);
@@ -5238,7 +6117,7 @@ mod tests {
     #[test]
     fn silence_is_refused_with_a_reason() {
         let sound = Sound { rate: 44_100, left: vec![0.0; 44_100], right: vec![0.0; 44_100] };
-        let result = imitate(&sound, &Options { modes: 8, budget: 0, name: "x".into(), kind: None, engine: Engine::Physical, seed: 1, tune: Tune::default() }, &mut |_| {});
+        let result = imitate(&sound, &Options { modes: 8, budget: 0, name: "x".into(), kind: None, engine: Engine::Physical, seed: 1, tuned: None, sustain: false, tune: Tune::default() }, &mut |_| {});
         assert!(matches!(result, Err(ref e) if !e.is_empty()));
     }
 }
@@ -6180,7 +7059,9 @@ fn additive(
 ) -> Result<(f64, f64), String> {
     let held = kind != Kind::Struck;
     let seconds = x.len() as f64 / rate;
-    let let_go = match cut_at(x, rate) {
+    let cut = cut_at(x, rate);
+    let let_go = match cut {
+        _ if model.once => 0.0,
         0.0 => hold_of(x, rate),
         cut => cut,
     };
@@ -6380,9 +7261,14 @@ fn additive(
     // Held past its end, as a player may hold a key longer than the recording: a held sound loops
     // through where it is steadiest, and one that falls away falls on as it was falling; either
     // way its partials no longer hold the last frame, stuck.
-    let looping = model.tune.loop_past_end;
+    let looping = model.tune.loop_past_end && !model.once;
+    let model_unpitched = model.stretch.is_none();
     if let Some(s) = model.synth.as_mut().filter(|_| looping) {
-        if held {
+        // A sound of no pitch that dies by itself, a blaster's, an explosion's, has nothing steady to
+        // loop: held, it came round again louder than it had fallen to. An engine's hum, cut off
+        // at its end, has.
+        let dies = cut == 0.0 && model_unpitched && track.is_none();
+        if held && !dies {
             s.looped = loop_points(&levels, hold);
         } else {
             s.tail = tail_decay(&levels, hold);
