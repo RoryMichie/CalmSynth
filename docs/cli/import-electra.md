@@ -23,7 +23,7 @@ Said in the report wherever a preset uses one:
 
 * Filter types not yet ported are stood in for by the nearest measured type: LP FM, LP Shape and FractalL by LP 12dB or 18dB, FractalF by EQ Peak, Vocals 2 by Vocals, M Shape, Phys Str and Phys Flu by BP 12dB. Blank slots in Electra's list are a bypass, as in Electra.
 * LFO wave 11, band-limited random, by smooth random.
-* Effects not yet ported, among them the flanger, the rotary speaker, the stereo widener, Hyper Unison, the equalizer effect, and two phasers, are left out.
+* Effects not yet ported, among them the stereo widener and a second vocoder, are left out. About a dozen presets use one.
 * Matrix slots whose destination nothing in the layer has, and slots moved by a slot that is not made, are left out.
 
 ## 4. Measured
