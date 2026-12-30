@@ -11,6 +11,7 @@
 use std::sync::Arc;
 
 use calmsynth_dsp::electra::filter::{ElectraFilter as Filter, TYPES, numbers};
+use calmsynth_dsp::electra::special::{SPECIAL, Special};
 
 use crate::document::EditError;
 use crate::module::{
@@ -22,13 +23,14 @@ use crate::settings::{Setting, SettingChange, SettingValue};
 /// The types' names, in the order the setting offers them.
 fn type_names() -> &'static [&'static str] {
     static NAMES: std::sync::OnceLock<Vec<&'static str>> = std::sync::OnceLock::new();
-    NAMES.get_or_init(|| TYPES.iter().map(|&(_, name, _)| name).collect())
+    NAMES.get_or_init(|| TYPES.iter().map(|&(_, name, _)| name).chain(SPECIAL.iter().map(|&(_, name)| name)).collect())
 }
 
 /// Electra X's filter.
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct ElectraFilter {
-    /// Its place in calmsynth_dsp::electra::filter::TYPES.
+    /// Its place in calmsynth_dsp::electra::filter::TYPES, or past them, in
+    /// calmsynth_dsp::electra::special::SPECIAL.
     pub kind: usize,
     pub cutoff: f32,
     pub resonance: f32,
@@ -48,6 +50,7 @@ impl Default for ElectraFilter {
 
 struct FilterVoice {
     filters: [Filter; 2],
+    specials: [Special; 2],
     kind: usize,
 }
 
@@ -100,7 +103,8 @@ impl ModuleSpec for ElectraFilter {
     fn build(&self, config: &EngineConfig, numbering: Numbering) -> Box<dyn Module> {
         Each::build(numbering.count, || FilterVoice {
             filters: [Filter::new(config.sample_rate), Filter::new(config.sample_rate)],
-            kind: self.kind.min(TYPES.len() - 1),
+            specials: [Special::new(config.sample_rate), Special::new(config.sample_rate)],
+            kind: self.kind.min(TYPES.len() + SPECIAL.len() - 1),
         })
     }
 }
@@ -112,6 +116,14 @@ impl Voice for FilterVoice {
         let cutoff = inputs.mono(F::CUTOFF);
         let resonance = inputs.mono(F::RESONANCE);
         let [left, right] = outputs.stereo(0);
+        if self.kind >= TYPES.len() {
+            let t = self.kind - TYPES.len();
+            for at in 0..left.len() {
+                left[at] = self.specials[0].next(t, in_l[at], cutoff[at], resonance[at]);
+                right[at] = self.specials[1].next(t, in_r[at], cutoff[at], resonance[at]);
+            }
+            return;
+        }
         let mut n = numbers(self.kind, cutoff[0].clamp(0.0, 1.0), resonance[0].clamp(0.0, 1.0));
         let mut was = (f32::NAN, f32::NAN);
         for at in 0..left.len() {
@@ -128,6 +140,9 @@ impl Voice for FilterVoice {
 
     fn ended(&mut self) {
         for f in &mut self.filters {
+            f.reset();
+        }
+        for f in &mut self.specials {
             f.reset();
         }
     }

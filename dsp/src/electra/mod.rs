@@ -19,6 +19,7 @@ pub mod noise;
 pub mod phaser;
 pub mod reverb;
 pub mod reverb_tables;
+pub mod special;
 pub mod steps;
 pub mod tube;
 pub mod wavetable;

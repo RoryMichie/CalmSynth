@@ -633,14 +633,15 @@ impl Builder<'_> {
                 ));
             }
             let kind = pick(self.p(layer, &format!("FilType{n}")));
-            let ported = calmsynth_dsp::electra::filter::ported(kind);
+            let ported = calmsynth_dsp::electra::filter::ported(kind)
+                .map(|t| calmsynth_dsp::electra::filter::TYPES[t].1)
+                .or_else(|| calmsynth_dsp::electra::special::special(kind).map(|t| calmsynth_dsp::electra::special::SPECIAL[t].1));
             filter_in[f] = into.clone();
             if kind != 0 {
                 match ported {
-                    Some(t) => {
+                    Some(type_name) => {
                         let filter = format!("L{l} filter {n}");
                         self.m.add("filter (Electra X)", &filter, None);
-                        let type_name = calmsynth_dsp::electra::filter::TYPES[t].1;
                         self.m.setting(&filter, "type", type_name);
                         self.rest(&filter, "cutoff", f64::from(self.p(layer, &format!("Cutoff{n}"))));
                         self.rest(&filter, "resonance", f64::from(self.p(layer, &format!("Reso{n}"))));
