@@ -4036,16 +4036,18 @@ static ABOUT: &[About] = &[
     },
     About {
         name: "delay (Electra X)",
-        text: "It's Tone2 Electra X's delay, measured from Electra: an echo whose repeats each lose the feedback's share, and grow darker as they go. The ping pong type bounces its repeats from left to right, the band type passes each repeat through a band pass so the echoes thin to one region of the spectrum, and the diffuse type darkens more gently.\n\nThe first echo is already the feedback's share of the sound, as in Electra. Electra presets brought in with calmsynth import use it for their delay effects, with tempo sync on.",
+        text: "It's Tone2 Electra X's delay, measured from Electra: an echo whose repeats each lose the feedback's share, and grow darker as they go. The ping pong type bounces its repeats from left to right, the band type passes each repeat through a band pass so the echoes thin to one region of the spectrum, and the diffuse type darkens more gently. The wide type holds its left side a few milliseconds behind its right, for width, and can thin its repeats with a low cut as well as darken them. The fat type repeats at a steady 3 dB down whatever the feedback, darkened and thinned by its damping and low cut. The dual type has a time for each side, each side's repeats feeding the other's, so the echoes fall into a rhythm of the two times.\n\nThe first echo is already the feedback's share of the sound, as in Electra, but for the wide, fat, and dual types, whose first echo is as loud whatever the feedback. Electra presets brought in with calmsynth import use it for their delay effects, with tempo sync on.",
         inputs: &[
             ("audio", "The sound to be echoed."),
             ("time", "The time between repeats, in seconds."),
             ("feedback", "How much of each repeat comes back, from 0 to 1. At 0.5 each is half as loud as the one before."),
             ("damping", "How dark the repeats get, from 0 to 1: a low pass, or for the band type the band's frequency, from low at 0 to high at 1."),
             ("mix", MIX),
+            ("low cut", "For the wide and fat types, how thin the repeats get, from 0 to 1: a low cut on each repeat, up to 2 kHz at 1."),
+            ("right time", "For the dual type, the right side's time between repeats, in seconds; the time is the left side's."),
         ],
         outputs: &[("audio", "The sound with its echoes.")],
-        settings: &[("type", "Delay, ping pong, band, or diffuse, as Electra has them.")],
+        settings: &[("type", "Delay, ping pong, band, diffuse, wide, fat, or dual, as Electra has them.")],
     },
     About {
         name: "distortion (Electra X)",

@@ -1601,8 +1601,29 @@ impl Builder<'_> {
             self.m.setting(name, "tempo sync", "on");
             // Seconds at 120 beats a minute, half a second a beat.
             self.m.set(name, "time", f64::from(delay::beats(p1)) * 0.5);
-            self.m.set(name, "feedback", f64::from(p2));
-            self.m.set(name, "damping", f64::from(p3));
+            // Measured: Wide's controls are time, feedback, high cut, low cut; Fat's time, high
+            // cut, low cut, and a wobble left out; Dual's left time, right time, high cut,
+            // feedback.
+            match d {
+                delay::Kind::Wide => {
+                    self.m.set(name, "feedback", f64::from(p2));
+                    self.m.set(name, "damping", f64::from(p3));
+                    self.m.set(name, "low cut", f64::from(p4));
+                }
+                delay::Kind::Fat => {
+                    self.m.set(name, "damping", f64::from(p2));
+                    self.m.set(name, "low cut", f64::from(p3));
+                }
+                delay::Kind::Dual => {
+                    self.m.set(name, "right time", f64::from(delay::beats(p2)) * 0.5);
+                    self.m.set(name, "damping", f64::from(p3));
+                    self.m.set(name, "feedback", f64::from(p4));
+                }
+                _ => {
+                    self.m.set(name, "feedback", f64::from(p2));
+                    self.m.set(name, "damping", f64::from(p3));
+                }
+            }
             self.m.set(name, "mix", f64::from(mix));
             self.m.say(format!("The {name}: Electra's {} delay, {:.3} beats.", d.name(), delay::beats(p1)));
             return Some(name.to_string());

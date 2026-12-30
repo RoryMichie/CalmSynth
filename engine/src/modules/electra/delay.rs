@@ -1,12 +1,13 @@
-//! The delay (Electra X): Electra X's delays, Delay, Ping Pong, Band, and Diffuse, as its insert
-//! and master effects have them. The arithmetic is calmsynth_dsp::electra::delay, which says what
+//! The delay (Electra X): Electra X's delays, Delay, Ping Pong, Band, Diffuse, Wide, Fat, and
+//! Dual, as its insert and master effects have them. The low cut is Wide's and Fat's; the right
+//! time is Dual's, its left side's being the time. The arithmetic is calmsynth_dsp::electra::delay, which says what
 //! was measured; here are the module's ports.
 //!
 //! Tested in dsp/src/electra/delay.rs and testing/tests/electra.rs.
 
 use std::sync::Arc;
 
-use calmsynth_dsp::electra::delay::{ElectraDelay, Kind};
+use calmsynth_dsp::electra::delay::{ElectraDelay, Kind, WIDE_OFFSET};
 
 use crate::document::EditError;
 use crate::module::{
@@ -15,7 +16,7 @@ use crate::module::{
 };
 use crate::settings::{Setting, SettingChange, SettingValue};
 
-const KINDS: &[&str] = &["delay", "ping pong", "band", "diffuse"];
+const KINDS: &[&str] = &["delay", "ping pong", "band", "diffuse", "wide", "fat", "dual"];
 
 /// The longest time it holds, in seconds: two beats at 30 beats a minute.
 const LONGEST: f32 = 4.0;
@@ -28,6 +29,8 @@ pub struct ElectraDelayModule {
     pub feedback: f32,
     pub damping: f32,
     pub mix: f32,
+    pub low_cut: f32,
+    pub right_time: f32,
 }
 
 impl ElectraDelayModule {
@@ -36,11 +39,13 @@ impl ElectraDelayModule {
     pub const FEEDBACK: usize = 2;
     pub const DAMPING: usize = 3;
     pub const MIX: usize = 4;
+    pub const LOW_CUT: usize = 5;
+    pub const RIGHT_TIME: usize = 6;
 }
 
 impl Default for ElectraDelayModule {
     fn default() -> Self {
-        Self { kind: 0, time: 0.25, feedback: 0.5, damping: 0.5, mix: 0.3 }
+        Self { kind: 0, time: 0.25, feedback: 0.5, damping: 0.5, mix: 0.3, low_cut: 0.0, right_time: 0.25 }
     }
 }
 
@@ -74,6 +79,13 @@ impl ModuleSpec for ElectraDelayModule {
             Input::parameter("feedback", self.feedback, Combines::Adds).range(0.0, 1.0),
             Input::parameter("damping", self.damping, Combines::Adds).range(0.0, 1.0),
             Input::parameter("mix", self.mix, Combines::Adds).range(0.0, 1.0),
+            Input::parameter("low cut", self.low_cut, Combines::Adds).range(0.0, 1.0).used(matches!(self.kind, 4 | 5)),
+            Input::parameter("right time", self.right_time, Combines::Adds)
+                .unit("seconds")
+                .range(0.0, LONGEST)
+                .depth(0.0, 0.1)
+                .nudged_by(0.01)
+                .used(self.kind == 6),
         ]
     }
 
@@ -90,7 +102,10 @@ impl ModuleSpec for ElectraDelayModule {
     }
 
     fn memory(&self, config: &EngineConfig, voices: usize) -> usize {
-        Each::<DelayVoice>::memory(voices) + voices * 2 * 4 * (config.sample_rate as usize * LONGEST as usize + 4)
+        let rate = config.sample_rate as f32;
+        Each::<DelayVoice>::memory(voices)
+            + voices * 2 * 4 * ((rate * LONGEST) as usize + 4)
+            + voices * 4 * ((rate * WIDE_OFFSET) as usize + 4)
     }
 
     fn build(&self, config: &EngineConfig, numbering: Numbering) -> Box<dyn Module> {
@@ -107,10 +122,24 @@ impl Voice for DelayVoice {
         let feedback = inputs.mono(D::FEEDBACK);
         let damping = inputs.mono(D::DAMPING);
         let mix = inputs.mono(D::MIX);
+        let low_cut = inputs.mono(D::LOW_CUT);
+        let right_time = inputs.mono(D::RIGHT_TIME);
         let [left, right] = outputs.stereo(0);
         for at in 0..left.len() {
-            let [l, r] =
-                self.delay.next(self.kind, [in_left[at], in_right[at]], time[at], feedback[at], damping[at], mix[at]);
+            let x = [in_left[at], in_right[at]];
+            let [l, r] = match self.kind {
+                Kind::Wide | Kind::Fat | Kind::Dual => self.delay.next_more(
+                    self.kind,
+                    x,
+                    time[at],
+                    right_time[at],
+                    feedback[at],
+                    damping[at],
+                    low_cut[at],
+                    mix[at],
+                ),
+                _ => self.delay.next(self.kind, x, time[at], feedback[at], damping[at], mix[at]),
+            };
             left[at] = l;
             right[at] = r;
         }
