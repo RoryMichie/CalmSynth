@@ -197,8 +197,16 @@ fn run() -> Result<(), String> {
                 }
                 let number = |i: usize| f[i].parse::<f64>().map_err(|_| format!("\"{}\" is not a number", f[i]));
                 // The key: a key; "a>b", key a held and key b over its second half, legato; or
-                // "a^bend", key a with the pitch bend (0 to 16383) sent before it.
-                let (key, second, bend) = if let Some((a, b)) = f[2].split_once('>') {
+                // "a^bend", key a with the pitch bend (0 to 16383) sent before it; "a+b+c", the
+                // keys held together.
+                let chord: Vec<u8> = if f[2].contains('+') {
+                    f[2].split('+').map(|k| k.parse::<u8>().map_err(|e| e.to_string())).collect::<Result<_, _>>()?
+                } else {
+                    Vec::new()
+                };
+                let (key, second, bend) = if let Some(&first) = chord.first() {
+                    (first, None, None)
+                } else if let Some((a, b)) = f[2].split_once('>') {
                     (a.parse::<u8>().map_err(|e| e.to_string())?, Some(b.parse::<u8>().map_err(|e| e.to_string())?), None)
                 } else if let Some((a, b)) = f[2].split_once('^') {
                     (a.parse::<u8>().map_err(|e| e.to_string())?, None, Some(b.parse::<u16>().map_err(|e| e.to_string())?))
@@ -214,6 +222,9 @@ fn run() -> Result<(), String> {
                 let pre = (0.5 * RATE) as usize;
                 let length = pre + ((held + tail) * RATE) as usize;
                 let mut notes = vec![(pre, key, velocity, (held * RATE) as usize)];
+                for &k in chord.iter().skip(1) {
+                    notes.push((pre, k, velocity, (held * RATE) as usize));
+                }
                 if let Some(b) = second {
                     notes.push((pre + (0.5 * held * RATE) as usize, b, velocity, (0.5 * held * RATE) as usize));
                 }

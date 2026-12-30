@@ -429,6 +429,32 @@ enum Source {
 const ARP_SPEEDS: [f64; 13] =
     [0.25, 1.0 / 3.0, 0.5, 2.0 / 3.0, 1.0, 4.0 / 3.0, 1.5, 2.0, 3.0, 4.0, 6.0, 8.0, 16.0];
 
+/// An arp chord by ArpChord's index: its numbers, whether they count steps of C major rather
+/// than semitones, and Electra's name for it; none for Key and the empty places.
+fn arp_chord(index: usize) -> Option<(&'static str, bool, &'static str)> {
+    Some(match index {
+        2 => ("0 2 4", true, "Triad"),
+        3 => ("0 2 4 7", true, "Chord B"),
+        4 => ("0 2 4 7 9 11", true, "Chord C"),
+        5 => ("0 7 9 11", true, "Chord D"),
+        6 => ("0 4 7 9 11 14 16 18", true, "Chord E"),
+        8 => ("0 4", true, "Fifth 2"),
+        9 => ("0 4 7", true, "Fifth 3"),
+        10 => ("0 4 7 11", true, "Fifth 4"),
+        12 => ("0 2", true, "Third 2"),
+        13 => ("0 2 7", true, "Third 3"),
+        14 => ("0 7 9", true, "Third Oc"),
+        15 => ("0 2 7 9", true, "Third 4"),
+        17 => ("0 3", false, "Minor 2"),
+        18 => ("0 3 7", false, "Minor 3"),
+        19 => ("0 3 7 12", false, "Minor 4"),
+        21 => ("0 4", false, "Major 2"),
+        22 => ("0 4 7", false, "Major 3"),
+        23 => ("0 4 7 12", false, "Major 4"),
+        _ => return None,
+    })
+}
+
 /// An arp step's transpose, as ArpStp has them by index, and whether Electra slides to it.
 fn arp_semitones(index: usize) -> (f64, bool) {
     const UP: [i32; 17] = [0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 16, 17, 19, 24];
@@ -1653,8 +1679,15 @@ impl Builder<'_> {
             6..=9 => ("back", kind - 5, "down"),
             10 => ("forward and back", 1, "alternating up"),
             11 => ("back and forward", 1, "alternating down"),
+            12 => ("pedal up", 1, "Pop (the lowest key between the others, up)"),
+            13 => ("pedal down", 1, "Pop2 (the lowest key between the others, down)"),
+            15 => ("chord", 1, "Chordgate (every key at once)"),
+            17 => ("chord", 1, "Stack (every key at once, the steps' semitones aside)"),
+            18 => ("lowest", 1, "Chord root (the lowest key)"),
             _ => ("forward", 1, "a kind not made yet, played up"),
         };
+        // Measured: Stack and Chord root leave the steps' semitones aside.
+        let transposes = !matches!(kind, 17 | 18);
         let arp = "Arpeggiator";
         self.m.add("arpeggiator", arp, None);
         self.m.setting(arp, "mode", mode);
@@ -1680,7 +1713,7 @@ impl Builder<'_> {
                 self.m.set(arp, &format!("step {} velocity", k + 1), (marks[k] - 1) as f64 / 8.0);
                 let (semitones, slide) = arp_semitones(pick(self.p(layer, &format!("ArpStp{}", k + 1))));
                 slides |= slide;
-                if semitones != 0.0 {
+                if semitones != 0.0 && transposes {
                     self.m.set(arp, &format!("step {} semitones", k + 1), semitones);
                 }
                 let run = (1..=length).find(|d| played(marks[(k + d) % length])).unwrap_or(length);
@@ -1710,11 +1743,21 @@ impl Builder<'_> {
         if slides {
             notes.push("Arpeggiator: Electra's slides are made as plain steps.".into());
         }
-        if pick(self.p(layer, "ArpChord")) != 0 {
-            notes.push("Arpeggiator: Electra's chord setting is not made yet; it plays the keys held.".into());
+        // Measured: a chord is built on the newest key, in steps of C major but for Minor and
+        // Major, which count semitones; the arpeggiator walks it as it walks keys.
+        if let Some((text, scale, name)) = arp_chord(pick(self.p(layer, "ArpChord"))) {
+            self.m.setting(arp, "chord", text);
+            if scale {
+                self.m.setting(arp, "chord counts", "steps of the major scale");
+            }
+            notes.push(format!("Arpeggiator: Electra's chord {name}, from the newest key."));
         }
-        if self.p(layer, "ArpSwing") > 0.01 {
-            notes.push("Arpeggiator: Electra's swing is not made yet.".into());
+        // Measured: of every four steps, at any speed, the first two are 1 + swing/3 of a step
+        // long and the next two 1 - swing/3: CalmSynth's swing, two steps swinging together.
+        let swing = f64::from(self.p(layer, "ArpSwing"));
+        if swing > 0.0 {
+            self.m.set(arp, "swing", swing.min(1.0));
+            self.m.set(arp, "swing steps", 2.0);
         }
         if (0..4).filter(|&k| self.preset.layer_on(k) && pick(self.p(k, "ArpType")) >= 2).count() > 1
             || (0..4).any(|k| self.preset.layer_on(k) && pick(self.p(k, "ArpType")) < 2)

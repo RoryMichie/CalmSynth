@@ -4774,7 +4774,7 @@ static ABOUT: &[About] = &[
     },
     About {
         name: "arpeggiator",
-        text: "It plays the keys you hold one at a time, one per step, in time with the host. It goes through them in the order you pressed them, and plays every key at one octave before moving up to the next octave. It can go forward, back, or forward and back, with the end notes played once or twice. It can't order the keys by pitch yet. Off plays the keys as you hold them, unchanged.\n\nA pattern of up to sixteen steps can skip steps to make a rhythm, move each step's note by semitones, and set each step's velocity, and a lowest and highest key let it arpeggiate only part of the keyboard. With keys sound until played, a key you press sounds normally right away until the arpeggiator reaches it, like RMPx's arpeggiator.\n\nEach note sounds for its note length on its own channel, so notes can overlap. If a step returns to a note that is still sounding, the note restarts. Connect its pitch, gate, and velocity to a note's pitch in, gate in, and velocity in, and that note's voices play its notes instead of the keys.",
+        text: "It plays the keys you hold one at a time, one per step, in time with the host. It goes through them in the order you pressed them, and plays every key at one octave before moving up to the next octave. It can go forward, back, or forward and back, with the end notes played once or twice. It can't order the keys by pitch yet, except in its pedal, chord, and lowest modes. Off plays the keys as you hold them, unchanged.\n\nA pattern of up to sixteen steps can skip steps to make a rhythm, move each step's note by semitones, and set each step's velocity, and a lowest and highest key let it arpeggiate only part of the keyboard. With keys sound until played, a key you press sounds normally right away until the arpeggiator reaches it, like RMPx's arpeggiator.\n\nEach note sounds for its note length on its own channel, so notes can overlap. If a step returns to a note that is still sounding, the note restarts. Connect its pitch, gate, and velocity to a note's pitch in, gate in, and velocity in, and that note's voices play its notes instead of the keys.",
         inputs: &[
             (
                 "step length",
@@ -4804,6 +4804,14 @@ static ABOUT: &[About] = &[
                 "pattern length",
                 "How many of the pattern's places it plays before starting the pattern again, from 1 to 16.",
             ),
+            (
+                "swing",
+                "How late every second step comes, from 0 to 1. At 1 it is a third of a step late, a triplet shuffle.",
+            ),
+            (
+                "swing steps",
+                "How many steps swing together, from 1 to 8. At 2, the first two steps of every four are longer and the next two shorter, as Tone2 Electra X swings.",
+            ),
         ],
         outputs: &[
             ("pitch", "The note's pitch, in semitones from the A at 440 Hz: its key plus its octave."),
@@ -4816,7 +4824,7 @@ static ABOUT: &[About] = &[
         settings: &[
             (
                 "mode",
-                "The order of the steps. Off plays the keys as you hold them, each as a separate note, as if there were no arpeggiator. Forward plays the keys in the order you pressed them, then repeats. Back plays them in the opposite order. Forward and back goes up and then down, and turns around at the ends without playing them twice. Back and forward starts from the top. The ends twice modes play each end note twice as they turn around.",
+                "The order of the steps. Off plays the keys as you hold them, each as a separate note, as if there were no arpeggiator. Forward plays the keys in the order you pressed them, then repeats. Back plays them in the opposite order. Forward and back goes up and then down, and turns around at the ends without playing them twice. Back and forward starts from the top. The ends twice modes play each end note twice as they turn around. Pedal up plays the lowest key between each of the others, going up through them by pitch, and pedal down goes down through them. Chord plays every key at once on each step, and lowest plays only the lowest key. These four play at one octave.",
             ),
             (
                 "timing",
@@ -4829,6 +4837,14 @@ static ABOUT: &[About] = &[
             (
                 "notes at once",
                 "How many notes it can play at once, from 1 to 32. These are its channels. A step that arrives when every channel is in use plays nothing.",
+            ),
+            (
+                "chord",
+                "Numbers separated by spaces, up to eight, such as 0 4 7. When set, the arpeggiator plays this chord built on the newest key you hold, in place of the keys held, and walks its notes as it walks keys. Empty plays the keys held.",
+            ),
+            (
+                "chord counts",
+                "Whether the chord's numbers are semitones, or steps of the C major scale. In steps, 0 2 4 on D plays D, F, and A. A key off the scale takes the shape of the scale note above it.",
             ),
         ],
     },

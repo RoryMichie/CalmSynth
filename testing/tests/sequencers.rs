@@ -537,6 +537,29 @@ fn a_pattern_s_steps_move_their_notes_and_its_length_begins_it_again() {
 }
 
 #[test]
+fn swing_makes_every_second_step_late_by_a_third_of_a_step_at_full() {
+    use calmsynth_engine::modules::Arpeggiator;
+    let mut patch = Document::new();
+    let module = patch.add(Arpeggiator { channels: 1, ..Arpeggiator::default() });
+    patch.set_rest(module.port(Arpeggiator::NOTE_LENGTH), 0.05).unwrap();
+    patch.set_rest(module.port(Arpeggiator::SWING), 1.0).unwrap();
+    let output = patch.output();
+    patch.connect(module.port(Arpeggiator::PITCH), output.port(0)).unwrap();
+    let heard = the_same_everywhere(&patch, &[pressed(0, 60), pressed(0, 64)], 4 * STEP);
+    // The second key comes at a step and a third, not a step; the third key back at two steps.
+    let at = |k: f64| heard[(k * STEP as f64) as usize + 10] + 69.0;
+    assert_eq!([at(0.0), at(1.0), at(1.34), at(2.0)], [60.0, 60.0, 64.0, 60.0]);
+    // Two steps swinging together: steps at 0, 4/3, 8/3, and 10/3, then 4.
+    patch.set_rest(module.port(Arpeggiator::SWING_STEPS), 2.0).unwrap();
+    let heard = the_same_everywhere(&patch, &[pressed(0, 60), pressed(0, 64)], 5 * STEP);
+    let at = |k: f64| heard[(k * STEP as f64) as usize + 10] + 69.0;
+    assert_eq!(
+        [at(1.3), at(1.34), at(2.6), at(2.67), at(3.3), at(3.34), at(4.0)],
+        [60.0, 64.0, 64.0, 60.0, 60.0, 64.0, 60.0]
+    );
+}
+
+#[test]
 fn the_arpeggiator_walks_the_keys_as_pressed_in_each_of_its_modes() {
     use calmsynth_engine::modules::{ArpMode, Arpeggiator};
     // Pressed E, C, G: forward is the order pressed, at each octave in turn.
@@ -561,6 +584,21 @@ fn the_arpeggiator_walks_the_keys_as_pressed_in_each_of_its_modes() {
         arpeggiated(mode(ArpMode::BackAndForwardEndsTwice), 2.0, None, &keys, 8),
         [79.0, 72.0, 76.0, 67.0, 60.0, 64.0, 64.0, 60.0]
     );
+    // By pitch, whatever the order pressed: the lowest between the others up, or down from the
+    // top, or alone.
+    assert_eq!(arpeggiated(mode(ArpMode::PedalUp), 1.0, None, &keys, 6), [60.0, 64.0, 60.0, 67.0, 60.0, 64.0]);
+    assert_eq!(arpeggiated(mode(ArpMode::PedalDown), 1.0, None, &keys, 6), [67.0, 60.0, 64.0, 60.0, 67.0, 60.0]);
+    assert_eq!(arpeggiated(mode(ArpMode::Lowest), 1.0, None, &keys, 3), [60.0, 60.0, 60.0]);
+    // A chord on the newest key, in semitones or in steps of C major.
+    let chord = |text: &str, scale| Arpeggiator {
+        chord: calmsynth_engine::modules::Chord::parse(text).unwrap(),
+        chord_in_scale: scale,
+        ..Arpeggiator::default()
+    };
+    assert_eq!(arpeggiated(chord("0 3 7", false), 1.0, None, &keys, 4), [67.0, 70.0, 74.0, 67.0]);
+    assert_eq!(arpeggiated(chord("0 2 4", true), 1.0, None, &[62], 4), [62.0, 65.0, 69.0, 62.0]);
+    assert_eq!(arpeggiated(chord("0 2 4", true), 1.0, None, &[61], 3), [61.0, 64.0, 68.0]);
+    assert_eq!(arpeggiated(chord("0 7", true), 2.0, None, &[64], 4), [64.0, 76.0, 76.0, 88.0]);
     // With a pattern, a step whose place is off plays nothing; the next goes on from the last.
     let mut pattern = [true; 16];
     pattern[1] = false;

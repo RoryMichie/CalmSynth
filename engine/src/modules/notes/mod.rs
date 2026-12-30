@@ -23,7 +23,7 @@ pub mod stack;
 mod step_sequencer;
 mod transport;
 
-pub use arpeggiator::{ArpMode, Arpeggiator};
+pub use arpeggiator::{ArpMode, Arpeggiator, Chord};
 pub use pitch_detector::PitchDetector;
 pub use polyphonic_sequencer::{PolySequencer, SequencedNote};
 pub use stack::Stack;

@@ -17,8 +17,8 @@
 //! in any blocks, as the reference, and split among shards, fed by its own channels too
 //! (`an_arpeggiator_fed_by_its_own_channels_plays_the_same_split`).
 //!
-//! Open: orders by pitch (up, down, random) beside the order pressed; notes held by the pedal are
-//! not held keys to it.
+//! Open: orders by pitch (up, down, random) beside the order pressed, but for the pedal, chord,
+//! and lowest modes; notes held by the pedal are not held keys to it.
 
 use std::sync::Arc;
 
@@ -33,7 +33,9 @@ use super::{TIMINGS, following};
 /// The order the arpeggiator walks the keys held, every key at each octave before the next
 /// octave up, the keys in the order they were pressed: forward, back, or there and back, turning
 /// at the ends without playing them twice, or playing them twice; or off, the keys played as
-/// they are held.
+/// they are held. Or by pitch, at one octave: the lowest key between each of the others going up
+/// (pedal up) or down (pedal down), every key at once (chord), or the lowest alone (lowest), as
+/// Tone2 Electra X's Pop, Pop2, Chordgate, and Chord root play them.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum ArpMode {
     Off,
@@ -43,9 +45,13 @@ pub enum ArpMode {
     BackAndForward,
     ForwardAndBackEndsTwice,
     BackAndForwardEndsTwice,
+    PedalUp,
+    PedalDown,
+    Chord,
+    Lowest,
 }
 
-const MODES: [ArpMode; 7] = [
+const MODES: [ArpMode; 11] = [
     ArpMode::Off,
     ArpMode::Forward,
     ArpMode::Back,
@@ -53,6 +59,10 @@ const MODES: [ArpMode; 7] = [
     ArpMode::BackAndForward,
     ArpMode::ForwardAndBackEndsTwice,
     ArpMode::BackAndForwardEndsTwice,
+    ArpMode::PedalUp,
+    ArpMode::PedalDown,
+    ArpMode::Chord,
+    ArpMode::Lowest,
 ];
 const MODE_NAMES: &[&str] = &[
     "off",
@@ -62,7 +72,57 @@ const MODE_NAMES: &[&str] = &[
     "back and forward",
     "forward and back, ends twice",
     "back and forward, ends twice",
+    "pedal up",
+    "pedal down",
+    "chord",
+    "lowest",
 ];
+
+/// How a chord's numbers count: in semitones, or in steps of the major scale of C, a key off
+/// the scale taken as the one above it on it for its chord's shape.
+const CHORD_COUNTS: &[&str] = &["semitones", "steps of the major scale"];
+/// The most notes in a chord.
+pub const CHORD_NOTES: usize = 8;
+
+/// A chord: up to eight numbers, as written.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Default)]
+pub struct Chord {
+    pub notes: [i8; CHORD_NOTES],
+    pub count: usize,
+}
+
+impl Chord {
+    /// Numbers from -48 to 48, separated by spaces or commas, up to eight; nothing for none.
+    pub fn parse(text: &str) -> Option<Self> {
+        let mut chord = Self::default();
+        for word in text.split(|c: char| c == ',' || c.is_whitespace()).filter(|w| !w.is_empty()) {
+            let n: i8 = word.parse().ok()?;
+            if !(-48..=48).contains(&n) || chord.count == CHORD_NOTES {
+                return None;
+            }
+            chord.notes[chord.count] = n;
+            chord.count += 1;
+        }
+        Some(chord)
+    }
+
+    pub fn text(&self) -> String {
+        self.notes[..self.count].iter().map(|n| n.to_string()).collect::<Vec<_>>().join(" ")
+    }
+
+    /// The key `n` of the chord's numbers away from `key`, counting semitones or, `scale`,
+    /// steps of the major scale.
+    pub fn key(key: u8, n: i8, scale: bool) -> i32 {
+        if !scale {
+            return i32::from(key) + i32::from(n);
+        }
+        const MAJOR: [i32; 7] = [0, 2, 4, 5, 7, 9, 11];
+        let class = i32::from(key % 12);
+        let degree = MAJOR.iter().position(|&m| m >= class).unwrap_or(7) as i32;
+        let pitch = |d: i32| 12 * d.div_euclid(7) + MAJOR[d.rem_euclid(7) as usize];
+        i32::from(key) + pitch(degree + i32::from(n)) - pitch(degree)
+    }
+}
 
 /// The steps of its pattern, and the most notes it carries at once.
 pub const PATTERN_STEPS: usize = 16;
@@ -83,11 +143,22 @@ pub struct Arpeggiator {
     pub until_played: bool,
     /// How many notes it carries at once: its channels.
     pub channels: usize,
+    /// A chord played from the newest key held in place of the keys held, if it has notes,
+    /// counting semitones or, `chord_in_scale`, steps of the major scale.
+    pub chord: Chord,
+    pub chord_in_scale: bool,
 }
 
 impl Default for Arpeggiator {
     fn default() -> Self {
-        Self { mode: ArpMode::Forward, with_host: false, until_played: false, channels: 8 }
+        Self {
+            mode: ArpMode::Forward,
+            with_host: false,
+            until_played: false,
+            channels: 8,
+            chord: Chord::default(),
+            chord_in_scale: false,
+        }
     }
 }
 
@@ -117,6 +188,12 @@ impl Arpeggiator {
     }
     /// How many of the pattern's places it walks before beginning it again.
     pub const PATTERN_LENGTH: usize = 6 + 3 * PATTERN_STEPS;
+    /// How late every second step comes, as a share of a third of a step: at 1, a triplet
+    /// shuffle, two to one.
+    pub const SWING: usize = 7 + 3 * PATTERN_STEPS;
+    /// How many steps swing together: every second run of this many comes late, each of its
+    /// steps as long as the rest, and the runs between stretched to make up for it.
+    pub const SWING_STEPS: usize = 8 + 3 * PATTERN_STEPS;
     pub const PITCH: usize = 0;
     pub const GATE: usize = 1;
     pub const VELOCITY: usize = 2;
@@ -164,6 +241,12 @@ impl ModuleSpec for Arpeggiator {
                 name: "notes at once",
                 value: SettingValue::Whole { value: self.channels as i64, least: 1, most: MOST_ARPEGGIATED as i64 },
             },
+            Setting { category: "", name: "chord", value: SettingValue::Text { text: self.chord.text() } },
+            Setting {
+                category: "",
+                name: "chord counts",
+                value: SettingValue::Choice { chosen: usize::from(self.chord_in_scale), options: CHORD_COUNTS },
+            },
         ];
         settings
     }
@@ -175,13 +258,21 @@ impl ModuleSpec for Arpeggiator {
             "timing" => changed.with_host = change.choice(TIMINGS)? == 1,
             "keys sound until played" => changed.until_played = change.switch()?,
             "notes at once" => changed.channels = change.whole(1, MOST_ARPEGGIATED as i64)? as usize,
+            "chord" => changed.chord = Chord::parse(change.text()?).ok_or(EditError::OutOfRange)?,
+            "chord counts" => changed.chord_in_scale = change.choice(CHORD_COUNTS)? == 1,
             _ => return Err(EditError::NoSuchSetting),
         }
         Ok(Arc::new(changed))
     }
 
     fn unused_settings(&self) -> Vec<&'static str> {
-        if self.mode == ArpMode::Off { vec!["keys sound until played"] } else { Vec::new() }
+        let mut unused = Vec::new();
+        if self.mode == ArpMode::Off {
+            unused.extend(["keys sound until played", "chord", "chord counts"]);
+        } else if self.chord.count == 0 {
+            unused.push("chord counts");
+        }
+        unused
     }
 
     fn own_inputs(&self) -> Vec<Input> {
@@ -220,6 +311,10 @@ impl ModuleSpec for Arpeggiator {
                 .range(1.0, PATTERN_STEPS as f32)
                 .in_category("pattern")
                 .used(playing),
+        ))
+        .chain(std::iter::once(Input::parameter("swing", 0.0, Combines::Adds).range(0.0, 1.0).used(playing)))
+        .chain(std::iter::once(
+            Input { steps: true, ..Input::parameter("swing steps", 1.0, Combines::Adds).range(1.0, 8.0) }.used(playing),
         ))
         .collect()
     }
@@ -275,6 +370,7 @@ impl ModuleSpec for Arpeggiator {
             place: None,
             up: true,
             step: 0,
+            turn: 0,
             number: 0,
             newest: 0,
         })
@@ -332,6 +428,8 @@ struct ArpModule {
     place: Option<(usize, usize)>,
     up: bool,
     step: usize,
+    /// How many steps the pedal modes have played since they began.
+    turn: usize,
     number: u32,
     /// The number of the newest key's note it has seen, by which a key is known to be new.
     newest: u32,
@@ -344,6 +442,27 @@ impl ArpModule {
         self.place = None;
         self.tick = None;
         self.step = 0;
+        self.turn = 0;
+    }
+
+    /// The place among `keys` of the key the pedal and lowest modes play next, by pitch.
+    fn by_pitch(&mut self, keys: &[(u8, f32, u32)]) -> usize {
+        let mut order: [usize; 128] = core::array::from_fn(|i| i);
+        let order = &mut order[..keys.len()];
+        order.sort_unstable_by_key(|&i| (keys[i].0, keys[i].2));
+        let count = keys.len();
+        let turn = self.turn;
+        self.turn += 1;
+        if count == 1 || self.spec.mode == ArpMode::Lowest {
+            return order[0];
+        }
+        let at = turn % (2 * (count - 1));
+        match self.spec.mode {
+            ArpMode::PedalUp if at % 2 == 0 => order[0],
+            ArpMode::PedalUp => order[1 + at / 2],
+            _ if at % 2 == 1 => order[0],
+            _ => order[count - 1 - at / 2],
+        }
     }
 
     /// The place of the next key and octave, from the last, of `count` keys at `octaves`
@@ -362,6 +481,7 @@ impl ArpModule {
                 ArpMode::Off | ArpMode::Forward | ArpMode::ForwardAndBack | ArpMode::ForwardAndBackEndsTwice => {
                     (0, true)
                 }
+                ArpMode::PedalUp | ArpMode::PedalDown | ArpMode::Chord | ArpMode::Lowest => (0, true),
                 ArpMode::Back | ArpMode::BackAndForward | ArpMode::BackAndForwardEndsTwice => (all - 1, false),
             },
             Some((key, octave)) => {
@@ -460,6 +580,19 @@ impl ArpModule {
                     count += 1;
                 }
             }
+            // A chord: its notes from the newest key held, in place of the keys.
+            let chord = self.spec.chord;
+            if chord.count > 0 && count > 0 && self.spec.mode != ArpMode::Off {
+                let newest = *keys[..count].iter().max_by_key(|&&(.., number)| number).expect("a key");
+                count = 0;
+                for &n in &chord.notes[..chord.count] {
+                    let key = Chord::key(newest.0, n, self.spec.chord_in_scale);
+                    if (0..=127).contains(&key) && !keys[..count].iter().any(|k| i32::from(k.0) == key) {
+                        keys[count] = (key as u8, newest.1, newest.2);
+                        count += 1;
+                    }
+                }
+            }
             // Off, or by a pattern with no place on, the keys are played as they are held.
             let open = |port: usize| inputs.mono(port, first)[at] >= 0.5;
             let patterned = open(Arpeggiator::PATTERN);
@@ -525,7 +658,22 @@ impl ArpModule {
                 let step_beats = f64::from(inputs.mono(Arpeggiator::STEP_LENGTH, first)[at]).max(1.0 / 1024.0)
                     * 2.0
                     * f64::from(pace);
-                let tick = libm::floor(beats / step_beats) as i64;
+                // Swing: of each two runs of steps, counted from the first, the first is
+                // stretched and the second comes late, by a third of a step each at full, the
+                // steps within a run alike.
+                let swing = f64::from(inputs.mono(Arpeggiator::SWING, first)[at].clamp(0.0, 1.0));
+                let tick = if swing > 0.0 {
+                    let run = f64::from(libm::roundf(inputs.mono(Arpeggiator::SWING_STEPS, first)[at]).clamp(1.0, 8.0));
+                    let place = beats / step_beats;
+                    let pair = libm::floor(place / (2.0 * run));
+                    let within = place - 2.0 * run * pair;
+                    let long = 1.0 + swing / 3.0;
+                    let unwarped =
+                        if within < run * long { within / long } else { run + (within - run * long) / (2.0 - long) };
+                    (2.0 * run * pair) as i64 + libm::floor(unwarped) as i64
+                } else {
+                    libm::floor(beats / step_beats) as i64
+                };
                 if self.tick != Some(tick) {
                     self.tick = Some(tick);
                     let played = self.step.min(PATTERN_STEPS - 1);
@@ -548,37 +696,60 @@ impl ArpModule {
                         (0.0, 1.0)
                     };
                     if passes {
-                        let octaves =
-                            libm::roundf(inputs.mono(Arpeggiator::OCTAVES, first)[at]).clamp(1.0, 4.0) as usize;
-                        let (place, octave) = self.next(count, octaves);
-                        let (key, velocity, number) = keys[place];
-                        let velocity = velocity * scaled;
-                        let pitch = f32::from(key) - 69.0 + 12.0 * octave as f32 + transpose;
                         let length = (f64::from(inputs.mono(Arpeggiator::NOTE_LENGTH, first)[at]).max(0.0)
                             * self.sample_rate) as u64;
                         let ends = sample + length.max(1);
-                        // A note still sounding begins again on its channel, a new number; otherwise
-                        // the lowest channel free.
-                        if let Some(carried) = self.carried.iter_mut().find(|carried| {
-                            carried.sounds && carried.key == key && usize::from(carried.octave) == octave && carried.pitch == pitch
-                        }) {
-                            self.number = following(self.number);
-                            carried.number = self.number;
-                            carried.ends = ends;
-                            carried.source = number;
-                            carried.velocity = velocity;
-                        } else if let Some(carried) = self.carried.iter_mut().find(|carried| !carried.sounds) {
-                            self.number = following(self.number);
-                            *carried = Carried {
-                                key,
-                                source: number,
-                                octave: octave as u8,
-                                number: self.number,
-                                ends,
-                                sounds: true,
-                                pitch,
-                                velocity,
-                            };
+                        // The places played this step, and at which octave: one, or every key at
+                        // once for the chord.
+                        let mut places = [(0usize, 0usize); 128];
+                        let played = match self.spec.mode {
+                            ArpMode::Chord => {
+                                for (k, place) in places.iter_mut().enumerate().take(count) {
+                                    *place = (k, 0);
+                                }
+                                count
+                            }
+                            ArpMode::PedalUp | ArpMode::PedalDown | ArpMode::Lowest => {
+                                places[0] = (self.by_pitch(&keys[..count]), 0);
+                                1
+                            }
+                            _ => {
+                                let octaves =
+                                    libm::roundf(inputs.mono(Arpeggiator::OCTAVES, first)[at]).clamp(1.0, 4.0) as usize;
+                                places[0] = self.next(count, octaves);
+                                1
+                            }
+                        };
+                        for &(place, octave) in &places[..played] {
+                            let (key, velocity, number) = keys[place];
+                            let velocity = velocity * scaled;
+                            let pitch = f32::from(key) - 69.0 + 12.0 * octave as f32 + transpose;
+                            // A note still sounding begins again on its channel, a new number;
+                            // otherwise the lowest channel free.
+                            if let Some(carried) = self.carried.iter_mut().find(|carried| {
+                                carried.sounds
+                                    && carried.key == key
+                                    && usize::from(carried.octave) == octave
+                                    && carried.pitch == pitch
+                            }) {
+                                self.number = following(self.number);
+                                carried.number = self.number;
+                                carried.ends = ends;
+                                carried.source = number;
+                                carried.velocity = velocity;
+                            } else if let Some(carried) = self.carried.iter_mut().find(|carried| !carried.sounds) {
+                                self.number = following(self.number);
+                                *carried = Carried {
+                                    key,
+                                    source: number,
+                                    octave: octave as u8,
+                                    number: self.number,
+                                    ends,
+                                    sounds: true,
+                                    pitch,
+                                    velocity,
+                                };
+                            }
                         }
                     }
                 }

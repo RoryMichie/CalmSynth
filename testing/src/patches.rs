@@ -590,6 +590,7 @@ impl Edit {
                     channels: (shape >> 5 & 3) as usize + 1,
                     with_host: shape >> 24 & 1 != 0,
                     until_played: shape >> 28 & 1 != 0,
+                    ..Arpeggiator::default()
                 });
                 let _ = document.set_rest(arp.port(Arpeggiator::OCTAVES), (shape >> 3 & 3) as f32 + 1.0);
                 let _ = document.set_rest(arp.port(Arpeggiator::PATTERN), (shape >> 7 & 1) as f32);
