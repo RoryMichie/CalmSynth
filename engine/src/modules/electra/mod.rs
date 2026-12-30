@@ -6,6 +6,7 @@
 mod delay;
 mod distortion;
 mod envelope;
+mod eq;
 mod filter;
 mod lfo;
 mod noise;
@@ -23,6 +24,7 @@ pub use filter::ElectraFilter;
 pub use lfo::ElectraLfoModule;
 pub use noise::ElectraNoiseModule;
 pub use chorus::ElectraChorusModule;
+pub use eq::ElectraEqModule;
 pub use phaser::ElectraPhaserModule;
 pub use reverb::ElectraReverbModule;
 pub use steps::ElectraStepLfo;

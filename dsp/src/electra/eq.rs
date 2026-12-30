@@ -5,7 +5,7 @@
 //!   each up to about 13 to 21 dB either way, by controls centred at a half (eq_tables.rs).
 //! - Each sound mode but the last is a fixed curve, a gain and three bands of its own; Dynamic and
 //!   the two others like it (modes 1, 2, and 10) also hold a falling sound up, by 5.6 dB times the
-//!   hyperbolic tangent of how far it has fallen below its peak over 20 dB: a decay heard at 35 dB a
+//!   hyperbolic tangent of how far it has fallen below its peak over 16 dB: a decay heard at 35 dB a
 //!   second is 5.2 dB louder after a second than in Linear, and a steady sound no louder than the
 //!   mode's curve makes it.
 //!
@@ -110,7 +110,7 @@ const PEAK_FALL: f32 = 1.0;
 const FOLLOW: f32 = 0.01;
 /// How far a dynamic mode holds a falling sound up at most, in dB, and over what fall.
 const HOLD: f32 = 5.6;
-const HOLD_OVER: f32 = 20.0;
+const HOLD_OVER: f32 = 16.0;
 
 impl ElectraEq {
     pub fn new(rate: f32, mode: usize) -> Self {

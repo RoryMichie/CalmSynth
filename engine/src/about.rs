@@ -3914,6 +3914,18 @@ static ABOUT: &[About] = &[
         ],
     },
     About {
+        name: "EQ (Electra X)",
+        text: "It's Tone2 Electra X's master EQ and sound mode. The EQ has three bands: a low shelf around 150 Hz, a broad bell around 1.3 kHz, and a high shelf around 5.5 kHz, each flat at 0.5 and cutting or boosting toward 0 and 1, as Electra's do. The sound mode is a fixed tone curve of Electra's; Dynamic and the modes like it also hold a fading sound up as it falls, by up to 5.6 dB.\n\nElectra presets brought in with calmsynth import end with it.",
+        inputs: &[
+            ("audio", "The sound to be equalized."),
+            ("low", "The low shelf: 0.5 is flat, 0 cuts, 1 boosts about 11 dB in the deep bass."),
+            ("mid", "The bell: 0.5 is flat, 0 cuts about 13 dB, 1 boosts as much."),
+            ("high", "The high shelf: 0.5 is flat, 0 cuts about 11 dB, 1 boosts as much."),
+        ],
+        outputs: &[("audio", "The sound equalized.")],
+        settings: &[("sound mode", "Which of Electra's sound modes it applies.")],
+    },
+    About {
         name: "phaser (Electra X)",
         text: "It's a phaser made to sound like Tone2 Electra X's Phaser F: six all-pass stages at one corner frequency, fed back around, with the dry sound mixed in, so the sound has notches, or with feedback peaks, that sweep up and down together. The corner sweeps by a triangle in octaves, down from its top.\n\nElectra presets brought in with calmsynth import use it for their Phaser F.",
         inputs: &[

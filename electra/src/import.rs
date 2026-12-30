@@ -1710,12 +1710,31 @@ pub fn import(preset: &Preset, places: &Places) -> Import {
     b.voices();
     b.arpeggiator();
     let values = ["Fx1Type", "Fx1Mix", "Fx1Par1", "Fx1Par2", "Fx1Par3", "Fx1Par4"].map(|n| preset.global(n));
+    let mut last = "voice sum".to_string();
     if let Some(fx) = b.effect("master effect", values) {
         b.m.step(Step::Disconnect { from: "voice sum".into(), to: "master".into() });
         b.m.connect("voice sum", "audio", &fx, "audio");
         b.m.connect(&fx, "audio", "master", "audio");
+        last = fx;
     }
-    b.m.say("The EQ and sound mode are not made yet.");
+    // The EQ and sound mode, last, where either changes the sound.
+    let [low, mid, high] = ["EqLow", "EqMid", "EqHigh"].map(|n| preset.global(n));
+    let mode = pick(preset.global("SoundMod"));
+    let names = calmsynth_dsp::electra::eq::MODE_NAMES;
+    if mode >= names.len() {
+        b.m.say(format!("Electra's sound mode {mode} is not made; the patch plays as in Linear."));
+    }
+    let mode = if mode < names.len() { mode } else { 0 };
+    if mode != 0 || [low, mid, high].iter().any(|v| (v - 0.5).abs() > 1e-4) {
+        b.m.add("EQ (Electra X)", "EQ", None);
+        b.m.setting("EQ", "sound mode", names[mode]);
+        b.m.set("EQ", "low", f64::from(low));
+        b.m.set("EQ", "mid", f64::from(mid));
+        b.m.set("EQ", "high", f64::from(high));
+        b.m.step(Step::Disconnect { from: last.clone(), to: "master".into() });
+        b.m.connect(&last, "audio", "EQ", "audio");
+        b.m.connect("EQ", "audio", "master", "audio");
+    }
     b.m.tidy();
     b.m.finish(Vec::new())
 }

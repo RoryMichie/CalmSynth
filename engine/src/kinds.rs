@@ -923,6 +923,13 @@ pub fn kinds() -> &'static [Kind] {
             make: || Arc::new(crate::modules::electra::ElectraPhaserModule::default()),
         },
         Kind {
+            key: "EQ (Electra X)",
+            title: "EQ",
+            tags: &["effects", "Electra X"],
+            insertable: true,
+            make: || Arc::new(crate::modules::electra::ElectraEqModule::default()),
+        },
+        Kind {
             key: "Chamberlin (Serum)",
             title: "Chamberlin",
             tags: &["filters", "Serum"],
