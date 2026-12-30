@@ -3980,6 +3980,20 @@ static ABOUT: &[About] = &[
         settings: &[],
     },
     About {
+        name: "trance gate (Electra X)",
+        text: "It's Tone2 Electra X's Trance Gate: it chops the sound in time with the song by one of Electra's 22 rhythms, each 32 steps long, some steps fully open and some only partly. The steps follow the host's song while it plays; while it's stopped they run on at the host's tempo.\n\nElectra presets brought in with calmsynth import use it for their Trance Gate.",
+        inputs: &[
+            ("audio", "The sound to be gated."),
+            ("pattern", "Which of the 22 rhythms it plays, from 0 to 1, as Electra's first control."),
+            ("rate", "How long a step is, by each fifth: a sixteenth, a triplet sixteenth, a thirty-second, a triplet thirty-second, or a sixty-fourth."),
+            ("smoothing", "How softly it opens and closes: at 1 it glides over about 23 ms, a little ahead of each step."),
+            ("shift", "Moves the rhythm on by a few steps for each quarter past the first."),
+            ("mix", "How much it gates: at 0 the sound passes untouched."),
+        ],
+        outputs: &[("audio", "The gated sound.")],
+        settings: &[],
+    },
+    About {
         name: "reverb (Electra X)",
         text: "It's a reverb made to sound like Tone2 Electra X's: a network of eight delay lines whose decay is set at three bands, so the lows, middle, and highs can each ring for their own time, as Electra's reverb types do. Its level sets how loud the reverb is against the sound, whatever its decay.\n\nElectra presets brought in with calmsynth import use it for their reverbs, its decays, predelay, and level worked out from Electra's controls by readings taken from each of Electra's reverb types.",
         inputs: &[

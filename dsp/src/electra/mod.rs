@@ -9,6 +9,8 @@ pub mod eq;
 pub mod eq_tables;
 pub mod filter;
 pub mod filter_tables;
+pub mod gate;
+pub mod gate_tables;
 pub mod lfo;
 pub mod multitap;
 pub mod multitap_tables;
