@@ -3,6 +3,7 @@
 
 pub mod chorus;
 pub mod flanger;
+pub mod laser;
 pub mod compressor;
 pub mod delay;
 pub mod drive;

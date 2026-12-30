@@ -1710,6 +1710,16 @@ impl Builder<'_> {
             self.m.say(format!("The {name}: Electra's Flanger."));
             return Some(name.to_string());
         }
+        if index == 69 {
+            // Measured: its first control the all-passes' count, its second their coefficient;
+            // its third and fourth do nothing.
+            self.add("laser (Electra X)", name);
+            self.m.set(name, "length", f64::from(p1));
+            self.m.set(name, "brightness", f64::from(p2));
+            self.m.set(name, "mix", f64::from(mix));
+            self.m.say(format!("The {name}: Electra's Laser Pu."));
+            return Some(name.to_string());
+        }
         if index == 20 {
             // Measured: the master EQ with the mid band's frequency on the third control; its mix
             // does nothing.
@@ -1729,6 +1739,17 @@ impl Builder<'_> {
             }
             self.m.set(name, "mix", f64::from(mix));
             self.m.say(format!("The {name}: Electra's Phaser F."));
+            return Some(name.to_string());
+        }
+        if index == 34 {
+            let s = calmsynth_dsp::electra::phaser::settings_s(p1, p2, p3, p4);
+            self.add("phaser (Electra X)", name);
+            self.m.setting(name, "sides", "opposite");
+            for (input, v) in ["dry", "wet", "feedback", "top", "octaves", "rate"].iter().zip(s) {
+                self.m.set(name, input, f64::from(v));
+            }
+            self.m.set(name, "mix", f64::from(mix));
+            self.m.say(format!("The {name}: Electra's Phaser S."));
             return Some(name.to_string());
         }
         if index == 32 {

@@ -7,6 +7,11 @@
 //! - The fourth control sets the feedback, from -0.82 to 0.65, and with it the top and the dry and
 //!   wet shares (FOURTH); the third moves the top by 4 octaves either side of the middle.
 //!
+//! Phaser S (its effect 34, ph34.py) is the same six all-passes, the right side's triangle half a
+//! cycle from the left's, its own dry, wet, feedback, and top by the fourth control (FOURTH_S),
+//! which the third moves (THIRD_S), and 8 octaves of sweep at full depth. Its fits are looser than
+//! Phaser F's.
+//!
 //! Tested below and in testing/tests/electra.rs.
 
 use core::f32::consts::PI;
@@ -19,6 +24,24 @@ pub const FOURTH: [[f32; 4]; 5] = [
     [0.48, 0.52, -0.07, 14_100.0],
     [0.46, 0.48, 0.52, 7_700.0],
     [0.31, 0.58, 0.65, 3_300.0],
+];
+
+/// Phaser S's dry, wet, feedback, and top by its fourth control at 0, 1/4, ... 1, and how its third
+/// at the same points moves them: added to the dry, wet, and feedback, and the top multiplied
+/// (measured, each with the others at a half).
+pub const FOURTH_S: [[f32; 4]; 5] = [
+    [0.47, 0.43, -0.80, 12_900.0],
+    [0.48, 0.46, -0.35, 16_200.0],
+    [0.49, 0.47, 0.05, 16_300.0],
+    [0.51, 0.53, 0.36, 8_150.0],
+    [0.55, 0.69, 0.39, 3_340.0],
+];
+pub const THIRD_S: [[f32; 4]; 5] = [
+    [-0.11, -0.09, 0.34, 1.27],
+    [-0.02, -0.08, 0.11, 1.17],
+    [0.0, 0.0, 0.0, 1.0],
+    [-0.02, -0.13, 0.02, 0.99],
+    [-0.02, -0.21, -0.42, 0.69],
 ];
 
 const STAGES: usize = 6;
@@ -36,6 +59,25 @@ pub fn settings(first: f32, second: f32, third: f32, fourth: f32) -> [f32; 6] {
     [row[0], row[1], row[2], top, 7.7 * second.clamp(0.0, 1.0), 0.0625 * libm::powf(16.0, first.clamp(0.0, 1.0))]
 }
 
+/// Phaser S's settings by its controls, as `settings` gives Phaser F's.
+pub fn settings_s(first: f32, second: f32, third: f32, fourth: f32) -> [f32; 6] {
+    let row = |table: &[[f32; 4]; 5], c: f32| -> [f32; 4] {
+        let at = c.clamp(0.0, 1.0) * 4.0;
+        let k = (at.floor() as usize).min(3);
+        let f = at - k as f32;
+        core::array::from_fn(|i| table[k][i] + (table[k + 1][i] - table[k][i]) * f)
+    };
+    let (r, t) = (row(&FOURTH_S, fourth), row(&THIRD_S, third));
+    [
+        r[0] + t[0],
+        r[1] + t[1],
+        (r[2] + t[2]).clamp(-0.9, 0.9),
+        (r[3] * t[3]).min(20_000.0),
+        8.0 * second.clamp(0.0, 1.0),
+        0.0625 * libm::powf(16.0, first.clamp(0.0, 1.0)),
+    ]
+}
+
 #[derive(Clone, Copy, Debug, Default)]
 struct Side {
     states: [f32; STAGES],
@@ -48,13 +90,20 @@ pub struct PhaserF {
     rate: f32,
     phase: f32,
     sides: [Side; 2],
-    coefficient: f32,
+    coefficients: [f32; 2],
     count: u32,
+    /// Whether the right side's sweep is half a cycle from the left's, as Phaser S's is.
+    opposite: bool,
 }
 
 impl PhaserF {
     pub fn new(rate: f32) -> Self {
-        Self { rate, phase: START, sides: [Side::default(); 2], coefficient: 0.0, count: 0 }
+        Self { rate, phase: START, sides: [Side::default(); 2], coefficients: [0.0; 2], count: 0, opposite: false }
+    }
+
+    /// The same with the right side's sweep half a cycle from the left's.
+    pub fn opposite(rate: f32) -> Self {
+        Self { opposite: true, ..Self::new(rate) }
     }
 
     pub fn clear(&mut self) {
@@ -67,18 +116,21 @@ impl PhaserF {
     pub fn next(&mut self, x: [f32; 2], s: &[f32; 6], mix: f32) -> [f32; 2] {
         let [dry, wet, feedback, top, octaves, hz] = *s;
         if self.count == 0 {
-            let tri = 1.0 - (2.0 * self.phase - 1.0).abs();
-            let corner = (top * libm::exp2f(-octaves * (1.0 - tri))).clamp(10.0, 0.45 * self.rate);
-            let t = libm::tanf(PI * corner / self.rate);
-            self.coefficient = (t - 1.0) / (t + 1.0);
+            for c in 0..2 {
+                let p = if self.opposite && c == 1 { (self.phase + 0.5) % 1.0 } else { self.phase };
+                let tri = 1.0 - (2.0 * p - 1.0).abs();
+                let corner = (top * libm::exp2f(-octaves * (1.0 - tri))).clamp(10.0, 0.45 * self.rate);
+                let t = libm::tanf(PI * corner / self.rate);
+                self.coefficients[c] = (t - 1.0) / (t + 1.0);
+            }
         }
         self.count = (self.count + 1) % 16;
         self.phase = (self.phase + hz.max(0.0) / self.rate) % 1.0;
-        let a = self.coefficient;
         let fb = feedback.clamp(-0.95, 0.95);
         let m = mix.clamp(0.0, 1.0);
         let mut out = [0.0; 2];
         for c in 0..2 {
+            let a = self.coefficients[c];
             let side = &mut self.sides[c];
             let mut v = x[c] + fb * side.last;
             for state in side.states.iter_mut() {

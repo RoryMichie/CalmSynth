@@ -13,13 +13,16 @@ use crate::module::{
     Combines, Each, EngineConfig, Input, Module, ModuleSpec, Note, Numbering, Output, Voice, VoiceInputs, VoiceOutputs,
     Voicing,
 };
-use crate::settings::{Setting, SettingChange};
+use crate::settings::{Setting, SettingChange, SettingValue};
+
+const SIDES: &[&str] = &["alike", "opposite"];
 
 /// Electra X's phaser: its settings as calmsynth_dsp::electra::phaser::settings gives them.
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct ElectraPhaserModule {
     pub settings: [f32; 6],
     pub mix: f32,
+    pub opposite: bool,
 }
 
 impl ElectraPhaserModule {
@@ -35,7 +38,7 @@ impl ElectraPhaserModule {
 
 impl Default for ElectraPhaserModule {
     fn default() -> Self {
-        Self { settings: calmsynth_dsp::electra::phaser::settings(0.5, 0.5, 0.5, 0.5), mix: 0.5 }
+        Self { settings: calmsynth_dsp::electra::phaser::settings(0.5, 0.5, 0.5, 0.5), mix: 0.5, opposite: false }
     }
 }
 
@@ -49,11 +52,20 @@ impl ModuleSpec for ElectraPhaserModule {
     }
 
     fn settings(&self) -> Vec<Setting> {
-        Vec::new()
+        vec![Setting {
+            category: "",
+            name: "sides",
+            value: SettingValue::Choice { chosen: usize::from(self.opposite), options: SIDES },
+        }]
     }
 
-    fn with_setting(&self, _: &str, _: &SettingChange) -> Result<Arc<dyn ModuleSpec>, EditError> {
-        Err(EditError::NoSuchSetting)
+    fn with_setting(&self, name: &str, change: &SettingChange) -> Result<Arc<dyn ModuleSpec>, EditError> {
+        let mut changed = *self;
+        match name {
+            "sides" => changed.opposite = change.choice(SIDES)? == 1,
+            _ => return Err(EditError::NoSuchSetting),
+        }
+        Ok(Arc::new(changed))
     }
 
     fn own_inputs(&self) -> Vec<Input> {
@@ -88,7 +100,10 @@ impl ModuleSpec for ElectraPhaserModule {
 
     fn build(&self, config: &EngineConfig, numbering: Numbering) -> Box<dyn Module> {
         let rate = config.sample_rate as f32;
-        Each::build(numbering.count, move || PhaserVoice { phaser: PhaserF::new(rate) })
+        let opposite = self.opposite;
+        Each::build(numbering.count, move || PhaserVoice {
+            phaser: if opposite { PhaserF::opposite(rate) } else { PhaserF::new(rate) },
+        })
     }
 }
 

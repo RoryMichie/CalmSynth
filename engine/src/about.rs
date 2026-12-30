@@ -3931,7 +3931,7 @@ static ABOUT: &[About] = &[
     },
     About {
         name: "phaser (Electra X)",
-        text: "It's a phaser made to sound like Tone2 Electra X's Phaser F: six all-pass stages at one corner frequency, fed back around, with the dry sound mixed in, so the sound has notches, or with feedback peaks, that sweep up and down together. The corner sweeps by a triangle in octaves, down from its top.\n\nElectra presets brought in with calmsynth import use it for their Phaser F.",
+        text: "It's a phaser made to sound like Tone2 Electra X's Phaser F: six all-pass stages at one corner frequency, fed back around, with the dry sound mixed in, so the sound has notches, or with feedback peaks, that sweep up and down together. The corner sweeps by a triangle in octaves, down from its top.\n\nElectra presets brought in with calmsynth import use it for their Phaser F and Phaser S.",
         inputs: &[
             ("audio", "The sound to be phased."),
             ("dry", "How much of the dry sound is in its output."),
@@ -3943,7 +3943,7 @@ static ABOUT: &[About] = &[
             ("mix", MIX),
         ],
         outputs: &[("audio", "The sound phased.")],
-        settings: &[],
+        settings: &[("sides", "Alike sweeps both sides together, as Phaser F does; opposite sweeps the right side down while the left goes up, as Phaser S does.")],
     },
     About {
         name: "chorus (Electra X)",
@@ -4007,6 +4007,18 @@ static ABOUT: &[About] = &[
             ("mix", MIX),
         ],
         outputs: &[("audio", "The flanged sound.")],
+        settings: &[],
+    },
+    About {
+        name: "laser (Electra X)",
+        text: "It's Tone2 Electra X's Laser Pu effect, measured from Electra: a chain of up to 80 all-pass filters, which leave every frequency as loud as it was but hold the low end back longer than the top. A click comes out as a falling chirp, a laser's zap, and a drum or a pluck gets a zap of its own at its start; a steady sound changes little.\n\nElectra presets brought in with calmsynth import use it for their Laser Pu effect.",
+        inputs: &[
+            ("audio", "The sound to be zapped."),
+            ("length", "How many all-passes, from none at 0 to 80 at 1: the longer the chirp."),
+            ("brightness", "Where the chirp sits, from 0, low and long, to 1, high and short."),
+            ("mix", MIX),
+        ],
+        outputs: &[("audio", "The zapped sound.")],
         settings: &[],
     },
     About {
