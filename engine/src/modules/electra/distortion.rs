@@ -1,13 +1,13 @@
 //! The distortion (Electra X): Electra X's filter distortion, a waveshaper of its types, Tube,
 //! Soft, Fuzz, Asym, Crush, and Shape Sine, at its drive. The arithmetic is
 //! calmsynth_dsp::electra::drive, which says what was measured; here are the module's ports.
-//! Electra puts one after each filter.
+//! Electra puts one after each filter, and a DC blocker after it.
 //!
 //! Tested in dsp/src/electra/drive.rs and testing/tests/electra.rs.
 
 use std::sync::Arc;
 
-use calmsynth_dsp::electra::drive::{Kind, shape};
+use calmsynth_dsp::electra::drive::{DcBlock, Kind, shape};
 
 use crate::document::EditError;
 use crate::module::{
@@ -38,6 +38,8 @@ impl Default for ElectraDistortion {
 
 struct DistortionVoice {
     kind: Kind,
+    /// Electra's DC blocker after it, a side each.
+    blocks: [DcBlock; 2],
 }
 
 impl ModuleSpec for ElectraDistortion {
@@ -78,9 +80,10 @@ impl ModuleSpec for ElectraDistortion {
         Each::<DistortionVoice>::memory(voices)
     }
 
-    fn build(&self, _: &EngineConfig, numbering: Numbering) -> Box<dyn Module> {
+    fn build(&self, config: &EngineConfig, numbering: Numbering) -> Box<dyn Module> {
         let kind = Kind::ALL[self.kind.min(Kind::ALL.len() - 1)];
-        Each::build(numbering.count, || DistortionVoice { kind })
+        let block = DcBlock::new(config.sample_rate);
+        Each::build(numbering.count, || DistortionVoice { kind, blocks: [block; 2] })
     }
 }
 
@@ -91,8 +94,14 @@ impl Voice for DistortionVoice {
         let drive = inputs.mono(D::DRIVE);
         let [left, right] = outputs.stereo(0);
         for at in 0..left.len() {
-            left[at] = shape(self.kind, drive[at], in_left[at]);
-            right[at] = shape(self.kind, drive[at], in_right[at]);
+            left[at] = self.blocks[0].next(shape(self.kind, drive[at], in_left[at]));
+            right[at] = self.blocks[1].next(shape(self.kind, drive[at], in_right[at]));
+        }
+    }
+
+    fn ended(&mut self) {
+        for b in &mut self.blocks {
+            b.reset();
         }
     }
 }

@@ -10,7 +10,8 @@
 //! 2.5 dB. Shape Sine folds the sound through a sine, 0.414 sin(g x), g 2.48 times 1.453 to
 //! eight times the drive, as its level out held to within 0.2 dB at seven levels in, 0.009
 //! to 0.45, and eight drives. Tube and Asym hold some memory of the wave, which a curve
-//! cannot: their second harmonics come out about 10 dB under Electra's.
+//! cannot: their second harmonics come out about 10 dB under Electra's. After every type is
+//! Electra's DC blocker, [`DcBlock`].
 
 /// A distortion type, as DisType has them.
 #[derive(Clone, Copy, Debug, PartialEq)]
@@ -151,9 +152,49 @@ pub fn shape(kind: Kind, drive: f32, x: f32) -> f32 {
     }
 }
 
+/// Electra's DC blocker after the distortion, there whatever the type: a one-pole high pass whose
+/// time constant is 533 samples at 48 kHz, 14.3 Hz, measured as the droop of a square through it
+/// with and without a distortion (E:/pypy/electra-work/dc2.py). It takes away the offset Tube's
+/// and Asym's lopsided curves make, which is how a square passes Asym at full drive at the level
+/// it went in, as in Electra.
+#[derive(Clone, Copy, Debug)]
+pub struct DcBlock {
+    pole: f32,
+    was_in: f32,
+    was_out: f32,
+}
+
+impl DcBlock {
+    pub const SECONDS: f64 = 533.0 / 48_000.0;
+
+    pub fn new(rate: f64) -> Self {
+        Self { pole: (-1.0 / (Self::SECONDS * rate)).exp() as f32, was_in: 0.0, was_out: 0.0 }
+    }
+
+    pub fn reset(&mut self) {
+        self.was_in = 0.0;
+        self.was_out = 0.0;
+    }
+
+    pub fn next(&mut self, x: f32) -> f32 {
+        let y = x - self.was_in + self.pole * self.was_out;
+        self.was_in = x;
+        self.was_out = if y.is_finite() { y } else { 0.0 };
+        self.was_out
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn the_dc_blocker_droops_a_held_level_as_electras() {
+        // A held 1 falls to 1/e in 533 samples at 48 kHz.
+        let mut d = DcBlock::new(48_000.0);
+        let y: Vec<f32> = (0..1000).map(|_| d.next(1.0)).collect();
+        assert!((y[533] - (-1.0f32).exp()).abs() < 0.01, "{}", y[533]);
+    }
 
     #[test]
     fn with_no_drive_the_clippers_leave_the_sound_alone_and_with_it_they_clip() {

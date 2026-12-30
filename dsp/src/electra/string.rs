@@ -286,32 +286,3 @@ mod tests {
     }
 }
 
-#[cfg(test)]
-mod probe {
-    use super::*;
-    #[test]
-    fn print_realized_pitch() {
-        for &(closed, r) in &[(false, 0.385f32), (true, 0.385), (false, 0.75), (true, 0.75)] {
-            let mut s = if closed { PhysString::closed(48_000.0) } else { PhysString::new(48_000.0) };
-            let cut = 0.5 - 4.0 * TRACKING / 12.0 / OCTAVES;
-            let n = 96_000;
-            let y: Vec<f32> = (0..n).map(|i| s.next(if i == 0 { 1.0 } else { 0.0 }, cut, r, 0.0)).collect();
-            let mut best = (0.0f64, 0.0f64);
-            let mut f = 125.0f64;
-            while f < 135.0 {
-                let (mut re, mut im) = (0.0f64, 0.0f64);
-                for (i, v) in y.iter().enumerate() {
-                    let a = std::f64::consts::TAU * f * i as f64 / 48_000.0;
-                    re += f64::from(*v) * a.cos();
-                    im += f64::from(*v) * a.sin();
-                }
-                let m = re * re + im * im;
-                if m > best.1 { best = (f, m); }
-                f += 0.01;
-            }
-            println!("closed {closed} reso {r}: target {:.3} realized {:.3}", pitch(cut, r), best.0);
-            let text: Vec<String> = y.iter().map(|v| format!("{v:e}")).collect();
-            std::fs::write(format!("E:/pypy/electra-work/rust_ir_{closed}_{r}.txt"), text.join("\n")).unwrap();
-        }
-    }
-}

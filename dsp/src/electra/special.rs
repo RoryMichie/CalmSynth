@@ -33,9 +33,27 @@
 //!   about 1 dB, and its skirts and notch come out within 2 to 4 dB while both peaks are under
 //!   20 kHz.
 //!
+//! - FractalL and FractalF: calmsynth_dsp::electra::fractal.
+//! - LP FM: a two-pole low pass with no zeros at 0.73 times 50 Hz times 400 to the cutoff, its
+//!   Q fitted by the resonance (LP_FM_Q), its level 1 - r / 2; from 0.765 it rings on, a sine at
+//!   its corner, as loud at any cutoff (LP_FM_RING).
+//! - LP Shape: the same at 1.008 times the cutoff's Hz (LP_SHAPE_Q); from 0.24 it rings at about
+//!   -18 dBFS, and it and its ring fall a little under the cutoff as the resonance rises
+//!   (LP_SHAPE_RING, LP_SHAPE_PITCH).
+//! - Vocals 2: 0.65 of the sound through a one-pole low pass near the first formant, the first
+//!   formant taken away, a band pass of gain about -6 at Q 9 to 13, and the second added, gain
+//!   about 2.7 at Q 4.4 to 5.8, from VOCALS_2 by the cutoff, all raised by 2^(1.22 r).
+//! - M Shape: a high pass and a low pass of Q 2.6, at 50 Hz times 400 to the cutoff less and
+//!   more half the resonance, a little sharper at the top (M_SHAPE_SHARP), and the whole 0.72: a
+//!   peak of 14 dB at no resonance that opens into a band as it rises. Within about 2 dB where
+//!   the high pass is under 2 kHz; above, Electra's high pass lets through a floor of 20 to 40 dB
+//!   down that these do not.
+//!
 //! Each holds to within the noise of the measurement (about 1.2 dB). r is the resonance, 0 to 1.
 //!
 //! Tested below and in testing/tests/electra.rs.
+
+use super::fractal::Fractal;
 
 /// The types here: Electra's index for each and its name.
 /// New types go at the end: a patch saves the type by its place.
@@ -55,12 +73,97 @@ pub const SPECIAL: &[(usize, &str)] = &[
     // Made by calmsynth_dsp::electra::string, which the filter module runs for it.
     (47, "Phys Str"),
     (48, "Phys Flu"),
+    // Made by calmsynth_dsp::electra::fractal: Electra calls the first three FractalL.
+    (34, "FractalL"),
+    (35, "FractalL 2"),
+    (36, "FractalL 3"),
+    (38, "FractalF"),
+    (45, "M Shape"),
+    (41, "Vocals 2"),
+    (31, "LP FM"),
+    (32, "LP Shape"),
 ];
 
 /// BP Boobs's centre by the cutoff at 0, 1/8, ... 1, in Hz.
 const BOOBS_CORNERS: [f32; 9] = [53.0, 105.0, 223.0, 480.0, 1020.0, 2162.0, 4359.0, 9300.0, 19900.0];
 /// BP Boobs's g, Q, Qz, and e by the resonance at 0, 1/2, and 1 (fitted).
 const BOOBS: [(f32, f32, f32, f32); 3] = [(6.3, 2.29, 2.29, 4.28), (81.6, 2.30, 400.0, 4.51), (1980.0, 1.56, 30.0, 4.6)];
+
+/// A table's value at `x`, evenly between its points (x, value), which run up in x; past its
+/// ends, its ends'.
+fn between(points: &[(f32, f32)], x: f32) -> f32 {
+    let at = points.iter().position(|&(p, _)| p >= x).unwrap_or(points.len());
+    if at == 0 {
+        points[0].1
+    } else if at == points.len() {
+        points[at - 1].1
+    } else {
+        let ((x0, y0), (x1, y1)) = (points[at - 1], points[at]);
+        y0 + (y1 - y0) * (x - x0) / (x1 - x0)
+    }
+}
+
+/// LP FM's and LP Shape's Q by the resonance, fitted to Electra's impulse responses
+/// (E:/pypy/electra-work/fit32.py).
+const LP_FM_Q: [(f32, f32); 5] = [(0.0, 1.0), (0.25, 1.48), (0.5, 2.75), (0.75, 8.1), (1.0, 26.0)];
+const LP_SHAPE_Q: [(f32, f32); 5] = [(0.0, 0.62), (0.1, 1.11), (0.2, 3.64), (0.5, 8.4), (1.0, 20.7)];
+/// LP FM's ring, rms at Electra's output by the resonance: a sine at its corner from 0.765 up,
+/// as loud at any cutoff (E:/pypy/electra-work/ring2.py).
+const LP_FM_RING: [(f32, f32); 6] = [(0.765, 0.0), (0.8, 0.0160), (0.85, 0.0355), (0.9, 0.0575), (0.95, 0.0851), (1.0, 0.1122)];
+/// LP Shape's ring, rms by the resonance, from 0.24 up, and its pitch as a share of the cutoff
+/// (ring2.py, ring3.py).
+const LP_SHAPE_RING: [(f32, f32); 6] = [(0.235, 0.0), (0.25, 0.0437), (0.3, 0.116), (0.35, 0.126), (0.6, 0.117), (1.0, 0.111)];
+const LP_SHAPE_PITCH: [(f32, f32); 11] = [
+    (0.25, 1.006), (0.3, 1.0), (0.35, 0.99), (0.4, 0.975), (0.45, 0.957), (0.5, 0.939),
+    (0.6, 0.905), (0.7, 0.877), (0.8, 0.857), (0.9, 0.845), (1.0, 0.841),
+];
+/// LP Shape's level by the resonance (fit32.py).
+const LP_SHAPE_LEVEL: [(f32, f32); 5] = [(0.0, 1.0), (0.1, 0.94), (0.2, 0.89), (0.5, 0.67), (1.0, 0.56)];
+
+/// Vocals 2 by the cutoff at 0, 1/8, ... 1, at no resonance: the sound's share through the
+/// one-pole low pass and its corner in Hz; the first formant's gain, Hz, and Q; the second's (a
+/// band pass whose peak is 1 times the gain). The resonance raises every frequency by
+/// 2^(1.22 r). Fitted to its impulse responses within 0.9 dB (E:/pypy/electra-work/fit41.py).
+#[rustfmt::skip]
+const VOCALS_2: [(f32, f32, f32, f32, f32, f32, f32, f32); 9] = [
+    (0.661, 320.7, -6.005, 260.7, 11.29, 2.970, 845.3, 5.76),
+    (0.654, 418.0, -5.790, 389.1, 10.75, 2.744, 977.0, 5.37),
+    (0.649, 527.3, -5.349, 514.3, 9.51, 2.505, 1123.3, 4.89),
+    (0.646, 608.5, -5.245, 610.7, 9.17, 2.403, 1284.2, 4.65),
+    (0.646, 683.9, -5.480, 650.4, 9.79, 2.535, 1449.4, 4.99),
+    (0.647, 711.5, -5.868, 618.0, 10.85, 2.776, 1623.6, 5.48),
+    (0.651, 671.7, -6.177, 523.4, 11.75, 2.955, 1816.4, 5.62),
+    (0.658, 495.6, -6.328, 394.9, 12.27, 2.972, 2042.5, 5.14),
+    (0.667, 304.3, -6.486, 264.6, 12.61, 2.895, 2319.3, 4.58),
+];
+
+/// M Shape's high and low passes' Q, its level, and the highest corner it has (fitted to its
+/// impulse responses, E:/pypy/electra-work/fit45c.py).
+const M_SHAPE_Q: f32 = 2.6;
+const M_SHAPE_LEVEL: f32 = 0.72;
+const M_SHAPE_TOP: f32 = 19_500.0;
+/// How much sharper than 50 Hz times 400 to its control M Shape's corners are, by the corner in
+/// Hz at 300, 1000, 2400, 5300, and 11600 Hz.
+const M_SHAPE_SHARP: [(f32, f32); 5] = [(300.0, 1.0), (1000.0, 1.04), (2400.0, 1.12), (5300.0, 1.18), (11600.0, 1.23)];
+
+/// M Shape's corners, its high pass's and its low pass's, in Hz: 50 Hz times 400 to the cutoff
+/// less and more half the resonance, sharpened by M_SHAPE_SHARP.
+fn m_shape(cut: f32, r: f32) -> (f32, f32) {
+    let sharp = |hz: f32| {
+        let at = M_SHAPE_SHARP.iter().position(|&(f, _)| f >= hz).unwrap_or(M_SHAPE_SHARP.len());
+        let k = if at == 0 {
+            1.0
+        } else if at == M_SHAPE_SHARP.len() {
+            M_SHAPE_SHARP[at - 1].1
+        } else {
+            let ((f0, k0), (f1, k1)) = (M_SHAPE_SHARP[at - 1], M_SHAPE_SHARP[at]);
+            let t = libm::logf(hz / f0) / libm::logf(f1 / f0);
+            libm::expf(libm::logf(k0) * (1.0 - t) + libm::logf(k1) * t)
+        };
+        hz * k
+    };
+    (sharp(50.0 * libm::powf(400.0, cut - 0.5 * r)), sharp(50.0 * libm::powf(400.0, cut + 0.5 * r)))
+}
 
 /// The place in [`SPECIAL`] of Electra's type `index`, where it is made here.
 pub fn special(index: usize) -> Option<usize> {
@@ -188,6 +291,29 @@ impl Coefficients {
         Self([n[0] / d[0], n[1] / d[0], n[2] / d[0], d[1] / d[0], d[2] / d[0]])
     }
 
+    /// An RBJ low or high pass.
+    fn pass(rate: f32, hertz: f32, q: f32, high: bool) -> Self {
+        let w = core::f32::consts::TAU * hertz.min(0.45 * rate) / rate;
+        let alpha = libm::sinf(w) / (2.0 * q);
+        let c = libm::cosf(w);
+        let a0 = 1.0 + alpha;
+        let (b0, b1) = if high { ((1.0 + c) / 2.0, -(1.0 + c)) } else { ((1.0 - c) / 2.0, 1.0 - c) };
+        Self([b0 / a0, b1 / a0, b0 / a0, -2.0 * c / a0, (1.0 - alpha) / a0])
+    }
+
+    /// Passing the sound as it is.
+    const THROUGH: Self = Self([1.0, 0.0, 0.0, 0.0, 0.0]);
+
+    /// A two-pole low pass with no zeros, its poles where the analog one's map, its gain 1 at
+    /// no frequency: Electra's LP FM and LP Shape, whose tops fall on to the rate's half.
+    fn poles(rate: f32, hertz: f32, q: f32) -> Self {
+        let w = core::f32::consts::TAU * hertz.min(0.45 * rate) / rate;
+        let radius = libm::expf(-w / (2.0 * q));
+        let turn = w * libm::sqrtf((1.0 - 1.0 / (4.0 * q * q)).max(0.0));
+        let (a1, a2) = (-2.0 * radius * libm::cosf(turn), radius * radius);
+        Self([1.0 + a1 + a2, 0.0, 0.0, a1, a2])
+    }
+
     /// A band pass whose peak is 1.
     fn band(rate: f32, hertz: f32, q: f32) -> Self {
         let w = core::f32::consts::TAU * hertz.min(0.45 * rate) / rate;
@@ -231,6 +357,11 @@ struct Settings {
     gain: f32,
     /// The aliaser's rate of sampling, and the ring modulator's sine, each a share of the rate.
     step: f32,
+    /// Vocals 2's one-pole coefficient and its formants' gains.
+    pole: f32,
+    formants: (f32, f32),
+    /// LP FM's and LP Shape's ring: its peak, and its step a sample as a share of a cycle.
+    ring: f32,
 }
 
 /// One voice's filter of one of these types.
@@ -247,6 +378,9 @@ pub struct Special {
     /// The aliaser's or the sine's phase, and the value held.
     phase: f32,
     held: f32,
+    fractal: Fractal,
+    /// Vocals 2's one-pole low pass.
+    low: f32,
 }
 
 impl Special {
@@ -262,6 +396,8 @@ impl Special {
             at: 0,
             phase: 0.0,
             held: 0.0,
+            fractal: Fractal::new(rate),
+            low: 0.0,
         }
     }
 
@@ -273,6 +409,47 @@ impl Special {
         let rate = self.rate;
         let mut s = Settings { level: 1.0, ..Settings::default() };
         match SPECIAL[t].0 {
+            // Its own arithmetic, settled as it runs.
+            34 | 35 | 36 | 38 => {}
+            31 => {
+                let hz = 0.73 * 50.0 * libm::powf(400.0, cut);
+                let q = between(&LP_FM_Q, r);
+                s.first = Coefficients::poles(rate, hz, q);
+                s.level = 1.0 - 0.5 * r;
+                s.ring = core::f32::consts::SQRT_2 * between(&LP_FM_RING, r);
+                s.step = hz.min(0.45 * rate) / rate;
+            }
+            32 => {
+                // LP Shape: its filter and its ring a little under the cutoff as the resonance
+                // rises.
+                let hz = 50.0 * libm::powf(400.0, cut);
+                let q = between(&LP_SHAPE_Q, r);
+                s.first = Coefficients::poles(rate, 1.008 * hz * between(&LP_SHAPE_PITCH, r), q);
+                s.level = between(&LP_SHAPE_LEVEL, r);
+                s.ring = core::f32::consts::SQRT_2 * between(&LP_SHAPE_RING, r);
+                s.step = (hz * between(&LP_SHAPE_PITCH, r)).min(0.45 * rate) / rate;
+            }
+            41 => {
+                let v = cut * 8.0;
+                let i = (v as usize).min(7);
+                let f = v - i as f32;
+                let (p, q) = (VOCALS_2[i], VOCALS_2[i + 1]);
+                let even = |a: f32, b: f32| a + (b - a) * f;
+                let octave = |a: f32, b: f32| libm::exp2f(libm::log2f(a) * (1.0 - f) + libm::log2f(b) * f);
+                let lift = libm::exp2f(1.22 * r);
+                s.level = even(p.0, q.0);
+                let corner = (octave(p.1, q.1) * lift).min(0.45 * rate);
+                s.pole = 1.0 - libm::expf(-core::f32::consts::TAU * corner / rate);
+                s.formants = (even(p.2, q.2), even(p.5, q.5));
+                s.first = Coefficients::band(rate, octave(p.3, q.3) * lift, even(p.4, q.4));
+                s.second = Coefficients::band(rate, octave(p.6, q.6) * lift, even(p.7, q.7));
+            }
+            45 => {
+                let (low, high) = m_shape(cut, r);
+                s.first = Coefficients::pass(rate, low.min(M_SHAPE_TOP), M_SHAPE_Q, true);
+                s.second = if high < M_SHAPE_TOP { Coefficients::pass(rate, high, M_SHAPE_Q, false) } else { Coefficients::THROUGH };
+                s.level = M_SHAPE_LEVEL;
+            }
             17 | 18 => {
                 s.first = Coefficients::shelf(rate, octaves(&EQ_CORNERS, cut), 0.7 + 0.1 * r, 24.0 * r, SPECIAL[t].0 == 17);
                 s.level = libm::powf(10.0, -12.0 * r / 20.0);
@@ -372,6 +549,7 @@ impl Special {
         }
         let s = self.settings;
         let y = match SPECIAL[t].0 {
+            i @ (34 | 35 | 36 | 38) => self.fractal.next(i, x, cut, reso),
             17 | 18 | 20 | 21 => s.level * self.a.run(x, &s.first),
             19 => {
                 let y = self.a.run(x, &s.first);
@@ -393,7 +571,23 @@ impl Special {
                 self.comb[self.at] = w;
                 s.gain * (w + delayed)
             }
-            44 => {
+            31 | 32 => {
+                let y = s.level * self.a.run(x, &s.first);
+                if s.ring > 0.0 {
+                    self.phase += s.step;
+                    if self.phase >= 1.0 {
+                        self.phase -= 1.0;
+                    }
+                    y + s.ring * libm::sinf(core::f32::consts::TAU * self.phase)
+                } else {
+                    y
+                }
+            }
+            41 => {
+                self.low += s.pole * (x - self.low);
+                s.level * self.low + s.formants.0 * self.a.run(x, &s.first) + s.formants.1 * self.b.run(x, &s.second)
+            }
+            44 | 45 => {
                 let y = self.a.run(x, &s.first);
                 s.level * self.b.run(y, &s.second)
             }
@@ -481,6 +675,40 @@ mod tests {
         assert!((gain(19, 0.5, 0.5, 100.0) + 13.9).abs() < 1.5);
         assert!((gain(19, 0.5, 1.0, 1000.0) - 12.1).abs() < 4.5);
         assert!((gain(19, 0.5, 1.0, 100.0) + 26.9).abs() < 5.0);
+    }
+
+    #[test]
+    fn the_later_types_are_as_electra_measured() {
+        // Electra's impulse responses (E:/pypy/electra-work/irgrid.py), dB at these points.
+        for (index, cut, reso, hertz, db) in [
+            (45, 0.25, 0.5, 993.0, 5.5),
+            (45, 0.0, 0.5, 220.0, 5.5),
+            (45, 0.5, 0.5, 1000.0, -2.2),
+            (41, 0.5, 0.0, 669.0, 13.8),
+            (41, 0.5, 0.0, 5000.0, -15.1),
+            (41, 0.25, 1.0, 1221.0, 13.8),
+            (31, 0.25, 0.5, 163.0, 6.6),
+            (31, 0.25, 0.0, 1000.0, -31.3),
+            (31, 0.5, 0.5, 3000.0, -26.6),
+            (32, 0.25, 0.0, 1000.0, -25.9),
+        ] {
+            let g = gain(index, cut, reso, hertz);
+            assert!((g - db).abs() < 1.5, "{index} at {cut} {reso}, {hertz} Hz: {g} against {db}");
+        }
+    }
+
+    #[test]
+    fn lp_fm_and_lp_shape_ring_as_electras() {
+        let ring = |index: usize, reso: f32| {
+            let t = special(index).unwrap();
+            let mut f = Special::new(48_000.0);
+            let y: Vec<f32> = (0..48_000).map(|_| f.next(t, 0.0, 0.5, reso)).collect();
+            (y.iter().map(|v| v * v).sum::<f32>() / y.len() as f32).sqrt()
+        };
+        assert!((ring(31, 1.0) - 0.112).abs() < 0.005);
+        assert_eq!(ring(31, 0.5), 0.0);
+        assert!((ring(32, 0.5) - 0.117).abs() < 0.005);
+        assert_eq!(ring(32, 0.1), 0.0);
     }
 
     #[test]

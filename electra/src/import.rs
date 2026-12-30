@@ -2125,17 +2125,11 @@ impl Builder<'_> {
 
 /// The made type standing in for an Electra filter type that is not made, and Electra's name for
 /// it: the type whose response to noise comes nearest Electra's over cutoffs and resonances
-/// (E:/pypy/electra-work/stand.py). FractalF is flat but for a resonant peak that grows to
-/// 40 dB, which EQ Peak has and Bypass has not.
+/// (E:/pypy/electra-work/stand.py). The second FractalF is flat at no resonance and gains a
+/// peak as it rises, which EQ Peak has and Bypass has not.
 fn stand_in(kind: usize) -> Option<(usize, &'static str)> {
     match kind {
-        38 | 39 => Some((20, "FractalF")),
-        31 => Some((2, "LP FM")),
-        32 => Some((2, "LP Shape")),
-        34 => Some((2, "FractalL")),
-        35 => Some((3, "FractalL")),
-        41 => Some((26, "Vocals 2")),
-        45 => Some((12, "M Shape")),
+        39 => Some((20, "second FractalF")),
         _ => None,
     }
 }

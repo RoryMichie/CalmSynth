@@ -31,6 +31,7 @@ pub mod steps;
 pub mod unison;
 pub mod stereo;
 pub mod string;
+pub mod fractal;
 pub mod tape;
 pub mod tremolo;
 pub mod tube;

@@ -33,9 +33,12 @@ pub fn frame_at(position: f32, frames: usize) -> usize {
 /// The most unison voices one oscillator plays, as Electra's hypersaws have.
 pub const MOST_VOICES: usize = 9;
 
-/// Where each unison voice begins in its cycle, apart from the note's start: fixed, as Electra's
-/// are, so that a chord of them sounds the same each time.
-const VOICE_STARTS: [f64; MOST_VOICES] = [0.0, 0.618, 0.236, 0.854, 0.472, 0.09, 0.708, 0.326, 0.944];
+/// Where each unison voice begins in its cycle, apart from the note's start: fixed, so that a
+/// chord of them sounds the same each time, and chosen so that the first 2 to 9 of them, their
+/// saws undetuned, sum within 0.9 dB of the power of as many apart, as Electra's do (its own
+/// starts move with the key; E:/pypy/electra-work/hs1.py). Evenly spread starts cancel the low
+/// harmonics and leave a hypersaw at no detune 4 to 7 dB quiet.
+const VOICE_STARTS: [f64; MOST_VOICES] = [0.0, 0.774, 0.082, 0.681, 0.175, 0.821, 0.15, 0.633, 0.586];
 
 /// One voice's oscillator.
 #[derive(Clone, Debug)]
@@ -50,7 +53,13 @@ pub struct ElectraWavetable {
 
 impl ElectraWavetable {
     pub fn new(rate: f64) -> Self {
-        Self { rate, phases: [0; MOST_VOICES], low: 0.0, wrapped: false }
+        // The voices start apart as a note's would, so that a free-running oscillator, which
+        // never begins a note, does not play them all in one phase, as Electra's do not.
+        let mut phases = [0; MOST_VOICES];
+        for (phase, offset) in phases.iter_mut().zip(VOICE_STARTS) {
+            *phase = crate::oscillator::phase_of_cycles(offset);
+        }
+        Self { rate, phases, low: 0.0, wrapped: false }
     }
 
     /// Begins a note at `start` of the cycle (0 to 1), its tone at rest.
