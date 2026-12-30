@@ -1742,6 +1742,21 @@ impl Builder<'_> {
             self.m.say(format!("The {name}: Electra's Hyper Unison."));
             return Some(name.to_string());
         }
+        if index == 50 {
+            use calmsynth_dsp::electra::reflections;
+            // Measured: its fourth control does nothing.
+            let [dry, each, both] = reflections::levels(p2);
+            self.add("reflections (Electra X)", name);
+            self.m.set(name, "time", f64::from(reflections::time(p1)));
+            self.m.set(name, "feedback", f64::from(reflections::FEEDBACK * p2));
+            self.m.set(name, "dry", f64::from(dry));
+            self.m.set(name, "echoes", f64::from(each));
+            self.m.set(name, "late", f64::from(both));
+            self.m.set(name, "damping", f64::from(reflections::damping(p3)));
+            self.m.set(name, "mix", f64::from(mix));
+            self.m.say(format!("The {name}: Electra's Reflections."));
+            return Some(name.to_string());
+        }
         if index == 47 {
             use calmsynth_dsp::electra::tape;
             self.add("tape delay (Electra X)", name);

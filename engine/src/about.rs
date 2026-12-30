@@ -4115,6 +4115,22 @@ static ABOUT: &[About] = &[
         settings: &[],
     },
     About {
+        name: "reflections (Electra X)",
+        text: "It's Tone2 Electra X's Reflections, measured from Electra: each side through two echoes of different lengths fed back on themselves, and through both one after the other, so the echoes come back at every sum of the two lengths, longer on the right than on the left.\n\nElectra presets brought in with calmsynth import use it for their Reflections.",
+        inputs: &[
+            ("audio", "The sound to be reflected."),
+            ("time", "The shorter echo on the left, in seconds; the others are 1.73, 1.18, and 2.09 times as long."),
+            ("feedback", "How much of each echo comes round again, turned over."),
+            ("dry", "How much of the dry sound comes through."),
+            ("echoes", "How loud the two echoes are."),
+            ("late", "How loud the echoes through both are, which come later."),
+            ("damping", "Where the echoes start to lose their highs, in hertz."),
+            ("mix", MIX),
+        ],
+        outputs: &[("audio", "The reflected sound.")],
+        settings: &[],
+    },
+    About {
         name: "trance gate (Electra X)",
         text: "It's Tone2 Electra X's Trance Gate: it chops the sound in time with the song by one of Electra's 22 rhythms, each 32 steps long, some steps fully open and some only partly. The steps follow the host's song while it plays; while it's stopped they run on at the host's tempo.\n\nElectra presets brought in with calmsynth import use it for their Trance Gate.",
         inputs: &[
