@@ -1,0 +1,30 @@
+//! Tone2 Electra X's modules, measured from Electra itself with Tone2's leave, each its own module
+//! in Electra's names, so that a player who knows Electra finds it as it was, and so that
+//! `calmsynth import` can make an Electra preset of them (docs/electra.md). The arithmetic is
+//! calmsynth_dsp::electra.
+
+mod delay;
+mod distortion;
+mod envelope;
+mod filter;
+mod lfo;
+mod noise;
+mod chorus;
+mod phaser;
+mod reverb;
+mod steps;
+mod tone;
+mod wavetable;
+
+pub use delay::ElectraDelayModule;
+pub use distortion::ElectraDistortion;
+pub use envelope::ElectraEnvelopeModule;
+pub use filter::ElectraFilter;
+pub use lfo::ElectraLfoModule;
+pub use noise::ElectraNoiseModule;
+pub use chorus::ElectraChorusModule;
+pub use phaser::ElectraPhaserModule;
+pub use reverb::ElectraReverbModule;
+pub use steps::ElectraStepLfo;
+pub use tone::ElectraTone;
+pub use wavetable::ElectraWavetable;

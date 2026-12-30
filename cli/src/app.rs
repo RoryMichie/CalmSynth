@@ -76,7 +76,9 @@ pub(crate) enum Action {
     /// From DX7 sysex (.syx), the DX7 flow set to the voice: one voice makes the file `--out`
     /// names, and a bank or several voices a patch for each in the folder it names. From a Surge
     /// XT preset (an .fxp of Surge's), its scenes, effects, and routings on the ports of Surge's
-    /// modules (docs/cli/import-surge.md).
+    /// modules (docs/cli/import-surge.md). From a Tone2 Electra X preset (an .fxp of Electra's),
+    /// its layers on the ports of Electra's modules, its tables read from Electra's own folder
+    /// (docs/cli/import-electra.md).
     Import {
         preset: PathBuf,
         /// The patch file to make.
@@ -1054,6 +1056,8 @@ fn run(cli: Cli) -> Result<(), String> {
                 import_dx7(&preset, &out, force)
             } else if is_surge_preset(&preset) {
                 import_surge(&preset, &out, force)
+            } else if is_electra_preset(&preset) {
+                import_electra(&preset, &out, force)
             } else {
                 import_serum(&preset, &out, force)
             }
@@ -1517,6 +1521,39 @@ pub fn import_serum_quietly(preset: &Path, out: &Path) -> Result<(PathBuf, Vec<S
     let made = calmsynth_serum::import::import(&patch, &carried, &places);
     let batch = make(out, &made)?;
     // The tables and noise written for it are in the patch now; left, they gathered gigabytes.
+    let _ = std::fs::remove_dir_all(&places.scratch);
+    Ok((batch, made.report))
+}
+
+/// Whether a file is a Tone2 Electra X preset: an FXP whose plugin is 'T2DI'.
+pub fn is_electra_preset(preset: &Path) -> bool {
+    std::fs::read(preset).is_ok_and(|file| calmsynth_electra::is_electra_preset(&file))
+}
+
+/// Makes a patch from an Electra X preset, as `import_serum` does from a Serum one.
+fn import_electra(preset: &Path, out: &Path, force: bool) -> Result<(), String> {
+    if out.exists() && !force {
+        return Err(format!("{} is there already; --force writes over it", out.display()));
+    }
+    let (batch, report) = import_electra_quietly(preset, out)?;
+    println!("Made {} from {}, by the batch in {}.", out.display(), preset.display(), batch.display());
+    for line in &report {
+        println!("{line}");
+    }
+    Ok(())
+}
+
+/// Makes the patch file `out` from the Electra X preset at `preset` (docs/cli/import-electra.md),
+/// writing over what is there, with the batch beside it and the report its description; gives
+/// the batch's path and the report's lines. The plugin's import is this.
+pub fn import_electra_quietly(preset: &Path, out: &Path) -> Result<(PathBuf, Vec<String>), String> {
+    let file = std::fs::read(preset).map_err(|error| format!("could not read {}: {error}", preset.display()))?;
+    let read = calmsynth_electra::Preset::read(&file)?;
+    let stem = out.file_stem().map(|s| s.to_string_lossy().into_owned()).unwrap_or_default();
+    let scratch = std::env::temp_dir().join("calmsynth-import").join(format!("electra {stem}"));
+    let places = calmsynth_electra::import::Places::usual(preset, scratch);
+    let made = calmsynth_electra::import::import(&read, &places);
+    let batch = make(out, &made)?;
     let _ = std::fs::remove_dir_all(&places.scratch);
     Ok((batch, made.report))
 }

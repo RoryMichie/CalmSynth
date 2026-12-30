@@ -45,6 +45,9 @@ const EFF_GET_PARAM_LABEL: i32 = 6;
 const EFF_GET_PARAM_DISPLAY: i32 = 7;
 const EFF_GET_PARAM_NAME: i32 = 8;
 const EFF_SET_SAMPLE_RATE: i32 = 10;
+const EFF_EDIT_OPEN: i32 = 14;
+const EFF_EDIT_CLOSE: i32 = 15;
+const EFF_EDIT_IDLE: i32 = 19;
 const EFF_SET_BLOCK_SIZE: i32 = 11;
 const EFF_MAINS_CHANGED: i32 = 12;
 const EFF_GET_CHUNK: i32 = 23;
@@ -219,6 +222,17 @@ impl Plugin {
     /// Plays notes, each (start sample, key, velocity, length in samples), for a number of
     /// samples, returning the left and right channels.
     pub fn render(&self, notes: &[(usize, u8, u8, usize)], length: usize, block: usize) -> [Vec<f32>; 2] {
+        self.render_with(notes, &[], length, block)
+    }
+
+    /// Plays notes as render does, and other MIDI messages, each (sample, bytes), as a pitch bend.
+    pub fn render_with(
+        &self,
+        notes: &[(usize, u8, u8, usize)],
+        messages: &[(usize, [u8; 3])],
+        length: usize,
+        block: usize,
+    ) -> [Vec<f32>; 2] {
         let outs = self.outputs().max(2);
         let mut out = [vec![0.0f32; length], vec![0.0f32; length]];
         let mut bufs = vec![vec![0.0f32; block]; outs];
@@ -245,6 +259,22 @@ impl Plugin {
                     }
                 }
             }
+            for &(t, bytes) in messages {
+                if t >= at && t < at + n {
+                    events.push(MidiEvent {
+                        kind: 1,
+                        byte_size: size_of::<MidiEvent>() as i32,
+                        delta_frames: (t - at) as i32,
+                        flags: 1,
+                        note_length: 0,
+                        note_offset: 0,
+                        midi: [bytes[0], bytes[1], bytes[2], 0],
+                        detune: 0,
+                        note_off_velocity: 0,
+                        reserved: [0; 2],
+                    });
+                }
+            }
             events.sort_by_key(|e| e.delta_frames);
             if !events.is_empty() {
                 let mut list =
@@ -267,6 +297,120 @@ impl Plugin {
             at += n;
         }
         out
+    }
+}
+
+/// A window of the Windows API, made only to hold a plugin's editor and never shown.
+#[cfg(windows)]
+mod window {
+    use std::ffi::c_void;
+    #[repr(C)]
+    struct Msg {
+        hwnd: *mut c_void,
+        message: u32,
+        wparam: usize,
+        lparam: isize,
+        time: u32,
+        pt: [i32; 2],
+        private: u32,
+    }
+    #[link(name = "user32")]
+    unsafe extern "system" {
+        fn CreateWindowExW(
+            ex: u32,
+            class: *const u16,
+            name: *const u16,
+            style: u32,
+            x: i32,
+            y: i32,
+            w: i32,
+            h: i32,
+            parent: *mut c_void,
+            menu: *mut c_void,
+            instance: *mut c_void,
+            param: *mut c_void,
+        ) -> *mut c_void;
+        fn DestroyWindow(hwnd: *mut c_void) -> i32;
+        fn CreateDesktopW(name: *const u16, device: *const u16, mode: *const c_void, flags: u32, access: u32, sa: *const c_void) -> *mut c_void;
+        fn SetThreadDesktop(desktop: *mut c_void) -> i32;
+        fn PeekMessageW(msg: *mut Msg, hwnd: *mut c_void, min: u32, max: u32, remove: u32) -> i32;
+        fn TranslateMessage(msg: *const Msg) -> i32;
+        fn DispatchMessageW(msg: *const Msg) -> isize;
+    }
+    /// Moves this thread onto a desktop of its own that is never switched to, before it makes
+    /// any window: whatever window a plugin's editor makes, even one it shows itself (Electra X
+    /// shows a window of its own), is there and not on the player's screen, and cannot take the
+    /// focus from the screen reader.
+    pub fn unseen_desktop() -> Result<(), String> {
+        let name: Vec<u16> = format!("calmsynth-host-{}\0", std::process::id()).encode_utf16().collect();
+        // DESKTOP_CREATEWINDOW | DESKTOP_READOBJECTS | DESKTOP_WRITEOBJECTS and the rest a
+        // thread on it needs: GENERIC_ALL.
+        let desktop = unsafe { CreateDesktopW(name.as_ptr(), std::ptr::null(), std::ptr::null(), 0, 0x1000_0000, std::ptr::null()) };
+        if desktop.is_null() || unsafe { SetThreadDesktop(desktop) } == 0 {
+            return Err("could not make a desktop of its own for the plugin's windows".into());
+        }
+        Ok(())
+    }
+
+    /// A window of the STATIC class with a caption and borders, as an editor expects, but not
+    /// WS_VISIBLE: it is never on the screen and never takes the focus.
+    pub fn hidden() -> *mut c_void {
+        let class: Vec<u16> = "STATIC\0".encode_utf16().collect();
+        let name: Vec<u16> = "CalmSynth host\0".encode_utf16().collect();
+        let null = std::ptr::null_mut();
+        unsafe { CreateWindowExW(0, class.as_ptr(), name.as_ptr(), 0x00CF_0000, 0, 0, 900, 700, null, null, null, null) }
+    }
+    pub fn destroy(hwnd: *mut c_void) {
+        unsafe { DestroyWindow(hwnd) };
+    }
+    /// Hands on whatever messages are waiting for this thread's windows.
+    pub fn pump() {
+        let mut msg = Msg { hwnd: std::ptr::null_mut(), message: 0, wparam: 0, lparam: 0, time: 0, pt: [0; 2], private: 0 };
+        unsafe {
+            while PeekMessageW(&mut msg, std::ptr::null_mut(), 0, 0, 1) != 0 {
+                TranslateMessage(&msg);
+                DispatchMessageW(&msg);
+            }
+        }
+    }
+}
+
+/// Puts this thread on a desktop of its own, never seen, for every window a plugin makes. Call
+/// it first, before a plugin is loaded: Windows lets a thread change desktops only before it has
+/// made a window.
+#[cfg(windows)]
+pub fn unseen_desktop() -> Result<(), String> {
+    window::unseen_desktop()
+}
+
+impl Plugin {
+    /// Opens the plugin's editor in a window that is never shown, for a plugin that does not
+    /// play until its editor has been opened (Electra X). Returns the window, to be closed by
+    /// `close_editor`.
+    #[cfg(windows)]
+    pub fn open_editor_hidden(&self) -> *mut c_void {
+        let hwnd = window::hidden();
+        self.dispatch(EFF_EDIT_OPEN, 0, 0, hwnd, 0.0);
+        self.idle(0.5);
+        hwnd
+    }
+
+    /// Lets the editor run for a while, as a host's idle does: its messages handed on and its
+    /// idle called every 10 ms.
+    #[cfg(windows)]
+    pub fn idle(&self, seconds: f64) {
+        let start = std::time::Instant::now();
+        while start.elapsed().as_secs_f64() < seconds {
+            window::pump();
+            self.dispatch(EFF_EDIT_IDLE, 0, 0, ptr::null_mut(), 0.0);
+            std::thread::sleep(std::time::Duration::from_millis(10));
+        }
+    }
+
+    #[cfg(windows)]
+    pub fn close_editor(&self, hwnd: *mut c_void) {
+        self.dispatch(EFF_EDIT_CLOSE, 0, 0, ptr::null_mut(), 0.0);
+        window::destroy(hwnd);
     }
 }
 

@@ -519,6 +519,24 @@ fn arpeggiated(
 }
 
 #[test]
+fn a_pattern_s_steps_move_their_notes_and_its_length_begins_it_again() {
+    use calmsynth_engine::modules::Arpeggiator;
+    let mut patch = Document::new();
+    let module = patch.add(Arpeggiator { channels: 1, ..Arpeggiator::default() });
+    patch.set_rest(module.port(Arpeggiator::NOTE_LENGTH), 0.05).unwrap();
+    patch.set_rest(module.port(Arpeggiator::PATTERN), 1.0).unwrap();
+    patch.set_rest(module.port(Arpeggiator::PATTERN_LENGTH), 3.0).unwrap();
+    patch.set_rest(module.port(Arpeggiator::step_semitones(1)), 12.0).unwrap();
+    patch.set_rest(module.port(Arpeggiator::step_semitones(2)), -5.0).unwrap();
+    let output = patch.output();
+    patch.connect(module.port(Arpeggiator::PITCH), output.port(0)).unwrap();
+    // One key held: the three steps move it 0, 12, and -5, then the pattern begins again.
+    let heard = the_same_everywhere(&patch, &[pressed(0, 60)], 6 * STEP);
+    let keys: Vec<f32> = (0..6).map(|k| heard[k * STEP + 10] + 69.0).collect();
+    assert_eq!(keys, [60.0, 72.0, 55.0, 60.0, 72.0, 55.0]);
+}
+
+#[test]
 fn the_arpeggiator_walks_the_keys_as_pressed_in_each_of_its_modes() {
     use calmsynth_engine::modules::{ArpMode, Arpeggiator};
     // Pressed E, C, G: forward is the order pressed, at each octave in turn.

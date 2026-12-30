@@ -108,7 +108,7 @@ pub const FUNCTIONS: &[&str] = &[
 ];
 
 /// Where a kind came from, the last of its tags but "port".
-pub const ORIGINS: &[&str] = &["CalmSynth", "Surge XT", "Serum", "Airwindows"];
+pub const ORIGINS: &[&str] = &["CalmSynth", "Surge XT", "Serum", "Electra X", "Airwindows"];
 
 /// Every tag but Airwindows' own categories, with what it means, which the player's list says of
 /// it: [`FUNCTIONS`], what kind of effect, and [`ORIGINS`].
@@ -146,6 +146,7 @@ pub const TAGS: &[(&str, &str)] = &[
     ("CalmSynth", "Made for CalmSynth."),
     ("Surge XT", "Ported from Surge XT, the free synthesizer."),
     ("Serum", "Made after Xfer Serum's."),
+    ("Electra X", "Made after Tone2 Electra X's, with Tone2's leave."),
     ("Airwindows", "Chris Johnson's Airwindows effects."),
     ("port", "Airwindows effects as Surge XT carries them, ported to Rust; the others are Chris's own code."),
 ];
@@ -281,6 +282,20 @@ pub fn kinds() -> &'static [Kind] {
             tags: &["oscillators", "Surge XT"],
             insertable: true,
             make: || Arc::new(SurgeSine::default()),
+        },
+        Kind {
+            key: "wavetable (Electra X)",
+            title: "wavetable",
+            tags: &["oscillators", "Electra X"],
+            insertable: true,
+            make: || Arc::new(crate::modules::electra::ElectraWavetable::new(sine_table(), "sine")),
+        },
+        Kind {
+            key: "noise (Electra X)",
+            title: "noise",
+            tags: &["oscillators", "Electra X"],
+            insertable: true,
+            make: || Arc::new(crate::modules::electra::ElectraNoiseModule::default()),
         },
         Kind {
             key: "wavetable (Surge XT)",
@@ -857,6 +872,55 @@ pub fn kinds() -> &'static [Kind] {
             tags: &["filters", "Surge XT"],
             insertable: true,
             make: || Arc::new(CascadeSvfFilter::default()),
+        },
+        Kind {
+            key: "filter (Electra X)",
+            title: "filter",
+            tags: &["filters", "Electra X"],
+            insertable: true,
+            make: || Arc::new(crate::modules::electra::ElectraFilter::default()),
+        },
+        Kind {
+            key: "tone (Electra X)",
+            title: "tone",
+            tags: &["filters", "Electra X"],
+            insertable: true,
+            make: || Arc::new(crate::modules::electra::ElectraTone::default()),
+        },
+        Kind {
+            key: "distortion (Electra X)",
+            title: "distortion",
+            tags: &["effects", "Electra X"],
+            insertable: true,
+            make: || Arc::new(crate::modules::electra::ElectraDistortion::default()),
+        },
+        Kind {
+            key: "delay (Electra X)",
+            title: "delay",
+            tags: &["effects", "Electra X"],
+            insertable: true,
+            make: || Arc::new(crate::modules::electra::ElectraDelayModule::default()),
+        },
+        Kind {
+            key: "reverb (Electra X)",
+            title: "reverb",
+            tags: &["effects", "Electra X"],
+            insertable: true,
+            make: || Arc::new(crate::modules::electra::ElectraReverbModule::default()),
+        },
+        Kind {
+            key: "chorus (Electra X)",
+            title: "chorus",
+            tags: &["effects", "Electra X"],
+            insertable: true,
+            make: || Arc::new(crate::modules::electra::ElectraChorusModule::default()),
+        },
+        Kind {
+            key: "phaser (Electra X)",
+            title: "phaser",
+            tags: &["effects", "Electra X"],
+            insertable: true,
+            make: || Arc::new(crate::modules::electra::ElectraPhaserModule::default()),
         },
         Kind {
             key: "Chamberlin (Serum)",
@@ -1550,6 +1614,27 @@ pub fn kinds() -> &'static [Kind] {
             tags: &["modulators", "Surge XT"],
             insertable: true,
             make: || Arc::new(SurgeLfo::default()),
+        },
+        Kind {
+            key: "LFO (Electra X)",
+            title: "LFO",
+            tags: &["modulators", "Electra X"],
+            insertable: true,
+            make: || Arc::new(crate::modules::electra::ElectraLfoModule::default()),
+        },
+        Kind {
+            key: "step LFO (Electra X)",
+            title: "step LFO",
+            tags: &["modulators", "Electra X"],
+            insertable: true,
+            make: || Arc::new(crate::modules::electra::ElectraStepLfo::default()),
+        },
+        Kind {
+            key: "envelope (Electra X)",
+            title: "envelope",
+            tags: &["modulators", "Electra X"],
+            insertable: true,
+            make: || Arc::new(crate::modules::electra::ElectraEnvelopeModule::default()),
         },
         Kind {
             key: "envelope (Surge XT)",

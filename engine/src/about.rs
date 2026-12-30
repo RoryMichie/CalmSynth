@@ -3811,6 +3811,208 @@ static ABOUT: &[About] = &[
         ],
     },
     About {
+        name: "filter (Electra X)",
+        text: "It's a filter made after Tone2 Electra X's, with Electra's low pass, high pass, and band pass types at 12, 18, and 24 dB, its digital ones, and its ladder, Butterworth, and Tone2 low passes. Each was measured from Electra across its cutoff and resonance, so it keeps Electra's character: the analog types lose some low end as the resonance rises, and the digital low pass loses much more.\n\nIts cutoff is Electra's control from 0 to 1, not hertz: 0 is 50 Hz, 0.5 is 1 kHz, and 1 is 20 kHz, so a modulation moves it by the same number of octaves wherever it is. Electra presets brought in with calmsynth import use it for their filters.",
+        inputs: &[
+            ("audio", "The sound to filter."),
+            (
+                "cutoff",
+                "Where the filter cuts, from 0, 50 Hz, through 0.5, 1 kHz, to 1, 20 kHz. Each 0.116 is an octave.",
+            ),
+            ("resonance", "How much it rings at the cutoff, from 0 to 1. Near 1 it whistles."),
+        ],
+        outputs: &[("audio", "The filtered sound.")],
+        settings: &[("type", "Which of Electra's filter types it is.")],
+    },
+    About {
+        name: "LFO (Electra X)",
+        text: "It's an LFO made after Tone2 Electra X's, with its sine, triangle, saws, square, and random waves, its start point, and its fade in. Its rate runs from very slow to audio rate, and tempo sync locks it to the host's tempo, as Electra's BPM modes do.\n\nIt has two outputs, one swinging both ways and one from 0 to 1, as Electra's matrix offers both. Electra presets brought in with calmsynth import use it for their three LFOs.",
+        inputs: &[
+            ("rate", "How fast it cycles, in hertz. With tempo sync on, this is the rate at 120 beats a minute."),
+            ("fade", "How long it takes to fade in from nothing at the start of each note, in seconds. 0 is no fade."),
+        ],
+        outputs: &[
+            ("bipolar", "The LFO from -1 to 1. The saws and the square reach 0.785 either way, as Electra's do."),
+            ("unipolar", "The LFO from 0 to 1."),
+        ],
+        settings: &[
+            ("wave", "Its shape. Random holds a new value each cycle, and smooth random glides to each new value."),
+            (
+                "retrigger",
+                "When on, each note starts it again at the start setting, as Electra's Trigger and Key modes do. When off, it runs on freely.",
+            ),
+            ("start", "Where in its cycle it starts, from 0 to 1. A quarter starts a sine at its top."),
+            (
+                "key follow",
+                "How far its rate follows the key from middle C: 0 not at all, 1 an octave faster for an octave up.",
+            ),
+        ],
+    },
+    About {
+        name: "step LFO (Electra X)",
+        text: "It's Tone2 Electra X's step LFO, its shapes measured from Electra. It plays up to 16 levels in turn, each from 0 to 1, and loops. Each step is drawn by the shape: hold keeps each level for its step, the smooth shapes glide into the next level just before it, linear and cubic slide all the way from one level to the next, and the analog shapes follow the levels with a lag, slow, medium or fast, or arrive early with analog reverse. The rest draw a curve inside each step at its level: saws, a triangle, pulses, cosine bumps, decays and attacks, half waves, a sine swinging about the middle, or noise.\n\nWith tempo sync on, its rate follows the host's tempo, as Electra's step speeds do. Electra presets brought in with calmsynth import use it where their matrix uses the step LFO.",
+        inputs: &[("rate", "How many steps it plays each second. With tempo sync on, this is the rate at 120 beats a minute, where 8 is sixteenth notes.")],
+        outputs: &[("level", "The step's level, from 0 to 1, drawn by the shape.")],
+        settings: &[
+            ("steps", "How many of the 16 levels it plays before it loops, from 1 to 16."),
+            ("shape", "How each step is drawn, as Electra names its shapes."),
+            ("retrigger", "When on, each note starts it again from the first step. When off, it runs on."),
+            ("once", "When on, it plays its steps once per note and holds the last, like an envelope."),
+            ("step #", "The step's level, from 0 to 1."),
+        ],
+    },
+    About {
+        name: "envelope (Electra X)",
+        text: "It's an envelope with attack, hold, decay, sustain, and release, made after Tone2 Electra X's. One shape control bends every stage, as Electra's does. At 0 the attack, decay, and release are straight lines. Raised, the attack rises faster at first and eases in, and the decay and release drop fast and slow down as they near the bottom.\n\nEach stage ends at its time exactly, whatever the shape. It starts when the key goes down and its gate is open, and keeps the voice sounding until its release ends. Electra presets brought in with calmsynth import use it for each of their envelopes.",
+        inputs: &[
+            (
+                "gate",
+                "Opens and closes the envelope together with the key. It's open by default, so the key alone plays it.",
+            ),
+            ("attack", "How long it takes to rise from where it is to full, in seconds, up to 21."),
+            ("hold", "How long it stays at full after the attack before it starts to fall, in seconds."),
+            ("decay", "How long it takes to fall from full to the sustain, in seconds."),
+            ("sustain", "The level it stays at while the key is held, from 0 to 1."),
+            ("release", "How long it takes to fall to nothing after the key is released, in seconds."),
+            (
+                "shape",
+                "How curved the stages are, from 0, straight lines, to 1, a quick attack and decays and releases that drop fast then slow down. Electra shows this as 0 to 9.",
+            ),
+        ],
+        outputs: &[("level", "The envelope, from 0 to 1.")],
+        settings: &[],
+    },
+    About {
+        name: "wavetable (Electra X)",
+        text: "It's a wavetable oscillator made after Tone2 Electra X's. Its position steps from one wave of the table to the next with no blending between them, as Electra's does, so moving the position slowly gives a stepped change rather than a smooth morph.\n\nIts tone control tilts the sound darker or brighter, and the tilt follows the pitch, so it changes the same harmonics on every note. Its voices setting plays several copies at once, spread evenly over its detune either side of the pitch, as Electra's hypersaws do.\n\nElectra presets brought in with calmsynth import use it for their wavetable oscillators, with the tables read from your own copy of Electra, and for their hypersaw, analog, and custom wave oscillators, with those waves made as tables.",
+        inputs: &[
+            ("pitch", "The pitch, in semitones from the note."),
+            ("position", "Which wave of the table plays, from 0, the first, to 1, the last."),
+            (
+                "tone",
+                "Tilts the sound, from -1, darker, through 0, untouched, to 1, brighter, with the low end thinned.",
+            ),
+            ("detune", "How far the outermost voices are from the pitch, in cents, when there are several."),
+            ("fm", "A sound that bends the wave's phase, as Electra's FM does from the oscillator before."),
+            ("fm amount", "How deep the fm goes, from 0 to 1, as Electra's FM control. The depth rises with its square, so the low half is gentle."),
+            ("sync", "Where this is 1, the wave starts its cycle again: connect another's sync output here for hard sync."),
+            ("start offset", "Added to the start as each note begins, in cycles, so a modulator can move where each note starts."),
+        ],
+        outputs: &[
+            ("audio", "The oscillator's sound."),
+            ("sync", "1 on each sample its cycle comes round, for another oscillator's sync input."),
+        ],
+        settings: &[
+            ("table", "The wavetable it plays."),
+            (
+                "free running",
+                "When on, each note carries on from wherever the wave was, as Electra's Free start does. When off, each note starts at the start setting.",
+            ),
+            ("start", "Where in the wave's cycle each note begins, from 0 to 1."),
+            ("key tracking", "How far the pitch follows the keys: 1 follows them, 0 stays at one pitch."),
+            ("voices", "How many copies of the wave play at once, from 1 to 9, spread over the detune."),
+        ],
+    },
+    About {
+        name: "phaser (Electra X)",
+        text: "It's a phaser made to sound like Tone2 Electra X's Phaser F: six all-pass stages at one corner frequency, fed back around, with the dry sound mixed in, so the sound has notches, or with feedback peaks, that sweep up and down together. The corner sweeps by a triangle in octaves, down from its top.\n\nElectra presets brought in with calmsynth import use it for their Phaser F.",
+        inputs: &[
+            ("audio", "The sound to be phased."),
+            ("dry", "How much of the dry sound is in its output."),
+            ("wet", "How much of the stages' output is in it."),
+            ("feedback", "How much of the stages' output goes back into them: above 0 it rings at peaks, below 0 between them."),
+            ("top", "The highest the corner sweeps to, in Hz."),
+            ("octaves", "How far below the top it sweeps, in octaves."),
+            ("rate", "How fast it sweeps, in Hz."),
+            ("mix", MIX),
+        ],
+        outputs: &[("audio", "The sound phased.")],
+        settings: &[],
+    },
+    About {
+        name: "chorus (Electra X)",
+        text: "It's a chorus made to sound like Tone2 Electra X's. Its wide type is Electra's Chorus Wide: each side a short delay swept by a triangle, the right side's sweep the opposite of the left's, inside an all-pass whose feedback thickens it. Its ensemble type is Electra's Ensemble: four delays, two a side, each swept at its own rate, so that they never line up. Its chorus type is Electra's Chorus: one delay a side, swept by a triangle, the left's sweep the mirror of the right's.\n\nElectra presets brought in with calmsynth import use it for their choruses.",
+        inputs: &[
+            ("audio", "The sound to be chorused."),
+            ("rate", "How fast the delays sweep, in Hz; for the ensemble, the first of its four, the others faster."),
+            ("depth", "How far they sweep: for the wide type, 1 is from 0.15 ms to about 4 ms; for the ensemble, each sweeps half again as far at 1 as at 0.5."),
+            ("feedback", "For the wide type, the all-pass's coefficient: how much of the dry sound is in its output, and how much of each echo feeds the next, negated. The ensemble has none."),
+            ("mix", MIX),
+        ],
+        outputs: &[("audio", "The sound chorused.")],
+        settings: &[("type", "Which of Electra's choruses it is.")],
+    },
+    About {
+        name: "reverb (Electra X)",
+        text: "It's a reverb made to sound like Tone2 Electra X's: a network of eight delay lines whose decay is set at three bands, so the lows, middle, and highs can each ring for their own time, as Electra's reverb types do. Its level sets how loud the reverb is against the sound, whatever its decay.\n\nElectra presets brought in with calmsynth import use it for their reverbs, its decays, predelay, and level worked out from Electra's controls by readings taken from each of Electra's reverb types.",
+        inputs: &[
+            ("audio", "The sound to be reverberated."),
+            ("low decay", "How long the lows, around 250 Hz, take to fall 60 dB, in seconds."),
+            ("decay", "How long the middle, around 1 kHz, takes to fall 60 dB, in seconds."),
+            ("high decay", "How long the highs, around 4 kHz, take to fall 60 dB, in seconds."),
+            ("predelay", "How long before the reverb begins, in seconds."),
+            ("level", "How loud the reverb is: the energy of its whole response against the sound's, in dB."),
+            ("mix", MIX),
+        ],
+        outputs: &[("audio", "The sound with its reverb.")],
+        settings: &[],
+    },
+    About {
+        name: "delay (Electra X)",
+        text: "It's Tone2 Electra X's delay, measured from Electra: an echo whose repeats each lose the feedback's share, and grow darker as they go. The ping pong type bounces its repeats from left to right, the band type passes each repeat through a band pass so the echoes thin to one region of the spectrum, and the diffuse type darkens more gently.\n\nThe first echo is already the feedback's share of the sound, as in Electra. Electra presets brought in with calmsynth import use it for their delay effects, with tempo sync on.",
+        inputs: &[
+            ("audio", "The sound to be echoed."),
+            ("time", "The time between repeats, in seconds."),
+            ("feedback", "How much of each repeat comes back, from 0 to 1. At 0.5 each is half as loud as the one before."),
+            ("damping", "How dark the repeats get, from 0 to 1: a low pass, or for the band type the band's frequency, from low at 0 to high at 1."),
+            ("mix", MIX),
+        ],
+        outputs: &[("audio", "The sound with its echoes.")],
+        settings: &[("type", "Delay, ping pong, band, or diffuse, as Electra has them.")],
+    },
+    About {
+        name: "distortion (Electra X)",
+        text: "It's the distortion Tone2 Electra X puts after each of its filters, its curves measured from Electra. Tube and asym bend one side of the wave further than the other, for a warmer, more even-harmonic grit. Soft rounds the peaks off, and fuzz squares them hard. Crush steps the wave into coarse levels, like a low bit depth, and shape sine folds it back on itself through a sine, more and more as the drive rises, for metallic, buzzy tones.\n\nAt no drive, all but shape sine leave the sound alone. Electra presets brought in with calmsynth import use it where a filter has a distortion type.",
+        inputs: &[
+            ("audio", "The sound to distort."),
+            ("drive", "How hard it is driven, from 0 to 1, as Electra's drive control."),
+        ],
+        outputs: &[("audio", "The distorted sound.")],
+        settings: &[("type", "Tube, soft, fuzz, asym, crush, or shape sine, as Electra names them.")],
+    },
+    About {
+        name: "tone (Electra X)",
+        text: "It's Electra X's oscillator tone control as an effect, for a sample or anything else that has no tone of its own. It tilts the sound darker or brighter, and the tilt follows the pitch it is given, so it changes the same harmonics on every note.\n\nElectra presets brought in with calmsynth import put one after a sample oscillator whose tone is turned.",
+        inputs: &[
+            ("audio", "The sound to tilt."),
+            ("pitch", "The pitch the tilt follows, in semitones from the note."),
+            (
+                "tone",
+                "Tilts the sound, from -1, darker, through 0, untouched, to 1, brighter, with the low end thinned.",
+            ),
+        ],
+        outputs: &[("audio", "The tilted sound.")],
+        settings: &[("key tracking", "How far the pitch follows the keys: 1 follows them, 0 stays at one pitch.")],
+    },
+    About {
+        name: "noise (Electra X)",
+        text: "It's a noise oscillator made after Tone2 Electra X's. Its colours are white noise shaped by a filter that follows the pitch, so a noise played higher is brighter, as Electra's are, and each colour stays as loud as white noise on any key.\n\nWhite and pink are the same on every key. Brown falls away toward the top. Low passes the noise below a multiple of the pitch, band keeps a band about one, and held holds each value for a moment, at a multiple of the pitch, for a gritty, stepped noise. Electra presets brought in with calmsynth import use it for their noise oscillators, with each of Electra's noises given its colour.",
+        inputs: &[
+            ("pitch", "The pitch the colour follows, in semitones from the note."),
+            (
+                "tone",
+                "Tilts the sound, from -1, darker, through 0, untouched, to 1, brighter, with the low end thinned.",
+            ),
+        ],
+        outputs: &[("audio", "The noise.")],
+        settings: &[
+            ("colour", "White, pink, brown, low, band, held, or soft, a gentler low pass than low."),
+            ("times", "Where the colour's filter sits, in multiples of the pitch: the low passes' corners, the band's centre, or how often the held noise takes a new value."),
+            ("shape", "For band, how narrow it is. For held, where its smoothing low pass sits, in multiples of the pitch."),
+            ("key tracking", "How far the pitch follows the keys: 1 follows them, 0 stays at one pitch."),
+        ],
+    },
+    About {
         name: "delay (Surge XT)",
         text: "It has a left and a right echo, each fed back into itself and across into the other. This is Surge XT's Dual Delay. The repeats pass through a clipper, a low cut and a high cut on each pass, so they get darker and thinner as they fade.\n\nEach side reads its delay line in tape or clean mode. In tape mode, changing the time bends the pitch like a tape delay. In clean mode, it crossfades to the new time instead. A slow modulation can vary the time for a wobble or a chorused echo. Turn the crossfeed up for ping-pong. Push the feedback past the maximum and the clipper limits it, for long, dark, self-oscillating dub delays.",
         inputs: &[
@@ -4507,7 +4709,7 @@ static ABOUT: &[About] = &[
     },
     About {
         name: "arpeggiator",
-        text: "It plays the keys you hold one at a time, one per step, in time with the host. It goes through them in the order you pressed them, and plays every key at one octave before moving up to the next octave. It can go forward, back, or forward and back, with the end notes played once or twice. It can't order the keys by pitch yet. Off plays the keys as you hold them, unchanged.\n\nA sixteen-step pattern can skip steps to make a rhythm, and a lowest and highest key let it arpeggiate only part of the keyboard. With keys sound until played, a key you press sounds normally right away until the arpeggiator reaches it, like RMPx's arpeggiator.\n\nEach note sounds for its note length on its own channel, so notes can overlap. If a step returns to a note that is still sounding, the note restarts. Connect its pitch, gate, and velocity to a note's pitch in, gate in, and velocity in, and that note's voices play its notes instead of the keys.",
+        text: "It plays the keys you hold one at a time, one per step, in time with the host. It goes through them in the order you pressed them, and plays every key at one octave before moving up to the next octave. It can go forward, back, or forward and back, with the end notes played once or twice. It can't order the keys by pitch yet. Off plays the keys as you hold them, unchanged.\n\nA pattern of up to sixteen steps can skip steps to make a rhythm, move each step's note by semitones, and set each step's velocity, and a lowest and highest key let it arpeggiate only part of the keyboard. With keys sound until played, a key you press sounds normally right away until the arpeggiator reaches it, like RMPx's arpeggiator.\n\nEach note sounds for its note length on its own channel, so notes can overlap. If a step returns to a note that is still sounding, the note restarts. Connect its pitch, gate, and velocity to a note's pitch in, gate in, and velocity in, and that note's voices play its notes instead of the keys.",
         inputs: &[
             (
                 "step length",
@@ -4525,6 +4727,18 @@ static ABOUT: &[About] = &[
                 "Turns the step pattern on, at 0.5 and above. The pattern has sixteen places and repeats along with the steps. A step that lands on a place that is off plays nothing. If no place is on, it plays the keys as you hold them.",
             ),
             ("step #", "Whether this place in the pattern plays: on at 0.5 and above."),
+            (
+                "step # semitones",
+                "How many semitones this place in the pattern moves its note, up or down, when the pattern is on.",
+            ),
+            (
+                "step # velocity",
+                "What this place in the pattern multiplies its note's velocity by, from 0 to 1, when the pattern is on.",
+            ),
+            (
+                "pattern length",
+                "How many of the pattern's places it plays before starting the pattern again, from 1 to 16.",
+            ),
         ],
         outputs: &[
             ("pitch", "The note's pitch, in semitones from the A at 440 Hz: its key plus its octave."),

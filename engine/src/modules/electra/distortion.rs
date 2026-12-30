@@ -1,0 +1,98 @@
+//! The distortion (Electra X): Electra X's filter distortion, a waveshaper of its types, Tube,
+//! Soft, Fuzz, Asym, Crush, and Shape Sine, at its drive. The arithmetic is
+//! calmsynth_dsp::electra::drive, which says what was measured; here are the module's ports.
+//! Electra puts one after each filter.
+//!
+//! Tested in dsp/src/electra/drive.rs and testing/tests/electra.rs.
+
+use std::sync::Arc;
+
+use calmsynth_dsp::electra::drive::{Kind, shape};
+
+use crate::document::EditError;
+use crate::module::{
+    Combines, Each, EngineConfig, Input, Module, ModuleSpec, Note, Numbering, Output, Voice, VoiceInputs, VoiceOutputs,
+    Voicing,
+};
+use crate::settings::{Setting, SettingChange, SettingValue};
+
+const TYPES: &[&str] = &["off", "tube", "soft", "fuzz", "asym", "crush", "shape sine"];
+
+/// Electra X's distortion.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct ElectraDistortion {
+    pub kind: usize,
+    pub drive: f32,
+}
+
+impl ElectraDistortion {
+    pub const AUDIO: usize = 0;
+    pub const DRIVE: usize = 1;
+}
+
+impl Default for ElectraDistortion {
+    fn default() -> Self {
+        Self { kind: 2, drive: 0.5 }
+    }
+}
+
+struct DistortionVoice {
+    kind: Kind,
+}
+
+impl ModuleSpec for ElectraDistortion {
+    fn name(&self) -> &'static str {
+        "distortion (Electra X)"
+    }
+
+    fn settings(&self) -> Vec<Setting> {
+        vec![Setting { category: "", name: "type", value: SettingValue::Choice { chosen: self.kind, options: TYPES } }]
+    }
+
+    fn with_setting(&self, name: &str, change: &SettingChange) -> Result<Arc<dyn ModuleSpec>, EditError> {
+        let mut changed = *self;
+        match name {
+            "type" => changed.kind = change.choice(TYPES)?,
+            _ => return Err(EditError::NoSuchSetting),
+        }
+        Ok(Arc::new(changed))
+    }
+
+    fn own_inputs(&self) -> Vec<Input> {
+        vec![Input::audio("audio"), Input::parameter("drive", self.drive, Combines::Adds).range(0.0, 1.0)]
+    }
+
+    fn outputs(&self) -> Vec<Output> {
+        vec![Output::audio("audio")]
+    }
+
+    fn voicing(&self) -> Voicing {
+        Voicing::PerVoice
+    }
+
+    fn latency(&self, _: &EngineConfig) -> usize {
+        0
+    }
+
+    fn memory(&self, _: &EngineConfig, voices: usize) -> usize {
+        Each::<DistortionVoice>::memory(voices)
+    }
+
+    fn build(&self, _: &EngineConfig, numbering: Numbering) -> Box<dyn Module> {
+        let kind = Kind::ALL[self.kind.min(Kind::ALL.len() - 1)];
+        Each::build(numbering.count, || DistortionVoice { kind })
+    }
+}
+
+impl Voice for DistortionVoice {
+    fn process(&mut self, _: &Note, inputs: VoiceInputs<'_>, mut outputs: VoiceOutputs<'_>) {
+        type D = ElectraDistortion;
+        let [in_left, in_right] = inputs.stereo(D::AUDIO);
+        let drive = inputs.mono(D::DRIVE);
+        let [left, right] = outputs.stereo(0);
+        for at in 0..left.len() {
+            left[at] = shape(self.kind, drive[at], in_left[at]);
+            right[at] = shape(self.kind, drive[at], in_right[at]);
+        }
+    }
+}

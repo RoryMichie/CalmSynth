@@ -1,0 +1,122 @@
+//! Electra X's Phaser F (its effect 33), measured from a steady sawtooth through it, its response
+//! fitted frame by frame (E:/pypy/electra-work/ph4.py to ph8.py): six first-order all-passes at
+//! one corner, fed back around, mixed with the dry sound. Both sides alike.
+//!
+//! - The corner sweeps by a triangle in octaves, from its top down 7.7 octaves times the depth
+//!   (the second control), at 1/16 Hz times 16 to the first control.
+//! - The fourth control sets the feedback, from -0.82 to 0.65, and with it the top and the dry and
+//!   wet shares (FOURTH); the third moves the top by 4 octaves either side of the middle.
+//!
+//! Tested below and in testing/tests/electra.rs.
+
+use core::f32::consts::PI;
+
+/// By the fourth control at 0, 1/4, ... 1: the dry share, the wet share, the feedback, and the
+/// top in Hz (measured).
+pub const FOURTH: [[f32; 4]; 5] = [
+    [0.52, 0.43, -0.82, 14_400.0],
+    [0.53, 0.46, -0.49, 14_100.0],
+    [0.48, 0.52, -0.07, 14_100.0],
+    [0.46, 0.48, 0.52, 7_700.0],
+    [0.31, 0.58, 0.65, 3_300.0],
+];
+
+const STAGES: usize = 6;
+/// Measured: the triangle starts a little past its top, falling.
+const START: f32 = 0.636;
+
+/// The phaser's settings by Electra's controls: dry, wet, feedback, top in Hz, octaves of sweep,
+/// and rate in Hz.
+pub fn settings(first: f32, second: f32, third: f32, fourth: f32) -> [f32; 6] {
+    let at = fourth.clamp(0.0, 1.0) * 4.0;
+    let k = (at.floor() as usize).min(3);
+    let f = at - k as f32;
+    let row: Vec<f32> = (0..4).map(|i| FOURTH[k][i] + (FOURTH[k + 1][i] - FOURTH[k][i]) * f).collect();
+    let top = (row[3] * libm::exp2f(4.0 * (third.clamp(0.0, 1.0) - 0.5))).min(20_000.0);
+    [row[0], row[1], row[2], top, 7.7 * second.clamp(0.0, 1.0), 0.0625 * libm::powf(16.0, first.clamp(0.0, 1.0))]
+}
+
+#[derive(Clone, Copy, Debug, Default)]
+struct Side {
+    states: [f32; STAGES],
+    last: f32,
+}
+
+/// Electra's Phaser F, stereo.
+#[derive(Clone, Debug)]
+pub struct PhaserF {
+    rate: f32,
+    phase: f32,
+    sides: [Side; 2],
+    coefficient: f32,
+    count: u32,
+}
+
+impl PhaserF {
+    pub fn new(rate: f32) -> Self {
+        Self { rate, phase: START, sides: [Side::default(); 2], coefficient: 0.0, count: 0 }
+    }
+
+    pub fn clear(&mut self) {
+        self.sides = [Side::default(); 2];
+        self.phase = START;
+        self.count = 0;
+    }
+
+    /// The next sample of `x` by the phaser's settings (as `settings` gives them) and mix.
+    pub fn next(&mut self, x: [f32; 2], s: &[f32; 6], mix: f32) -> [f32; 2] {
+        let [dry, wet, feedback, top, octaves, hz] = *s;
+        if self.count == 0 {
+            let tri = 1.0 - (2.0 * self.phase - 1.0).abs();
+            let corner = (top * libm::exp2f(-octaves * (1.0 - tri))).clamp(10.0, 0.45 * self.rate);
+            let t = libm::tanf(PI * corner / self.rate);
+            self.coefficient = (t - 1.0) / (t + 1.0);
+        }
+        self.count = (self.count + 1) % 16;
+        self.phase = (self.phase + hz.max(0.0) / self.rate) % 1.0;
+        let a = self.coefficient;
+        let fb = feedback.clamp(-0.95, 0.95);
+        let m = mix.clamp(0.0, 1.0);
+        let mut out = [0.0; 2];
+        for c in 0..2 {
+            let side = &mut self.sides[c];
+            let mut v = x[c] + fb * side.last;
+            for state in side.states.iter_mut() {
+                // A first-order all-pass, (a + z^-1) / (1 + a z^-1), transposed.
+                let y = a * v + *state;
+                *state = v - a * y;
+                v = y;
+            }
+            side.last = v;
+            out[c] = (1.0 - m) * x[c] + m * (dry * x[c] + wet * v);
+        }
+        out
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn a_still_phaser_notches_where_its_stages_turn_half() {
+        // Six stages at one corner, no feedback, half dry: a notch at tan(15 degrees) of the corner.
+        let rate = 48_000.0;
+        let corner = 2000.0;
+        let s = [0.5, 0.5, 0.0, corner, 0.0, 0.0];
+        let level = |hz: f32| {
+            let mut p = PhaserF::new(rate);
+            let y: Vec<f32> = (0..24_000).map(|n| p.next([libm::sinf(2.0 * PI * hz * n as f32 / rate); 2], &s, 1.0)[0]).collect();
+            y[12_000..].iter().fold(0.0f32, |m, v| m.max(v.abs()))
+        };
+        let notch = corner * (PI / 12.0).tan();
+        assert!(level(notch) < 0.1, "{}", level(notch));
+        assert!(level(corner * 0.577) > 0.8);
+    }
+
+    #[test]
+    fn its_controls_give_the_measured_rates() {
+        assert!((settings(0.5, 0.5, 0.5, 0.5)[5] - 0.25).abs() < 1e-6);
+        assert!((settings(1.0, 0.5, 0.5, 0.5)[5] - 1.0).abs() < 1e-6);
+    }
+}

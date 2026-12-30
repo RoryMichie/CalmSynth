@@ -107,12 +107,30 @@ impl Arpeggiator {
     pub const fn step(k: usize) -> usize {
         6 + k
     }
+    /// The semitones step `k` of the pattern moves its note by.
+    pub const fn step_semitones(k: usize) -> usize {
+        6 + PATTERN_STEPS + k
+    }
+    /// What step `k` of the pattern multiplies its note's velocity by.
+    pub const fn step_velocity(k: usize) -> usize {
+        6 + 2 * PATTERN_STEPS + k
+    }
+    /// How many of the pattern's places it walks before beginning it again.
+    pub const PATTERN_LENGTH: usize = 6 + 3 * PATTERN_STEPS;
     pub const PITCH: usize = 0;
     pub const GATE: usize = 1;
     pub const VELOCITY: usize = 2;
 
     fn step_name(k: usize) -> &'static str {
         lasting(&format!("step {}", k + 1))
+    }
+
+    fn step_semitones_name(k: usize) -> &'static str {
+        lasting(&format!("step {} semitones", k + 1))
+    }
+
+    fn step_velocity_name(k: usize) -> &'static str {
+        lasting(&format!("step {} velocity", k + 1))
     }
 }
 
@@ -182,6 +200,27 @@ impl ModuleSpec for Arpeggiator {
             (0..PATTERN_STEPS)
                 .map(|k| Input::gate(Self::step_name(k), 1.0, Combines::Adds).in_category("pattern").used(playing)),
         )
+        .chain((0..PATTERN_STEPS).map(|k| {
+            Input::parameter(Self::step_semitones_name(k), 0.0, Combines::Adds)
+                .unit("semitones")
+                .range(-48.0, 48.0)
+                .depth(-12.0, 12.0)
+                .nudged_by(1.0)
+                .in_category("pattern")
+                .used(playing)
+        }))
+        .chain((0..PATTERN_STEPS).map(|k| {
+            Input::parameter(Self::step_velocity_name(k), 1.0, Combines::Multiplies)
+                .nudged_by(0.05)
+                .in_category("pattern")
+                .used(playing)
+        }))
+        .chain(std::iter::once(
+            Input { steps: true, ..Input::parameter("pattern length", PATTERN_STEPS as f32, Combines::Adds) }
+                .range(1.0, PATTERN_STEPS as f32)
+                .in_category("pattern")
+                .used(playing),
+        ))
         .collect()
     }
 
@@ -489,20 +528,39 @@ impl ArpModule {
                 let tick = libm::floor(beats / step_beats) as i64;
                 if self.tick != Some(tick) {
                     self.tick = Some(tick);
-                    let passes = !patterned || open(Arpeggiator::step(self.step));
-                    self.step = (self.step + 1) % PATTERN_STEPS;
+                    let played = self.step.min(PATTERN_STEPS - 1);
+                    let passes = !patterned || open(Arpeggiator::step(played));
+                    let length = if patterned {
+                        libm::roundf(inputs.mono(Arpeggiator::PATTERN_LENGTH, first)[at]).clamp(1.0, PATTERN_STEPS as f32)
+                            as usize
+                    } else {
+                        PATTERN_STEPS
+                    };
+                    self.step = (played + 1) % length;
+                    // A pattern's step moves its note and scales its velocity; with no pattern,
+                    // nothing does.
+                    let (transpose, scaled) = if patterned {
+                        (
+                            libm::roundf(inputs.mono(Arpeggiator::step_semitones(played), first)[at]),
+                            inputs.mono(Arpeggiator::step_velocity(played), first)[at].clamp(0.0, 1.0),
+                        )
+                    } else {
+                        (0.0, 1.0)
+                    };
                     if passes {
                         let octaves =
                             libm::roundf(inputs.mono(Arpeggiator::OCTAVES, first)[at]).clamp(1.0, 4.0) as usize;
                         let (place, octave) = self.next(count, octaves);
                         let (key, velocity, number) = keys[place];
+                        let velocity = velocity * scaled;
+                        let pitch = f32::from(key) - 69.0 + 12.0 * octave as f32 + transpose;
                         let length = (f64::from(inputs.mono(Arpeggiator::NOTE_LENGTH, first)[at]).max(0.0)
                             * self.sample_rate) as u64;
                         let ends = sample + length.max(1);
                         // A note still sounding begins again on its channel, a new number; otherwise
                         // the lowest channel free.
                         if let Some(carried) = self.carried.iter_mut().find(|carried| {
-                            carried.sounds && carried.key == key && usize::from(carried.octave) == octave
+                            carried.sounds && carried.key == key && usize::from(carried.octave) == octave && carried.pitch == pitch
                         }) {
                             self.number = following(self.number);
                             carried.number = self.number;
@@ -518,7 +576,7 @@ impl ArpModule {
                                 number: self.number,
                                 ends,
                                 sounds: true,
-                                pitch: f32::from(key) - 69.0 + 12.0 * octave as f32,
+                                pitch,
                                 velocity,
                             };
                         }

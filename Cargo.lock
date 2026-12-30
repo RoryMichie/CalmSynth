@@ -117,6 +117,7 @@ dependencies = [
  "calmsynth-dsp",
  "calmsynth-dx7",
  "calmsynth-editing",
+ "calmsynth-electra",
  "calmsynth-engine",
  "calmsynth-patchfile",
  "calmsynth-protocol",
@@ -167,6 +168,16 @@ dependencies = [
  "calmsynth-wavetables",
  "libm",
  "midly",
+]
+
+[[package]]
+name = "calmsynth-electra"
+version = "0.1.0"
+dependencies = [
+ "calmsynth-dsp",
+ "calmsynth-serum",
+ "calmsynth-steps",
+ "hound",
 ]
 
 [[package]]

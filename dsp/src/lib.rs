@@ -34,6 +34,7 @@ pub mod denormals;
 pub mod digital_ladder;
 pub mod drift;
 pub mod envelope;
+pub mod electra;
 pub mod eq;
 pub mod feedback_comb;
 pub mod fft;

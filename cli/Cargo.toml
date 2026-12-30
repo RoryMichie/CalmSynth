@@ -22,6 +22,7 @@ calmsynth-patchfile.workspace = true
 calmsynth-protocol.workspace = true
 calmsynth-render.workspace = true
 calmsynth-dx7 = { path = "../dx7" }
+calmsynth-electra = { path = "../electra" }
 calmsynth-serum = { path = "../serum" }
 calmsynth-steps = { path = "../steps" }
 calmsynth-surge = { path = "../surge" }
