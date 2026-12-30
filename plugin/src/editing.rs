@@ -85,6 +85,21 @@ pub struct Editing {
     /// The controller's library folder: where the .ccm files `#! use` names are read from, for
     /// code sent without them, after a loaded .ccm file's own folder.
     pub code_folder: Option<std::path::PathBuf>,
+    /// The patch as it was before files were tried in its place (`hold_patch`), until it is
+    /// let go of or had back (`release_patch`).
+    pub held: Option<Held>,
+}
+
+/// A patch kept while files are tried in its place: what `release_patch` puts back.
+pub struct Held {
+    document: Document,
+    about: calmsynth_patchfile::About,
+    /// Whether it had changed since it was last saved, which it has again once it is back.
+    unsaved: bool,
+    tables_before: TablesBefore,
+    last_roll: Vec<calmsynth_editing::randomize::Change>,
+    /// Where every macro was, the first at 0; a file tried moves them to where it has them.
+    macros: Vec<f32>,
 }
 
 /// A module's tables before their changes, each with its name, the latest last.
@@ -225,6 +240,53 @@ impl Editing {
         self.send(ToAudio::Plan(handover));
         self.params.reconcile(&self.document);
         Ok(())
+    }
+
+    /// Keeps the patch as it stands, unless one is kept already, for files to be tried in its
+    /// place.
+    fn hold(&mut self) {
+        if self.held.is_some() {
+            return;
+        }
+        self.held = Some(Held {
+            document: self.document.clone(),
+            about: self.about.clone(),
+            unsaved: self.unsaved(),
+            tables_before: self.tables_before.clone(),
+            last_roll: self.last_roll.clone(),
+            macros: (0..calmsynth_engine::MACROS).map(|index| self.params.macro_value(index)).collect(),
+        });
+    }
+
+    /// Lets go of the patch held, playing it again in place of what was tried where `restore`:
+    /// as it was, unsaved if it was, its macros where they were, and what could be undone in
+    /// it still to undo. With none held, nothing happens. Whether a patch was put back.
+    pub fn release(&mut self, restore: bool) -> Result<bool, String> {
+        let Some(held) = self.held.take() else { return Ok(false) };
+        if !restore {
+            return Ok(false);
+        }
+        if self.to_audio.slots() == 0 {
+            self.held = Some(held);
+            return Err("the synthesizer is busy; try again".to_string());
+        }
+        self.document = held.document;
+        self.about = held.about;
+        self.tables_before = held.tables_before;
+        self.last_roll = held.last_roll;
+        self.revision += 1;
+        // A revision behind is never the revision again, so the patch stays unsaved until saved.
+        self.saved_revision = if held.unsaved { self.revision - 1 } else { self.revision };
+        let handover = self.planner.plan(&self.document);
+        self.latency = handover.plan().latency();
+        self.send(ToAudio::Plan(handover));
+        self.params.reconcile(&self.document);
+        for (index, value) in held.macros.into_iter().enumerate() {
+            if self.params.macro_value(index) != value {
+                self.params.move_macro(index, value);
+            }
+        }
+        Ok(true)
     }
 
     /// A reply that says only whether the request was carried out.
@@ -653,6 +715,15 @@ impl Editing {
                 read: None,
             };
         }
+        // A patch held for files to be tried in its place, and let go of or had back.
+        if let protocol::Command::HoldPatch = &request.command {
+            self.hold();
+            return self.reply(request.id, None);
+        }
+        if let protocol::Command::ReleasePatch { restore } = &request.command {
+            let error = self.release(*restore).err();
+            return self.reply(request.id, error);
+        }
         // What is to be said of an insert from a patch.
         let mut said = Vec::new();
         let (error, made) = if self.to_audio.slots() == 0 {
@@ -787,6 +858,8 @@ impl Editing {
             return Err("the synthesizer is busy".into());
         }
         self.document = calmsynth_patchfile::load(saved)?;
+        // The host's patch is the patch now: one held from before it is not to come back.
+        self.held = None;
         self.tables_before.clear();
         self.last_roll.clear();
         self.name = saved.name.clone();
@@ -959,6 +1032,7 @@ mod tests {
             moved: Vec::new(),
             tables_before: TablesBefore::new(),
             last_roll: Vec::new(),
+            held: None,
             code_folder: None,
         };
         editing.params.reconcile(&editing.document);
@@ -1379,6 +1453,44 @@ mod tests {
         assert_eq!(ask(&mut editing, protocol::Command::SetInitPatch).error, None);
         assert!(!editing.patch().unsaved, "set as the init patch, initializing loses nothing");
         let _ = std::fs::remove_dir_all(&folder);
+    }
+
+    #[test]
+    fn a_patch_held_comes_back_as_it_was_once_files_have_been_tried_in_its_place() {
+        let (mut editing, mut plans) = editing();
+        let file = std::env::temp_dir().join(format!("calmsynth-held-{}.calmsynth", std::process::id()));
+        let file = file.to_string_lossy().into_owned();
+        assert_eq!(ask(&mut editing, protocol::Command::SavePatch { path: file.clone() }).error, None);
+        let plain = editing.patch().patch.modules.len();
+        ask(
+            &mut editing,
+            protocol::Command::Insert { flow: None, place: protocol::Place::Free, module_kind: "envelope".into() },
+        );
+        let changed = editing.patch().patch.modules.len();
+        assert!(changed > plain && editing.patch().unsaved);
+
+        // Held, and a file tried over it: the file's patch plays, saved as any opened is.
+        assert_eq!(ask(&mut editing, protocol::Command::HoldPatch).error, None);
+        assert_eq!(ask(&mut editing, protocol::Command::LoadPatch { path: file.clone() }).error, None);
+        assert_eq!((editing.patch().patch.modules.len(), editing.patch().unsaved), (plain, false));
+        // Held again while one is held: the first stays the one held.
+        assert_eq!(ask(&mut editing, protocol::Command::HoldPatch).error, None);
+        while plans.pop().is_ok() {}
+        assert_eq!(ask(&mut editing, protocol::Command::ReleasePatch { restore: true }).error, None);
+        assert!(plans.pop().is_ok(), "the patch put back is planned");
+        assert_eq!((editing.patch().patch.modules.len(), editing.patch().unsaved), (changed, true));
+        // Let go of, there is nothing to put back.
+        let before = editing.revision;
+        assert_eq!(ask(&mut editing, protocol::Command::ReleasePatch { restore: true }).error, None);
+        assert_eq!(editing.revision, before);
+
+        // Kept instead: what was tried stays, and nothing comes back after.
+        ask(&mut editing, protocol::Command::HoldPatch);
+        ask(&mut editing, protocol::Command::LoadPatch { path: file.clone() });
+        assert_eq!(ask(&mut editing, protocol::Command::ReleasePatch { restore: false }).error, None);
+        ask(&mut editing, protocol::Command::ReleasePatch { restore: true });
+        assert_eq!((editing.patch().patch.modules.len(), editing.patch().unsaved), (plain, false));
+        let _ = std::fs::remove_file(&file);
     }
 
     #[test]

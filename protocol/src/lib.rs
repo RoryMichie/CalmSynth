@@ -9,7 +9,7 @@
 use serde::{Deserialize, Serialize};
 
 /// The protocol's version. A controller and a plugin that differ in it say so and go no further.
-pub const PROTOCOL: u32 = 68;
+pub const PROTOCOL: u32 = 69;
 
 /// How a resampled table is brought to full scale.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
@@ -1348,6 +1348,17 @@ pub enum Command {
     },
     /// Ends the preview being made or heard.
     StopPreview,
+    /// Keeps the patch as it stands, with whether it is unsaved, its macros, and what could be
+    /// undone in it, so that files can be tried in its place, each loaded as any is, and the
+    /// patch had back by `release_patch`. A patch already held stays the one held. Nothing in
+    /// the patch changes.
+    HoldPatch,
+    /// Lets go of the patch `hold_patch` kept. With `restore` it replaces whatever has been
+    /// loaded since, as it was when it was held; without, what is loaded stays. With no patch
+    /// held, nothing happens and nothing is refused.
+    ReleasePatch {
+        restore: bool,
+    },
     SetRest {
         module: u32,
         port: u32,

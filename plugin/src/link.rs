@@ -387,6 +387,14 @@ pub fn run(shared: Arc<Shared>, path: std::path::PathBuf) {
             drop(stream);
             // A preview is the controller's: with it gone, nothing is left sounding.
             shared.preview.stop();
+            // A patch held while files were tried is the controller's to keep or let go: with
+            // it gone mid-try, the patch the player had is put back.
+            if let Some(editing) = shared.editing.lock().expect("never poisoned").as_mut() {
+                if editing.release(true) == Ok(true) {
+                    shared.restart_if_later(editing);
+                    crate::log("the patch held while files were tried was put back");
+                }
+            }
             crate::log("the controller's connection ended");
         }
         // Not listening, or the connection ended: look again in a second, a little at a time. A
@@ -798,6 +806,7 @@ mod tests {
                 moved: Vec::new(),
                 tables_before: Default::default(),
                 last_roll: Vec::new(),
+                held: None,
                 code_folder: None,
             })),
             stopping: AtomicBool::new(false),

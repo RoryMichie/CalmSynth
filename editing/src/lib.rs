@@ -973,6 +973,9 @@ fn edit_waiting(
         | Command::PreviewSample { .. }
         | Command::SetPreviewGain { .. }
         | Command::StopPreview => Err("a file is previewed on an instance, not a patch".into()),
+        Command::HoldPatch | Command::ReleasePatch { .. } => {
+            Err("a patch is held on an instance, not a patch file".into())
+        }
         Command::Play { .. } | Command::StopNotes => Err("keys are played on an instance, not a patch".into()),
         Command::SetCombines { connection, combines } => done(document.set_combines(
             ConnectionId::from_number(connection),
