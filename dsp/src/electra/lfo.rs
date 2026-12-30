@@ -7,6 +7,10 @@
 //! either way, as measured. Random holds a new value each cycle, and smooth random moves to it in
 //! a line. The start is where in the cycle it begins, a whole cycle across the control. The fade
 //! raises it from nothing to full in a line over its seconds.
+//!
+//! The fades play once over the fade's seconds, whatever the speed, from 0 to 1: fade out falls
+//! from 1 to 0, fade in rises from 0 to 1, fade in and out rises and falls back in a triangle,
+//! and fade step holds 1 and drops to 0. With no fade time each is at once where it ends.
 
 /// The waves, in the order Electra's LfoWave has them (index = round(v * 128)), with what is not
 /// made as a sine.
@@ -20,10 +24,10 @@ pub enum Wave {
     Square,
     Random,
     SmoothRandom,
-    /// Electra's fade out, which measured nothing at all.
     FadeOut,
-    /// Electra's fade in, which measured full at once.
     FadeIn,
+    FadeInOut,
+    FadeStep,
 }
 
 impl Wave {
@@ -40,11 +44,13 @@ impl Wave {
             9 => Wave::SmoothRandom,
             13 => Wave::FadeOut,
             14 => Wave::FadeIn,
+            15 => Wave::FadeInOut,
+            16 => Wave::FadeStep,
             _ => Wave::Sine,
         }
     }
 
-    pub const ALL: [Wave; 10] = [
+    pub const ALL: [Wave; 12] = [
         Wave::Off,
         Wave::Sine,
         Wave::Triangle,
@@ -55,6 +61,8 @@ impl Wave {
         Wave::SmoothRandom,
         Wave::FadeOut,
         Wave::FadeIn,
+        Wave::FadeInOut,
+        Wave::FadeStep,
     ];
 }
 
@@ -128,12 +136,26 @@ impl ElectraLfo {
         self.faded = 0.0;
     }
 
+    /// Starts its fade again from nothing, its cycle running on.
+    pub fn refade(&mut self) {
+        self.faded = 0.0;
+    }
+
     /// The next sample of `wave` at `hertz`, faded in over `fade` seconds.
     pub fn next(&mut self, wave: Wave, hertz: f32, fade: f32) -> f32 {
         let p = self.phase as f32;
+        let gain = if fade > 0.0 {
+            self.faded = (self.faded + 1.0 / (fade * self.rate as f32)).min(1.0);
+            self.faded
+        } else {
+            1.0
+        };
         let y = match wave {
-            Wave::Off | Wave::FadeOut => 0.0,
-            Wave::FadeIn => 1.0,
+            Wave::Off => 0.0,
+            Wave::FadeOut => return 1.0 - gain,
+            Wave::FadeIn => return gain,
+            Wave::FadeInOut => return 1.0 - (2.0 * gain - 1.0).abs(),
+            Wave::FadeStep => return if gain < 1.0 { 1.0 } else { 0.0 },
             Wave::Sine => libm::sinf(core::f32::consts::TAU * p),
             Wave::Triangle => {
                 if p < 0.5 {
@@ -160,12 +182,6 @@ impl ElectraLfo {
             self.from = if wave == Wave::Random { self.random() } else { self.to };
             self.to = self.random();
         }
-        let gain = if fade > 0.0 {
-            self.faded = (self.faded + 1.0 / (fade * self.rate as f32)).min(1.0);
-            self.faded
-        } else {
-            1.0
-        };
         y * gain
     }
 }
@@ -200,5 +216,19 @@ mod tests {
         lfo.restart(0.0);
         let faded: Vec<f32> = (0..1000).map(|_| lfo.next(Wave::Sine, 2.0, 0.5)).collect();
         assert!(faded[125] < 0.3 && (faded[625] - 1.0).abs() < 1e-2);
+    }
+
+    #[test]
+    fn the_fades_play_once_over_the_fade() {
+        let run = |wave: Wave| {
+            let mut lfo = ElectraLfo::new(1000.0, 1);
+            lfo.restart(0.0);
+            (0..1000).map(|_| lfo.next(wave, 2.0, 0.5)).collect::<Vec<f32>>()
+        };
+        let (out, inn, both, step) = (run(Wave::FadeOut), run(Wave::FadeIn), run(Wave::FadeInOut), run(Wave::FadeStep));
+        assert!((out[249] - 0.5).abs() < 0.01 && out[600] == 0.0);
+        assert!((inn[249] - 0.5).abs() < 0.01 && inn[600] == 1.0);
+        assert!((both[249] - 1.0).abs() < 0.01 && both[124] > 0.45 && both[600] == 0.0);
+        assert!(step[400] == 1.0 && step[600] == 0.0);
     }
 }

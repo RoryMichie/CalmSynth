@@ -591,10 +591,15 @@ impl Builder<'_> {
             9 => ("smooth random", true),
             13 => ("fade out", true),
             14 => ("fade in", true),
+            15 => ("fade in and out", true),
+            16 => ("fade step", true),
+            11 => ("smooth random", false),
             _ => ("sine", false),
         };
         self.m.setting(name, "wave", chosen);
-        if !made {
+        if wave == 11 {
+            self.m.say(format!("{name}: Electra's band-limited random is stood in for by smooth random, the nearest."));
+        } else if !made {
             self.m.say(format!("{name}: Electra's wave {wave} is not made yet; it is a sine."));
         }
         let mode = pick(self.p(layer, &format!("LfoMode{k}")));

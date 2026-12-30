@@ -3836,7 +3836,10 @@ static ABOUT: &[About] = &[
             ("unipolar", "The LFO from 0 to 1."),
         ],
         settings: &[
-            ("wave", "Its shape. Random holds a new value each cycle, and smooth random glides to each new value."),
+            (
+                "wave",
+                "Its shape. Random holds a new value each cycle, and smooth random glides to each new value. The fades ignore the rate and play once over the fade time from each note, from 0 to 1: fade out falls from 1 to 0, fade in rises from 0 to 1, fade in and out rises and falls back, and fade step holds at 1 and then drops to 0.",
+            ),
             (
                 "retrigger",
                 "When on, each note starts it again at the start setting, as Electra's Trigger and Key modes do. When off, it runs on freely.",

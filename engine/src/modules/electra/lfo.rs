@@ -31,6 +31,8 @@ const WAVES: &[&str] = &[
     "smooth random",
     "fade out",
     "fade in",
+    "fade in and out",
+    "fade step",
 ];
 
 /// Electra X's LFO.
@@ -137,8 +139,13 @@ impl ModuleSpec for ElectraLfoModule {
 impl Voice for LfoVoice {
     fn process(&mut self, note: &Note, inputs: VoiceInputs<'_>, mut outputs: VoiceOutputs<'_>) {
         type L = ElectraLfoModule;
-        if self.begin && self.retrigger {
-            self.lfo.restart(self.start);
+        if self.begin {
+            // Electra's fades start again with each note, in any mode.
+            if self.retrigger {
+                self.lfo.restart(self.start);
+            } else {
+                self.lfo.refade();
+            }
         }
         self.begin = false;
         let follow = libm::exp2f(self.key_follow * (note.key as f32 - 60.0) / 12.0);
