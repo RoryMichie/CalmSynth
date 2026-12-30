@@ -27,6 +27,8 @@ pub mod reverb_tables;
 pub mod special;
 pub mod steps;
 pub mod unison;
+pub mod stereo;
+pub mod tape;
 pub mod tube;
 pub mod vibrato;
 pub mod vocoder;

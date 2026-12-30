@@ -4064,6 +4064,57 @@ static ABOUT: &[About] = &[
         settings: &[],
     },
     About {
+        name: "haas (Electra X)",
+        text: "It's Tone2 Electra X's Haas Effect, measured from Electra: one side of the sound a little late, up to 40 ms, which moves it toward the other side and widens it without changing its tone.\n\nElectra presets brought in with calmsynth import use it for their Haas Effect.",
+        inputs: &[
+            ("audio", "The sound to be widened."),
+            ("time", "How late the delayed side comes, in seconds, up to 0.04."),
+            ("mix", MIX),
+        ],
+        outputs: &[("audio", "The widened sound.")],
+        settings: &[("side", "Which side comes late.")],
+    },
+    About {
+        name: "stereo flanger (Electra X)",
+        text: "It's Tone2 Electra X's Stereo Flanger, measured from Electra: each side through a short delay that sweeps from nothing up to its depth and back, the right side's falling while the left's rises, fed back on itself, so the comb of notches sweeps the two sides opposite ways.\n\nElectra presets brought in with calmsynth import use it for their Stereo Flanger.",
+        inputs: &[
+            ("audio", "The sound to be flanged."),
+            ("rate", "How fast the delays sweep, in hertz."),
+            ("depth", "The longest the delays reach, in seconds."),
+            ("feedback", "How much of each side comes round again; Electra feeds back with the sign turned over, up to -0.85."),
+            ("mix", MIX),
+        ],
+        outputs: &[("audio", "The flanged sound.")],
+        settings: &[],
+    },
+    About {
+        name: "tape delay (Electra X)",
+        text: "It's Tone2 Electra X's Tape Delay, measured from Electra: echoes that lose their lows, and their highs each time round, the tape's speed wobbling so their pitch wavers. Electra feeds them back turned over, so the echoes alternate.\n\nElectra presets brought in with calmsynth import use it for their Tape Delay.",
+        inputs: &[
+            ("audio", "The sound to be echoed."),
+            ("time", "The time between echoes, in seconds."),
+            ("level", "How loud the first echo is beside what went in."),
+            ("feedback", "How much of each echo comes round again; negative turns it over, as Electra does."),
+            ("tone", "Where each echo coming round starts to lose its highs, in hertz."),
+            ("wow", "How far the tape wobbles, in seconds either way, at 0.43 Hz."),
+            ("mix", MIX),
+        ],
+        outputs: &[("audio", "The echoed sound.")],
+        settings: &[],
+    },
+    About {
+        name: "chorus S (Electra X)",
+        text: "It's Tone2 Electra X's Chorus S, measured from Electra: each side through a delay of 15 ms swinging up and back, the right side's falling while the left's rises, so the two sides waver in pitch against each other.\n\nElectra presets brought in with calmsynth import use it for their Chorus S.",
+        inputs: &[
+            ("audio", "The sound to be chorused."),
+            ("rate", "How fast the delays swing, in hertz."),
+            ("depth", "How far they swing, from 0 to 1, 5 ms either way at 1."),
+            ("mix", MIX),
+        ],
+        outputs: &[("audio", "The chorused sound.")],
+        settings: &[],
+    },
+    About {
         name: "trance gate (Electra X)",
         text: "It's Tone2 Electra X's Trance Gate: it chops the sound in time with the song by one of Electra's 22 rhythms, each 32 steps long, some steps fully open and some only partly. The steps follow the host's song while it plays; while it's stopped they run on at the host's tempo.\n\nElectra presets brought in with calmsynth import use it for their Trance Gate.",
         inputs: &[

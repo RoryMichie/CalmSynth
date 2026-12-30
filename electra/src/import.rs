@@ -1742,6 +1742,51 @@ impl Builder<'_> {
             self.m.say(format!("The {name}: Electra's Hyper Unison."));
             return Some(name.to_string());
         }
+        if index == 47 {
+            use calmsynth_dsp::electra::tape;
+            self.add("tape delay (Electra X)", name);
+            self.m.setting(name, "tempo sync", "on");
+            // Seconds at 120 beats a minute, half a second a beat.
+            self.m.set(name, "time", f64::from(tape::beats(p1)) * 0.5);
+            self.m.set(name, "level", f64::from(tape::LEVEL * p2));
+            self.m.set(name, "feedback", f64::from(-p2));
+            self.m.set(name, "tone", f64::from(tape::tone(p3)));
+            self.m.set(name, "wow", f64::from(tape::wow(p4)));
+            self.m.set(name, "mix", f64::from(mix));
+            self.m.say(format!("The {name}: Electra's Tape Delay, {:.3} beats.", tape::beats(p1)));
+            return Some(name.to_string());
+        }
+        if index == 65 {
+            use calmsynth_dsp::electra::stereo;
+            // Measured: its third and fourth controls do nothing.
+            self.add("chorus S (Electra X)", name);
+            self.m.set(name, "rate", f64::from(stereo::chorus_rate(p1)));
+            self.m.set(name, "depth", f64::from(p2));
+            self.m.set(name, "mix", f64::from(mix));
+            self.m.say(format!("The {name}: Electra's Chorus S."));
+            return Some(name.to_string());
+        }
+        if index == 76 {
+            use calmsynth_dsp::electra::stereo;
+            // Measured: its third and fourth controls do nothing.
+            self.add("haas (Electra X)", name);
+            self.m.set(name, "time", f64::from(stereo::haas_time(p1)));
+            self.m.setting(name, "side", if p2 < 0.5 { "left" } else { "right" });
+            self.m.set(name, "mix", f64::from(mix));
+            self.m.say(format!("The {name}: Electra's Haas Effect."));
+            return Some(name.to_string());
+        }
+        if index == 66 {
+            use calmsynth_dsp::electra::stereo;
+            // Measured: its fourth control does nothing.
+            self.add("stereo flanger (Electra X)", name);
+            self.m.set(name, "rate", f64::from(stereo::flange_rate(p1)));
+            self.m.set(name, "depth", f64::from(stereo::flange_depth(p2)));
+            self.m.set(name, "feedback", f64::from(stereo::FLANGE_FEEDBACK * p3));
+            self.m.set(name, "mix", f64::from(mix));
+            self.m.say(format!("The {name}: Electra's Stereo Flanger."));
+            return Some(name.to_string());
+        }
         if index == 36 {
             use calmsynth_dsp::electra::vibrato;
             // Measured: its third and fourth controls do nothing.
