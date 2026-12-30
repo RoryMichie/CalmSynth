@@ -23,6 +23,8 @@ pub struct ElectraPhaserModule {
     pub settings: [f32; 6],
     pub mix: f32,
     pub opposite: bool,
+    pub stages: usize,
+    pub spread: f32,
 }
 
 impl ElectraPhaserModule {
@@ -34,11 +36,13 @@ impl ElectraPhaserModule {
     pub const OCTAVES: usize = 5;
     pub const RATE: usize = 6;
     pub const MIX: usize = 7;
+    pub const STAGES: usize = 8;
+    pub const SPREAD: usize = 9;
 }
 
 impl Default for ElectraPhaserModule {
     fn default() -> Self {
-        Self { settings: calmsynth_dsp::electra::phaser::settings(0.5, 0.5, 0.5, 0.5), mix: 0.5, opposite: false }
+        Self { settings: calmsynth_dsp::electra::phaser::settings(0.5, 0.5, 0.5, 0.5), mix: 0.5, opposite: false, stages: 6, spread: 0.0 }
     }
 }
 
@@ -79,6 +83,8 @@ impl ModuleSpec for ElectraPhaserModule {
             Input::parameter("octaves", octaves, Combines::Adds).range(0.0, 10.0).nudged_by(0.1),
             Input::parameter("rate", rate, Combines::Adds).unit("Hz").range(0.0, 20.0).nudged_by(0.01),
             Input::parameter("mix", self.mix, Combines::Adds).range(0.0, 1.0),
+            Input::parameter("stages", self.stages as f32, Combines::Adds).range(1.0, 16.0).nudged_by(1.0),
+            Input::parameter("spread", self.spread, Combines::Adds).range(0.0, 6.0).nudged_by(0.1),
         ]
     }
 
@@ -112,11 +118,12 @@ impl Voice for PhaserVoice {
         type P = ElectraPhaserModule;
         let [in_left, in_right] = inputs.stereo(P::AUDIO);
         let ins = [P::DRY, P::WET, P::FEEDBACK, P::TOP, P::OCTAVES, P::RATE].map(|i| inputs.mono(i));
-        let mix = inputs.mono(P::MIX);
+        let (mix, stages, spread) = (inputs.mono(P::MIX), inputs.mono(P::STAGES), inputs.mono(P::SPREAD));
         let [left, right] = outputs.stereo(0);
         for at in 0..left.len() {
             let s = ins.map(|b| b[at]);
-            let [l, r] = self.phaser.next([in_left[at], in_right[at]], &s, mix[at]);
+            let count = libm::roundf(stages[at]).clamp(1.0, 16.0) as usize;
+            let [l, r] = self.phaser.next_spread([in_left[at], in_right[at]], &s, count, spread[at], mix[at]);
             left[at] = l;
             right[at] = r;
         }

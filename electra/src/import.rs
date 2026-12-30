@@ -1762,6 +1762,18 @@ impl Builder<'_> {
             self.m.say(format!("The {name}: Electra's Phaser F."));
             return Some(name.to_string());
         }
+        if index == 13 {
+            let (s, stages) = calmsynth_dsp::electra::phaser::settings_13(p1, p2, p3, p4);
+            self.add("phaser (Electra X)", name);
+            for (input, v) in ["dry", "wet", "feedback", "top", "octaves", "rate"].iter().zip(s) {
+                self.m.set(name, input, f64::from(v));
+            }
+            self.m.set(name, "stages", stages as f64);
+            self.m.set(name, "spread", f64::from(calmsynth_dsp::electra::phaser::SPREAD));
+            self.m.set(name, "mix", f64::from(mix));
+            self.m.say(format!("The {name}: Electra's Phaser."));
+            return Some(name.to_string());
+        }
         if index == 34 {
             let s = calmsynth_dsp::electra::phaser::settings_s(p1, p2, p3, p4);
             self.add("phaser (Electra X)", name);

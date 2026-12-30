@@ -12,6 +12,11 @@
 //! which the third moves (THIRD_S), and 8 octaves of sweep at full depth. Its fits are looser than
 //! Phaser F's.
 //!
+//! Phaser (its effect 13, p13s.py to p13u.py) has from 2 to 16 all-passes by its third control,
+//! their corners spread evenly over 2.32 octaves about one that sweeps down from its top (CENTRES,
+//! by the fourth control) by 5.8 octaves times the square of the second, at the flanger's rates
+//! by the first. Half dry, half wet, no feedback, both sides alike.
+//!
 //! Tested below and in testing/tests/electra.rs.
 
 use core::f32::consts::PI;
@@ -44,7 +49,25 @@ pub const THIRD_S: [[f32; 4]; 5] = [
     [-0.02, -0.21, -0.42, 0.69],
 ];
 
+/// The most all-passes a phaser has.
+pub const MOST: usize = 16;
 const STAGES: usize = 6;
+/// Phaser's middle corner by its fourth control at 0, 1/4, ... 1, and how far its corners spread
+/// in octaves (measured).
+pub const CENTRES: [f32; 5] = [2055.0, 3894.0, 7342.0, 10_500.0, 14_596.0];
+pub const SPREAD: f32 = 2.32;
+
+/// Phaser's settings by its controls, as `settings` gives Phaser F's, and its count of all-passes.
+pub fn settings_13(first: f32, second: f32, third: f32, fourth: f32) -> ([f32; 6], usize) {
+    let at = fourth.clamp(0.0, 1.0) * 4.0;
+    let k = (at.floor() as usize).min(3);
+    let f = at - k as f32;
+    let top = libm::expf(libm::logf(CENTRES[k]) * (1.0 - f) + libm::logf(CENTRES[k + 1]) * f);
+    let second = second.clamp(0.0, 1.0);
+    let first = first.clamp(0.0, 1.0);
+    let stages = ((16.0 * third.clamp(0.0, 1.0) / 2.0).round() as usize * 2).max(2);
+    ([0.47, 0.48, 0.0, top, 5.8 * second * second, 0.05 + 5.0 * first * first * first], stages)
+}
 /// Measured: the triangle starts a little past its top, falling.
 const START: f32 = 0.636;
 
@@ -80,7 +103,7 @@ pub fn settings_s(first: f32, second: f32, third: f32, fourth: f32) -> [f32; 6] 
 
 #[derive(Clone, Copy, Debug, Default)]
 struct Side {
-    states: [f32; STAGES],
+    states: [f32; MOST],
     last: f32,
 }
 
@@ -90,7 +113,7 @@ pub struct PhaserF {
     rate: f32,
     phase: f32,
     sides: [Side; 2],
-    coefficients: [f32; 2],
+    coefficients: [[f32; MOST]; 2],
     count: u32,
     /// Whether the right side's sweep is half a cycle from the left's, as Phaser S's is.
     opposite: bool,
@@ -98,7 +121,7 @@ pub struct PhaserF {
 
 impl PhaserF {
     pub fn new(rate: f32) -> Self {
-        Self { rate, phase: START, sides: [Side::default(); 2], coefficients: [0.0; 2], count: 0, opposite: false }
+        Self { rate, phase: START, sides: [Side::default(); 2], coefficients: [[0.0; MOST]; 2], count: 0, opposite: false }
     }
 
     /// The same with the right side's sweep half a cycle from the left's.
@@ -114,14 +137,25 @@ impl PhaserF {
 
     /// The next sample of `x` by the phaser's settings (as `settings` gives them) and mix.
     pub fn next(&mut self, x: [f32; 2], s: &[f32; 6], mix: f32) -> [f32; 2] {
+        self.next_spread(x, s, STAGES, 0.0, mix)
+    }
+
+    /// The same with `stages` all-passes (at most MOST), their corners spread evenly over `spread`
+    /// octaves about the swept one.
+    pub fn next_spread(&mut self, x: [f32; 2], s: &[f32; 6], stages: usize, spread: f32, mix: f32) -> [f32; 2] {
         let [dry, wet, feedback, top, octaves, hz] = *s;
+        let stages = stages.clamp(1, MOST);
         if self.count == 0 {
             for c in 0..2 {
                 let p = if self.opposite && c == 1 { (self.phase + 0.5) % 1.0 } else { self.phase };
                 let tri = 1.0 - (2.0 * p - 1.0).abs();
-                let corner = (top * libm::exp2f(-octaves * (1.0 - tri))).clamp(10.0, 0.45 * self.rate);
-                let t = libm::tanf(PI * corner / self.rate);
-                self.coefficients[c] = (t - 1.0) / (t + 1.0);
+                let corner = top * libm::exp2f(-octaves * (1.0 - tri));
+                for (i, a) in self.coefficients[c][..stages].iter_mut().enumerate() {
+                    let place = if stages > 1 { i as f32 / (stages - 1) as f32 - 0.5 } else { 0.0 };
+                    let corner = (corner * libm::exp2f(spread * place)).clamp(10.0, 0.45 * self.rate);
+                    let t = libm::tanf(PI * corner / self.rate);
+                    *a = (t - 1.0) / (t + 1.0);
+                }
             }
         }
         self.count = (self.count + 1) % 16;
@@ -130,10 +164,9 @@ impl PhaserF {
         let m = mix.clamp(0.0, 1.0);
         let mut out = [0.0; 2];
         for c in 0..2 {
-            let a = self.coefficients[c];
             let side = &mut self.sides[c];
             let mut v = x[c] + fb * side.last;
-            for state in side.states.iter_mut() {
+            for (state, &a) in side.states[..stages].iter_mut().zip(&self.coefficients[c][..stages]) {
                 // A first-order all-pass, (a + z^-1) / (1 + a z^-1), transposed.
                 let y = a * v + *state;
                 *state = v - a * y;

@@ -3931,7 +3931,7 @@ static ABOUT: &[About] = &[
     },
     About {
         name: "phaser (Electra X)",
-        text: "It's a phaser made to sound like Tone2 Electra X's Phaser F: six all-pass stages at one corner frequency, fed back around, with the dry sound mixed in, so the sound has notches, or with feedback peaks, that sweep up and down together. The corner sweeps by a triangle in octaves, down from its top.\n\nElectra presets brought in with calmsynth import use it for their Phaser F and Phaser S.",
+        text: "It's a phaser made to sound like Tone2 Electra X's Phaser F: six all-pass stages at one corner frequency, fed back around, with the dry sound mixed in, so the sound has notches, or with feedback peaks, that sweep up and down together. The corner sweeps by a triangle in octaves, down from its top.\n\nElectra presets brought in with calmsynth import use it for their Phaser, Phaser F, and Phaser S.",
         inputs: &[
             ("audio", "The sound to be phased."),
             ("dry", "How much of the dry sound is in its output."),
@@ -3941,6 +3941,8 @@ static ABOUT: &[About] = &[
             ("octaves", "How far below the top it sweeps, in octaves."),
             ("rate", "How fast it sweeps, in Hz."),
             ("mix", MIX),
+            ("stages", "How many all-passes, 1 to 16: each pair makes another notch."),
+            ("spread", "How far apart the all-passes' corners sit, in octaves from the lowest to the highest: at 0 they are all alike."),
         ],
         outputs: &[("audio", "The sound phased.")],
         settings: &[("sides", "Alike sweeps both sides together, as Phaser F does; opposite sweeps the right side down while the left goes up, as Phaser S does.")],
