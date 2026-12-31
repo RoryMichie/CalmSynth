@@ -932,6 +932,10 @@ static ABOUT: &[About] = &[
                 "tail decay",
                 "With no loop, the seconds the sound takes to fall 60 dB once the scan has passed the last frame and you are still holding the key. At 0 it holds the last frame as it is.",
             ),
+            (
+                "timbre tracking",
+                "Played above the root, how much sooner the higher partials die away against the lowest, as a smaller bar's or bell's higher modes do, while the note lasts as long. At 1, an octave up reads the partials' balance at twice the pace; at 0, the balance is the table's at every key.",
+            ),
         ],
         outputs: &[("partials", "The frame's harmonics.")],
         settings: &[

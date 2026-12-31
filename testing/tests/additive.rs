@@ -2897,3 +2897,30 @@ fn a_wavetable_held_past_its_end_loops_or_falls_by_its_tail_decay() {
         assert!((heard / wanted - 1.0).abs() < 0.15, "tail decay {tail}: {heard} half a second past its end, not {wanted}");
     }
 }
+
+#[test]
+fn a_wavetable_s_timbre_tracking_lets_its_higher_partials_die_sooner_above_its_root() {
+    // Harmonics 1 to 3 steady at 0.5 and the fourth falling from 0.5 to nothing over a scan of a
+    // second. A quarter of a second in, an octave up with timbre tracking at 1, the fourth is
+    // where it would be half a second in, 0.25, and the lowest three as they were; without it,
+    // or an octave down, the fourth is 0.375.
+    let f = hertz_of(57);
+    for (timbre, key, wanted) in [(1.0f32, 69u8, 0.25), (0.0, 69, 0.375), (1.0, 45, 0.375)] {
+        let table = Wavetable::from_harmonics(5, |frame, h| match h {
+            1..=3 => 0.5,
+            4 => 0.5 * (1.0 - frame as f32 / 4.0),
+            _ => 0.0,
+        });
+        let mut patch = rooted(table, f, false);
+        let source = patch.modules().find(|(_, spec)| spec.name() == "wavetable (additive)").unwrap().0;
+        patch.set_rest(source.port(WavetablePartials::SCAN), 1.0).unwrap();
+        patch.set_rest(source.port(WavetablePartials::FORMANTS), 0.0).unwrap();
+        patch.set_rest(source.port(WavetablePartials::TIMBRE), timbre).unwrap();
+        let made = render(&patch, CONFIG, &[24_000], &[pressed(0, key)]);
+        let played = f * 2f64.powf((f64::from(key) - 57.0) / 12.0);
+        let span = (0.24 * RATE) as usize..(0.26 * RATE) as usize;
+        let (fourth, first) = (level(&made.left[span.clone()], 4.0 * played), level(&made.left[span], played));
+        assert!((fourth / wanted - 1.0).abs() < 0.08, "timbre {timbre} at key {key}: the fourth at {fourth}, not {wanted}");
+        assert!((first / 0.5 - 1.0).abs() < 0.08, "timbre {timbre} at key {key}: the first at {first}");
+    }
+}

@@ -4125,6 +4125,9 @@ struct Synth {
     noise_hertz: Vec<f64>,
     /// How much faster the table plays above its root and slower below it.
     time_tracking: f64,
+    /// How much faster the partials' balance moves through the table above its root and slower
+    /// below it, the note lasting as long (wavetable (additive), timbre tracking).
+    timbre_tracking: f64,
     /// The attack beside the partials: sines at fixed pitches, a frame a millisecond over its
     /// first few tens of milliseconds, for the click or scrape at its start that the partials
     /// and the noise smear; their hertz, and the seconds the table plays through in.
@@ -4135,8 +4138,9 @@ struct Synth {
     /// follows a pitch that moves; empty where it does not.
     bends: Vec<f64>,
     /// How much of its body the table keeps where it was as it is played higher or lower: all of
-    /// it for a harmonic sound, whose levels a body or a voice shaped; none for modes, each its
-    /// own resonance, which move together as a smaller or larger body's would.
+    /// it for a struck harmonic sound or a voice, whose levels a body or a mouth shaped, three
+    /// quarters for a held instrument's harmonics; none for modes, each its own resonance, which
+    /// move together as a smaller or larger body's would.
     formants: f64,
 }
 
@@ -4378,7 +4382,7 @@ impl Model {
                     json!({
                         "pitch": self.pitch, "level": 1.0, "frame": 0.0, "scan": s.scan, "formants": s.formants,
                         "loop start": s.looped.map_or(0.0, |l| l.0), "loop end": s.looped.map_or(0.0, |l| l.1), "tail decay": s.tail,
-                        "time tracking": s.time_tracking,
+                        "time tracking": s.time_tracking, "timbre tracking": s.timbre_tracking,
                     }),
                 ));
                 // What the table cannot say: how each partial dies once the key is up.
@@ -4734,6 +4738,7 @@ fn bare_synth(engine: Engine, shape: &'static str, p: Vec<f64>) -> Synth {
         noise_hertz: Vec::new(),
         bends: Vec::new(),
         time_tracking: 0.0,
+        timbre_tracking: 0.0,
         attack_table: None,
         attack_hertz: Vec::new(),
         attack_seconds: 0.0,
@@ -5311,7 +5316,7 @@ fn synthesize(
     }
     p[at::ROOM_DECAY] = 1.5;
     p[at::ROOM_MIX] = 0.1;
-    model.synth = Some(Synth { engine, shape: "saw", p, vibrato_hertz, vibrato_cents, partials: Vec::new(), table: None, scan: 0.0, formants: 0.0, noise_table: None, noise_hertz: Vec::new(), bends: Vec::new(), time_tracking: 0.0, attack_table: None, attack_hertz: Vec::new(), attack_seconds: 0.0, looped: None, tail: 0.0 });
+    model.synth = Some(Synth { engine, shape: "saw", p, vibrato_hertz, vibrato_cents, partials: Vec::new(), table: None, scan: 0.0, formants: 0.0, noise_table: None, noise_hertz: Vec::new(), bends: Vec::new(), time_tracking: 0.0, timbre_tracking: 0.0, attack_table: None, attack_hertz: Vec::new(), attack_seconds: 0.0, looped: None, tail: 0.0 });
     // Its loudness through time, as an attack, decay, sustain, and release: read off it.
     {
         let hop = ((HOP_SECONDS * rate) as usize).max(1);
@@ -7110,7 +7115,11 @@ fn additive(
         {
             chosen = harmonics;
             chosen.extend(between);
-            formants = 1.0;
+            // A held instrument's brightness follows its pitch a little, as a clarinet's and a
+            // flute's do across their range: kept wholly where it was, an octave up came out 4 to
+            // 6 dB darker than the real note above the fourth harmonic, and an octave down 2 to 3
+            // brighter; three quarters of the way halves that (work/imitate timbre.py).
+            formants = if held { 0.75 } else { 1.0 };
         }
         if chosen.is_empty() {
             return Err("no partials could be found in it".into());
@@ -7219,6 +7228,12 @@ fn additive(
         noise_hertz: Vec::new(),
         bends,
         time_tracking: time_tracking(&model.tune),
+        // Measured on real notes a few semitones to an octave away (work/imitate timbre.py,
+        // judgedir.py): a struck bar's or bell's higher modes die sooner against its lowest the
+        // higher it is played, as their own damping has it. Half of it came nearest the real
+        // notes above, heard moment by moment, on marimbas and a xylophone, a bell 0.1 dB
+        // further; the whole of it brought the timbre nearer still but the sound as heard less.
+        timbre_tracking: if held { 0.0 } else { 0.5 },
         attack_table: None,
         attack_hertz: Vec::new(),
         attack_seconds: 0.0,

@@ -95,6 +95,15 @@
 //! at (pitch / root) ^ time tracking times its pace, from a sixteenth to sixteen times: at 1,
 //! as a sample played faster, an octave up in half the time; a smaller bar or bell rings shorter.
 //!
+//! **Timbre tracking.** Played above its root with timbre tracking above 0, the partials' balance is read
+//! where the table would be had it gone (pitch / root) ^ timbre tracking times as fast, while
+//! the lowest three are as loud together as where the scan is: played higher, the higher
+//! partials die away sooner against the lowest, as a smaller bar's or string's higher modes do,
+//! but the note's lowest ring lasts as long as it did. Each partial takes its level at the
+//! balance's frame, all of them scaled by the lowest three's power at the scan's frame over
+//! theirs at the balance's, and none louder than at the scan's frame. Below its root it plays as
+//! without it: read slower, the balance came out further from real notes below.
+//!
 //! Both number partial n as n.
 
 use std::sync::Arc;
@@ -151,6 +160,9 @@ impl WavetablePartials {
     pub const LOOP_START: usize = 8;
     pub const LOOP_END: usize = 9;
     pub const TAIL: usize = 10;
+    pub const TIMBRE: usize = 11;
+    /// How many of the lowest partials keep their loudness through time with timbre tracking.
+    pub const TIMBRE_HELD: usize = 3;
     /// The share of the loop the crossfade over its seam takes, at most.
     const SEAM: f32 = 0.25;
 
@@ -257,6 +269,10 @@ struct WavetableUnit {
     ratios: Box<[f32]>,
     /// Seconds the key has been held since it was last pressed, for the scan.
     held: f32,
+    /// The same, as far as the partials' balance has gone, for timbre tracking.
+    shape_held: f32,
+    /// Each partial's level where the balance is read, for timbre tracking.
+    shaped: Box<[f32]>,
     root: f32,
     /// Where each partial's run begins and ends, the end past its last.
     runs: Box<[(u32, u32)]>,
@@ -363,6 +379,7 @@ impl ModuleSpec for WavetablePartials {
             Input::parameter("loop start", 0.0, Combines::Adds).range(0.0, 1.0),
             Input::parameter("loop end", 0.0, Combines::Adds).range(0.0, 1.0),
             Input::parameter("tail decay", 0.0, Combines::Adds).range(0.0, 60.0).unit("seconds").nudged_by(0.1),
+            Input::parameter("timbre tracking", 0.0, Combines::Adds).range(0.0, 1.0),
         ]
     }
 
@@ -410,6 +427,8 @@ impl ModuleSpec for WavetablePartials {
             partials: self.partials,
             ratios,
             held: 0.0,
+            shape_held: 0.0,
+            shaped: vec![0.0; TABLE_HARMONICS].into_boxed_slice(),
             root: self.root,
             runs: runs.into_boxed_slice(),
             levels: vec![0.0; TABLE_HARMONICS].into_boxed_slice(),
@@ -430,7 +449,7 @@ impl ModuleSpec for WavetablePartials {
         std::mem::size_of::<WavetableUnit>()
             + std::mem::size_of::<Frames>()
             + 2 * std::mem::size_of::<usize>()
-            + 8 * TABLE_HARMONICS * std::mem::size_of::<f32>()
+            + 9 * TABLE_HARMONICS * std::mem::size_of::<f32>()
             + TABLE_HARMONICS * 2 * std::mem::size_of::<u32>()
             + Frames::memory(self.table.frames())
     }
@@ -438,7 +457,7 @@ impl ModuleSpec for WavetablePartials {
 
 impl Unit for WavetableUnit {
     fn frame(&mut self, context: &Context<'_>, out: &mut List) {
-        let [hertz, level, frame, scan, formants, time, loop_start, loop_end, tail] = [
+        let [hertz, level, frame, scan, formants, time, loop_start, loop_end, tail, timbre] = [
             WavetablePartials::PITCH,
             WavetablePartials::LEVEL,
             WavetablePartials::FRAME,
@@ -448,22 +467,33 @@ impl Unit for WavetableUnit {
             WavetablePartials::LOOP_START,
             WavetablePartials::LOOP_END,
             WavetablePartials::TAIL,
+            WavetablePartials::TIMBRE,
         ]
         .map(|at| context.values[at]);
-        let frame = if scan > 0.0 { frame + self.held / scan } else { frame };
+        let start = frame;
+        let frame = if scan > 0.0 { start + self.held / scan } else { start };
         // Looped: past its end it goes back to its start and plays through again, and over the
         // first quarter of each pass it fades from the loop's end, where it left, to where it
         // is, so the seam is not heard. Up to the loop's end it plays as it would unlooped.
         let (loop_start, loop_end) = (loop_start.clamp(0.0, 1.0), loop_end.clamp(0.0, 1.0));
         let length = loop_end - loop_start;
-        let (frame, seam, pass) = if length > 1e-4 && frame > loop_end {
-            let into = (frame - loop_end).rem_euclid(length);
-            let fade = WavetablePartials::SEAM * length;
-            let seam = if into < fade { Some((loop_end, into / fade)) } else { None };
-            (loop_start + into, seam, 1 + ((frame - loop_end) / length) as u32)
-        } else {
-            (frame, None, 0)
+        let place = |frame: f32| {
+            if length > 1e-4 && frame > loop_end {
+                let into = (frame - loop_end).rem_euclid(length);
+                let fade = WavetablePartials::SEAM * length;
+                let seam = if into < fade { Some((loop_end, into / fade)) } else { None };
+                (loop_start + into, seam, 1 + ((frame - loop_end) / length) as u32)
+            } else {
+                (frame, None, 0)
+            }
         };
+        let (frame, seam, pass) = place(frame);
+        // With timbre tracking, the partials' balance is read where the table would be had it
+        // gone faster higher up and slower lower down, as a smaller or larger body's higher
+        // modes die sooner or later; their loudness together stays where the scan is, so the
+        // note lasts as long at every key.
+        let shaping = self.root > 0.0 && hertz > self.root && timbre > 0.0 && scan > 0.0;
+        let shape = if shaping { Some(place(start + self.shape_held / scan)) } else { None };
         // Only the loop jumps: a frame input moved down, as an envelope or an LFO moves it, goes
         // through the table backwards, its phases with it, as it does upwards.
         let jumped = self.last_pass.is_some_and(|last| last != pass);
@@ -480,6 +510,12 @@ impl Unit for WavetableUnit {
                 1.0
             };
             self.held += context.seconds * speed;
+            let shape_speed = if self.root > 0.0 && hertz > self.root && timbre > 0.0 {
+                (hertz / self.root).powf(timbre.min(1.0)).clamp(0.0625, 16.0)
+            } else {
+                1.0
+            };
+            self.shape_held += context.seconds * speed * shape_speed;
         }
         let count = self.partials.min(out.capacity());
         let scale = if self.root > 0.0 && hertz > 0.0 { hertz / self.root } else { 1.0 };
@@ -518,6 +554,35 @@ impl Unit for WavetableUnit {
                 self.offsets[at] = moved * scale / context.seconds;
                 self.given_phases[at]
             };
+        }
+        // Timbre tracking: each partial as loud as where the balance is read, the lowest three
+        // together as loud as where the scan is, so the note's lowest ring lasts as it did.
+        if let Some((shape_frame, shape_seam, _)) = shape {
+            let (mut now, mut then) = (0.0f32, 0.0f32);
+            let lowest = (self.runs[0].1 as usize).min(count).min(WavetablePartials::TIMBRE_HELD);
+            for at in 0..count {
+                let (amplitude, _) = self.frames.at(shape_frame, at);
+                let shaped = match shape_seam {
+                    Some((ahead, share)) => {
+                        let (before, _) = self.frames.at(ahead, at);
+                        before + (amplitude - before) * share
+                    }
+                    None => amplitude,
+                };
+                self.shaped[at] = shaped;
+                if at < lowest {
+                    now += self.levels[at] * self.levels[at];
+                    then += shaped * shaped;
+                }
+            }
+            // A partial only dies sooner, never louder than the scan has it, where one the table
+            // holds at its floor while the lowest fall on would be lifted.
+            if then > 1e-24 {
+                let gain = (now / then).sqrt();
+                for at in 0..count {
+                    self.levels[at] = (self.shaped[at] * gain).min(self.levels[at]);
+                }
+            }
         }
         self.fresh = !gliding;
         // How far the note is from the root, as a ratio, the share the formants keep.
@@ -564,6 +629,7 @@ impl Unit for WavetableUnit {
 
     fn note_on(&mut self, _: bool) {
         self.held = 0.0;
+        self.shape_held = 0.0;
         self.fresh = true;
         self.last_pass = None;
         self.phase_shifts.fill(0.0);
