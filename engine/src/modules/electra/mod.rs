@@ -1,4 +1,4 @@
-//! Tone2 Electra X's modules, measured from Electra itself with Tone2's leave, each its own module
+//! Tone2 Electra X's modules, measured from Electra itself, each its own module
 //! in Electra's names, so that a player who knows Electra finds it as it was, and so that
 //! `calmsynth import` can make an Electra preset of them (docs/electra.md). The arithmetic is
 //! calmsynth_dsp::electra.

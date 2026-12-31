@@ -1,6 +1,6 @@
 # Tone2 Electra X: its modules, then its presets
 
-Agreed 29 December 2026 (StaticMaster and Claude), with Tone2's leave: Tone2 cannot make Electra X accessible to blind players itself, and gave leave for it to be taken apart and its presets imported into CalmSynth. As with Surge (docs/surge.md), Electra's modules are ported first, each its own module in the Electra X category in Electra's names, and only then does `calmsynth import` read Electra presets, so that no import is fitted by hand to make up for a module not yet there.
+Agreed 29 December 2026 (StaticMaster and Claude). As with Surge (docs/surge.md), Electra's modules are ported first, each its own module in the Electra X category in Electra's names, and only then does `calmsynth import` read Electra presets, so that no import is fitted by hand to make up for a module not yet there.
 
 Electra is closed source. Each port is made from what Electra does, measured by hosting it (section 3), and from its code where that is clearer, read from the plugin with Ghidra. Electra's own wavetables are not copied into CalmSynth: the import reads them from the player's Electra folder, as a preset needs them.
 

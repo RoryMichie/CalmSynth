@@ -146,7 +146,7 @@ pub const TAGS: &[(&str, &str)] = &[
     ("CalmSynth", "Made for CalmSynth."),
     ("Surge XT", "Ported from Surge XT, the free synthesizer."),
     ("Serum", "Made after Xfer Serum's."),
-    ("Electra X", "Made after Tone2 Electra X's, with Tone2's leave."),
+    ("Electra X", "Made after Tone2 Electra X's."),
     ("Airwindows", "Chris Johnson's Airwindows effects."),
     ("port", "Airwindows effects as Surge XT carries them, ported to Rust; the others are Chris's own code."),
 ];
