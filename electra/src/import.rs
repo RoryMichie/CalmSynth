@@ -171,14 +171,16 @@ pub fn table_wav(va: &Path) -> Result<Vec<u8>, String> {
 }
 
 /// How far the ring modulator multiplies at full: the product of the two filters' outputs times
-/// this, times the ring control squared (measured).
-const RING_DEPTH: f64 = 12.6;
+/// this, times the ring control squared, its DC blocked, at a layer volume of 0.5 and the volume
+/// envelope at 1 (measured, E:/pypy/electra-work/rg1.py).
+const RING_DEPTH: f64 = 14.1;
 /// Below this layer volume the matrix's volume slots count from REFERENCE_VOLUME, so that a layer
 /// silent at rest can be raised by them.
 const VOLUME_FLOOR: f64 = 0.05;
 const REFERENCE_VOLUME: f64 = 0.5;
-/// The ring modulator's depth with the filters in series, as a share of its depth in parallel.
-const RING_SERIES: f64 = 0.556;
+/// The ring modulator's depth with the filters in series, as a share of its depth in parallel:
+/// 0.75 dB under, once the product's DC is blocked.
+const RING_SERIES: f64 = 0.92;
 
 /// What Electra's output is of a table's value, as measured: VA_Triangle_Saw's first and last
 /// frames play at 0.8645 of the table's level. The generated waves are made to that.
@@ -785,16 +787,29 @@ impl Builder<'_> {
             // Measured: the two filters' outputs multiplied, RING_DEPTH ring^2 of it, into the amp
             // in the middle, whatever the filters' volumes and pans. In series, filter 2 hears
             // filter 1, so the product has filter 1 times itself too.
+            // Measured: Electra multiplies the filters' outputs after the layer's volume and its
+            // envelope, so the product goes as their square, where the amp gives it them once:
+            // the ring modulator has them again, as their share of the volume RING_DEPTH was
+            // measured at (E:/pypy/electra-work/cs6.py).
             let name = format!("L{l} ring modulator");
             self.add("gain", &name);
             self.m.set(&name, "amplitude", 1.0);
             self.m.connect(&taps[0], "audio", &name, "audio");
-            // Measured: in series the product is 5.1 dB quieter, whatever the filters' volumes.
-            let depth = RING_DEPTH * ring * ring * if serial { RING_SERIES } else { 1.0 };
+            let again = squared(self.p(layer, "LayerVol")) / squared(0.5);
+            let depth = RING_DEPTH * ring * ring * again * if serial { RING_SERIES } else { 1.0 };
             let m = self.m.fresh(&format!("{name} by filter 2"));
             self.m.modulate(&taps[1], "audio", &name, "amplitude", -depth, depth, &m);
             self.m.combines(&m, true);
-            self.m.connect(&name, "audio", &amp, "audio");
+            let m = self.m.fresh(&format!("{name} by the volume envelope"));
+            self.m.modulate(&format!("L{l} volume envelope"), "level", &name, "amplitude", 0.0, 1.0, &m);
+            self.m.combines(&m, true);
+            // Measured: the product has no DC in Electra, which blocks it as after a filter's
+            // distortion; the product of two waves has a DC of half their likeness.
+            let block = format!("L{l} ring DC block");
+            self.add("distortion (Electra X)", &block);
+            self.m.setting(&block, "type", "off");
+            self.m.connect(&name, "audio", &block, "audio");
+            self.m.connect(&block, "audio", &amp, "audio");
             self.m.say(format!("Layer {l}: the ring modulator at {:.0}.", ring * 100.0));
         }
         if serial {
@@ -2062,14 +2077,20 @@ impl Builder<'_> {
             if on {
                 self.m.set(arp, &format!("step {} velocity", k + 1), (marks[k] - 1) as f64 / 8.0);
                 let (semitones, slide) = arp_semitones(pick(self.p(layer, &format!("ArpStp{}", k + 1))));
-                slides |= slide;
                 if semitones != 0.0 && transposes {
                     self.m.set(arp, &format!("step {} semitones", k + 1), semitones);
+                    // Measured: a slide moves evenly from the key to the step's pitch over the
+                    // step, whatever the glide (E:/pypy/electra-work/sl2.py).
+                    if slide {
+                        self.m.set(arp, &format!("step {} slide", k + 1), 1.0);
+                        slides = true;
+                    }
                 }
                 // Measured: a note rings on through the dots and dashes after it, to the next
                 // played step or a Release (11), which lets it go.
                 let run = (1..=length).find(|d| played(marks[(k + d) % length]) || marks[(k + d) % length] == 11).unwrap_or(length);
                 runs.push(run);
+                self.m.set(arp, &format!("step {} steps", k + 1), run as f64);
             }
         }
         if runs.is_empty() {
@@ -2079,14 +2100,14 @@ impl Builder<'_> {
         }
         self.m.set(arp, "pattern", 1.0);
         self.m.set(arp, "pattern length", length as f64);
+        // Measured: where the first step ties or rests, Electra sounds the key from its press to
+        // the first played step, as CalmSynth's keys sounding until played do.
+        if !played(marks[0]) && marks[0] != 11 {
+            self.m.setting(arp, "keys sound until played", "on");
+        }
         if matches!(end, Some(k) if pick(self.p(layer, &format!("ArpVol{}", k + 1))) == 14) {
             self.m.setting(arp, "pattern repeats", "off");
         }
-        // A dot ties the step before: each note as long as the most common run to the next played
-        // step, in seconds at 120 beats a minute, as the arpeggiator's note length is.
-        runs.sort_unstable();
-        let run = runs[runs.len() / 2] as f64;
-        self.m.set(arp, "note length", run * step * 0.5);
         for (from, to) in [("pitch", "pitch in"), ("gate", "gate in"), ("velocity", "velocity in")] {
             self.m.connect(arp, from, &self.note, to);
         }
@@ -2099,7 +2120,7 @@ impl Builder<'_> {
             calmsynth_steps::number(step)
         )];
         if slides {
-            notes.push("Arpeggiator: Electra's slides are made as plain steps.".into());
+            notes.push("Arpeggiator: Electra's slides slide.".into());
         }
         // Measured: a chord is built on the newest key, in steps of C major but for Minor and
         // Major, which count semitones; the arpeggiator walks it as it walks keys.
@@ -2149,7 +2170,18 @@ pub fn import(preset: &Preset, places: &Places) -> Import {
     // Electra arpeggiates each layer by its own arp. The layers arpeggiated as the first that is,
     // or every layer where none is, are the patch's voices; each other way of playing, the keys
     // or another arp, is a flow with voices of its own, its own note, and its own arpeggiator.
-    let on: Vec<usize> = (0..4).filter(|&l| preset.layer_on(l)).collect();
+    // Measured: a layer with no oscillator on is silent, its filters not ringing on as they do
+    // with one on at no volume.
+    let on: Vec<usize> = (0..4)
+        .filter(|&l| preset.layer_on(l))
+        .filter(|&l| {
+            let any = (1..=3).any(|n| b.p(l, &format!("On{n}")) >= 0.5);
+            if !any {
+                b.m.say(format!("Layer {}: no oscillator is on, so it is silent and left out.", l + 1));
+            }
+            any
+        })
+        .collect();
     if on.is_empty() {
         b.m.say("No layer is on: the patch is silent.");
     }

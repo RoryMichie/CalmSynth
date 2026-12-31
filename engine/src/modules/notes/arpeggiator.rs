@@ -198,6 +198,15 @@ impl Arpeggiator {
     /// How many steps swing together: every second run of this many comes late, each of its
     /// steps as long as the rest, and the runs between stretched to make up for it.
     pub const SWING_STEPS: usize = 8 + 3 * PATTERN_STEPS;
+    /// Whether step `k` slides, on at a half and above: its note's pitch moves evenly from the
+    /// key's to the step's over the step, as Electra X's slides do.
+    pub const fn step_slide(k: usize) -> usize {
+        9 + 3 * PATTERN_STEPS + k
+    }
+    /// How many steps step `k`'s note sounds, where it is above 0; at 0, its note length.
+    pub const fn step_steps(k: usize) -> usize {
+        9 + 4 * PATTERN_STEPS + k
+    }
     pub const PITCH: usize = 0;
     pub const GATE: usize = 1;
     pub const VELOCITY: usize = 2;
@@ -212,6 +221,14 @@ impl Arpeggiator {
 
     fn step_velocity_name(k: usize) -> &'static str {
         lasting(&format!("step {} velocity", k + 1))
+    }
+
+    fn step_slide_name(k: usize) -> &'static str {
+        lasting(&format!("step {} slide", k + 1))
+    }
+
+    fn step_steps_name(k: usize) -> &'static str {
+        lasting(&format!("step {} steps", k + 1))
     }
 }
 
@@ -322,6 +339,17 @@ impl ModuleSpec for Arpeggiator {
         .chain(std::iter::once(
             Input { steps: true, ..Input::parameter("swing steps", 1.0, Combines::Adds).range(1.0, 8.0) }.used(playing),
         ))
+        .chain(
+            (0..PATTERN_STEPS)
+                .map(|k| Input::gate(Self::step_slide_name(k), 0.0, Combines::Adds).in_category("pattern").used(playing)),
+        )
+        .chain((0..PATTERN_STEPS).map(|k| {
+            Input::parameter(Self::step_steps_name(k), 0.0, Combines::Adds)
+                .range(0.0, PATTERN_STEPS as f32)
+                .nudged_by(1.0)
+                .in_category("pattern")
+                .used(playing)
+        }))
         .collect()
     }
 
@@ -397,16 +425,46 @@ struct Carried {
     sounds: bool,
     pitch: f32,
     velocity: f32,
+    /// A slide: the pitch it sets out from, the sample it sets out at, and the samples it
+    /// takes to reach `pitch`; none where they are 0.
+    slide_from: f32,
+    slide_at: u64,
+    slide_samples: u64,
 }
 
 impl Carried {
     /// A key sounding as itself, at its own octave, until let go.
     fn held(key: u8, source: u32, number: u32, velocity: f32) -> Self {
-        Self { key, source, octave: 0, number, ends: u64::MAX, sounds: true, pitch: f32::from(key) - 69.0, velocity }
+        Self { pitch: f32::from(key) - 69.0, velocity, ..Self::NONE }.sounding(key, source, number)
     }
 
-    const NONE: Self =
-        Self { key: 0, source: 0, octave: 0, number: 0, ends: 0, sounds: false, pitch: 0.0, velocity: 0.0 };
+    fn sounding(self, key: u8, source: u32, number: u32) -> Self {
+        Self { key, source, number, ends: u64::MAX, sounds: true, ..self }
+    }
+
+    /// Its pitch at `sample`: where its slide has got to, or its own.
+    fn pitch_at(&self, sample: u64) -> f32 {
+        if self.slide_samples > 0 && sample < self.slide_at + self.slide_samples {
+            let share = sample.saturating_sub(self.slide_at) as f32 / self.slide_samples as f32;
+            self.slide_from + (self.pitch - self.slide_from) * share
+        } else {
+            self.pitch
+        }
+    }
+
+    const NONE: Self = Self {
+        key: 0,
+        source: 0,
+        octave: 0,
+        number: 0,
+        ends: 0,
+        sounds: false,
+        pitch: 0.0,
+        velocity: 0.0,
+        slide_from: 0.0,
+        slide_at: 0,
+        slide_samples: 0,
+    };
 }
 
 /// What a channel gives out over a span: its pitch, gate, and velocity.
@@ -708,9 +766,25 @@ impl ArpModule {
                     } else {
                         (0.0, 1.0)
                     };
+                    // A step may sound for some steps in place of the note length.
+                    let steps = if patterned {
+                        f64::from(inputs.mono(Arpeggiator::step_steps(played), first)[at].max(0.0))
+                    } else {
+                        0.0
+                    };
+                    // A sliding step moves from the key to the step's pitch over the step.
+                    let slide_samples = if patterned && open(Arpeggiator::step_slide(played)) && transpose != 0.0 {
+                        (step_beats * beat) as u64
+                    } else {
+                        0
+                    };
                     if passes {
-                        let length = (f64::from(inputs.mono(Arpeggiator::NOTE_LENGTH, first)[at]).max(0.0)
-                            * self.sample_rate) as u64;
+                        let length = if steps > 0.0 {
+                            (steps * step_beats * beat) as u64
+                        } else {
+                            (f64::from(inputs.mono(Arpeggiator::NOTE_LENGTH, first)[at]).max(0.0) * self.sample_rate)
+                                as u64
+                        };
                         let ends = sample + length.max(1);
                         // The places played this step, and at which octave: one, or every key at
                         // once for the chord.
@@ -750,6 +824,9 @@ impl ArpModule {
                                 carried.ends = ends;
                                 carried.source = number;
                                 carried.velocity = velocity;
+                                carried.slide_from = pitch - transpose;
+                                carried.slide_at = sample;
+                                carried.slide_samples = slide_samples;
                             } else if let Some(carried) = self.carried.iter_mut().find(|carried| !carried.sounds) {
                                 self.number = following(self.number);
                                 *carried = Carried {
@@ -761,6 +838,9 @@ impl ArpModule {
                                     sounds: true,
                                     pitch,
                                     velocity,
+                                    slide_from: pitch - transpose,
+                                    slide_at: sample,
+                                    slide_samples,
                                 };
                             }
                         }
@@ -768,7 +848,7 @@ impl ArpModule {
                 }
             }
             for (carried, made) in self.carried.iter().zip(self.made.iter_mut()) {
-                made[0][at] = carried.pitch;
+                made[0][at] = carried.pitch_at(sample);
                 made[1][at] = if carried.sounds { carried.number as f32 } else { 0.0 };
                 made[2][at] = carried.velocity;
             }

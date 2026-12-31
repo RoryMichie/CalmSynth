@@ -615,9 +615,12 @@ pub fn render_one_sample_at_a_time_with_input(
                     half,
                     &config,
                     factor,
-                    Numbering::all(here.voices)
-                        .hearing(document.numbered_inputs(ids[here.module], &settled))
-                        .copied(ids[here.module].copy()),
+                    Numbering {
+                        module: ids[here.module].number(),
+                        ..Numbering::all(here.voices)
+                            .hearing(document.numbered_inputs(ids[here.module], &settled))
+                            .copied(ids[here.module].copy())
+                    },
                     ports,
                 ),
             }

@@ -5001,6 +5001,14 @@ static ABOUT: &[About] = &[
                 "swing steps",
                 "How many steps swing together, from 1 to 8. At 2, the first two steps of every four are longer and the next two shorter, as Tone2 Electra X swings.",
             ),
+            (
+                "step # slide",
+                "Whether this place in the pattern slides, on at 0.5 and above: its note starts at the key and moves evenly to the step's semitones over the step, as Tone2 Electra X's slides do. A step that moves no semitones doesn't slide.",
+            ),
+            (
+                "step # steps",
+                "How many steps this place's note sounds, when the pattern is on and it is above 0, in place of the note length: 2 holds it through the next step. At 0 the note length is used.",
+            ),
         ],
         outputs: &[
             ("pitch", "The note's pitch, in semitones from the A at 440 Hz: its key plus its octave."),

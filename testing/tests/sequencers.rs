@@ -560,6 +560,42 @@ fn swing_makes_every_second_step_late_by_a_third_of_a_step_at_full() {
 }
 
 #[test]
+fn a_sliding_step_moves_evenly_from_the_key_to_its_pitch_and_a_step_s_steps_hold_its_note() {
+    use calmsynth_engine::modules::Arpeggiator;
+    let mut patch = Document::new();
+    let module = patch.add(Arpeggiator { channels: 1, ..Arpeggiator::default() });
+    patch.set_rest(module.port(Arpeggiator::NOTE_LENGTH), 0.05).unwrap();
+    patch.set_rest(module.port(Arpeggiator::PATTERN), 1.0).unwrap();
+    patch.set_rest(module.port(Arpeggiator::PATTERN_LENGTH), 2.0).unwrap();
+    patch.set_rest(module.port(Arpeggiator::step_semitones(1)), 12.0).unwrap();
+    patch.set_rest(module.port(Arpeggiator::step_slide(1)), 1.0).unwrap();
+    let output = patch.output();
+    patch.connect(module.port(Arpeggiator::PITCH), output.port(0)).unwrap();
+    // The second step sets out from the key and is halfway at half the step, there at its end.
+    let heard = the_same_everywhere(&patch, &[pressed(0, 60)], 3 * STEP);
+    let at = |k: f64| heard[(k * STEP as f64) as usize] + 69.0;
+    assert_eq!(at(0.5), 60.0);
+    assert!((at(1.5) - 66.0).abs() < 0.1, "{}", at(1.5));
+    assert!((at(1.99) - 71.88).abs() < 0.05, "{}", at(1.99));
+    assert_eq!(at(2.5), 60.0);
+    // The first step's note sounds for two steps, through the second's place, set off.
+    let gate = |steps: f32| {
+        let mut patch = Document::new();
+        let module = patch.add(Arpeggiator { channels: 1, ..Arpeggiator::default() });
+        patch.set_rest(module.port(Arpeggiator::NOTE_LENGTH), 0.05).unwrap();
+        patch.set_rest(module.port(Arpeggiator::PATTERN), 1.0).unwrap();
+        patch.set_rest(module.port(Arpeggiator::PATTERN_LENGTH), 2.0).unwrap();
+        patch.set_rest(module.port(Arpeggiator::step(1)), 0.0).unwrap();
+        patch.set_rest(module.port(Arpeggiator::step_steps(0)), steps).unwrap();
+        let output = patch.output();
+        patch.connect(module.port(Arpeggiator::GATE), output.port(0)).unwrap();
+        the_same_everywhere(&patch, &[pressed(0, 60)], 2 * STEP)[STEP + STEP / 2]
+    };
+    assert_eq!(gate(0.0), 0.0);
+    assert_eq!(gate(2.0), 1.0);
+}
+
+#[test]
 fn the_arpeggiator_walks_the_keys_as_pressed_in_each_of_its_modes() {
     use calmsynth_engine::modules::{ArpMode, Arpeggiator};
     // Pressed E, C, G: forward is the order pressed, at each octave in turn.

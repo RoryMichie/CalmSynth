@@ -141,7 +141,9 @@ impl ModuleSpec for ElectraNoiseModule {
     fn build(&self, config: &EngineConfig, numbering: Numbering) -> Box<dyn Module> {
         let mut own = 0;
         Each::build(numbering.count, || {
-            let seed = numbering.seed(own) as u32 + 1;
+            // Each noise module its own: two in a patch, each its voice's seed alone, played the
+            // same noise and summed 3 dB louder than Electra's two.
+            let seed = (numbering.seed(own) as u32 + 1) ^ numbering.module.wrapping_mul(0x9E37_79B9);
             own += 1;
             NoiseVoice { noise: ElectraNoise::new(config.sample_rate, seed), colour: self.colour() }
         })

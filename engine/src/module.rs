@@ -1295,6 +1295,9 @@ pub struct Numbering {
     /// and every module not stacked: what it draws at random it draws by [`Numbering::seed`], so
     /// that the copies draw apart.
     pub copy: usize,
+    /// The number that names the module in its patch ([`crate::document::ModuleId::number`]), 0
+    /// where it has none: for a module whose voices draw apart from another's of its kind.
+    pub module: u32,
 }
 
 /// How far apart in [`Numbering::seed`] two copies of a stacked module are: more than a patch
@@ -1304,7 +1307,7 @@ const COPY_SEEDS: usize = 1 << 10;
 impl Numbering {
     /// So many voices, the patch's own, unsplit.
     pub fn all(count: usize) -> Self {
-        Self { count, first: 0, stride: 1, patch: count, numbers: 0, copy: 0 }
+        Self { count, first: 0, stride: 1, patch: count, numbers: 0, copy: 0, module: 0 }
     }
 
     /// The same, for copy `copy` of a stacked module.

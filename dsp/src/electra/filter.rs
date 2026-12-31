@@ -128,6 +128,9 @@ pub fn numbers(t: usize, cut: f32, reso: f32) -> Numbers {
         let x = low + (high - low) * cs;
         if log { libm::expf(x) } else { x }
     };
+    // Measured: Electra's resonance above 0.625, on a tone, is a lift over the fits' on noise,
+    // which the noise's own level held down.
+    let lift = 1.0 + sat(t).1 * ((reso - 0.625) / 0.125).clamp(0.0, 1.0);
     let level = {
         let (ci, cs) = place(&LEVEL_CUTS, cut);
         let (ri, rs) = place(&LEVEL_RESOS, reso);
@@ -153,11 +156,11 @@ pub fn numbers(t: usize, cut: f32, reso: f32) -> Numbers {
         ring,
         ring_pitch,
         kw: at(0, false),
-        q1: at(1, true),
+        q1: at(1, true) * lift,
         q2: at(2, true),
         kw2: at(3, false),
         g: at(4, false),
-        fb: at(5, false),
+        fb: at(5, false) * if TYPES[t].2 == Shape::Ladder { lift } else { 1.0 },
         level,
     }
 }
@@ -184,6 +187,37 @@ impl Svf {
     }
 }
 
+/// Each type's resonance limit, as in [`TYPES`]: how much the resonant section's damping grows
+/// with its band's level, followed over [`FOLLOW`] seconds, and the lift of its resonance over
+/// the fits' from 0.625 to 0.75 and up. Measured on a tone at the cutoff, 30 dB of levels at
+/// resonances 0.5 to 1 (work/electra sat3.py): Electra's peak grows by a few dB where a linear
+/// filter's grows by 30; the digital types and the ladder are linear.
+const SATURATION: [(f32, f32); 15] = [
+    (1.00, 1.5), // LP 12dB
+    (0.50, 6.0), // LP 18dB
+    (0.25, 3.0), // LP 24dB
+    (0.00, 0.0), // LP Digital
+    (1.00, 6.0), // HP 12dB
+    (0.50, 6.0), // HP 18dB
+    (0.25, 6.0), // HP 24dB
+    (0.00, 0.0), // HP Digital
+    (1.00, 6.0), // BP 12dB
+    (0.50, 6.0), // BP 18dB
+    (0.20, 6.0), // BP 24dB
+    (0.00, 0.0), // BP Digital
+    (0.00, 0.0), // LP Ladder
+    (1.00, 0.0), // LP Butterworth
+    (0.15, 6.0), // LP Tone2
+];
+
+/// The resonance limit's follower, in seconds.
+const FOLLOW: f32 = 0.005;
+
+/// Type `t`'s resonance limit.
+fn sat(t: usize) -> (f32, f32) {
+    SATURATION[t]
+}
+
 /// One voice's filter.
 #[derive(Clone, Debug)]
 pub struct ElectraFilter {
@@ -194,11 +228,13 @@ pub struct ElectraFilter {
     ladder: [f32; 4],
     /// The ring's phase, in turns.
     phase: f32,
+    /// The resonant section's band, followed.
+    env: f32,
 }
 
 impl ElectraFilter {
     pub fn new(rate: f64) -> Self {
-        Self { rate: rate as f32, a: Svf::default(), b: Svf::default(), pole: 0.0, ladder: [0.0; 4], phase: 0.0 }
+        Self { rate: rate as f32, a: Svf::default(), b: Svf::default(), pole: 0.0, ladder: [0.0; 4], phase: 0.0, env: 0.0 }
     }
 
     pub fn reset(&mut self) {
@@ -221,10 +257,16 @@ impl ElectraFilter {
             Pass::High => hp,
         };
         let g1 = self.warp(hertz * n.kw);
+        let k = sat(t).0;
+        let damp = 1.0 / n.q1 + k * self.env;
+        let run_a = |a: &mut Svf, x: f32| {
+            let out = a.run(x, g1, damp);
+            out
+        };
         let y = match TYPES[t].2 {
-            Shape::Single(pass) => pick(pass, self.a.run(n.g * x, g1, 1.0 / n.q1)),
+            Shape::Single(pass) => pick(pass, run_a(&mut self.a, n.g * x)),
             Shape::WithOnePole(pass) => {
-                let first = pick(pass, self.a.run(n.g * x, g1, 1.0 / n.q1));
+                let first = pick(pass, run_a(&mut self.a, n.g * x));
                 let g2 = self.warp(hertz * n.kw * n.kw2);
                 let gg = g2 / (1.0 + g2);
                 let v = (first - self.pole) * gg;
@@ -233,15 +275,15 @@ impl ElectraFilter {
                 if pass == Pass::High { first - lp } else { lp }
             }
             Shape::Pair(pass) => {
-                let first = pick(pass, self.a.run(n.g * x, g1, 1.0 / n.q1));
+                let first = pick(pass, run_a(&mut self.a, n.g * x));
                 let g2 = self.warp(hertz * n.kw * n.kw2);
                 pick(pass, self.b.run(first, g2, 1.0 / n.q2))
             }
             Shape::DoubleLow => {
-                let first = self.a.run(n.g * x, g1, 1.0 / n.q1).0;
-                self.b.run(first, g1, 1.0 / n.q1).0
+                let first = run_a(&mut self.a, n.g * x).0;
+                self.b.run(first, g1, damp).0
             }
-            Shape::LessLow => x - self.a.run(n.g * x, g1, 1.0 / n.q1).0,
+            Shape::LessLow => x - run_a(&mut self.a, n.g * x).0,
             Shape::Ladder => {
                 let gg = g1 / (1.0 + g1);
                 let s: [f32; 4] = core::array::from_fn(|i| self.ladder[i] / (1.0 + g1));
@@ -249,7 +291,11 @@ impl ElectraFilter {
                 let g4 = gg * gg * gg * gg;
                 // Below 4, where a ladder rings on forever: Electra's does not run away, and the
                 // fits reach 4.05 at full resonance.
-                let fb = n.fb.min(LADDER_MOST);
+                // Less feedback as the band gets louder, and the passband, which the feedback
+                // lowers, kept where it was.
+                let most = n.fb.min(LADDER_MOST);
+                let fb = most / (1.0 + k * self.env);
+                let keep = (1.0 + fb) / (1.0 + most);
                 let y4 = (g4 * n.g * x + sum) / (1.0 + fb * g4);
                 let mut u = n.g * x - fb * y4;
                 for stage in &mut self.ladder {
@@ -258,9 +304,13 @@ impl ElectraFilter {
                     *stage = lp + v;
                     u = lp;
                 }
-                u
+                u * keep
             }
         };
+        if k > 0.0 {
+            let band = if TYPES[t].2 == Shape::Ladder { self.ladder[3] } else { self.a.s1 };
+            self.env += (band.abs() - self.env) * (1.0 - libm::expf(-1.0 / (FOLLOW * self.rate)));
+        }
         let ring = if n.ring > 0.0 {
             self.phase += (hertz * n.ring_pitch / self.rate).min(0.5);
             self.phase -= libm::floorf(self.phase);
@@ -333,6 +383,35 @@ mod tests {
         assert!((gain(hpd, 0.5, 0.0, 131.0) + 10.1).abs() < 1.5);
         let ladder = ported(30).unwrap();
         assert!((gain(ladder, 0.5, 0.5, 131.0) + 3.1).abs() < 0.7);
+    }
+
+    /// The level in dB out of type `t` of a sine of peak `amp` at its cutoff, ring left out.
+    fn at_cutoff(t: usize, cut: f32, reso: f32, amp: f32) -> f32 {
+        let rate = 48_000.0;
+        let mut f = ElectraFilter::new(rate);
+        let n = Numbers { ring: 0.0, ..numbers(t, cut, reso) };
+        let fc = 50.0 * libm::powf(400.0, cut);
+        let w = core::f32::consts::TAU * fc / rate as f32;
+        let mut b = 0.0f64;
+        for i in 0..48_000 {
+            let y = f.next(t, amp * libm::sinf(w * i as f32), fc, &n);
+            if i >= 24_000 {
+                b += f64::from(y * y);
+            }
+        }
+        (10.0 * (b / 24_000.0).log10()) as f32
+    }
+
+    #[test]
+    fn a_resonant_peak_grows_less_than_what_goes_in_but_the_ladder_s_does_not() {
+        // Electra, a tone at the cutoff 30 dB louder: LP 12dB's peak at resonance 0.75 grows
+        // 14 dB; its ladder's 30.
+        let lp12 = ported(2).unwrap();
+        let grew = at_cutoff(lp12, 0.3, 0.75, 1.0) - at_cutoff(lp12, 0.3, 0.75, 0.0316);
+        assert!(grew > 8.0 && grew < 22.0, "{grew}");
+        let ladder = ported(30).unwrap();
+        let grew = at_cutoff(ladder, 0.3, 0.75, 1.0) - at_cutoff(ladder, 0.3, 0.75, 0.0316);
+        assert!((grew - 30.0).abs() < 0.5, "{grew}");
     }
 
     #[test]

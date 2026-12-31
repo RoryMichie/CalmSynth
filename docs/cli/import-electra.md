@@ -30,9 +30,11 @@ Said in the report wherever a preset uses one:
 
 ## 4. Measured
 
-Every module was measured against Electra X, hosted with its editor open in a window never shown (docs/electra.md, section 3), and each part of the mapping was checked by rendering single settings in both. Across the 1439 factory presets, every one imports. Of 40 presets picked at random, held a second at middle C, 34 come within 3 dB of Electra, with a median of 0.9 dB louder.
+Every module was measured against Electra X, hosted with its editor open in a window never shown (docs/electra.md, section 3), and each part of the mapping was checked by rendering single settings in both. Across the 1439 factory presets, every one imports. Of 40 presets picked at random, held a second at middle C, 36 come within 3 dB of Electra, with a median of 0.3 dB louder. Of 30 picked among the 104 with a filter at a resonance of 0.6 or more, 23 come within 3 dB, 2.1 dB off on average.
 
 Electra's resonant filters ring on as a sine at the cutoff from a resonance of about 0.65, as loud whatever goes in; the import's filters do the same (dsp/src/electra/filter_rings.rs).
+
+The filters' shapes were fitted to Electra's response to white noise, with the ring alone subtracted from the filtered noise's power at each resonance where it rings, so the ring's line does not pass for a sharper peak (dsp/src/electra/filter_tables.rs). Electra's resonance is also not linear. With a tone at the cutoff, its peak grows a few dB over 30 dB of input where a linear filter's grows 30. The import's resonant section is damped more as its band gets louder, by a follower of 5 milliseconds, and above a resonance of 0.625 its resonance is lifted over the noise fits, which the noise's own level held down. Each type has its own amount, measured at resonances from 0.5 to 1. The digital types and the ladder are linear in Electra and in the import.
 
 Phys Str is a string: a delay line a period long, read between samples, through a one-pole low pass whose pole falls as the resonance rises, fed back at 0.999 less the analog control's square (dsp/src/electra/string.rs). Its pitch is 164.064 Hz at a cutoff of 0.5 and 8.573 octaves across the cutoff, with a table of small corrections by cutoff and resonance, and it follows the keys 1.0031 octaves an octave at full key follow. Phys Flu is the same loop half as long with its feedback turned over, so it rings at the odd harmonics, a pipe closed at one end. Both were fitted to Electra's impulse responses, deconvolved against a dry copy of the same render.
 
@@ -44,7 +46,15 @@ A layer's key and velocity split (Split, VelRange) gates the layer's amp with a 
 
 Bandlimited noise is a square at the pitch whose every cycle's length is drawn afresh; its pulse width sets how far, from a tone at 0 to a pitched noise at 1. Lowpass and Bandpass noise are two-pole filters at the pitch whose Q the pulse width sets, from 1.1 at 0 to over 300 at 1.
 
-The arpeggiator's End mark stops the pattern for good, with CalmSynth's "pattern repeats" off.
+The arpeggiator's End mark stops the pattern for good, with CalmSynth's "pattern repeats" off. Each played step's note lasts through the dots and dashes after it, to the next played step or a Release, by the arpeggiator's "step # steps". Electra's slide steps (\n and /n) slide, by "step # slide": the note starts at the key and moves evenly to the step's semitones over the step, whatever the glide.
+
+The ring modulator's product goes through a DC blocker, as in Electra, and is as loud in series as in parallel but 0.75 dB. Electra multiplies after the layer's volume and its volume envelope, so the product goes as the square of both; the import scales it by the layer's volume squared and by the envelope.
+
+Two noise oscillators play noise of their own, as Electra's do, and add up as noise does, not 3 dB louder.
+
+A layer that is on but has no oscillator on is left out: Electra's is silent, its filters not ringing as they do with an oscillator on at no volume.
+
+Hypersaw voices start at phases chosen so that their saws keep their power with no detune, as Electra's do; evenly spread phases cancel and leave a hypersaw at no detune 4 to 7 dB quiet.
 
 ## 5. Tests
 
@@ -53,7 +63,12 @@ electra/src/lib.rs: a preset reads as written; what is not an Electra preset is 
 ## 6. Open
 
 * The filter types stood in for or not made in section 3, and the analog control on all but the physical types.
+* The glide after a slide step: Electra's next note jumps to its pitch, where CalmSynth's glides.
+* LP Shape and LP FM above where they ring: Electra's resonance there is not linear, and puts more into the highs.
 * M Shape where its high pass is over about 2 kHz, where Electra's lets a floor through.
+* A ring locking to a tone near the cutoff: Electra's moves onto the note, where the import's keeps to its own pitch beside it. The level is close; the pitch is not.
+* A ring at its threshold: Electra's is silent with nothing going in and starts on the least input, so the LP Butterworth at a low cutoff and a resonance near 0.75 is up to 20 dB quieter in the import on a quiet tone.
+* The resonance limit on noise: Electra holds a resonant filter on loud noise down by about 2 dB more than on a tone of the same level.
 * LFO waves digital (10), the squares (19 to 25), and the stairs (27 to 30).
 * Matrix source 22 (key and saturation) and destinations 8, 42, 43, and 84 to 86.
 * The controller's Open patch on an Electra preset.
