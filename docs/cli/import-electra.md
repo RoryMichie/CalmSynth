@@ -26,7 +26,8 @@ Said in the report wherever a preset uses one:
 * The effects Electra shows as a dash (1, 5, 10, 16, 23, 31, 39, 42, 51, 62, 70, 74, and 77) pass the sound untouched, so they are left out. Effects 35, 40, 48, 56 to 61, 63, and 64 are not made yet; one factory preset uses one (56, where it all but passes the sound). Soft Clip, Hard Clip, and Rectify are fitted to Electra's curves within 5 percent, Rectify within 16 when driven hard.
 * Distortion types 9 to 15 (the shapers but Shape Sine), 17 (Selfsync), 18 (Degrade), 19 and 20 (the noises), and 21 (Scream) are not made yet; two factory presets use one (18 and 21).
 * FM onto a noise oscillator is left out: in Electra it changes nothing that can be heard (each octave band within 0.5 dB).
-* Sync onto a noise oscillator is left out too: Electra's noise synced stays as it was. An oscillator synced to a noise, which Electra starts again at moments not yet worked out, is not made yet.
+* Sync onto a noise oscillator is left out too: Electra's noise synced stays as it was.
+* Sync of one sample to another (one factory preset, Complexx kit) is not made yet.
 * Matrix slots whose destination nothing in the layer has, and slots moved by a slot that is not made, are left out.
 
 ## 4. Measured
@@ -45,11 +46,15 @@ FractalL 4 is a one-pole low pass and a peak that rises with the resonance; Voca
 
 Surround, Surround 2, and the Stereo Widener are exact: the sides summed and set by gains, turned by a triangle, or the middle and sides scaled (dsp/src/electra/surround.rs). The Resonator is a delay fed back turned over, through a low pass, a low cut, and a smoothing tap each pass, the right side half a sample shorter, within 0.05 dB a pass (dsp/src/electra/resonator.rs). Reverb G is a burst of velvet noise whose onset and end step through twelve lengths by its first control, as measured from clicks (dsp/src/electra/gated.rs).
 
-FM onto a sample moves where the sample is read, ahead or behind, through the sampler's phase input: 0.82 cycles of the note at full amount in Electra, its amount squared, the same share at any pitch and any rate of the modulator, as measured from a slow sine's pull on a looped tone. With a fast modulator at a large amount Electra's sample spreads less than that predicts, which the import leaves as is.
+FM onto a sample moves where the sample is read, ahead or behind, through the sampler's phase input: 0.82 cycles of the note at full amount in Electra, its amount squared, the same share at any pitch and any rate of the modulator, as measured from a slow sine's pull on a looped tone. Against Electra the spread it makes is within about 1 dB an octave band at amounts up to full and modulators up to the note's pitch, and within 2 dB in the top octave. A matrix slot onto it adds to the amount before it is squared, and the sum stops at 0 and 1, as in Electra.
+
+Electra reads a sample between its frames through a cubic of the four about it, and so does the import's sampler (its reading setting, cubic). Played below the pitch it was recorded at, a sample keeps a faint top of images above its band, which a sinc would take away; on 30 factory presets that play samples, the cubic comes nearest Electra.
+
+An oscillator synced to a noise starts its cycle again where a noise of the noise's own crosses zero rising, a curve through a fresh value each half cycle of the noise's pitch: about every two cycles, at random, and never on the noise heard. The noise's sync output gives that, and the synced wave comes within 2 dB of Electra in each octave band.
 
 The step LFO's FM shapes play 1 + floor(15 level) whole waves in each step whatever its level; Diffusion reads a level up to half a step away, drawn each millisecond. The LFO's squares are high for an eighth, a quarter, a third, a half, two thirds, three quarters, or seven eighths of each cycle, and its stairs climb, fall, or climb and fall back in 4 or 8 steps (dsp/src/electra/steps.rs, lfo.rs).
 
-Electra's filter distortion is followed by a DC blocker, a one-pole high pass at 14.3 Hz, which takes away the offset the lopsided Tube and Asym curves make.
+Electra's filter distortion is followed by a DC blocker, a one-pole high pass at 14.3 Hz, which takes away the offset the lopsided Tube and Asym curves make. It is there with no distortion as well, and takes away the offset a sample under strong FM can make.
 
 A layer's key and velocity split (Split, VelRange) gates the layer's amp with a function of the key or velocity, so a split preset plays each layer only where Electra does.
 

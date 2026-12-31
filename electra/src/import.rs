@@ -523,6 +523,8 @@ struct Builder<'a> {
     distortions: Vec<String>,
     /// The oscillators another FMs.
     fm_carriers: Vec<String>,
+    /// The samplers FM'd whose amount a matrix slot moves, through a function's x.
+    sample_fm: Vec<String>,
     /// Each sample oscillator's tone module.
     tones: Vec<(String, String)>,
     /// The fixed level gains made, after the oscillators that need them.
@@ -768,11 +770,20 @@ impl Builder<'_> {
                 self.distortions.push(d.clone());
                 self.m.say(format!("Layer {l} filter {n}: {} distortion, drive {:.0}.", dist.name(), drive * 100.0));
                 into = d;
-            } else if !matches!(pick(self.p(layer, &format!("DisType{n}"))), 0 | 1) {
-                self.m.say(format!(
-                    "Layer {l} filter {n}: its distortion (type {}) is not made yet.",
-                    pick(self.p(layer, &format!("DisType{n}")))
-                ));
+            } else {
+                if !matches!(pick(self.p(layer, &format!("DisType{n}"))), 0 | 1) {
+                    self.m.say(format!(
+                        "Layer {l} filter {n}: its distortion (type {}) is not made yet.",
+                        pick(self.p(layer, &format!("DisType{n}")))
+                    ));
+                }
+                // Measured: Electra blocks DC after the filter whether it distorts or not, which
+                // takes away the offset an FM'd sample can make (work/electra fms22.py).
+                let d = format!("L{l} filter {n} DC block");
+                self.add("distortion (Electra X)", &d);
+                self.m.setting(&d, "type", "off");
+                self.m.connect(&d, "audio", &into, "audio");
+                into = d;
             }
             let kind = pick(self.p(layer, &format!("FilType{n}")));
             let made = |k: usize| {
@@ -1608,6 +1619,10 @@ impl Builder<'_> {
                 self.m.setting(osc, "embedded", "on");
                 // Electra plays a sample as recorded at its key 60, 130.81 Hz, CalmSynth's C3.
                 self.m.setting(osc, "root key", "C3");
+                // Measured: Electra reads between a sample's frames through a cubic of the four
+                // about it, which leaves the sample's images above its band played low, between
+                // what a line and a sinc leave (work/electra interp3.py, interp4.py).
+                self.m.setting(osc, "reading", "cubic");
                 let rate = f64::from(sample.rate.max(1));
                 let length = sample.frames.len() as f64 / rate;
                 self.sample_lengths.push((osc.to_string(), length));
@@ -1822,14 +1837,23 @@ impl Builder<'_> {
                 let source = if self.levels.contains(&level) { level } else { from.1.clone() };
                 let depth = format!("{} phase", to.1);
                 self.add("gain", &depth);
-                self.m.set(&depth, "amplitude", f64::from(SAMPLE_FM * amount * amount));
                 self.m.connect(&source, "audio", &depth, "audio");
                 self.m.connect(&depth, "audio", &to.1, "phase");
                 if used {
-                    self.m.say(format!("Layer {l}: oscillator {k} FMs the sample of oscillator {} at {:.0}; the matrix's slot onto it is not made.", k + 1, amount * 100.0));
+                    // Measured (work/electra fmm1.py): a slot adds to Fm before it is squared,
+                    // and the sum stops at 0 and 1. The slots move the function's x.
+                    let f = format!("{} fm amount", to.1);
+                    self.function(&f, "clamp(x, 0, 1) ^ 2");
+                    self.rest(&f, "x", f64::from(amount));
+                    self.m.set(&depth, "amplitude", 0.0);
+                    let name = self.m.fresh(&format!("{f} out"));
+                    self.m.modulate(&f, "out", &depth, "amplitude", 0.0, f64::from(SAMPLE_FM), &name);
+                    self.m.combines(&name, false);
+                    self.sample_fm.push(to.1.clone());
                 } else {
-                    self.m.say(format!("Layer {l}: oscillator {k} FMs the sample of oscillator {} at {:.0}.", k + 1, amount * 100.0));
+                    self.m.set(&depth, "amplitude", f64::from(SAMPLE_FM * amount * amount));
                 }
+                self.m.say(format!("Layer {l}: oscillator {k} FMs the sample of oscillator {} at {:.0}.", k + 1, amount * 100.0));
                 continue;
             }
             let level = format!("{} level", from.1);
@@ -1862,7 +1886,10 @@ impl Builder<'_> {
                 (Some(_), Some(to)) if noise(self, &to) => {
                     self.m.say(format!("Layer {l}: the sync of oscillator {} to {k} is left out, as a noise synced stays as it was.", k + 1));
                 }
-                (Some(from), Some(to)) if wave(self, &from) && wave(self, &to) => {
+                // Measured: a wave synced to a noise begins its cycle again where a noise of the
+                // noise's own crosses zero rising, every two cycles of its pitch or so, which
+                // the noise's sync output gives.
+                (Some(from), Some(to)) if wave(self, &to) && (wave(self, &from) || noise(self, &from)) => {
                     let name = self.m.fresh(&format!("{to} sync"));
                     self.m.modulate(&from, "sync", &to, "sync", 0.0, 1.0, &name);
                     self.m.say(format!("Layer {l}: oscillator {} is synced to oscillator {k}.", k + 1));
@@ -1893,6 +1920,8 @@ impl Builder<'_> {
                 let length = self.sample_lengths.iter().find(|(m, _)| *m == module).map_or(0.0, |&(_, s)| s);
                 Some((module, "start point", scale * length))
             }
+            // A sample's FM amount is its function's x.
+            (Some(3), "fm amount") if self.sample_fm.contains(&module) => Some((format!("{module} fm amount"), "x", scale)),
             (Some(_), "fm amount") if !self.fm_carriers.contains(&module) => None,
             _ => Some((module, input, scale)),
         }
@@ -2518,7 +2547,7 @@ const LAYERS: &str = "Layers";
 
 /// The steps that make `preset`, with their report.
 pub fn import(preset: &Preset, places: &Places) -> Import {
-    let mut b = Builder { preset, places, m: Maker::default(), flow: None, note: "note".into(), volume_slots: 0, amps: Vec::new(), limits: Vec::new(), written: 0, kinds: Vec::new(), hypersaws: Vec::new(), pitch_offsets: Vec::new(), levels: Vec::new(), tones: Vec::new(), fm_carriers: Vec::new(), distortions: Vec::new(), sample_lengths: Vec::new(), resolved: Vec::new(), later: Vec::new(), unmade: Vec::new(), fx_slopes: Vec::new(), rests: Vec::new() };
+    let mut b = Builder { preset, places, m: Maker::default(), flow: None, note: "note".into(), volume_slots: 0, amps: Vec::new(), limits: Vec::new(), written: 0, kinds: Vec::new(), hypersaws: Vec::new(), pitch_offsets: Vec::new(), levels: Vec::new(), tones: Vec::new(), fm_carriers: Vec::new(), sample_fm: Vec::new(), distortions: Vec::new(), sample_lengths: Vec::new(), resolved: Vec::new(), later: Vec::new(), unmade: Vec::new(), fx_slopes: Vec::new(), rests: Vec::new() };
     let name = preset.name.trim().to_string();
     b.m.step(Step::Name(if name.is_empty() { "Electra X preset".into() } else { name.clone() }));
     b.m.step(Step::Author("from Electra X".into()));

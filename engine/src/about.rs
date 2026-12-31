@@ -4301,7 +4301,13 @@ static ABOUT: &[About] = &[
                 "Tilts the sound, from -1, darker, through 0, untouched, to 1, brighter, with the low end thinned.",
             ),
         ],
-        outputs: &[("audio", "The noise.")],
+        outputs: &[
+            ("audio", "The noise."),
+            (
+                "sync",
+                "1 on each sample a synced oscillator should start its cycle again, for Electra's sync of a wave to a noise. It comes at random, about every two cycles of the pitch, so the synced wave turns rough and loses its pitch.",
+            ),
+        ],
         settings: &[
             ("colour", "White, pink, brown, low, band, held, soft (a gentler low pass than low), square, or resonant."),
             ("times", "Where the colour's filter sits, in multiples of the pitch: the low passes' corners, the band's centre, or how often the held noise takes a new value."),
@@ -7924,6 +7930,10 @@ static ABOUT: &[About] = &[
             (
                 "embedded",
                 "When on, a saved patch contains the recording itself, so it plays on any computer. When off, the patch stores only the file's location.",
+            ),
+            (
+                "reading",
+                "How it reads between the recording's samples. Sinc is clean at any pitch: played high, nothing folds back, and played low, nothing is added above the recording. Line draws a straight line between each two samples, as simpler samplers and older synthesizers do. Played low, it adds a faint metallic top above the recording, and played high, it folds back. Cubic draws a curve through each four samples, and adds less of that top than line does. Imported presets of synthesizers that read either way use it to sound as they did.",
             ),
         ],
     },

@@ -9,11 +9,15 @@
 //! resonant (a two-pole low pass at its times the pitch, of its shape's Q). The import picks each of Electra's fourteen noises' colour
 //! and level.
 //!
+//! Its sync output is 1 on each sample the oscillator after it is to begin its cycle again on,
+//! for Electra's sync of a wave to a noise: where a noise of its own, a curve through a value each
+//! half cycle of the pitch, crosses zero rising (calmsynth_dsp::electra::noise::SyncNoise).
+//!
 //! Tested in dsp/src/electra/noise.rs and testing/tests/electra.rs.
 
 use std::sync::Arc;
 
-use calmsynth_dsp::electra::noise::{Colour, ElectraNoise};
+use calmsynth_dsp::electra::noise::{Colour, ElectraNoise, SyncNoise};
 
 use crate::document::EditError;
 use crate::module::{
@@ -72,6 +76,7 @@ impl ElectraNoiseModule {
 struct NoiseVoice {
     noise: ElectraNoise,
     colour: Colour,
+    sync: SyncNoise,
 }
 
 impl ModuleSpec for ElectraNoiseModule {
@@ -123,7 +128,7 @@ impl ModuleSpec for ElectraNoiseModule {
     }
 
     fn outputs(&self) -> Vec<Output> {
-        vec![Output::audio("audio")]
+        vec![Output::audio("audio"), Output::mono("sync", 0.0, 1.0)]
     }
 
     fn voicing(&self) -> Voicing {
@@ -145,7 +150,11 @@ impl ModuleSpec for ElectraNoiseModule {
             // same noise and summed 3 dB louder than Electra's two.
             let seed = (numbering.seed(own) as u32 + 1) ^ numbering.module.wrapping_mul(0x9E37_79B9);
             own += 1;
-            NoiseVoice { noise: ElectraNoise::new(config.sample_rate, seed), colour: self.colour() }
+            NoiseVoice {
+                noise: ElectraNoise::new(config.sample_rate, seed),
+                colour: self.colour(),
+                sync: SyncNoise::new(config.sample_rate, seed.rotate_left(16) ^ 0x5bd1_e995),
+            }
         })
     }
 }
@@ -155,11 +164,23 @@ impl Voice for NoiseVoice {
         type N = ElectraNoiseModule;
         let pitch = inputs.stereo(N::PITCH)[0];
         let tone = inputs.mono(N::TONE);
-        let [left, right] = outputs.stereo(0);
-        for at in 0..left.len() {
-            let x = self.noise.next(self.colour, f64::from(pitch[at]), tone[at]);
-            left[at] = x;
-            right[at] = x;
+        let length = tone.len();
+        // In runs, so that the sync each sample comes round on is kept on the stack.
+        let mut from = 0;
+        while from < length {
+            let to = (from + 64).min(length);
+            let mut came = [0.0f32; 64];
+            {
+                let [left, right] = outputs.stereo(0);
+                for at in from..to {
+                    let x = self.noise.next(self.colour, f64::from(pitch[at]), tone[at]);
+                    left[at] = x;
+                    right[at] = x;
+                    came[at - from] = if self.sync.next(f64::from(pitch[at])) { 1.0 } else { 0.0 };
+                }
+            }
+            outputs.mono(1)[from..to].copy_from_slice(&came[..to - from]);
+            from = to;
         }
     }
 }

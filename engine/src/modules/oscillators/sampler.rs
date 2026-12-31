@@ -112,6 +112,8 @@ pub struct Sampler {
     /// its start to go to. Each voice draws from a stream of its own, so the draws are the same
     /// whatever the host's blocks.
     pub random_start: f64,
+    /// How it reads between frames: 0 through a sinc, 1 in a line, 2 through a cubic.
+    pub reading: usize,
     /// The sample as prepared, made when the module is first built.
     prepared: OnceLock<Option<Arc<Prepared>>>,
 }
@@ -172,6 +174,7 @@ impl Sampler {
             spread: 1.0,
             spread_mode: SpreadMode::Sides,
             random_start: 0.0,
+            reading: 0,
             prepared: OnceLock::new(),
         }
     }
@@ -322,6 +325,11 @@ impl ModuleSpec for Sampler {
             },
             Setting { category: "", name: "random start", value: seconds(self.random_start) },
             Setting { category: "", name: "embedded", value: SettingValue::Switch(self.embedded) },
+            Setting {
+                category: "",
+                name: "reading",
+                value: SettingValue::Choice { chosen: self.reading, options: options::SAMPLE_READINGS },
+            },
         ]
     }
 
@@ -351,6 +359,7 @@ impl ModuleSpec for Sampler {
                 changed.spread_mode = SPREAD_MODES_IN_ORDER[change.choice(options::SPREAD_MODES)?];
             }
             "random start" => changed.random_start = seconds(change)?,
+            "reading" => changed.reading = change.choice(options::SAMPLE_READINGS)?,
             _ => return Err(EditError::NoSuchSetting),
         }
         Ok(Arc::new(changed))
@@ -452,6 +461,7 @@ impl ModuleSpec for Sampler {
             per_rate: 1.0 / config.sample_rate / reference,
             prepared: prepared.clone(),
             looping: self.looping,
+            reading: self.reading,
             likeness: Likeness::default(),
             per_hertz,
             sample_rate: config.sample_rate,
@@ -490,6 +500,8 @@ struct SamplerVoice {
     random_start: f64,
     per_rate: f64,
     looping: bool,
+    /// How it reads between frames, as the module's `reading`.
+    reading: usize,
     /// How alike the two stretches of the loop's crossfade are, for the loop as it is now.
     likeness: Likeness,
     /// The speed, in frames of the sample a sample, for each hertz the pitch gives.
@@ -709,6 +721,8 @@ impl Voice for SamplerVoice {
                 }
                 let at = at.clamp(0.0, frames);
                 let [l, r] = match &looped {
+                    _ if self.reading == 1 => prepared.read_line(at, looped.as_ref()),
+                    _ if self.reading == 2 => prepared.read_cubic(at, looped.as_ref()),
                     Some(looped) => prepared.read_looped(at, speed, looped, likeness),
                     None => prepared.read(at, speed),
                 };

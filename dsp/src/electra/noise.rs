@@ -244,9 +244,78 @@ impl ElectraNoise {
     }
 }
 
+/// When Electra's noise syncs the oscillator after it, as measured: not where the noise heard
+/// crosses zero, nor on its cycles, but where a noise of its own crosses zero rising, a curve
+/// (Catmull-Rom's) through a fresh value from -1 to 1 each half cycle of the pitch. It comes
+/// round 2 cycles of the pitch apart on average, 1.7 at the median, and at least about 0.7, as
+/// Electra's do from C2 to C4 (work/electra nsync1.py, nsync2.py).
+#[derive(Clone, Debug)]
+pub struct SyncNoise {
+    rate: f64,
+    seed: u32,
+    phase: f64,
+    points: [f32; 4],
+    last: f32,
+}
+
+impl SyncNoise {
+    pub fn new(rate: f64, seed: u32) -> Self {
+        let mut noise = Self { rate, seed: seed | 1, phase: 0.0, points: [0.0; 4], last: 0.0 };
+        for k in 0..4 {
+            noise.points[k] = noise.draw();
+        }
+        noise.last = noise.points[1];
+        noise
+    }
+
+    fn draw(&mut self) -> f32 {
+        self.seed ^= self.seed << 13;
+        self.seed ^= self.seed >> 17;
+        self.seed ^= self.seed << 5;
+        self.seed as f32 / u32::MAX as f32 * 2.0 - 1.0
+    }
+
+    /// Moves on a sample at `hertz`: whether the sync comes round on it.
+    pub fn next(&mut self, hertz: f64) -> bool {
+        let hertz = if hertz.is_finite() { hertz.abs().min(0.5 * self.rate) } else { 0.0 };
+        self.phase += 2.0 * hertz / self.rate;
+        while self.phase >= 1.0 {
+            self.phase -= 1.0;
+            self.points = [self.points[1], self.points[2], self.points[3], 0.0];
+            self.points[3] = self.draw();
+        }
+        let t = self.phase as f32;
+        let [xm, x0, x1, x2] = self.points;
+        let c1 = 0.5 * (x1 - xm);
+        let c2 = xm - 2.5 * x0 + 2.0 * x1 - 0.5 * x2;
+        let c3 = 0.5 * (x2 - xm) + 1.5 * (x0 - x1);
+        let y = ((c3 * t + c2) * t + c1) * t + x0;
+        let rose = self.last < 0.0 && y >= 0.0;
+        self.last = y;
+        rose
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn sync_noise_comes_round_every_two_cycles_or_so() {
+        let mut noise = SyncNoise::new(48_000.0, 7);
+        let (hz, samples) = (100.0, 4_800_000);
+        let mut at = Vec::new();
+        for n in 0..samples {
+            if noise.next(hz) {
+                at.push(n);
+            }
+        }
+        let gaps: Vec<f64> = at.windows(2).map(|w| (w[1] - w[0]) as f64 * hz / 48_000.0).collect();
+        let mean = gaps.iter().sum::<f64>() / gaps.len() as f64;
+        let least = gaps.iter().cloned().fold(f64::MAX, f64::min);
+        assert!((1.8..2.25).contains(&mean), "{mean}");
+        assert!(least > 0.25, "{least}");
+    }
 
     fn power(colour: Colour, hertz: f64) -> f32 {
         let mut n = ElectraNoise::new(48_000.0, 7);
