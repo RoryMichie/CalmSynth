@@ -25,6 +25,7 @@ pub mod reflections;
 pub mod reverb;
 pub mod rotary;
 pub mod reverb_tables;
+pub mod reverb_tones;
 pub mod saturate;
 pub mod special;
 pub mod steps;

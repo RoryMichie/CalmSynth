@@ -1,6 +1,6 @@
 //! The delay (Electra X): Electra X's delays, Delay, Ping Pong, Band, Diffuse, Wide, Fat, and
 //! Dual, as its insert and master effects have them. The low cut is Wide's and Fat's; the right
-//! time is Dual's, its left side's being the time. The arithmetic is calmsynth_dsp::electra::delay, which says what
+//! time is Dual's, its left side's being the time; the wobble Fat's. The arithmetic is calmsynth_dsp::electra::delay, which says what
 //! was measured; here are the module's ports.
 //!
 //! Tested in dsp/src/electra/delay.rs and testing/tests/electra.rs.
@@ -31,6 +31,7 @@ pub struct ElectraDelayModule {
     pub mix: f32,
     pub low_cut: f32,
     pub right_time: f32,
+    pub wobble: f32,
 }
 
 impl ElectraDelayModule {
@@ -41,11 +42,12 @@ impl ElectraDelayModule {
     pub const MIX: usize = 4;
     pub const LOW_CUT: usize = 5;
     pub const RIGHT_TIME: usize = 6;
+    pub const WOBBLE: usize = 7;
 }
 
 impl Default for ElectraDelayModule {
     fn default() -> Self {
-        Self { kind: 0, time: 0.25, feedback: 0.5, damping: 0.5, mix: 0.3, low_cut: 0.0, right_time: 0.25 }
+        Self { kind: 0, time: 0.25, feedback: 0.5, damping: 0.5, mix: 0.3, low_cut: 0.0, right_time: 0.25, wobble: 0.0 }
     }
 }
 
@@ -86,6 +88,7 @@ impl ModuleSpec for ElectraDelayModule {
                 .depth(0.0, 0.1)
                 .nudged_by(0.01)
                 .used(self.kind == 6),
+            Input::parameter("wobble", self.wobble, Combines::Adds).range(0.0, 1.0).used(self.kind == 5),
         ]
     }
 
@@ -124,6 +127,7 @@ impl Voice for DelayVoice {
         let mix = inputs.mono(D::MIX);
         let low_cut = inputs.mono(D::LOW_CUT);
         let right_time = inputs.mono(D::RIGHT_TIME);
+        let wobble = inputs.mono(D::WOBBLE);
         let [left, right] = outputs.stereo(0);
         for at in 0..left.len() {
             let x = [in_left[at], in_right[at]];
@@ -137,6 +141,7 @@ impl Voice for DelayVoice {
                     damping[at],
                     low_cut[at],
                     mix[at],
+                    wobble[at],
                 ),
                 _ => self.delay.next(self.kind, x, time[at], feedback[at], damping[at], mix[at]),
             };

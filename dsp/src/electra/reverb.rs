@@ -9,12 +9,18 @@
 //! each band. Left and right take the lines with different signs, so they are unrelated, as
 //! Electra's are.
 //!
+//! Electra's reverbs are darker than the network on its own, and most are thinner: each type's
+//! wet sound goes through a one-pole low pass, whose corner its damping moves, and a one-pole low
+//! cut, both fitted with the level to Electra's on noise, band by band (reverb_tones.rs).
+//!
 //! Tested below and in testing/tests/electra.rs.
 
 use super::reverb_tables::{Reading, TYPES};
+use super::reverb_tones::TONES;
 
 /// What a reverb is set to: its decay times at 250 Hz, 1 kHz, and 4 kHz, its predelay in seconds,
-/// and its level in dB (the energy of its response over the sound's).
+/// its level in dB (the energy of its response over the sound's, before its tone), and its wet
+/// sound's low pass and low cut in hertz (none at 0).
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct Shape {
     pub low: f32,
@@ -22,6 +28,8 @@ pub struct Shape {
     pub high: f32,
     pub predelay: f32,
     pub level: f32,
+    pub high_cut: f32,
+    pub low_cut: f32,
 }
 
 /// Where the network's first sound arrives without predelay, in seconds: its shortest line.
@@ -52,7 +60,34 @@ pub fn shape(index: usize, first: f32, second: f32, fourth: f32) -> Option<Shape
     // Each control's share, as it changed each reading from the middle, all together.
     let decay = |b: usize| (r[0][b] / base[b] * r[1][b] / base[b] * r[2][b] / base[b] * base[b]).clamp(0.05, 30.0);
     let sum = |c: usize| base[c] + (r[0][c] - base[c]) + (r[1][c] - base[c]) + (r[2][c] - base[c]);
-    Some(Shape { low: decay(0), mid: decay(1), high: decay(2), predelay: (sum(3) - FIRST).max(0.0), level: sum(4) })
+    let (gain, high_cut, low_cut) = match TONES.iter().find(|(i, _, _)| *i == index) {
+        Some((_, low_cut, tones)) => {
+            let t = [tone(&tones[0], first), tone(&tones[1], second), tone(&tones[2], fourth)];
+            let mid = tones[0][2];
+            let gain = mid.0 + (t[0].0 - mid.0) + (t[1].0 - mid.0) + (t[2].0 - mid.0);
+            let corner = (mid.1 * t[0].1 / mid.1 * t[1].1 / mid.1 * t[2].1 / mid.1).clamp(200.0, 40_000.0);
+            (gain, corner, *low_cut)
+        }
+        None => (0.0, 0.0, 0.0),
+    };
+    Some(Shape {
+        low: decay(0),
+        mid: decay(1),
+        high: decay(2),
+        predelay: (sum(3) - FIRST).max(0.0),
+        level: sum(4) + gain,
+        high_cut,
+        low_cut,
+    })
+}
+
+/// A tone reading between Electra's: the gain in dB straight, the corner geometrically.
+fn tone(rows: &[(f32, f32); 5], v: f32) -> (f32, f32) {
+    let at = v.clamp(0.0, 1.0) * 4.0;
+    let k = (at.floor() as usize).min(3);
+    let f = at - k as f32;
+    let (a, b) = (rows[k], rows[k + 1]);
+    (a.0 + (b.0 - a.0) * f, libm::expf(libm::logf(a.1) * (1.0 - f) + libm::logf(b.1) * f))
 }
 
 /// Whether Electra's effect `index` is one of its reverbs.
@@ -109,6 +144,8 @@ pub struct ElectraReverb {
     held: [f32; 4],
     gains: [[f32; 3]; LINES],
     input: f32,
+    /// The wet sound's low pass and low cut, each side.
+    tone: [[f32; 2]; 2],
 }
 
 impl ElectraReverb {
@@ -127,6 +164,7 @@ impl ElectraReverb {
             held: [-1.0; 4],
             gains: [[0.0; 3]; LINES],
             input: 0.0,
+            tone: [[0.0; 2]; 2],
         }
     }
 
@@ -147,6 +185,7 @@ impl ElectraReverb {
         self.predelay.clear();
         self.lows = [0.0; LINES];
         self.mids = [0.0; LINES];
+        self.tone = [[0.0; 2]; 2];
     }
 
     fn work_out(&mut self, low: f32, mid: f32, high: f32, level: f32) {
@@ -210,7 +249,22 @@ impl ElectraReverb {
             right += SIGNS_RIGHT[i] * outs[i];
             self.lines[i].push(outs[i] - mix_back + SIGNS_IN[i] * scale * self.input * s);
         }
-        let wet = [left * scale, right * scale];
+        let mut wet = [left * scale, right * scale];
+        let pole = |hz: f32| 1.0 - libm::expf(-core::f32::consts::TAU * hz.min(0.45 * self.rate) / self.rate);
+        if shape.high_cut > 0.0 && shape.high_cut < 0.45 * self.rate {
+            let k = pole(shape.high_cut);
+            for c in 0..2 {
+                self.tone[c][0] += k * (wet[c] - self.tone[c][0]);
+                wet[c] = self.tone[c][0];
+            }
+        }
+        if shape.low_cut > 0.0 {
+            let k = pole(shape.low_cut);
+            for c in 0..2 {
+                self.tone[c][1] += k * (wet[c] - self.tone[c][1]);
+                wet[c] -= self.tone[c][1];
+            }
+        }
         [(1.0 - m) * x[0] + m * wet[0], (1.0 - m) * x[1] + m * wet[1]]
     }
 }
@@ -232,7 +286,7 @@ mod tests {
     fn decay_of(rt: f32) -> f32 {
         let rate = 8000.0;
         let mut r = ElectraReverb::new(rate, 0.5);
-        let s = Shape { low: rt, mid: rt, high: rt, predelay: 0.0, level: 0.0 };
+        let s = Shape { low: rt, mid: rt, high: rt, predelay: 0.0, level: 0.0, high_cut: 0.0, low_cut: 0.0 };
         let y: Vec<f32> = (0..(rate * rt * 1.5) as usize)
             .map(|n| r.next(if n == 0 { [1.0, 1.0] } else { [0.0, 0.0] }, &s, 1.0)[0])
             .collect();

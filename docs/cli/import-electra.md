@@ -25,12 +25,12 @@ Said in the report wherever a preset uses one:
 * The filters' analog control (FilAnalo) changes Electra's other types' harmonics by 1 to 3 dB, more as the sound is louder; only Phys Str and Phys Flu hear it here.
 * LFO wave 11, band-limited random, by smooth random.
 * Filter types 37 (a fourth FractalL) and 42 (Vocal AM) are not made yet, and the sound passes them unfiltered. Five presets use one.
-* Effect 16, shown in Electra as a dash, passes the sound untouched, so it is left out. Every other effect is made.
+* Effect 16, shown in Electra as a dash, passes the sound untouched, so it is left out. Effects 10, 21, 40, 48, 49, 53 to 55, and 57 to 61 are not made yet; a handful of the factory presets use one.
 * Matrix slots whose destination nothing in the layer has, and slots moved by a slot that is not made, are left out.
 
 ## 4. Measured
 
-Every module was measured against Electra X, hosted with its editor open in a window never shown (docs/electra.md, section 3), and each part of the mapping was checked by rendering single settings in both. Across the 1439 factory presets, every one imports. Of 40 presets picked at random, held a second at middle C, 36 come within 3 dB of Electra, with a median of 0.3 dB louder. Of 30 picked among the 104 with a filter at a resonance of 0.6 or more, 23 come within 3 dB, 2.1 dB off on average.
+Every module was measured against Electra X, hosted with its editor open in a window never shown (docs/electra.md, section 3), and each part of the mapping was checked by rendering single settings in both. Across the 1439 factory presets, every one imports. Of 200 presets picked at random, held a second at middle C, 176 come within 3 dB of Electra, with a median of 0.4 dB louder. Of 30 picked among the 104 with a filter at a resonance of 0.6 or more, 23 come within 3 dB, 2.1 dB off on average.
 
 Electra's resonant filters ring on as a sine at the cutoff from a resonance of about 0.65, as loud whatever goes in; the import's filters do the same (dsp/src/electra/filter_rings.rs).
 
@@ -46,9 +46,17 @@ A layer's key and velocity split (Split, VelRange) gates the layer's amp with a 
 
 Bandlimited noise is a square at the pitch whose every cycle's length is drawn afresh; its pulse width sets how far, from a tone at 0 to a pitched noise at 1. Lowpass and Bandpass noise are two-pole filters at the pitch whose Q the pulse width sets, from 1.1 at 0 to over 300 at 1.
 
-The arpeggiator's End mark stops the pattern for good, with CalmSynth's "pattern repeats" off. Each played step's note lasts through the dots and dashes after it, to the next played step or a Release, by the arpeggiator's "step # steps". Electra's slide steps (\n and /n) slide, by "step # slide": the note starts at the key and moves evenly to the step's semitones over the step, whatever the glide.
+With Retrigger on, a key starts the arpeggiator's pattern at step 1; with it off, Electra's pattern follows the song, step 1 on the bar lines, and the import sets CalmSynth's arpeggiator to time "with the host". A pattern with no step to play is silent, so the layers it plays are too. Electra's mark 16, past the end of its list, plays as velocity 8 does. The arpeggiator's End mark stops the pattern for good, with CalmSynth's "pattern repeats" off. Each played step's note lasts through the dots and dashes after it, to the next played step or a Release, by the arpeggiator's "step # steps". Electra's slide steps (\n and /n) slide, by "step # slide": the note starts at the key and moves evenly to the step's semitones over the step, whatever the glide.
 
 The ring modulator's product goes through a DC blocker, as in Electra, and is as loud in series as in parallel but 0.75 dB. Electra multiplies after the layer's volume and its volume envelope, so the product goes as the square of both; the import scales it by the layer's volume squared and by the envelope.
+
+The matrix's oscillator octave and semitone slots move pitch in whole octaves and semitones, as Electra's do: the amount times the source is added to the control's place, and the control's steps are taken from there, stopping at its ends. A slot from a modulator goes through a function that takes those steps. An oscillator's volume stops at 0 and 100 however far the matrix moves it; a filter's does not.
+
+Electra's reverbs are darker than the network on its own, and most are thinner: each type's wet sound goes through a low pass, whose corner its damping moves from about 6 kHz down to 300 Hz, and a low cut, both fitted with its level to Electra's on noise band by band (dsp/src/electra/reverb_tones.rs). Across the twelve types and three settings of their controls, the wet sound comes within 2 dB of Electra's in most octave bands from 63 Hz to 16 kHz, and within 6 dB in all.
+
+The fat delay passes the sound 3 dB down at any mix, and each echo is 0.708 times the mix times the last, turned over; its fourth control wobbles its time between the sides at 0.695 Hz. The wide delay's first echo is the sound itself, and each after it the feedback times the last, turned over. The dual delay's first echo is 0.915 less 0.172 times its feedback, and its low pass is darker than the wide's.
+
+Electra's preset keeps where its mod wheel was, and the import starts the patch's mod wheel there.
 
 Two noise oscillators play noise of their own, as Electra's do, and add up as noise does, not 3 dB louder.
 
@@ -68,6 +76,8 @@ electra/src/lib.rs: a preset reads as written; what is not an Electra preset is 
 * M Shape where its high pass is over about 2 kHz, where Electra's lets a floor through.
 * A ring locking to a tone near the cutoff: Electra's moves onto the note, where the import's keeps to its own pitch beside it. The level is close; the pitch is not.
 * A ring at its threshold: Electra's is silent with nothing going in and starts on the least input, so the LP Butterworth at a low cutoff and a resonance near 0.75 is up to 20 dB quieter in the import on a quiet tone.
+* The trance gate's patterns at some settings of its first control (0.2, for one) differ from Electra's. As the master effect, Electra's gate does not gate, and the import leaves it out.
+* A short burst of band-pass noise into a low pass at a low cutoff, as Physical Harp MF plays it: Electra's is up to 6 dB louder than the import's.
 * The resonance limit on noise: Electra holds a resonant filter on loud noise down by about 2 dB more than on a tone of the same level.
 * LFO waves digital (10), the squares (19 to 25), and the stairs (27 to 30).
 * Matrix source 22 (key and saturation) and destinations 8, 42, 43, and 84 to 86.

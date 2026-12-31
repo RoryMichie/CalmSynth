@@ -10,17 +10,22 @@
 //! - Band: the same, filtered k times by a band pass instead, at 100 Hz times 2^(5 damping).
 //! - Ping Pong: the echoes alternate, left first, each the square root of the feedback quieter
 //!   than the last; its damping is a low pass on the sound going in, at 26 kHz over 2^(6 damping).
-//! - Wide (Electra's "Delay Wi"): echo k is A fb^(k - 1), A 0.36 on the left and 0.45 on the
-//!   right, the left 15.3 ms behind; each pass through a one-pole low pass at 45 kHz over
-//!   100^damping and a low cut, a one-pole high pass whose floor is 24 dB down
-//!   ([`low_cut_corner`]), by its fourth control. (Its first echo is 5.6 dB louder at a low cut of
-//!   exactly 0.05 or 0.25, which is left out.)
-//! - Fat ("Delay Fa"): the same filters, by its second and third controls, a steady 3 dB down
-//!   each echo whatever its controls, A 0.40. Its fourth control wobbles the time a little; that
-//!   is left out.
+//! - Wide (Electra's "Delay Wi"): its first echo the sound itself on each side, the left 15.3 ms
+//!   behind, and each after it the feedback times the last, turned over; each pass through a
+//!   one-pole low pass at 45 kHz over 100^damping and a low cut, a one-pole high pass whose floor
+//!   is 24 dB down ([`low_cut_corner`]), by its fourth control (measured on a click, each echo
+//!   against the sound in the same render, to within 0.002).
+//! - Fat ("Delay Fa"): the same filters, by its second and third controls; the sound goes
+//!   through 3 dB down whatever the mix, 0 too, and each echo is 0.708 times the mix times the last, turned
+//!   over, the first as the sound: 3 dB down each at a mix of 1 and 9 dB at a half (measured on a
+//!   click to within 0.1 dB). Its fourth control wobbles the time: the left's is longer by up
+//!   to 6.08 ms times the control, as a cosine at 0.695 Hz goes, and the right's by the rest of
+//!   it, the two summing to the 6.08 ms (fitted to its echoes to within 9 samples).
 //! - Dual ("Delay Du"): two lines, the left of the first time and the right of a second, each
 //!   fed back into the other, so the left hears the sound after t_L, t_L + t_R, 2 t_L + t_R, and
-//!   so on; A 0.575, the feedback its fourth control, the low pass its third.
+//!   so on; the first echo 0.915 less 0.172 times the feedback, its fourth control, each after it
+//!   0.82 times the feedback times the last, turned over; the low pass its third, at 6.4 kHz
+//!   over 21^control (fitted on noise).
 //!
 //! Tested below and in testing/tests/electra.rs.
 
@@ -38,12 +43,20 @@ pub fn beats(control: f32) -> f32 {
 pub const ECHO_GAIN: f32 = 0.84;
 pub const PING_GAIN: f32 = 0.93;
 
-/// Wide's first echo on each side, Fat's, and Dual's (measured against Delay's law).
-pub const WIDE_GAIN: [f32; 2] = [0.36, 0.45];
-pub const FAT_GAIN: f32 = 0.40;
-pub const DUAL_GAIN: f32 = 0.575;
-/// Fat's steady feedback: 3 dB down each echo.
+/// Dual's first echo at no feedback, what the feedback takes from it, and its echoes' share of the
+/// feedback (measured).
+pub const DUAL_GAIN: f32 = 0.915;
+pub const DUAL_GAIN_FALL: f32 = 0.172;
+pub const DUAL_FEEDBACK: f32 = 0.82;
+/// Fat's echo at a mix of 1, of the last: 3 dB down.
 pub const FAT_FEEDBACK: f32 = 0.708;
+/// Fat's level, the sound and its echoes, at any mix, 0 too: 3 dB down (measured).
+pub const FAT_LEVEL: f32 = 0.708;
+/// Fat's wobble: the most its time grows at a fourth control of 1, in seconds; how fast it
+/// wobbles; and where the wobble starts, in radians of its cosine.
+pub const FAT_WOBBLE: f32 = 0.006083;
+pub const FAT_WOBBLE_HZ: f32 = 0.695;
+pub const FAT_WOBBLE_START: f32 = 5.48;
 /// Wide's left side behind its right, in seconds.
 pub const WIDE_OFFSET: f32 = 0.0153;
 /// The low cut's floor, 24 dB down.
@@ -55,7 +68,7 @@ pub fn low_cut_corner(control: f32) -> f32 {
     2000.0 * libm::powf(27.9, control.clamp(0.0, 1.0) - 1.0)
 }
 
-/// Wide's, Fat's, and Dual's low pass corner in hertz by its control.
+/// Wide's and Fat's low pass corner in hertz by its control.
 pub fn high_cut_corner(control: f32) -> f32 {
     45_000.0 * libm::powf(100.0, -control.clamp(0.0, 1.0))
 }
@@ -109,7 +122,9 @@ impl Kind {
             Kind::Diffuse => 15_000.0 * libm::exp2f(-5.6 * d),
             Kind::Band => 100.0 * libm::exp2f(5.0 * d),
             Kind::PingPong => 26_000.0 * libm::exp2f(-6.0 * d),
-            Kind::Wide | Kind::Fat | Kind::Dual => high_cut_corner(d),
+            Kind::Wide | Kind::Fat => high_cut_corner(d),
+            // Measured on noise: darker than Wide's, 6.4 kHz at 0 to 300 Hz at 1.
+            Kind::Dual => 6400.0 * libm::powf(21.0, -d),
         }
     }
 }
@@ -129,6 +144,17 @@ impl Line {
     fn read(&self, back: usize) -> f32 {
         let n = self.samples.len();
         self.samples[(self.at + n - back.clamp(1, n - 1)) % n]
+    }
+
+    /// `back` samples back, between samples.
+    fn read_between(&self, back: f32) -> f32 {
+        let n = self.samples.len();
+        let back = back.clamp(1.0, (n - 2) as f32);
+        let whole = back as usize;
+        let part = back - whole as f32;
+        let a = self.samples[(self.at + n - whole) % n];
+        let b = self.samples[(self.at + n - whole - 1) % n];
+        a + part * (b - a)
     }
 
     fn push(&mut self, x: f32) {
@@ -178,6 +204,8 @@ pub struct ElectraDelay {
     /// The low cuts' low passes, and Wide's left side's offset.
     cuts: [Filter; 2],
     offset: Line,
+    /// Fat's wobble, in radians of its cosine.
+    wobble: f32,
 }
 
 impl ElectraDelay {
@@ -191,6 +219,7 @@ impl ElectraDelay {
             input: Filter::default(),
             cuts: [Filter::default(); 2],
             offset: Line::new((rate * WIDE_OFFSET) as usize + 4),
+            wobble: FAT_WOBBLE_START,
         }
     }
 
@@ -200,6 +229,7 @@ impl ElectraDelay {
         self.input.clear();
         self.cuts.iter_mut().for_each(Filter::clear);
         self.offset.clear();
+        self.wobble = FAT_WOBBLE_START;
     }
 
     /// One pass through Wide's, Fat's, and Dual's filters on side `c`: the low pass, then the
@@ -216,7 +246,8 @@ impl ElectraDelay {
     }
 
     /// The next stereo sample of Wide, Fat, or Dual: by the times in seconds (the right's for
-    /// Dual), the feedback, the low pass's control, the low cut's control, and the mix.
+    /// Dual), the feedback, the low pass's control, the low cut's control, the mix, and Fat's
+    /// wobble.
     #[allow(clippy::too_many_arguments)]
     pub fn next_more(
         &mut self,
@@ -228,32 +259,49 @@ impl ElectraDelay {
         damping: f32,
         low_cut: f32,
         mix: f32,
+        wobble: f32,
     ) -> [f32; 2] {
         let back = (seconds.max(0.0) * self.rate).round() as usize;
         let m = mix.clamp(0.0, 1.0);
         let corner = kind.corner(damping).min(0.45 * self.rate);
         let k = 1.0 - libm::expf(-core::f32::consts::TAU * corner / self.rate);
+        if kind == Kind::Fat {
+            // The sound whole, and each echo the mix's share of FAT_FEEDBACK of the last.
+            let g = FAT_FEEDBACK * m;
+            let depth = FAT_WOBBLE * self.rate * wobble.clamp(0.0, 1.0);
+            let turn = 0.5 * (1.0 + libm::cosf(self.wobble));
+            self.wobble = (self.wobble + core::f32::consts::TAU * FAT_WOBBLE_HZ / self.rate) % core::f32::consts::TAU;
+            let backs = [back as f32 + depth * turn, back as f32 + depth * (1.0 - turn)];
+            let mut out = [0.0; 2];
+            for c in 0..2 {
+                let heard = self.lines[c].read_between(backs[c]);
+                let echo = g * self.passes(c, heard, k, low_cut);
+                // Measured: the echoes take turns, the first as the sound, the second turned
+                // over, and so on: the line hears each turned over.
+                self.lines[c].push(x[c] - echo);
+                out[c] = FAT_LEVEL * (x[c] + echo);
+            }
+            return out;
+        }
         let wet = match kind {
             Kind::Dual => {
                 let back_right = (right_seconds.max(0.0) * self.rate).round() as usize;
-                let fb = feedback.clamp(0.0, 1.0);
+                let fb = DUAL_FEEDBACK * feedback.clamp(0.0, 1.0);
+                let gain = DUAL_GAIN - DUAL_GAIN_FALL * feedback.clamp(0.0, 1.0);
                 let heard = [self.lines[0].read(back), self.lines[1].read(back_right)];
                 let w = [self.passes(0, heard[0], k, 0.0), self.passes(1, heard[1], k, 0.0)];
-                self.lines[0].push(x[0] + fb * w[1]);
-                self.lines[1].push(x[1] + fb * w[0]);
-                [DUAL_GAIN * w[0], DUAL_GAIN * w[1]]
+                self.lines[0].push(x[0] - fb * w[1]);
+                self.lines[1].push(x[1] - fb * w[0]);
+                [gain * w[0], gain * w[1]]
             }
             _ => {
-                let (fb, gains) = match kind {
-                    Kind::Fat => (FAT_FEEDBACK, [FAT_GAIN; 2]),
-                    _ => (feedback.clamp(0.0, 1.0), WIDE_GAIN),
-                };
+                let fb = feedback.clamp(0.0, 1.0);
                 let mut out = [0.0; 2];
                 for c in 0..2 {
                     let heard = self.lines[c].read(back);
                     let w = self.passes(c, heard, k, low_cut);
-                    self.lines[c].push(x[c] + fb * w);
-                    out[c] = gains[c] * w;
+                    self.lines[c].push(x[c] - fb * w);
+                    out[c] = w;
                 }
                 if kind == Kind::Wide {
                     let behind = (WIDE_OFFSET * self.rate).round() as usize;
@@ -270,7 +318,7 @@ impl ElectraDelay {
     /// The next stereo sample of `x`, by kind, time in seconds, feedback and damping 0 to 1, and mix.
     pub fn next(&mut self, kind: Kind, x: [f32; 2], seconds: f32, feedback: f32, damping: f32, mix: f32) -> [f32; 2] {
         if matches!(kind, Kind::Wide | Kind::Fat | Kind::Dual) {
-            return self.next_more(kind, x, seconds, seconds, feedback, damping, 0.0, mix);
+            return self.next_more(kind, x, seconds, seconds, feedback, damping, 0.0, mix, 0.0);
         }
         let back = (seconds.max(0.0) * self.rate).round() as usize;
         let fb = feedback.clamp(0.0, 1.0);
@@ -326,7 +374,7 @@ mod tests {
         // A burst of 0.2 s, its echo 0.3 s on: no second echo reaches the window.
         for i in 0..36_000 {
             let x = if i < 9_600 { libm::sinf(w * i as f32) } else { 0.0 };
-            let y = d.next_more(kind, [x; 2], 0.3, 0.3, 0.0, damping, low_cut, 1.0);
+            let y = d.next_more(kind, [x; 2], 0.3, 0.3, 0.0, damping, low_cut, 1.0, 0.0);
             if (2_400..7_200).contains(&i) {
                 a += f64::from(x * x);
             }
@@ -339,11 +387,55 @@ mod tests {
     }
 
     #[test]
+    fn the_fat_delay_keeps_the_sound_whole_and_its_echoes_fall_by_the_mix() {
+        // A burst of a 300 Hz sine 0.05 s long, its echoes 0.1 s apart: at a mix of a half the
+        // burst 3 dB down, then echoes 9 dB down each.
+        let rate = 48_000.0;
+        let mut d = ElectraDelay::new(rate, 1.0);
+        let w = core::f32::consts::TAU * 300.0 / rate;
+        let mut energy = [0.0f64; 4];
+        for i in 0..19_200 {
+            let x = if i < 2_400 { libm::sinf(w * i as f32) } else { 0.0 };
+            let y = d.next_more(Kind::Fat, [x; 2], 0.1, 0.0, 0.0, 0.0, 0.0, 0.5, 0.0)[0];
+            energy[i / 4_800] += f64::from(y * y);
+        }
+        let sent: f64 = (0..2_400).map(|i| f64::from(libm::sinf(w * i as f32)).powi(2)).sum();
+        assert!((10.0 * (energy[0] / sent).log10() - 20.0 * 0.708f64.log10()).abs() < 0.1);
+        for k in 1..4 {
+            let got = 10.0 * (energy[k] / energy[0]).log10();
+            let want = 20.0 * k as f64 * (0.708f64 * 0.5).log10();
+            assert!((got - want).abs() < 0.3, "echo {k}: {got} dB, want {want}");
+        }
+        // The second echo is turned over: a click comes back +, then -.
+        let mut d = ElectraDelay::new(rate, 1.0);
+        let heard: Vec<f32> = (0..9_700).map(|i| d.next_more(Kind::Fat, [if i == 0 { 1.0 } else { 0.0 }; 2], 0.1, 0.0, 0.0, 0.0, 0.0, 1.0, 0.0)[0]).collect();
+        let near = |at: usize| heard[at - 2..at + 8].iter().sum::<f32>();
+        assert!(near(4_800) > 0.5 && near(9_600) < -0.3, "{} {}", near(4_800), near(9_600));
+    }
+
+    #[test]
+    fn the_fat_delay_s_wobble_lengthens_the_left_and_the_right_by_turns() {
+        // A click at a wobble of 1: the first echoes' places, left and right, sum to the time
+        // and 6.08 ms, the left the later where the wobble starts.
+        let rate = 48_000.0;
+        let mut d = ElectraDelay::new(rate, 1.0);
+        let back = 12_000;
+        let heard: Vec<[f32; 2]> =
+            (0..back + 400).map(|i| d.next_more(Kind::Fat, [if i == 0 { 1.0 } else { 0.0 }; 2], 0.25, 0.0, 0.0, 0.0, 0.0, 1.0, 1.0)).collect();
+        let place = |c: usize| (back - 10..back + 400).max_by(|&a, &b| heard[a][c].abs().total_cmp(&heard[b][c].abs())).unwrap() - back;
+        let (left, right) = (place(0), place(1));
+        let most = (FAT_WOBBLE * rate) as usize;
+        assert!((left + right).abs_diff(most) <= 3, "{left} + {right}, want {most}");
+        assert!(left > right, "{left} {right}");
+    }
+
+    #[test]
     fn wide_fat_and_dual_are_as_measured() {
-        // The first echo: Wide 0.45 on the right, Fat 0.40, Dual 0.575.
-        assert!((first_echo(Kind::Wide, 300.0, 0.0, 0.0)[1] - 20.0 * 0.45f32.log10()).abs() < 0.3);
-        assert!((first_echo(Kind::Fat, 300.0, 0.0, 0.0)[1] - 20.0 * 0.40f32.log10()).abs() < 0.3);
-        assert!((first_echo(Kind::Dual, 300.0, 0.0, 0.0)[1] - 20.0 * 0.575f32.log10()).abs() < 0.3);
+        // The first echo: Wide the sound itself, Fat 0.708 at a mix of 1 and 3 dB down with the
+        // sound, Dual 0.915 at no feedback.
+        assert!(first_echo(Kind::Wide, 300.0, 0.0, 0.0)[1].abs() < 0.3);
+        assert!((first_echo(Kind::Fat, 300.0, 0.0, 0.0)[1] - 20.0 * (0.708f32 * 0.708).log10()).abs() < 0.3);
+        assert!((first_echo(Kind::Dual, 300.0, 0.0, 0.0)[1] - 20.0 * 0.915f32.log10()).abs() < 0.3);
         // Electra's low cut, a pass: 12.2 dB down at 500 Hz and 7.7 at 1 kHz at 1, 1.9 at 500 Hz
         // at a half.
         let down = |hertz: f32, cut: f32| first_echo(Kind::Wide, hertz, 0.0, 0.0)[1] - first_echo(Kind::Wide, hertz, 0.0, cut)[1];

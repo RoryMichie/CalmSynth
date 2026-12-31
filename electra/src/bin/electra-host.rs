@@ -177,6 +177,9 @@ fn run() -> Result<(), String> {
             electra.plugin.idle(0.2);
             // Half a second before the note, as a host has, then cut off.
             let pre = (0.5 * RATE) as usize;
+            // The note on a bar line where any arpeggiator following the song begins
+            // its pattern, as a host playing from the song's start has it.
+            electra.plugin.start_at(256.0 - 0.5 * 2.0);
             let length = pre + ((held + tail) * RATE) as usize;
             let mut sound = electra.plugin.render(&[(pre, key, velocity, (held * RATE) as usize)], length, BLOCK);
             for c in &mut sound {
@@ -220,6 +223,7 @@ fn run() -> Result<(), String> {
                 }
                 electra.plugin.idle(0.2);
                 let pre = (0.5 * RATE) as usize;
+                electra.plugin.start_at(256.0 - 0.5 * 2.0);
                 let length = pre + ((held + tail) * RATE) as usize;
                 let mut notes = vec![(pre, key, velocity, (held * RATE) as usize)];
                 for &k in chord.iter().skip(1) {

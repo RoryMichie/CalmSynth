@@ -93,6 +93,8 @@ static mut TIME: TimeInfo = TimeInfo {
     flags: 2 | (1 << 9) | (1 << 10) | (1 << 11) | (1 << 13),
 };
 static mut BLOCK: i32 = 32;
+// The song's place, in quarters, at a render's first sample.
+static mut START: f64 = 0.0;
 
 unsafe extern "C" fn host(_: *mut AEffect, opcode: i32, _: i32, _: isize, ptr: *mut c_void, _: f32) -> isize {
     unsafe {
@@ -145,6 +147,12 @@ pub struct Plugin {
 }
 
 impl Plugin {
+    /// Where the song is, in quarters, at a render's first sample: a render that begins before
+    /// its notes can put them on a bar line, as a host playing from one does.
+    pub fn start_at(&self, quarters: f64) {
+        unsafe { START = quarters }
+    }
+
     /// Loads and opens a VST2 plugin at a rate and block size.
     pub fn load(path: &str, rate: f64, block: usize) -> Result<Plugin, String> {
         unsafe {
@@ -286,7 +294,7 @@ impl Plugin {
             }
             unsafe {
                 TIME.sample_pos = at as f64;
-                TIME.ppq_pos = at as f64 / TIME.sample_rate * TIME.tempo / 60.0;
+                TIME.ppq_pos = START + at as f64 / TIME.sample_rate * TIME.tempo / 60.0;
             }
             let ins: Vec<*const f32> = inputs.iter().map(|b| b.as_ptr()).collect();
             let outp: Vec<*mut f32> = bufs.iter_mut().map(|b| b.as_mut_ptr()).collect();

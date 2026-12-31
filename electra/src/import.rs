@@ -140,6 +140,16 @@ pub fn tracking(v: f32) -> f64 {
     }
 }
 
+/// The top of a volume the matrix moves, in amplitude, where Electra stops its control at 100:
+/// an oscillator's 1; none for other modules. A filter's volume goes past its ends (measured).
+fn limited(module: &str) -> Option<f64> {
+    let words: Vec<&str> = module.split(' ').collect();
+    match words.as_slice() {
+        [layer, "osc", _, "volume"] if layer.starts_with('L') => Some(1.0),
+        _ => None,
+    }
+}
+
 /// Electra's levels: an oscillator's volume is its amplitude; a layer's, and the master volume,
 /// are 1 at 50 and four times that at 100, (2 v)^2.
 pub fn squared(v: f32) -> f64 {
@@ -515,6 +525,10 @@ struct Builder<'a> {
     note: String,
     /// The matrix slots moving the volume of the layer being made, so far.
     volume_slots: usize,
+    /// The layers' amps made.
+    amps: Vec<String>,
+    /// The volumes the matrix moves through a function that stops them at their ends.
+    limits: Vec<String>,
 }
 
 impl Builder<'_> {
@@ -630,6 +644,7 @@ impl Builder<'_> {
         self.volume_slots = 0;
         let amp = format!("L{l} amp");
         self.add("gain", &amp);
+        self.amps.push(amp.clone());
         let env = format!("L{l} volume envelope");
         self.envelope(layer, 1, &env);
         let layer_volume = self.p(layer, "LayerVol");
@@ -912,6 +927,11 @@ impl Builder<'_> {
             }
         }
         for (module, input, v) in std::mem::take(&mut self.rests) {
+            // A volume the matrix's Static alone moves stops at its ends, as Electra's does.
+            let v = match limited(&module) {
+                Some(top) if input == "amplitude" && !self.limits.contains(&format!("{module} limit")) => v.clamp(0.0, top),
+                _ => v,
+            };
             self.m.set(&module, &input, v);
         }
     }
@@ -1209,6 +1229,42 @@ impl Builder<'_> {
         }
         let osc = |k: usize| oscs.iter().find(|(o, _)| *o == k).map(|(_, name)| name.clone());
         let all = || oscs.iter().map(|(_, name)| name.clone()).collect::<Vec<_>>();
+        if (5..=7).contains(&dst) || (11..=13).contains(&dst) {
+            // An oscillator's octave (5 to 7) or semitone (11 to 13). Measured: the slot adds to
+            // the control's place, 0 to 1, and the control keeps its steps, floor(place x steps)
+            // within its ends, so the pitch moves by whole octaves or semitones and stops where
+            // the control does.
+            let (k, steps, size, control) = if dst <= 7 { (dst - 5, 9.0, 12.0, "Oct") } else { (dst - 11, 13.0, 1.0, "Semi") };
+            let Some(target) = osc(k) else { return };
+            let v = f64::from(self.p(layer, &format!("{control}{}", k + 1)));
+            let step = |place: f64| (place.clamp(0.0, 1.0) * steps).floor().min(steps - 1.0);
+            let at = |x: f64| size * (step(v + amount * x) - step(v));
+            match source {
+                Source::Static => self.add_to_rest(&target, "pitch", at(1.0)),
+                Source::Output { module, output, lo, hi } => {
+                    let f = format!("L{l} matrix {n} steps");
+                    let formula = format!(
+                        "{} * (min(floor(clamp({} + {} * x, 0, 1) * {steps}), {}) - {})",
+                        figures(size),
+                        figures(v + amount * lo),
+                        figures(amount * (hi - lo)),
+                        steps - 1.0,
+                        step(v)
+                    );
+                    self.function(&f, &formula);
+                    let (a, b) = (at(lo), at(hi));
+                    if a == b {
+                        self.add_to_rest(&target, "pitch", a);
+                        return;
+                    }
+                    let name = self.m.fresh(&format!("{f} in"));
+                    self.m.modulate(&module, output, &f, "x", 0.0, 1.0, &name);
+                    let name = self.m.fresh(&format!("{f} out"));
+                    self.m.modulate(&f, "out", &target, "pitch", a.min(b), a.max(b), &name);
+                }
+            }
+            return;
+        }
         // Each target an input and how far one unit of Electra's control moves it.
         let mut targets: Vec<(String, &'static str, f64)> = Vec::new();
         match dst {
@@ -1256,8 +1312,6 @@ impl Builder<'_> {
             3 => targets.extend(all().into_iter().map(|o| (o, "pitch", 4.0 * 12.0 / std::f64::consts::LN_2))),
             94 => targets.extend(all().into_iter().map(|o| (o, "pitch", 12.0))),
             80 => targets.extend(all().into_iter().map(|o| (o, "pitch", 1.95))),
-            5..=7 => targets.extend(osc(dst - 5).map(|o| (o, "pitch", 108.0))),
-            11..=13 => targets.extend(osc(dst - 11).map(|o| (o, "pitch", 13.0))),
             14..=16 => targets.extend(osc(dst - 14).map(|o| (o, "pitch", 1.95))),
             17..=19 => targets.extend(osc(dst - 17).map(|o| (o, "pitch", 4.0 * 12.0 / std::f64::consts::LN_2))),
             20..=22 => targets.extend(osc(dst - 20).map(|o| (o, "tone", 2.0))),
@@ -1302,8 +1356,26 @@ impl Builder<'_> {
             if depth == 0.0 {
                 continue;
             }
+            // Measured: Electra adds to an oscillator's volume control and stops it at its ends,
+            // 0 and 100; a gain's amplitude has none, so a function stops it.
+            let limit = format!("{module} limit");
             match &source {
+                Source::Static if self.limits.contains(&limit) => self.add_to_rest(&limit, "x", amount),
                 Source::Static => self.add_to_rest(&module, input, depth),
+                Source::Output { module: from, output, lo, hi } if input == "amplitude" && limited(&module).is_some() => {
+                    if !self.limits.contains(&limit) {
+                        self.function(&limit, "clamp(x, 0, 1)");
+                        let at = self.rests.iter().find(|(m, i, _)| *m == module && *i == input).map_or(0.0, |r| r.2);
+                        self.rest(&limit, "x", at / scale);
+                        self.rest(&module, input, 0.0);
+                        let name = self.m.fresh(&format!("{limit} out"));
+                        self.m.modulate(&limit, "out", &module, input, 0.0, scale, &name);
+                        self.m.combines(&name, false);
+                        self.limits.push(limit.clone());
+                    }
+                    let name = self.m.fresh(&format!("L{l} matrix {n} to {limit}"));
+                    self.m.modulate(from, output, &limit, "x", lo * amount, hi * amount, &name);
+                }
                 Source::Output { module: from, output, lo, hi } => {
                     let name = self.m.fresh(&format!("L{l} matrix {n} to {module} {input}"));
                     self.m.modulate(from, output, &module, input, lo * depth, hi * depth, &name);
@@ -1678,7 +1750,7 @@ impl Builder<'_> {
             // Seconds at 120 beats a minute, half a second a beat.
             self.m.set(name, "time", f64::from(delay::beats(p1)) * 0.5);
             // Measured: Wide's controls are time, feedback, high cut, low cut; Fat's time, high
-            // cut, low cut, and a wobble left out; Dual's left time, right time, high cut,
+            // cut, low cut, and wobble; Dual's left time, right time, high cut,
             // feedback.
             match d {
                 delay::Kind::Wide => {
@@ -1689,6 +1761,7 @@ impl Builder<'_> {
                 delay::Kind::Fat => {
                     self.m.set(name, "damping", f64::from(p2));
                     self.m.set(name, "low cut", f64::from(p3));
+                    self.m.set(name, "wobble", f64::from(p4));
                 }
                 delay::Kind::Dual => {
                     self.m.set(name, "right time", f64::from(delay::beats(p2)) * 0.5);
@@ -1713,6 +1786,11 @@ impl Builder<'_> {
             self.m.set(name, "mix", f64::from(mix));
             self.m.say(format!("The {name}: Electra's Compressor."));
             return Some(name.to_string());
+        }
+        if index == 17 && name == "master effect" {
+            // Measured: as the master effect, Electra's Trance Gate leaves the sound as it is.
+            self.m.say(format!("The {name}: Electra's Trance Gate, which does not gate as the master effect, so it is left out."));
+            return None;
         }
         if index == 17 {
             self.add("trance gate (Electra X)", name);
@@ -1967,6 +2045,12 @@ impl Builder<'_> {
             self.m.set(name, "predelay", f64::from(r.predelay));
             self.m.set(name, "level", f64::from(r.level));
             self.m.set(name, "mix", f64::from(mix));
+            if r.high_cut > 0.0 {
+                self.m.set(name, "high cut", f64::from(r.high_cut));
+            }
+            if r.low_cut > 0.0 {
+                self.m.set(name, "low cut", f64::from(r.low_cut));
+            }
             self.m.say(format!("The {name}: Electra's reverb {index}, a decay of {:.2} s.", r.mid));
             return Some(name.to_string());
         }
@@ -2009,6 +2093,12 @@ impl Builder<'_> {
         const BENDS: [f64; 8] = [0.0, 1.0, 2.0, 3.0, 4.0, 7.0, 12.0, 24.0];
         let bend = BENDS[pick(self.preset.global("PitchWhl")).min(7)];
         self.m.setting(&self.note, "bend range", &number(bend));
+        // Electra keeps where its mod wheel was, and plays from there.
+        let wheel = f64::from(self.preset.global("Modwheel"));
+        if wheel > 0.0 {
+            self.m.setting(&self.note, "mod wheel at start", &number(wheel));
+            self.m.say(format!("The {}: its mod wheel starts at {wheel:.3}, where the preset keeps it.", self.note));
+        }
         let shown = match mode {
             0 => "mono",
             1 => "legato",
@@ -2054,7 +2144,8 @@ impl Builder<'_> {
         self.m.set(arp, "step length", step);
         // The steps: up to the End mark; a played step's velocity of 8, a dot or dash a tie to
         // the last, Release (11) its end. Electra's marks, as it names them: 0 a dot, 1, 10, 12,
-        // and 15 a dash, 2 to 9 velocities 1 to 8, 11 Release, 13 Loop, 14 End.
+        // and 15 a dash, 2 to 9 velocities 1 to 8, 11 Release, 13 Loop, 14 End; 16, past the
+        // list, plays as velocity 8 does (measured).
         let marks: Vec<usize> = (1..=32).map(|k| pick(self.p(layer, &format!("ArpVol{k}")))).collect();
         // Measured: Loop (13) goes back to the first step, taking no step of its own, and End
         // (14) stops the pattern for good: the steps after it, to the sixteenth, are off, and the
@@ -2068,14 +2159,14 @@ impl Builder<'_> {
             Some(k) if marks[k] == 14 => marks.iter().enumerate().map(|(i, &m)| if i >= k { 11 } else { m }).collect(),
             _ => marks,
         };
-        let played = |m: usize| (2..=9).contains(&m);
+        let played = |m: usize| (2..=9).contains(&m) || m == 16;
         let mut runs = Vec::new();
         let mut slides = false;
         for k in 0..length {
             let on = played(marks[k]);
             self.m.set(arp, &format!("step {}", k + 1), if on { 1.0 } else { 0.0 });
             if on {
-                self.m.set(arp, &format!("step {} velocity", k + 1), (marks[k] - 1) as f64 / 8.0);
+                self.m.set(arp, &format!("step {} velocity", k + 1), (marks[k].min(9) - 1) as f64 / 8.0);
                 let (semitones, slide) = arp_semitones(pick(self.p(layer, &format!("ArpStp{}", k + 1))));
                 if semitones != 0.0 && transposes {
                     self.m.set(arp, &format!("step {} semitones", k + 1), semitones);
@@ -2094,17 +2185,25 @@ impl Builder<'_> {
             }
         }
         if runs.is_empty() {
-            self.m.say("Arpeggiator: its pattern plays no step, so the keys play as held.");
+            // Measured: Electra's arpeggiator with no step to play plays nothing; CalmSynth's
+            // plays the keys as held, so the layers it plays are made silent.
+            self.m.say("Arpeggiator: its pattern plays no step, so its layers are silent, as Electra's are.");
             self.m.remove(arp);
+            for &k in layers {
+                let amp = format!("L{} amp", k + 1);
+                if self.amps.contains(&amp) {
+                    self.m.set(&amp, "amplitude", 0.0);
+                }
+            }
             return;
+        }
+        // Measured: with Retrigger on, a key begins the pattern; with it off, the pattern follows
+        // the song, a step 1 on each bar line (work/electra arps3.py).
+        if pick(self.p(layer, "ArpRetri")) == 0 {
+            self.m.setting(arp, "timing", "with the host");
         }
         self.m.set(arp, "pattern", 1.0);
         self.m.set(arp, "pattern length", length as f64);
-        // Measured: where the first step ties or rests, Electra sounds the key from its press to
-        // the first played step, as CalmSynth's keys sounding until played do.
-        if !played(marks[0]) && marks[0] != 11 {
-            self.m.setting(arp, "keys sound until played", "on");
-        }
         if matches!(end, Some(k) if pick(self.p(layer, &format!("ArpVol{}", k + 1))) == 14) {
             self.m.setting(arp, "pattern repeats", "off");
         }
@@ -2160,7 +2259,7 @@ const LAYERS: &str = "Layers";
 
 /// The steps that make `preset`, with their report.
 pub fn import(preset: &Preset, places: &Places) -> Import {
-    let mut b = Builder { preset, places, m: Maker::default(), flow: None, note: "note".into(), volume_slots: 0, written: 0, kinds: Vec::new(), hypersaws: Vec::new(), pitch_offsets: Vec::new(), levels: Vec::new(), tones: Vec::new(), fm_carriers: Vec::new(), distortions: Vec::new(), sample_lengths: Vec::new(), resolved: Vec::new(), later: Vec::new(), rests: Vec::new() };
+    let mut b = Builder { preset, places, m: Maker::default(), flow: None, note: "note".into(), volume_slots: 0, amps: Vec::new(), limits: Vec::new(), written: 0, kinds: Vec::new(), hypersaws: Vec::new(), pitch_offsets: Vec::new(), levels: Vec::new(), tones: Vec::new(), fm_carriers: Vec::new(), distortions: Vec::new(), sample_lengths: Vec::new(), resolved: Vec::new(), later: Vec::new(), rests: Vec::new() };
     let name = preset.name.trim().to_string();
     b.m.step(Step::Name(if name.is_empty() { "Electra X preset".into() } else { name.clone() }));
     b.m.step(Step::Author("from Electra X".into()));

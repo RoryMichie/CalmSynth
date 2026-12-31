@@ -34,11 +34,13 @@ impl ElectraReverbModule {
     pub const PREDELAY: usize = 4;
     pub const LEVEL: usize = 5;
     pub const MIX: usize = 6;
+    pub const HIGH_CUT: usize = 7;
+    pub const LOW_CUT: usize = 8;
 }
 
 impl Default for ElectraReverbModule {
     fn default() -> Self {
-        Self { shape: Shape { low: 2.5, mid: 2.2, high: 1.6, predelay: 0.01, level: -3.0 }, mix: 0.3 }
+        Self { shape: Shape { low: 2.5, mid: 2.2, high: 1.6, predelay: 0.01, level: -3.0, high_cut: 0.0, low_cut: 0.0 }, mix: 0.3 }
     }
 }
 
@@ -72,6 +74,8 @@ impl ModuleSpec for ElectraReverbModule {
             Input::parameter("predelay", s.predelay, Combines::Adds).unit("seconds").range(0.0, LONGEST).nudged_by(0.01),
             Input::parameter("level", s.level, Combines::Adds).unit("dB").range(-40.0, 20.0).nudged_by(0.5),
             Input::parameter("mix", self.mix, Combines::Adds).range(0.0, 1.0),
+            Input::parameter("high cut", s.high_cut, Combines::Adds).unit("Hz").range(0.0, 40_000.0).nudged_by(100.0),
+            Input::parameter("low cut", s.low_cut, Combines::Adds).unit("Hz").range(0.0, 2_000.0).nudged_by(10.0),
         ]
     }
 
@@ -104,9 +108,18 @@ impl Voice for ReverbVoice {
         let predelay = inputs.mono(R::PREDELAY);
         let level = inputs.mono(R::LEVEL);
         let mix = inputs.mono(R::MIX);
+        let (high_cut, low_cut) = (inputs.mono(R::HIGH_CUT), inputs.mono(R::LOW_CUT));
         let [left, right] = outputs.stereo(0);
         for at in 0..left.len() {
-            let shape = Shape { low: low[at], mid: mid[at], high: high[at], predelay: predelay[at], level: level[at] };
+            let shape = Shape {
+                low: low[at],
+                mid: mid[at],
+                high: high[at],
+                predelay: predelay[at],
+                level: level[at],
+                high_cut: high_cut[at],
+                low_cut: low_cut[at],
+            };
             let [l, r] = self.reverb.next([in_left[at], in_right[at]], &shape, mix[at]);
             left[at] = l;
             right[at] = r;
