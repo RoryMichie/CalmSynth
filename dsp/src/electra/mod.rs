@@ -42,3 +42,4 @@ pub mod wavetable;
 pub mod surround;
 pub mod resonator;
 pub mod gated;
+pub mod hiss;

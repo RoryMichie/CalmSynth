@@ -1077,6 +1077,13 @@ pub fn kinds() -> &'static [Kind] {
             make: || Arc::new(crate::modules::electra::ElectraGatedModule::default()),
         },
         Kind {
+            key: "noise effect (Electra X)",
+            title: "noise effect",
+            tags: &["effects", "Electra X"],
+            insertable: true,
+            make: || Arc::new(crate::modules::electra::ElectraHissModule::default()),
+        },
+        Kind {
             key: "Chamberlin (Serum)",
             title: "Chamberlin",
             tags: &["filters", "Serum"],

@@ -16,6 +16,13 @@
 //!   lined up with a dry copy; work/electra clipfit2.py): within 5 percent for the clips, and
 //!   within 16 for Rectify, which folds more than this as it is driven hard.
 //!
+//! - Bitcrush (56): the sound rounded to steps of 0.2116 times 2^(6 (first control - 1)), 0.026
+//!   at a half (measured from the levels of a slow ramp through it, the DC blocker undone,
+//!   work/electra crush1.py); then Electra's DC blocker, the wet sound 4 samples late.
+//! - Degrader (63): the sound held, a new sample every 480 e^(-4.92 first control) samples at 48
+//!   kHz, 3 at all of it and 41 at a half (measured from the holds on a slow ramp and a sine);
+//!   then the DC blocker. For both, the second to fourth controls do nothing.
+//!
 //! Tested below and in testing/tests/electra.rs.
 
 pub const STEP: f32 = 0.05;
@@ -55,6 +62,25 @@ pub enum Curve {
     Soft,
     Hard,
     Rectify,
+    Bitcrush,
+    Degrader,
+}
+
+/// Bitcrush's step at full drive, and the octaves it falls over the drive.
+pub const CRUSH_STEP: f32 = 0.2116;
+pub const CRUSH_OCTAVES: f32 = 6.0;
+/// Degrader's hold at no drive in samples at 48 kHz, and how fast it shortens with the drive.
+pub const DEGRADE_HOLD: f32 = 480.0;
+pub const DEGRADE_FALL: f32 = 4.92;
+
+/// Bitcrush's step at a drive.
+pub fn crush_step(drive: f32) -> f32 {
+    CRUSH_STEP * libm::exp2f(CRUSH_OCTAVES * (drive.clamp(0.0, 1.0) - 1.0))
+}
+
+/// Degrader's hold in samples at 48 kHz at a drive.
+pub fn degrade_hold(drive: f32) -> f32 {
+    DEGRADE_HOLD * libm::expf(-DEGRADE_FALL * drive.clamp(0.0, 1.0))
 }
 
 /// Soft Clip's, Hard Clip's, and Rectify's numbers: the threshold's floor a0, its rise c (0.15 /
@@ -69,7 +95,7 @@ pub const CLIPS: [(f32, f32, f32, f32, f32, f32, bool); 3] = [
 /// A clip's curve at `x` by the drive, 0 to 1.
 pub fn clip(curve: Curve, drive: f32, x: f32) -> f32 {
     let (a0, c, n, gs, b, p0, soft) = CLIPS[match curve {
-        Curve::Soft | Curve::Saturate => 0,
+        Curve::Soft | Curve::Saturate | Curve::Bitcrush | Curve::Degrader => 0,
         Curve::Hard => 1,
         Curve::Rectify => 2,
     }];
@@ -85,11 +111,18 @@ pub fn clip(curve: Curve, drive: f32, x: f32) -> f32 {
 pub struct Saturate {
     late: [[f32; LATE]; 2],
     at: usize,
+    /// Degrader's samples held and its count towards the next; the DC blocker's last in and out,
+    /// and its pole.
+    held: [f32; 2],
+    count: f32,
+    was: [[f32; 2]; 2],
+    pole: f32,
+    rate: f32,
 }
 
 impl Saturate {
-    pub fn new(_rate: f32) -> Self {
-        Self::default()
+    pub fn new(rate: f32) -> Self {
+        Self { pole: libm::expf(-48_000.0 / (533.0 * rate)), rate, ..Self::default() }
     }
 
     /// The bytes `new` takes from the heap: none.
@@ -98,7 +131,15 @@ impl Saturate {
     }
 
     pub fn clear(&mut self) {
-        *self = Self::default();
+        *self = Self::new(self.rate);
+    }
+
+    fn dc_block(&mut self, c: usize, x: f32) -> f32 {
+        let [was_in, was_out] = self.was[c];
+        let y = x - was_in + self.pole * was_out;
+        let y = if y.is_finite() { y } else { 0.0 };
+        self.was[c] = [x, y];
+        y
     }
 
     pub fn next(&mut self, x: [f32; 2], drive: f32, mix: f32) -> [f32; 2] {
@@ -108,6 +149,31 @@ impl Saturate {
     /// The next sample by a curve; the clips' wet sound is not late.
     pub fn next_curve(&mut self, curve: Curve, x: [f32; 2], drive: f32, mix: f32) -> [f32; 2] {
         let m = mix.clamp(0.0, 1.0);
+        if matches!(curve, Curve::Bitcrush | Curve::Degrader) {
+            let mut wet = [0.0; 2];
+            if curve == Curve::Bitcrush {
+                let step = crush_step(drive);
+                for c in 0..2 {
+                    wet[c] = step * libm::roundf(x[c] / step);
+                }
+            } else {
+                let hold = degrade_hold(drive) * self.rate / 48_000.0;
+                self.count += 1.0;
+                if hold <= 1.0 || self.count >= hold {
+                    self.count = if hold <= 1.0 { 0.0 } else { self.count - hold };
+                    self.held = x;
+                }
+                wet = self.held;
+            }
+            let mut out = [0.0; 2];
+            for c in 0..2 {
+                let late = self.late[c][self.at];
+                self.late[c][self.at] = self.dc_block(c, wet[c]);
+                out[c] = (1.0 - m) * x[c] + m * late;
+            }
+            self.at = (self.at + 1) % LATE;
+            return out;
+        }
         if curve != Curve::Saturate {
             return core::array::from_fn(|c| (1.0 - m) * x[c] + m * clip(curve, drive, x[c]));
         }
@@ -134,6 +200,23 @@ mod tests {
         let mut s = Saturate::new(48_000.0);
         let y: Vec<f32> = (0..6).map(|n| s.next([if n == 0 { 1.0 } else { 0.0 }; 2], 0.5, 1.0)[0]).collect();
         assert!(y[..4].iter().all(|v| *v == 0.0) && (y[4] - 0.422).abs() < 0.01);
+    }
+
+    #[test]
+    fn bitcrush_steps_and_degrader_holds() {
+        assert!((crush_step(0.5) - 0.026).abs() < 0.001);
+        assert!((degrade_hold(1.0) - 3.5).abs() < 0.3 && (degrade_hold(0.5) - 41.0).abs() < 1.0);
+        // Bitcrush at full drive: a slow ramp comes out in steps of 0.21 (before the DC blocker
+        // has drooped them much).
+        let mut s = Saturate::new(48_000.0);
+        let y: Vec<f32> = (0..400).map(|n| s.next_curve(Curve::Bitcrush, [n as f32 * 0.001; 2], 1.0, 1.0)[0]).collect();
+        let jumps = y.windows(2).filter(|w| (w[1] - w[0]).abs() > 0.1).count();
+        assert_eq!(jumps, 2, "{jumps}");
+        // Degrader at a half: a new value every 41 samples.
+        let mut s = Saturate::new(48_000.0);
+        let y: Vec<f32> = (0..4100).map(|n| s.next_curve(Curve::Degrader, [n as f32 * 0.0001; 2], 0.5, 1.0)[0]).collect();
+        let jumps = y.windows(2).filter(|w| w[1] - w[0] > 0.002).count();
+        assert!((98..=102).contains(&jumps), "{jumps}");
     }
 
     #[test]

@@ -329,13 +329,39 @@ enum Shape {
     Pulse(f32),
     /// A pulse its Pw narrows from a square at 0 to nothing at 100.
     PulseWidth,
+    /// This one of the measured waves in analog_waves.bin.
+    Measured(usize),
+}
+
+/// Electra's analog waves 5, 9, 10, 13, 16 (unused), 17, 18 and 19 as measured (work/electra anaw2.py):
+/// for each, its first 512 harmonics on a held low note, each a level and a phase as f32s, the
+/// level against the saw's first harmonic and the phase against the saw's own at that harmonic,
+/// so that what Electra's DC blocker takes from the low ones drops out.
+const ANALOG_WAVES: &[u8] = include_bytes!("analog_waves.bin");
+const MEASURED_HARMONICS: usize = 512;
+
+/// A measured wave's harmonic `k` (from 1): its level and phase.
+fn measured_harmonic(slot: usize, k: usize) -> (f32, f32) {
+    let at = ((slot * MEASURED_HARMONICS + k - 1) * 2) * 4;
+    let f = |i: usize| f32::from_le_bytes(ANALOG_WAVES[i..i + 4].try_into().unwrap());
+    (f(at), f(at + 4))
 }
 
 impl Shape {
     /// One cycle of it, its first harmonic `h1` high.
+    /// For a measured wave, `h1` is the saw's first harmonic, which its levels are against.
     fn frame_with_h1(self, h1: f32) -> Vec<f32> {
         let w = crate::WAVE;
         let t = |i: usize| i as f32 / w as f32;
+        if let Shape::Measured(slot) = self {
+            let parts: Vec<(f32, f32)> = (1..=MEASURED_HARMONICS.min(w / 2 - 1)).map(|k| measured_harmonic(slot, k)).collect();
+            return (0..w)
+                .map(|i| {
+                    let a = std::f32::consts::TAU * t(i);
+                    h1 * parts.iter().enumerate().map(|(j, &(level, phase))| level * ((j + 1) as f32 * a + phase).sin()).sum::<f32>()
+                })
+                .collect();
+        }
         let mut x: Vec<f32> = (0..w)
             .map(|i| match self {
                 Shape::Saw => 1.0 - 2.0 * t(i),
@@ -349,6 +375,7 @@ impl Shape {
                 }
                 Shape::HalfSine => (std::f32::consts::TAU * t(i)).sin().max(0.0),
                 Shape::Pulse(width) => if t(i) < width { 1.0 } else { 0.0 },
+                Shape::Measured(_) => unreachable!(),
             })
             .collect();
         let mean = x.iter().sum::<f32>() / w as f32;
@@ -380,9 +407,10 @@ struct Analog {
     level: f32,
 }
 
-/// Electra's analog waves as measured; the rest, which the factory presets use once at most,
-/// are not made yet.
-const ANALOGS: [Analog; 9] = [
+/// Electra's analog waves as measured; the rest, which no factory preset uses, are not made: 12
+/// and 14 swell and fade as they are held, 16's measure falls 12 dB short above 6 kHz, and 20 is
+/// empty.
+const ANALOGS: [Analog; 17] = [
     Analog { index: 0, name: "Saw", shape: Shape::Saw, level: 0.287 },
     Analog { index: 1, name: "Square", shape: Shape::Square, level: 0.293 },
     Analog { index: 2, name: "Triangle", shape: Shape::Triangle, level: 0.363 },
@@ -392,6 +420,15 @@ const ANALOGS: [Analog; 9] = [
     Analog { index: 7, name: "Pulse PW", shape: Shape::PulseWidth, level: 0.222 },
     Analog { index: 11, name: "Pulse 1/4", shape: Shape::Pulse(0.25), level: 0.2 },
     Analog { index: 15, name: "Saw Inverse", shape: Shape::SawUp, level: 0.285 },
+    // Measured the same as the square, harmonic for harmonic and in level.
+    Analog { index: 8, name: "Pulse 1/2", shape: Shape::Square, level: 0.293 },
+    Analog { index: 5, name: "Comb", shape: Shape::Measured(0), level: 0.287 },
+    Analog { index: 9, name: "9", shape: Shape::Measured(1), level: 0.287 },
+    Analog { index: 10, name: "10", shape: Shape::Measured(2), level: 0.287 },
+    Analog { index: 13, name: "13", shape: Shape::Measured(3), level: 0.287 },
+    Analog { index: 17, name: "Comb 2", shape: Shape::Measured(5), level: 0.287 },
+    Analog { index: 18, name: "Comb 3", shape: Shape::Measured(6), level: 0.287 },
+    Analog { index: 19, name: "Impulse", shape: Shape::Measured(7), level: 0.287 },
 ];
 
 /// A custom wave bent by Pw, as measured: the wave's first half squeezed into the first
@@ -1894,6 +1931,21 @@ impl Builder<'_> {
                     self.m.modulate(&from, "sync", &to, "sync", 0.0, 1.0, &name);
                     self.m.say(format!("Layer {l}: oscillator {} is synced to oscillator {k}.", k + 1));
                 }
+                // Measured (work/electra ssync1.py, on Complexx kit BN, where the two never sound
+                // on the same key): a sample synced to a sample is read 1.8 to 2 samples of the
+                // output ahead of where it would be, and is otherwise the same to -27 dB; so it
+                // starts that much later in the sample, at the middle of the keys it plays.
+                (Some(_), Some(to)) if self.kinds.iter().any(|(m, c)| *m == to && *c == 3) => {
+                    let n = k + 1;
+                    let low = (128.0 * self.p(layer, &format!("KeyStar{n}"))).round();
+                    let high = (128.0 * self.p(layer, &format!("KeyEnd{n}"))).round();
+                    let speed = 2f64.powf((f64::from(low + high) / 2.0 - 60.0) / 12.0);
+                    let length = self.sample_lengths.iter().find(|(m, _)| *m == to).map_or(0.0, |&(_, s)| s);
+                    let start = f64::from(self.p(layer, &format!("Start{n}")));
+                    let start = if start > 0.0 && start < 0.99 { start * length } else { 0.0 };
+                    self.m.set(&to, "start point", start + 1.9 * speed / 48000.0);
+                    self.m.say(format!("Layer {l}: oscillator {n}, a sample synced to oscillator {k}, starts as it does synced."));
+                }
                 // An oscillator that is off neither syncs nor is synced.
                 _ if self.p(layer, &format!("On{k}")) < 0.5 || self.p(layer, &format!("On{}", k + 1)) < 0.5 => {}
                 _ => self.m.say(format!("Layer {l}: the sync of oscillator {} to {k} is not made.", k + 1)),
@@ -1967,6 +2019,19 @@ impl Builder<'_> {
         let index = pick(kind);
         if index == 0 {
             return None;
+        }
+        if let Some(delay::Kind::Echo) = delay::Kind::of(index) {
+            // Measured: its times are its first and second controls squared, in seconds, the
+            // left's and the right's; its third its tone, its fourth where the feedback goes.
+            self.add("delay (Electra X)", name);
+            self.m.setting(name, "type", "echo");
+            self.m.set(name, "time", f64::from(p1 * p1));
+            self.m.set(name, "right time", f64::from(p2 * p2));
+            self.m.set(name, "damping", f64::from(p3));
+            self.m.set(name, "feedback", f64::from(p4));
+            self.m.set(name, "mix", f64::from(mix));
+            self.m.say(format!("The {name}: Electra's Echo, {:.3} s and {:.3} s.", p1 * p1, p2 * p2));
+            return Some(name.to_string());
         }
         if let Some(d) = delay::Kind::of(index) {
             self.add("delay (Electra X)", name);
@@ -2207,7 +2272,8 @@ impl Builder<'_> {
             self.m.say(format!("The {name}: Electra's Stereo Flanger."));
             return Some(name.to_string());
         }
-        if index == 36 {
+        // Electra's effect 35, also named Vibrato, renders the same as 36 to within 0.1 dB.
+        if index == 35 || index == 36 {
             use calmsynth_dsp::electra::vibrato;
             // Measured: its third and fourth controls do nothing.
             self.add("vibrato (Electra X)", name);
@@ -2311,11 +2377,25 @@ impl Builder<'_> {
             self.m.say(format!("The {name}: Electra's Reverb G, a burst from {on:.3} s to {end:.3} s."));
             return Some(name.to_string());
         }
-        // Measured: Bitcrush with its first control at a half or under all but passes the sound
-        // (work/electra bc1.py).
-        if index == 56 && p1 <= 0.5 {
-            self.m.say(format!("The {name}: Electra's Bitcrush, which at this setting all but passes the sound, so it is left out."));
-            return None;
+        if index == 64 {
+            // Measured: a hiss whatever the sound, its second control the pink noise and its
+            // first the white; its third and fourth do nothing.
+            self.add("noise effect (Electra X)", name);
+            self.m.set(name, "pink", f64::from(p2));
+            self.m.set(name, "white", f64::from(p1));
+            self.m.set(name, "mix", f64::from(mix));
+            self.m.say(format!("The {name}: Electra's Noise."));
+            return Some(name.to_string());
+        }
+        if index == 56 || index == 63 {
+            // Measured: their second to fourth controls do nothing.
+            let (kind, shown) = if index == 56 { ("bitcrush", "Bitcrush") } else { ("degrader", "Degrader") };
+            self.add("saturate (Electra X)", name);
+            self.m.setting(name, "type", kind);
+            self.m.set(name, "drive", f64::from(p1));
+            self.m.set(name, "mix", f64::from(mix));
+            self.m.say(format!("The {name}: Electra's {shown}."));
+            return Some(name.to_string());
         }
         // Measured: the effects Electra shows as a dash, and its empty slots, pass the sound
         // untouched.
@@ -2677,6 +2757,25 @@ fn number(v: f64) -> String {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn measured_analog_waves_hold_their_harmonics() {
+        // Comb 2 as measured: its first harmonic 0.63 of the saw's, its sixth 49 dB under that.
+        let (h1, _) = measured_harmonic(5, 1);
+        let (h6, _) = measured_harmonic(5, 6);
+        assert!((h1 - 0.628).abs() < 0.01, "{h1}");
+        assert!(20.0 * (h6 / h1).log10() < -40.0, "{h6}");
+        // The impulse's harmonics all start in phase (but for a small delay), falling slowly.
+        for k in [2, 10, 50] {
+            let (level, phase) = measured_harmonic(7, k);
+            assert!(phase.abs() < 0.15 && level > 0.01, "harmonic {k}: {level} {phase}");
+        }
+        for a in ANALOGS.iter().filter(|a| matches!(a.shape, Shape::Measured(_))) {
+            let frame = a.shape.frame_with_h1(a.level);
+            let rms = (frame.iter().map(|v| v * v).sum::<f32>() / frame.len() as f32).sqrt();
+            assert!(rms > 0.05 && rms < 1.0 && frame.iter().all(|v| v.is_finite()), "{}: {rms}", a.name);
+        }
+    }
 
     #[test]
     fn the_steps_are_where_electras_display_steps() {

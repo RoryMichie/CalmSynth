@@ -4136,14 +4136,14 @@ static ABOUT: &[About] = &[
     },
     About {
         name: "saturate (Electra X)",
-        text: "It's Tone2 Electra X's Saturate, measured from Electra: the sound rounded off as it gets loud, harder as the drive rises, which thickens it and holds its peaks down. Its other types are Electra's Soft Clip, Hard Clip, and Rectify, which drive the sound into a ceiling that comes down quickly as the drive rises, until it is nearly a square.\n\nElectra presets brought in with calmsynth import use it for their Saturate and their clips.",
+        text: "It's Tone2 Electra X's Saturate, measured from Electra: the sound rounded off as it gets loud, harder as the drive rises, which thickens it and holds its peaks down. Its other types are Electra's Soft Clip, Hard Clip, and Rectify, which drive the sound into a ceiling that comes down quickly as the drive rises, until it is nearly a square. Bitcrush rounds the sound to coarse steps, like a low bit depth, the steps 64 times bigger at full drive than at none. Degrader holds each sample for a while, like a low sample rate, from about 100 Hz at no drive to 14 kHz at full drive.\n\nElectra presets brought in with calmsynth import use it for their Saturate, their clips, Bitcrush, and Degrader.",
         inputs: &[
             ("audio", "The sound to be saturated."),
             ("drive", "How hard the sound is rounded off, from 0, not at all, to 1."),
             ("mix", MIX),
         ],
         outputs: &[("audio", "The saturated sound.")],
-        settings: &[("type", "Saturate, Soft Clip, Hard Clip, or Rectify, as Electra has them.")],
+        settings: &[("type", "Saturate, Soft Clip, Hard Clip, Rectify, Bitcrush, or Degrader, as Electra has them.")],
     },
     About {
         name: "surround (Electra X)",
@@ -4183,6 +4183,18 @@ static ABOUT: &[About] = &[
             ("mix", MIX),
         ],
         outputs: &[("audio", "The reverberated sound.")],
+        settings: &[],
+    },
+    About {
+        name: "noise effect (Electra X)",
+        text: "It's Tone2 Electra X's Noise effect, measured from Electra: a hiss added to the sound, pink, white, or both, which goes on whether anything is playing or not, as in Electra.\n\nElectra presets brought in with calmsynth import use it for their Noise effect.",
+        inputs: &[
+            ("audio", "The sound the hiss is added to."),
+            ("pink", "How loud the pink hiss is, from 0 to 1, rising with its square."),
+            ("white", "How loud the white hiss is, from 0 to 1, rising with its square."),
+            ("mix", MIX),
+        ],
+        outputs: &[("audio", "The sound with the hiss.")],
         settings: &[],
     },
     About {
@@ -4253,29 +4265,32 @@ static ABOUT: &[About] = &[
     },
     About {
         name: "delay (Electra X)",
-        text: "It's Tone2 Electra X's delay, measured from Electra: an echo whose repeats each lose the feedback's share, and grow darker as they go. The ping pong type bounces its repeats from left to right, the band type passes each repeat through a band pass so the echoes thin to one region of the spectrum, and the diffuse type darkens more gently. The wide type holds its left side a few milliseconds behind its right, for width, and can thin its repeats with a low cut as well as darken them. The fat type passes the sound 3 dB down and repeats it, each repeat turned over and down by the mix's share of 3 dB whatever the feedback, darkened and thinned by its damping and low cut, its time wobbling between the sides. The dual type has a time for each side, each side's repeats feeding the other's, so the echoes fall into a rhythm of the two times.\n\nThe first echo is already the feedback's share of the sound, as in Electra, but for the wide, fat, and dual types, whose first echo is as loud whatever the feedback. Electra presets brought in with calmsynth import use it for their delay effects, with tempo sync on.",
+        text: "It's Tone2 Electra X's delay, measured from Electra: an echo whose repeats each lose the feedback's share, and grow darker as they go. The ping pong type bounces its repeats from left to right, the band type passes each repeat through a band pass so the echoes thin to one region of the spectrum, and the diffuse type darkens more gently. The wide type holds its left side a few milliseconds behind its right, for width, and can thin its repeats with a low cut as well as darken them. The fat type passes the sound 3 dB down and repeats it, each repeat turned over and down by the mix's share of 3 dB whatever the feedback, darkened and thinned by its damping and low cut, its time wobbling between the sides. The dual type has a time for each side, each side's repeats feeding the other's, so the echoes fall into a rhythm of the two times. The echo type also has a time for each side; its feedback sends each side's repeats into the other side at 0, nowhere at 0.5, and back into the same side at 1, and its damping darkens every repeat.\n\nThe first echo is already the feedback's share of the sound, as in Electra, but for the wide, fat, dual, and echo types, whose first echo is as loud whatever the feedback. Electra presets brought in with calmsynth import use it for their delay effects, with tempo sync on.",
         inputs: &[
             ("audio", "The sound to be echoed."),
             ("time", "The time between repeats, in seconds."),
-            ("feedback", "How much of each repeat comes back, from 0 to 1. At 0.5 each is half as loud as the one before."),
+            ("feedback", "How much of each repeat comes back, from 0 to 1. At 0.5 each is half as loud as the one before. For the echo type, where it goes: into the other side at 0, nowhere at 0.5, the same side at 1."),
             ("damping", "How dark the repeats get, from 0 to 1: a low pass, or for the band type the band's frequency, from low at 0 to high at 1."),
             ("mix", MIX),
             ("low cut", "For the wide and fat types, how thin the repeats get, from 0 to 1: a low cut on each repeat, up to 2 kHz at 1."),
-            ("right time", "For the dual type, the right side's time between repeats, in seconds; the time is the left side's."),
+            ("right time", "For the dual and echo types, the right side's time between repeats, in seconds; the time is the left side's."),
             ("wobble", "For the fat type, how far its time wobbles, from 0 to 1: the left side's grows by up to 6 ms and the right side's by the rest of it, by turns, a little under once a second."),
         ],
         outputs: &[("audio", "The sound with its echoes.")],
-        settings: &[("type", "Delay, ping pong, band, diffuse, wide, fat, or dual, as Electra has them.")],
+        settings: &[("type", "Delay, ping pong, band, diffuse, wide, fat, dual, or echo, as Electra has them.")],
     },
     About {
         name: "distortion (Electra X)",
-        text: "It's the distortion Tone2 Electra X puts after each of its filters, its curves measured from Electra. Tube and asym bend one side of the wave further than the other, for a warmer, more even-harmonic grit. Soft rounds the peaks off, and fuzz squares them hard. Crush steps the wave into coarse levels, like a low bit depth, and shape sine folds it back on itself through a sine, more and more as the drive rises, for metallic, buzzy tones.\n\nAt no drive, all but shape sine leave the sound alone. Electra presets brought in with calmsynth import use it where a filter has a distortion type.",
+        text: "It's the distortion Tone2 Electra X puts after each of its filters, its curves measured from Electra. Tube and asym bend one side of the wave further than the other, for a warmer, more even-harmonic grit. Soft rounds the peaks off, and fuzz squares them hard. Crush steps the wave into coarse levels, like a low bit depth, and shape sine folds it back on itself through a sine, more and more as the drive rises, for metallic, buzzy tones. The other shapes (tri, asym, pulse, warp, half, zap, and sym) bend the wave through other measured curves: tri folds it like shape sine but with sharp corners, warp turns it into a square, pulse into thin spikes, and half keeps one side of it.\n\nSelfsync turns every other cycle upside down, which adds the octave below. Degrade lowers the sample rate, down to 1.5 kHz at full drive, for a grainy, aliased sound. Noise adds hiss on top, louder as the drive rises. Noise RM adds hiss that rises and falls with the sound. Scream makes the wave ring with a whistle that climbs higher as the drive rises, strongest where the sound is quiet.\n\nAt no drive, all but shape sine and shape tri leave the sound alone. Electra presets brought in with calmsynth import use it where a filter has a distortion type.",
         inputs: &[
             ("audio", "The sound to distort."),
             ("drive", "How hard it is driven, from 0 to 1, as Electra's drive control."),
         ],
         outputs: &[("audio", "The distorted sound.")],
-        settings: &[("type", "Tube, soft, fuzz, asym, crush, or shape sine, as Electra names them.")],
+        settings: &[(
+            "type",
+            "Tube, soft, fuzz, asym, crush, shape sine, shape tri, shape asym, shape pulse, shape warp, shape half, shape zap, shape sym, selfsync, degrade, noise, noise RM, or scream, as Electra names them.",
+        )],
     },
     About {
         name: "tone (Electra X)",

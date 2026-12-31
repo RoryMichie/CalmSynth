@@ -16,7 +16,7 @@ use crate::module::{
 };
 use crate::settings::{Setting, SettingChange, SettingValue};
 
-const KINDS: &[&str] = &["delay", "ping pong", "band", "diffuse", "wide", "fat", "dual"];
+const KINDS: &[&str] = &["delay", "ping pong", "band", "diffuse", "wide", "fat", "dual", "echo"];
 
 /// The longest time it holds, in seconds: two beats at 30 beats a minute.
 const LONGEST: f32 = 4.0;
@@ -87,7 +87,7 @@ impl ModuleSpec for ElectraDelayModule {
                 .range(0.0, LONGEST)
                 .depth(0.0, 0.1)
                 .nudged_by(0.01)
-                .used(self.kind == 6),
+                .used(matches!(self.kind, 6 | 7)),
             Input::parameter("wobble", self.wobble, Combines::Adds).range(0.0, 1.0).used(self.kind == 5),
         ]
     }
@@ -132,7 +132,7 @@ impl Voice for DelayVoice {
         for at in 0..left.len() {
             let x = [in_left[at], in_right[at]];
             let [l, r] = match self.kind {
-                Kind::Wide | Kind::Fat | Kind::Dual => self.delay.next_more(
+                Kind::Wide | Kind::Fat | Kind::Dual | Kind::Echo => self.delay.next_more(
                     self.kind,
                     x,
                     time[at],

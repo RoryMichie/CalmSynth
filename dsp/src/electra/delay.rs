@@ -26,6 +26,16 @@
 //!   so on; the first echo 0.915 less 0.172 times the feedback, its fourth control, each after it
 //!   0.82 times the feedback times the last, turned over; the low pass its third, at 6.4 kHz
 //!   over 21^control (fitted on noise).
+//! - Echo (Electra's effect 48): two lines, the left its first control squared in seconds and
+//!   the right its second squared; its fourth control turns the feedback from each line into the
+//!   other's (at 0) through none (a half) to each into itself (at 1), ECHO_FEEDBACK times the
+//!   square of its distance from a half into itself, turned over, and times its sixth power into
+//!   the other; each pass through a one-pole low pass at 9 kHz over 2^(4.5 times its third
+//!   control), and the echoes through a one-pole high pass at 90 Hz once, as they leave (their
+//!   decay on a held saw is that of the low notes, which the high pass each time would take
+//!   faster);
+//!   the mix crossfades (measured from a blip and a burst of noise, self-referenced, work/electra
+//!   echo1.py and echo2.py).
 //!
 //! Tested below and in testing/tests/electra.rs.
 
@@ -48,6 +58,10 @@ pub const PING_GAIN: f32 = 0.93;
 pub const DUAL_GAIN: f32 = 0.915;
 pub const DUAL_GAIN_FALL: f32 = 0.172;
 pub const DUAL_FEEDBACK: f32 = 0.82;
+/// Echo's first echo, and its feedback at a fourth control of 0 or 1; its high pass's corner.
+pub const ECHO_LEVEL: f32 = 0.98;
+pub const ECHO_FEEDBACK: f32 = 0.97;
+pub const ECHO_LOW_CUT: f32 = 90.0;
 /// Fat's echo at a mix of 1, of the last: 3 dB down.
 pub const FAT_FEEDBACK: f32 = 0.708;
 /// Fat's level, the sound and its echoes, at any mix, 0 too: 3 dB down (measured).
@@ -83,10 +97,11 @@ pub enum Kind {
     Wide,
     Fat,
     Dual,
+    Echo,
 }
 
 impl Kind {
-    pub const ALL: [Kind; 7] = [Kind::Delay, Kind::PingPong, Kind::Band, Kind::Diffuse, Kind::Wide, Kind::Fat, Kind::Dual];
+    pub const ALL: [Kind; 8] = [Kind::Delay, Kind::PingPong, Kind::Band, Kind::Diffuse, Kind::Wide, Kind::Fat, Kind::Dual, Kind::Echo];
 
     /// Electra's effect index of each, where it is made.
     pub fn of(index: usize) -> Option<Kind> {
@@ -98,6 +113,7 @@ impl Kind {
             43 => Some(Kind::Wide),
             44 => Some(Kind::Fat),
             46 => Some(Kind::Dual),
+            48 => Some(Kind::Echo),
             _ => None,
         }
     }
@@ -111,6 +127,7 @@ impl Kind {
             Kind::Wide => "wide",
             Kind::Fat => "fat",
             Kind::Dual => "dual",
+            Kind::Echo => "echo",
         }
     }
 
@@ -125,6 +142,7 @@ impl Kind {
             Kind::Wide | Kind::Fat => high_cut_corner(d),
             // Measured on noise: darker than Wide's, 6.4 kHz at 0 to 300 Hz at 1.
             Kind::Dual => 6400.0 * libm::powf(21.0, -d),
+            Kind::Echo => 9000.0 * libm::exp2f(-4.5 * d),
         }
     }
 }
@@ -284,6 +302,22 @@ impl ElectraDelay {
             return out;
         }
         let wet = match kind {
+            Kind::Echo => {
+                let back_right = (right_seconds.max(0.0) * self.rate).round() as usize;
+                let turn = 2.0 * feedback.clamp(0.0, 1.0) - 1.0;
+                let square = turn * turn;
+                let (own, other) = if turn >= 0.0 { (ECHO_FEEDBACK * square, 0.0) } else { (0.0, ECHO_FEEDBACK * square * square * square) };
+                let kc = 1.0 - libm::expf(-core::f32::consts::TAU * ECHO_LOW_CUT / self.rate);
+                let heard = [self.lines[0].read(back), self.lines[1].read(back_right)];
+                let low = [self.filters[0].low(heard[0], k), self.filters[1].low(heard[1], k)];
+                self.lines[0].push(x[0] - own * low[0] + other * low[1]);
+                self.lines[1].push(x[1] - own * low[1] + other * low[0]);
+                let mut w = [0.0; 2];
+                for c in 0..2 {
+                    w[c] = ECHO_LEVEL * (low[c] - self.cuts[c].low(low[c], kc));
+                }
+                w
+            }
             Kind::Dual => {
                 let back_right = (right_seconds.max(0.0) * self.rate).round() as usize;
                 let fb = DUAL_FEEDBACK * feedback.clamp(0.0, 1.0);
@@ -317,7 +351,7 @@ impl ElectraDelay {
 
     /// The next stereo sample of `x`, by kind, time in seconds, feedback and damping 0 to 1, and mix.
     pub fn next(&mut self, kind: Kind, x: [f32; 2], seconds: f32, feedback: f32, damping: f32, mix: f32) -> [f32; 2] {
-        if matches!(kind, Kind::Wide | Kind::Fat | Kind::Dual) {
+        if matches!(kind, Kind::Wide | Kind::Fat | Kind::Dual | Kind::Echo) {
             return self.next_more(kind, x, seconds, seconds, feedback, damping, 0.0, mix, 0.0);
         }
         let back = (seconds.max(0.0) * self.rate).round() as usize;

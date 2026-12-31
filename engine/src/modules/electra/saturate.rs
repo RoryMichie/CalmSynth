@@ -14,8 +14,9 @@ use crate::module::{
 };
 use crate::settings::{Setting, SettingChange, SettingValue};
 
-/// Its types: Electra's Saturate (52), Soft Clip (53), Hard Clip (54), and Rectify (55).
-const TYPE_OPTIONS: &[&str] = &["saturate", "soft clip", "hard clip", "rectify"];
+/// Its types: Electra's Saturate (52), Soft Clip (53), Hard Clip (54), Rectify (55), Bitcrush (56),
+/// and Degrader (63).
+const TYPE_OPTIONS: &[&str] = &["saturate", "soft clip", "hard clip", "rectify", "bitcrush", "degrader"];
 
 
 /// Electra X's Saturate.
@@ -87,7 +88,7 @@ impl ModuleSpec for ElectraSaturateModule {
 
     fn build(&self, config: &EngineConfig, numbering: Numbering) -> Box<dyn Module> {
         let rate = config.sample_rate as f32;
-        let curve = [Curve::Saturate, Curve::Soft, Curve::Hard, Curve::Rectify][self.kind.min(3)];
+        let curve = [Curve::Saturate, Curve::Soft, Curve::Hard, Curve::Rectify, Curve::Bitcrush, Curve::Degrader][self.kind.min(5)];
         Each::build(numbering.count, move || SaturateVoice { fx: Saturate::new(rate), curve })
     }
 }

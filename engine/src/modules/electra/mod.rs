@@ -37,6 +37,7 @@ mod wavetable;
 mod surround;
 mod resonator;
 mod gated;
+mod hiss;
 
 pub use delay::ElectraDelayModule;
 pub use distortion::ElectraDistortion;
@@ -72,3 +73,4 @@ pub use wavetable::ElectraWavetable;
 pub use surround::ElectraSurroundModule;
 pub use resonator::ElectraResonatorModule;
 pub use gated::ElectraGatedModule;
+pub use hiss::ElectraHissModule;

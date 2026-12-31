@@ -23,11 +23,12 @@ Said in the report wherever a preset uses one:
 
 * Electra's second FractalF (type 39) is stood in for by EQ Peak, the nearest measured. Blank slots in Electra's list are a bypass, as in Electra.
 * The filters' analog control (FilAnalo) changes Electra's other types' harmonics by 1 to 3 dB, more as the sound is louder; only Phys Str and Phys Flu hear it here.
-* The effects Electra shows as a dash (1, 5, 10, 16, 23, 31, 39, 42, 51, 62, 70, 74, and 77) pass the sound untouched, so they are left out. Effects 35, 40, 48, 56 to 61, 63, and 64 are not made yet; one factory preset uses one (56, where it all but passes the sound). Soft Clip, Hard Clip, and Rectify are fitted to Electra's curves within 5 percent, Rectify within 16 when driven hard.
-* Distortion types 9 to 15 (the shapers but Shape Sine), 17 (Selfsync), 18 (Degrade), 19 and 20 (the noises), and 21 (Scream) are not made yet; two factory presets use one (18 and 21).
+* The effects Electra shows as a dash (1, 5, 10, 16, 23, 31, 39, 42, 51, 62, 70, 74, and 77) pass the sound untouched, so they are left out. Effects 40 (the second vocoder), 57 (Warp), 58 (Waveshaper), 59 (Ripple), 60 (Amp Sim), and 61 (Multiband) are not made; no factory preset uses them. Warp, Waveshaper, and Ripple change with the level of what goes in, and no fixed curve comes within 6 dB of them; the second vocoder takes a saw's highs down by about 45 dB where the first passes them, and is not the first through a tone. Soft Clip, Hard Clip, and Rectify are fitted to Electra's curves within 5 percent, Rectify within 16 when driven hard.
+* The distortion shapers (types 9 to 15) are Electra's curves, measured on three slow saws at 17 drives, and come within 1.5 to 8 dB of Electra in each octave band on a saw. Scream rings round the sound as a spring, 2.6 dB from Electra at a quarter drive and 9.5 at full drive.
+* Electra's analog waves 12 and 14 swell and fade as they are held, 16 measured 12 dB short above 6 kHz, and 20 is empty; no factory preset uses them, and they are not made.
 * FM onto a noise oscillator is left out: in Electra it changes nothing that can be heard (each octave band within 0.5 dB).
 * Sync onto a noise oscillator is left out too: Electra's noise synced stays as it was.
-* Sync of one sample to another (one factory preset, Complexx kit) is not made yet.
+* Sync of one sample to another (one factory preset, Complexx kit, where the two never sound on the same key) starts the synced sample 1.9 samples of the output later in it, which is all that it changes there; a sample synced to a sample that sounds with it is not measured.
 * Matrix slots whose destination nothing in the layer has, and slots moved by a slot that is not made, are left out.
 
 ## 4. Measured
@@ -81,6 +82,12 @@ The fat delay passes the sound 3 dB down at any mix, and each echo is 0.708 time
 Electra's preset keeps where its mod wheel was, and the import starts the patch's mod wheel there.
 
 Two noise oscillators play noise of their own, as Electra's do, and add up as noise does, not 3 dB louder.
+
+Electra's Echo (effect 48) is two lines, the left its first control squared in seconds and the right its second squared; its fourth control feeds each line back into itself above a half and into the other below, and each pass goes through a low pass from 9 kHz down by its third control, the echoes through a high pass at 90 Hz as they leave. It comes within about 3 dB of Electra in each octave band, its tails too. Bitcrush (56) rounds the sound to steps and Degrader (63) holds it for a while, each its control's law, measured; the Noise effect (64) adds pink and white hiss, the same on both sides, within 0.5 dB. Vibrato (35) is the same as 36.
+
+The distortion shapers (types 9 to 15) read Electra's curves from a table measured on three slow wavetable saws at each of 17 drives; Selfsync turns the wave over at each rising zero crossing, Degrade holds it from 35 kHz down as the drive rises, and the noise types add a noise at the drive's square or the sound's own level. Scream is a spring the sound pulls on, stiffer and freer as the drive rises and stiffest where the sound is quiet, which rings with a whistle that climbs with the drive.
+
+Electra's other analog waves (Comb, Comb 2, Comb 3, Impulse, and waves 9, 10, and 13) are read from their first 512 harmonics, each a level and a phase, measured against Electra's saw so that its DC blocker drops out; each comes within 0.7 dB of Electra in each octave band up to 3.2 kHz and follows the saw above. Wave 8 is the square.
 
 A layer that is on but has no oscillator on is left out: Electra's is silent, its filters not ringing as they do with an oscillator on at no volume.
 
