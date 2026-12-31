@@ -154,7 +154,7 @@ pub fn shape(kind: Kind, drive: f32, x: f32) -> f32 {
 
 /// Electra's DC blocker after the distortion, there whatever the type: a one-pole high pass whose
 /// time constant is 533 samples at 48 kHz, 14.3 Hz, measured as the droop of a square through it
-/// with and without a distortion (E:/pypy/electra-work/dc2.py). It takes away the offset Tube's
+/// with and without a distortion (work/electra dc2.py). It takes away the offset Tube's
 /// and Asym's lopsided curves make, which is how a square passes Asym at full drive at the level
 /// it went in, as in Electra.
 #[derive(Clone, Copy, Debug)]

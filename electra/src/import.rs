@@ -172,7 +172,7 @@ pub fn table_wav(va: &Path) -> Result<Vec<u8>, String> {
 
 /// How far the ring modulator multiplies at full: the product of the two filters' outputs times
 /// this, times the ring control squared, its DC blocked, at a layer volume of 0.5 and the volume
-/// envelope at 1 (measured, E:/pypy/electra-work/rg1.py).
+/// envelope at 1 (measured, work/electra rg1.py).
 const RING_DEPTH: f64 = 14.1;
 /// Below this layer volume the matrix's volume slots count from REFERENCE_VOLUME, so that a layer
 /// silent at rest can be raised by them.
@@ -790,7 +790,7 @@ impl Builder<'_> {
             // Measured: Electra multiplies the filters' outputs after the layer's volume and its
             // envelope, so the product goes as their square, where the amp gives it them once:
             // the ring modulator has them again, as their share of the volume RING_DEPTH was
-            // measured at (E:/pypy/electra-work/cs6.py).
+            // measured at (work/electra cs6.py).
             let name = format!("L{l} ring modulator");
             self.add("gain", &name);
             self.m.set(&name, "amplitude", 1.0);
@@ -2080,7 +2080,7 @@ impl Builder<'_> {
                 if semitones != 0.0 && transposes {
                     self.m.set(arp, &format!("step {} semitones", k + 1), semitones);
                     // Measured: a slide moves evenly from the key to the step's pitch over the
-                    // step, whatever the glide (E:/pypy/electra-work/sl2.py).
+                    // step, whatever the glide (work/electra sl2.py).
                     if slide {
                         self.m.set(arp, &format!("step {} slide", k + 1), 1.0);
                         slides = true;
@@ -2146,7 +2146,7 @@ impl Builder<'_> {
 
 /// The made type standing in for an Electra filter type that is not made, and Electra's name for
 /// it: the type whose response to noise comes nearest Electra's over cutoffs and resonances
-/// (E:/pypy/electra-work/stand.py). The second FractalF is flat at no resonance and gains a
+/// (work/electra stand.py). The second FractalF is flat at no resonance and gains a
 /// peak as it rises, which EQ Peak has and Bypass has not.
 fn stand_in(kind: usize) -> Option<(usize, &'static str)> {
     match kind {

@@ -1,5 +1,5 @@
 //! Electra X's Tape Delay (its effect 47), measured from a lone click through it
-//! (E:/pypy/electra-work/ir1.py, td1.py to td3.py, and the tracks in notes.md).
+//! (work/electra ir1.py, td1.py to td3.py, and the tracks in notes.md).
 //!
 //! - No dry sound. Echoes at 1/8 beat times 16 to the first control, each 1.03 times the second
 //!   control as loud as what went in, each fed back turned over by the second control: the echoes

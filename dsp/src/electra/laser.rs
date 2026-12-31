@@ -1,5 +1,5 @@
 //! Electra X's Laser Pu effect (its effect 69), measured from a steady sawtooth through it
-//! (E:/pypy/electra-work/lz1.py to lz5.py): a chain of first-order all-passes, all alike, which
+//! (work/electra lz1.py to lz5.py): a chain of first-order all-passes, all alike, which
 //! delays the low end more than the top, so a click comes out as a falling chirp, a laser's zap.
 //! Both sides alike; its third and fourth controls do nothing.
 //!

@@ -1,4 +1,4 @@
-//! Electra X's Multitap patterns as measured (E:/pypy/electra-work/mt2.py): at full feedback, the
+//! Electra X's Multitap patterns as measured (work/electra mt2.py): at full feedback, the
 //! weight of each tap at each half of the delay time over the four that repeat, left and right.
 //! Generated; not edited by hand.
 

@@ -6,7 +6,7 @@
 //! 2.1. The decay falls to the sustain, and the release from where it is to nothing, as
 //! (e^(-a t) - e^(-a)) / (1 - e^(-a)) of the way left, a from FALLS by the shape: straight at 0,
 //! and at 1 a fall of 55 dB by 0.9 of the time, within 1 dB of Electra's through it at five shapes
-//! and two times (E:/pypy/electra-work/env1.py). Each ends at its time exactly. The sustain is an
+//! and two times (work/electra env1.py). Each ends at its time exactly. The sustain is an
 //! amplitude.
 
 /// The decay's and release's a at the shape 0, 1/4, ... 1 (fitted).

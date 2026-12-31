@@ -1,5 +1,5 @@
 //! Electra X's filter types that are not a low, band, or high pass, each measured from white noise
-//! through it at nine cutoffs and five resonances (E:/pypy/electra-work/fl*.py), and found to be:
+//! through it at nine cutoffs and five resonances (work/electra fl*.py), and found to be:
 //!
 //! - EQ LoSh and EQ HiSh: an RBJ low or high shelf of 24 r dB at Q 0.7 + 0.1 r, and the whole
 //!   -12 r dB: a tilt about the corner.
@@ -104,11 +104,11 @@ fn between(points: &[(f32, f32)], x: f32) -> f32 {
 }
 
 /// LP FM's and LP Shape's Q by the resonance, fitted to Electra's impulse responses
-/// (E:/pypy/electra-work/fit32.py).
+/// (work/electra fit32.py).
 const LP_FM_Q: [(f32, f32); 5] = [(0.0, 1.0), (0.25, 1.48), (0.5, 2.75), (0.75, 8.1), (1.0, 26.0)];
 const LP_SHAPE_Q: [(f32, f32); 5] = [(0.0, 0.62), (0.1, 1.11), (0.2, 3.64), (0.5, 8.4), (1.0, 20.7)];
 /// LP FM's ring, rms at Electra's output by the resonance: a sine at its corner from 0.765 up,
-/// as loud at any cutoff (E:/pypy/electra-work/ring2.py).
+/// as loud at any cutoff (work/electra ring2.py).
 const LP_FM_RING: [(f32, f32); 6] = [(0.765, 0.0), (0.8, 0.0160), (0.85, 0.0355), (0.9, 0.0575), (0.95, 0.0851), (1.0, 0.1122)];
 /// LP Shape's ring, rms by the resonance, from 0.24 up, and its pitch as a share of the cutoff
 /// (ring2.py, ring3.py).
@@ -123,7 +123,7 @@ const LP_SHAPE_LEVEL: [(f32, f32); 5] = [(0.0, 1.0), (0.1, 0.94), (0.2, 0.89), (
 /// Vocals 2 by the cutoff at 0, 1/8, ... 1, at no resonance: the sound's share through the
 /// one-pole low pass and its corner in Hz; the first formant's gain, Hz, and Q; the second's (a
 /// band pass whose peak is 1 times the gain). The resonance raises every frequency by
-/// 2^(1.22 r). Fitted to its impulse responses within 0.9 dB (E:/pypy/electra-work/fit41.py).
+/// 2^(1.22 r). Fitted to its impulse responses within 0.9 dB (work/electra fit41.py).
 #[rustfmt::skip]
 const VOCALS_2: [(f32, f32, f32, f32, f32, f32, f32, f32); 9] = [
     (0.661, 320.7, -6.005, 260.7, 11.29, 2.970, 845.3, 5.76),
@@ -138,7 +138,7 @@ const VOCALS_2: [(f32, f32, f32, f32, f32, f32, f32, f32); 9] = [
 ];
 
 /// M Shape's high and low passes' Q, its level, and the highest corner it has (fitted to its
-/// impulse responses, E:/pypy/electra-work/fit45c.py).
+/// impulse responses, work/electra fit45c.py).
 const M_SHAPE_Q: f32 = 2.6;
 const M_SHAPE_LEVEL: f32 = 0.72;
 const M_SHAPE_TOP: f32 = 19_500.0;
@@ -679,7 +679,7 @@ mod tests {
 
     #[test]
     fn the_later_types_are_as_electra_measured() {
-        // Electra's impulse responses (E:/pypy/electra-work/irgrid.py), dB at these points.
+        // Electra's impulse responses (work/electra irgrid.py), dB at these points.
         for (index, cut, reso, hertz, db) in [
             (45, 0.25, 0.5, 993.0, 5.5),
             (45, 0.0, 0.5, 220.0, 5.5),

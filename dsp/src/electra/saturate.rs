@@ -1,4 +1,4 @@
-//! Electra X's Saturate (its effect 52), measured from sines through it (E:/pypy/electra-work/
+//! Electra X's Saturate (its effect 52), measured from sines through it (work/electra 
 //! sat1.py to sat3.py).
 //!
 //! - An odd curve set by the first control (CURVES, at x 0 to 1.3 by 0.05 and the first control 0

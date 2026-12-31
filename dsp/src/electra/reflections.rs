@@ -1,5 +1,5 @@
 //! Electra X's Reflections (its effect 50), measured from a lone click through it
-//! (E:/pypy/electra-work/ir1.py).
+//! (work/electra ir1.py).
 //!
 //! - Each side has two feedback combs, C = z^-T / (1 + k z^-T), of a and b: on the left a and
 //!   1.7275 a, on the right 1.182 a and 2.091 a, where a is 60.3 ms plus 1085.5 ms times the square

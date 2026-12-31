@@ -1,5 +1,5 @@
 //! Electra X's modulation effects. Measured by passing a train of clicks through each and finding
-//! its echoes each period (E:/pypy/electra-work/ch2.py to ch4.py).
+//! its echoes each period (work/electra ch2.py to ch4.py).
 //!
 //! Chorus Wide (Electra's effect 32): each side a delay of 0.15 ms plus up to 3.9 ms times the
 //! depth, swept by a triangle, the right side's opposite the left's, inside an all-pass: out =

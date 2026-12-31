@@ -1,5 +1,5 @@
 //! Electra X's Vocoder (its effect 22), measured with sines and noise on each side
-//! (E:/pypy/electra-work/vc*.py):
+//! (work/electra vc*.py):
 //!
 //! - The left side is the modulator and the right the carrier: either alone is silent, and one
 //!   sound on both is vocoded by itself, coming out as the square of its level.

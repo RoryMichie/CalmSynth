@@ -1,5 +1,5 @@
 //! Electra X's Phaser F (its effect 33), measured from a steady sawtooth through it, its response
-//! fitted frame by frame (E:/pypy/electra-work/ph4.py to ph8.py): six first-order all-passes at
+//! fitted frame by frame (work/electra ph4.py to ph8.py): six first-order all-passes at
 //! one corner, fed back around, mixed with the dry sound. Both sides alike.
 //!
 //! - The corner sweeps by a triangle in octaves, from its top down 7.7 octaves times the depth

@@ -1,5 +1,5 @@
 //! Electra X's Hyper Unison (its effect 75), measured from clicks through it, each delayed copy
-//! followed click by click (E:/pypy/electra-work/ch2.py).
+//! followed click by click (work/electra ch2.py).
 //!
 //! - From one to four voices a side by the second control (VOICES), each a copy of its side delayed
 //!   by its own shortest time (SHORTEST) and a triangle above it. Each side's triangles run half a

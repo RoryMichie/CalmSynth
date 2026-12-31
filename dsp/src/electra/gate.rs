@@ -1,4 +1,4 @@
-//! Electra X's Trance Gate (its effect 17), measured on a held saw (E:/pypy/electra-work/tg*.py):
+//! Electra X's Trance Gate (its effect 17), measured on a held saw (work/electra tg*.py):
 //!
 //! - The first control picks one of 22 patterns of 32 steps (gate_tables.rs), each step a level
 //!   of 0, 0.15, 0.7, or 1.

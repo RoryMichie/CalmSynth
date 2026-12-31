@@ -1,4 +1,4 @@
-//! Electra X's reverbs as measured (E:/pypy/electra-work/rv3.py): for each type, its decay times at
+//! Electra X's reverbs as measured (work/electra rv3.py): for each type, its decay times at
 //! 250 Hz, 1 kHz, and 4 kHz (RT60, seconds), the onset of its first sound (seconds), and its wet
 //! level (the energy of its response over a click's, dB), at its first, second, and fourth controls
 //! of 0, 0.25, 0.5, 0.75, and 1, the others at 0.5. Generated; not edited by hand.

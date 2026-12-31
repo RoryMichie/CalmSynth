@@ -1,4 +1,4 @@
-//! Each filter type's self-oscillation, measured with no sound going in (E:/pypy/electra-work/fl9.py):
+//! Each filter type's self-oscillation, measured with no sound going in (work/electra fl9.py):
 //! Electra's resonance rings on as a sine from a resonance of about 0.65 up, at the cutoff (the ladder
 //! a little below), as loud at any cutoff as at another and whatever the sound going in, which adds to
 //! it. Each point is the ring's level in dB at Electra's output and its pitch as a share of the cutoff;

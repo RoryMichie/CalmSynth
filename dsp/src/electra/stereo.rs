@@ -1,5 +1,5 @@
 //! Electra X's Haas Effect (its effect 76), Stereo Flanger (66), and Chorus S (65), measured from
-//! clicks and a steady sawtooth through them (E:/pypy/electra-work/fxprobe.py, sf1.py, cs1.py).
+//! clicks and a steady sawtooth through them (work/electra fxprobe.py, sf1.py, cs1.py).
 //!
 //! - Haas: one side delayed by 40 ms times the first control, the left below a half on the second,
 //!   the right from it. The mix crossfades that side from the dry sound. The third and fourth

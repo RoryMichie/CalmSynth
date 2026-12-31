@@ -1,5 +1,5 @@
 //! Electra X's Rotary (its effect 15), measured from sines through it, their loudness and pitch
-//! followed over time (E:/pypy/electra-work/rt2.py to rt5.py).
+//! followed over time (work/electra rt2.py to rt5.py).
 //!
 //! - No dry sound. A crossover at 1.87 kHz splits the sound between a drum below and a horn above,
 //!   each a delay of 0.9 ms swinging with its rotor's turn (0.4 ms either way for the drum, 0.29 ms

@@ -1,4 +1,4 @@
-//! Electra X's Multitap (its effect 9), measured from a click (E:/pypy/electra-work/mt1.py, mt2.py):
+//! Electra X's Multitap (its effect 9), measured from a click (work/electra mt1.py, mt2.py):
 //!
 //! - The time T is an eighth of a beat doubled for each fifth of the first control, up to two
 //!   beats (beats).

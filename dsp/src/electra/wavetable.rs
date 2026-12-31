@@ -36,7 +36,7 @@ pub const MOST_VOICES: usize = 9;
 /// Where each unison voice begins in its cycle, apart from the note's start: fixed, so that a
 /// chord of them sounds the same each time, and chosen so that the first 2 to 9 of them, their
 /// saws undetuned, sum within 0.9 dB of the power of as many apart, as Electra's do (its own
-/// starts move with the key; E:/pypy/electra-work/hs1.py). Evenly spread starts cancel the low
+/// starts move with the key; work/electra hs1.py). Evenly spread starts cancel the low
 /// harmonics and leave a hypersaw at no detune 4 to 7 dB quiet.
 const VOICE_STARTS: [f64; MOST_VOICES] = [0.0, 0.774, 0.082, 0.681, 0.175, 0.821, 0.15, 0.633, 0.586];
 

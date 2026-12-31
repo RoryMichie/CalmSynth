@@ -1,5 +1,5 @@
 //! Electra X's Fractal filter types, measured with nothing going in and with white noise
-//! (E:/pypy/electra-work/fc4.py to fc11.py and stand_r0.py). Each is a square that rings on
+//! (work/electra fc4.py to fc11.py and stand_r0.py). Each is a square that rings on
 //! whatever goes in, added to the sound before a chain of one-pole low passes:
 //!
 //! - The square is 0.451 times the resonance at its peak, so at no resonance it is silent and the

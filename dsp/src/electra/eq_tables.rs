@@ -1,4 +1,4 @@
-//! Electra X's EQ and sound modes as measured (E:/pypy/electra-work/eq2.py and sm1.py): standard
+//! Electra X's EQ and sound modes as measured (work/electra eq2.py and sm1.py): standard
 //! biquads fitted to the response at each setting. Generated; not edited by hand.
 
 /// Each band by its control at 0, 1/8, ... 1: frequency in Hz, Q, gain in dB.

@@ -1,5 +1,5 @@
 //! Electra X's Vibrato (its effect 36), measured from a steady sawtooth through it, the delay of
-//! its one tap found frame by frame (E:/pypy/electra-work/vb1.py).
+//! its one tap found frame by frame (work/electra vb1.py).
 //!
 //! - No dry sound: one tap a side, its delay swinging from 0.01 ms up and back as a sine, the right
 //!   side half a cycle from the left. The mix crossfades from the dry sound.

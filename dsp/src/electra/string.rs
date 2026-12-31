@@ -1,6 +1,6 @@
 //! Electra X's Phys Str filter type (its type 47), measured from a burst of noise through it,
 //! the burst and what came out caught in one render, one filter bypassed on the right and this
-//! one on the left (E:/pypy/electra-work/ps7.py to ps13.py, ana7.py, ana8.py).
+//! one on the left (work/electra ps7.py to ps13.py, ana7.py, ana8.py).
 //!
 //! - A plucked string the sound goes into and rings on: v = x + G w, w = L(z^-D v), out
 //!   c (v + w), L a one-pole lowpass (1 - p) / (1 - p / z). The loop's gain G is 0.999 (a loss

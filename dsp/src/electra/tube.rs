@@ -1,4 +1,4 @@
-//! Electra X's Tube Amp (its effect 19), measured with a saw at six levels (E:/pypy/electra-work/ta*.py):
+//! Electra X's Tube Amp (its effect 19), measured with a saw at six levels (work/electra ta*.py):
 //!
 //! - A one-pole low pass, a soft clip A x / (1 + k |x|), and another one-pole low pass, then a gain.
 //! - The first control (drive) sets A, k, and the low passes' corner (DRIVE); at 0 it does nothing.

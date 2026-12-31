@@ -1,5 +1,5 @@
 //! Electra X's Flanger (its effect 14), measured from a steady sawtooth through it, its response
-//! turned back into echoes (E:/pypy/electra-work/fl14b.py to fl14e.py, irs2.py). Both sides alike.
+//! turned back into echoes (work/electra fl14b.py to fl14e.py, irs2.py). Both sides alike.
 //!
 //! - Out of it come 0.47 of the sound and 0.55 of its echo `D` later; the mix crossfades from the
 //!   dry sound to that.

@@ -1,4 +1,4 @@
-//! Electra X's master EQ and sound modes, measured from a steady sawtooth (E:/pypy/electra-work/eq1.py,
+//! Electra X's master EQ and sound modes, measured from a steady sawtooth (work/electra eq1.py,
 //! eq2.py, sm1.py):
 //!
 //! - The EQ is a low shelf (about 150 Hz), a broad peak (about 1.3 kHz), and a high shelf (5.5 kHz),
@@ -11,7 +11,7 @@
 //!
 //! - Electra's Equalizer effect (its effect 20) is this EQ with its mid band's frequency on a
 //!   control of its own, from 0.19 to 3.7 times the master's (MID_PLACES), its mix doing nothing
-//!   (E:/pypy/electra-work/eq20.py, eq21.py).
+//!   (work/electra eq20.py, eq21.py).
 //!
 //! Tested below and in testing/tests/electra.rs.
 

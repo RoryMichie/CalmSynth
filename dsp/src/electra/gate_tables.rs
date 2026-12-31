@@ -1,4 +1,4 @@
-//! Electra X's Trance Gate patterns as measured (E:/pypy/electra-work/tg3.py, tg5.py): each step's
+//! Electra X's Trance Gate patterns as measured (work/electra tg3.py, tg5.py): each step's
 //! level, and how many steps each quarter of the fourth control moves it on. Generated; not edited by hand.
 
 /// Each pattern: the first control, times 128, where it begins; the steps a quarter of the fourth

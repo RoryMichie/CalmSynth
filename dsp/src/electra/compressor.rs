@@ -1,5 +1,5 @@
 //! Electra X's Compressor (its effect 18), measured on a saw at eleven levels and on a falling one
-//! (E:/pypy/electra-work/cp*.py):
+//! (work/electra cp*.py):
 //!
 //! - A peak follower: a one-pole on |x|, rising by the attack's time constant and falling by the
 //!   release's (ATTACK, RELEASE, by the second and third controls).

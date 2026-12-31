@@ -36,7 +36,7 @@ pub enum Colour {
 /// The Q of Electra's Lowpass and Bandpass noises by their pulse width (Pw, 0 to 1), alike for
 /// both: read from each one's skirts at 2 and 3 times the pitch, its power brought to 1 (within
 /// about 15 percent of each other and of a least-squares fit up to 0.7; past 0.7 each is all but
-/// a sine) (E:/pypy/electra-work/bp2.py and bp4.py).
+/// a sine) (work/electra bp2.py and bp4.py).
 pub fn width_q(width: f32) -> f32 {
     const AT: [(f32, f32); 14] = [
         (0.0, 1.1),
@@ -67,7 +67,7 @@ pub fn width_q(width: f32) -> f32 {
 
 /// Bandlimited's jitter by its pulse width (Pw, 0 to 1), fitted to Electra's power by octave
 /// from a quarter of the pitch to eight times at C2 and C4, each within about 1 dB
-/// (E:/pypy/electra-work/bl7.py and bl8.py).
+/// (work/electra bl7.py and bl8.py).
 pub fn square_jitter(width: f32) -> f32 {
     const AT: [(f32, f32); 6] = [(0.0, 0.0), (0.03, 0.06), (0.1, 0.14), (0.3, 0.43), (0.5, 0.51), (1.0, 0.67)];
     let w = width.clamp(0.0, 1.0);

@@ -1,5 +1,5 @@
 //! Electra X's two Tremolos (its effects 37 and 38), measured from a steady sine through each
-//! (E:/pypy/electra-work/trem1.py).
+//! (work/electra trem1.py).
 //!
 //! - The gain goes from 1 down to nothing and back, (1/2 + 1/2 cos)^0.9, at 0.267 Hz plus 22.99 Hz
 //!   times the square of the first control. The others do nothing. The mix crossfades.
