@@ -1,6 +1,6 @@
 //! Previewing a file before it is opened (Rory, 1 December 2026: "an autopreview in import and
 //! open-preset browser windows"; "we just cancel the computation if you change presets"): the
-//! controller names a patch file, a Serum or Surge XT preset, or DX7 sysex as the cursor comes
+//! controller names a patch file, a Serum, Surge XT, or Electra X preset, or DX7 sysex as the cursor comes
 //! onto it, and the instance plays one note of it beside its own sound.
 //!
 //! The file's patch is never played on the audio thread. A thread of the preview's own reads or
@@ -337,6 +337,8 @@ fn read(path: &Path, voice: u32, preview: u32) -> Result<(Document, Vec<(usize, 
             let out = folder.join(format!("preview-{}-{preview}.calmsynth", std::process::id()));
             if calmsynth_cli::is_surge_preset(path) {
                 calmsynth_cli::import_surge_quietly(path, &out).map(|_| out)
+            } else if calmsynth_cli::is_electra_preset(path) {
+                calmsynth_cli::import_electra_quietly(path, &out).map(|_| out)
             } else {
                 calmsynth_cli::import_serum_quietly(path, &out).map(|_| out)
             }
