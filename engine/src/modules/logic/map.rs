@@ -8,6 +8,9 @@
 //! patch plays. Each lookup is a scan of the entries, with no sorting, so they need no order and may
 //! be typed in any order and moved freely. The output declares the lowest and highest of the
 //! entries' outs as they rest in the patch, so a modulation made from it takes those as its ends.
+//! Inserted into a path of sound or before a modulation, it takes the signal up by its in, a new
+//! one's two entries at -1 and 1 where that goes below 0 (`ModuleSpec::shapes`,
+//! `ModuleSpec::hearing`), as the formula does.
 //!
 //! Tested in testing/tests/modulators.rs: a scale typed out of order as a quantizer, ties to the
 //! first entry, layers by step, points by line, the ends held, one entry alone
@@ -189,6 +192,18 @@ impl ModuleSpec for Map {
             return Self::reach(self.entries.iter().map(|&(_, out)| out));
         }
         Self::reach(outs)
+    }
+
+    /// Put into a path of sound or before a modulation, the in is what takes the signal up.
+    fn shapes(&self) -> Option<usize> {
+        Some(Self::IN)
+    }
+
+    /// A new one's entries, 0 and 1, are -1 and 1 before anything that goes below 0; entries
+    /// already someone's are left.
+    fn hearing(&self, lowest: f32, _: f32) -> Option<Arc<dyn ModuleSpec>> {
+        (lowest < 0.0 && self.entries == Self::new().entries)
+            .then(|| Arc::new(Self { entries: vec![(-1.0, -1.0), (1.0, 1.0)], ..self.clone() }) as Arc<dyn ModuleSpec>)
     }
 
     fn voicing(&self) -> Voicing {

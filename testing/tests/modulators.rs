@@ -635,6 +635,36 @@ fn a_function_inserted_after_an_oscillator_hears_all_of_it_and_its_modulations_f
     }
 }
 
+/// A new lookup table put between an oscillator and its modulation takes the oscillator up by its
+/// in, its entries at -1 and 1, which are saved and loaded; an envelope's stay at 0 and 1, and
+/// entries that are not a new one's are left. Deleted, the oscillator is joined again.
+#[test]
+fn a_map_inserted_after_an_oscillator_hears_all_of_it_and_its_modulations_follow() {
+    use calmsynth_engine::gestures::Insert;
+    use calmsynth_engine::modules::Gain;
+    let mut patch = Document::new();
+    let sine = patch.add(Oscillator::hertz(480.0));
+    let gain = patch.add(Gain { amplitude: 1.0 });
+    let made = patch.modulate(sine.port(0), gain.port(Gain::DB), -3.0, 3.0).unwrap();
+    let map = gestures::insert(&mut patch, Insert::Between(made.from.id), std::sync::Arc::new(Map::new())).unwrap();
+    assert!(patch.connections().any(|(_, c)| c.from == sine.port(0) && c.to == map.port(Map::IN)));
+    assert!(patch.connections().any(|(_, c)| c.from == map.port(0) && c.to.module == made.modulation));
+    assert_eq!(patch.output_range(map.port(0)), Some((-1.0, 1.0)));
+    // By nearest, a sine is a square between the minimum and the maximum.
+    let out = heard(&mut patch.clone(), made.modulation.port(0), 200, &[pressed(0, 60)]);
+    assert!((out[125] - 3.0).abs() < 1e-4 && (out[175] + 3.0).abs() < 1e-4, "{} {}", out[125], out[175]);
+    let saved = calmsynth_patchfile::to_text(&calmsynth_patchfile::save(&patch, None));
+    let loaded = calmsynth_patchfile::load(&calmsynth_patchfile::from_text(&saved).unwrap()).unwrap();
+    let (id, _) = loaded.modules().find(|(_, spec)| spec.name() == "lookup table").unwrap();
+    assert_eq!(loaded.output_range(id.port(0)), Some((-1.0, 1.0)));
+    assert_eq!(loaded.rest(id.port(Map::entry_in(0))), Some(-1.0));
+    gestures::remove_module(&mut patch, map).unwrap();
+    assert!(patch.connections().any(|(_, c)| c.from == sine.port(0) && c.to.module == made.modulation));
+    // The hook itself: nothing changes above 0, nor for entries of someone's own.
+    assert!(Map::new().hearing(0.0, 1.0).is_none());
+    assert!(Map::of(vec![(0.0, 5.0), (1.0, 7.0)], Lookup::Linear).hearing(-1.0, 1.0).is_none());
+}
+
 #[test]
 fn logic_gives_every_operator_its_truth_table() {
     // a is a square of 100 Hz and b one of 200 Hz: in each quarter of a's cycle the two are
