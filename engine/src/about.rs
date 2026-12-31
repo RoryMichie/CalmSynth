@@ -7875,6 +7875,10 @@ static ABOUT: &[About] = &[
                 "How wide the copies are, from 0, both channels the same, to 1, as wide as the spread mode places them.",
             ),
             ("trigger", RESTART),
+            (
+                "phase",
+                "Moves where it reads, ahead or behind, by this many cycles of its pitch, for phase modulation: an oscillator into it, through a gain, bends the recording's timing as FM bends a wave's.",
+            ),
         ],
         outputs: &[
             ("audio", "The sample, in stereo. A mono recording plays the same in both channels."),

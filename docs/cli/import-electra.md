@@ -26,7 +26,7 @@ Said in the report wherever a preset uses one:
 * The effects Electra shows as a dash (1, 5, 10, 16, 23, 31, 39, 42, 51, 62, 70, 74, and 77) pass the sound untouched, so they are left out. Effects 35, 40, 48, 56 to 61, 63, and 64 are not made yet; one factory preset uses one (56, where it all but passes the sound). Soft Clip, Hard Clip, and Rectify are fitted to Electra's curves within 5 percent, Rectify within 16 when driven hard.
 * Distortion types 9 to 15 (the shapers but Shape Sine), 17 (Selfsync), 18 (Degrade), 19 and 20 (the noises), and 21 (Scream) are not made yet; two factory presets use one (18 and 21).
 * FM onto a noise oscillator is left out: in Electra it changes nothing that can be heard (each octave band within 0.5 dB).
-* Sync onto a noise oscillator is left out too: Electra's noise synced stays as it was. FM onto a sample, and an oscillator synced to a noise (which Electra starts again at moments not yet worked out), are not made yet.
+* Sync onto a noise oscillator is left out too: Electra's noise synced stays as it was. An oscillator synced to a noise, which Electra starts again at moments not yet worked out, is not made yet.
 * Matrix slots whose destination nothing in the layer has, and slots moved by a slot that is not made, are left out.
 
 ## 4. Measured
@@ -44,6 +44,8 @@ The FractalL and FractalF types are a square that rings on whatever goes in, as 
 FractalL 4 is a one-pole low pass and a peak that rises with the resonance; Vocal AM a two-pole low pass and two formants that rise and part as the resonance rises, the same shares of the cutoff at any cutoff; LP AM two two-pole low passes whose peak splits about the cutoff. Each was fitted to Electra's response to white noise (dsp/src/electra/special.rs).
 
 Surround, Surround 2, and the Stereo Widener are exact: the sides summed and set by gains, turned by a triangle, or the middle and sides scaled (dsp/src/electra/surround.rs). The Resonator is a delay fed back turned over, through a low pass, a low cut, and a smoothing tap each pass, the right side half a sample shorter, within 0.05 dB a pass (dsp/src/electra/resonator.rs). Reverb G is a burst of velvet noise whose onset and end step through twelve lengths by its first control, as measured from clicks (dsp/src/electra/gated.rs).
+
+FM onto a sample moves where the sample is read, ahead or behind, through the sampler's phase input: 0.82 cycles of the note at full amount in Electra, its amount squared, the same share at any pitch and any rate of the modulator, as measured from a slow sine's pull on a looped tone. With a fast modulator at a large amount Electra's sample spreads less than that predicts, which the import leaves as is.
 
 The step LFO's FM shapes play 1 + floor(15 level) whole waves in each step whatever its level; Diffusion reads a level up to half a step away, drawn each millisecond. The LFO's squares are high for an eighth, a quarter, a third, a half, two thirds, three quarters, or seven eighths of each cycle, and its stairs climb, fall, or climb and fall back in 4 or 8 steps (dsp/src/electra/steps.rs, lfo.rs).
 

@@ -198,6 +198,11 @@ const ELECTRA_GAIN: f32 = 0.8645;
 
 /// What Electra's output is of a sample's value, against a table's.
 const SAMPLE_GAIN: f32 = 1.0;
+/// Electra's FM onto a sample, in cycles of the note a unit of the modulator (as the import makes
+/// it) at full amount: how far the sample is read ahead or behind. Measured from C4 to C6 as a
+/// slow sine moves a looped tone's phase, 0.77 to 0.87 cycles of the note at full amount, the
+/// same share of it at any pitch and any rate of the sine (work/electra fms12.py, fms13.py).
+const SAMPLE_FM: f32 = 2.98;
 
 /// The frames a custom wave's or a pulse's Pw is made over.
 const WARPS: usize = 64;
@@ -1809,8 +1814,21 @@ impl Builder<'_> {
                 // octave band within 0.5 dB.
                 if carrier_kind == 2 {
                     self.m.say(format!("Layer {l}: FM from oscillator {k} to {} is left out, as on a noise it changes nothing heard.", k + 1));
+                    continue;
+                }
+                // Measured (work/electra fms12.py): Electra's FM moves where a sample is read by
+                // SAMPLE_FM cycles of the note a unit of the modulator, at its amount squared.
+                let level = format!("{} level", from.1);
+                let source = if self.levels.contains(&level) { level } else { from.1.clone() };
+                let depth = format!("{} phase", to.1);
+                self.add("gain", &depth);
+                self.m.set(&depth, "amplitude", f64::from(SAMPLE_FM * amount * amount));
+                self.m.connect(&source, "audio", &depth, "audio");
+                self.m.connect(&depth, "audio", &to.1, "phase");
+                if used {
+                    self.m.say(format!("Layer {l}: oscillator {k} FMs the sample of oscillator {} at {:.0}; the matrix's slot onto it is not made.", k + 1, amount * 100.0));
                 } else {
-                    self.m.say(format!("Layer {l}: FM from oscillator {k} to {} is not made on a sample.", k + 1));
+                    self.m.say(format!("Layer {l}: oscillator {k} FMs the sample of oscillator {} at {:.0}.", k + 1, amount * 100.0));
                 }
                 continue;
             }

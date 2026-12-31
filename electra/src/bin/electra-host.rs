@@ -111,7 +111,12 @@ fn run() -> Result<(), String> {
             for i in 0..PARAMS {
                 text += &format!("{i}\t{}\t{}\t{}\n", NAMES[i], electra.plugin.get(i), electra.display(i));
             }
-            std::fs::write(args.get(1).ok_or("params writes to a file")?, text).map_err(|e| e.to_string())
+            // Never over a file already there: a preset named here by mistake would be lost.
+            let out = args.get(1).ok_or("params writes to a new file")?;
+            if std::path::Path::new(out).exists() {
+                return Err(format!("{out} is there already; params writes only a new file"));
+            }
+            std::fs::write(out, text).map_err(|e| e.to_string())
         }
         "show" => {
             // A preset (or - for Electra's own) after the sets: each parameter named on the line

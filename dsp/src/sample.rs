@@ -147,7 +147,8 @@ impl Loop {
         Self { start, end, crossfade }
     }
 
-    fn length(&self) -> f64 {
+    /// Its length, in frames.
+    pub fn length(&self) -> f64 {
         self.end - self.start
     }
 }

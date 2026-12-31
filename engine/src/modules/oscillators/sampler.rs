@@ -137,6 +137,8 @@ impl Sampler {
     pub const SPREAD: usize = 10;
     /// The trigger, used where the retrigger is every trigger.
     pub const TRIGGER: usize = 11;
+    /// How far each copy reads ahead of or behind where it is, in cycles of its pitch.
+    pub const PHASE: usize = 12;
     /// The points' inputs, whose rests a newly chosen sample sets.
     pub const POINTS: [usize; 5] = [Self::START, Self::END, Self::LOOP_START, Self::LOOP_END, Self::CROSSFADE];
     /// The sound.
@@ -403,6 +405,7 @@ impl ModuleSpec for Sampler {
             Input::parameter("blend", self.blend, Combines::Adds).used(self.unison > 2),
             Input::parameter("spread", self.spread, Combines::Adds).used(self.unison > 1),
             self.retrigger.input(),
+            Input::audio("phase"),
         ]
     }
 
@@ -626,6 +629,9 @@ impl Voice for SamplerVoice {
         let detune = inputs.mono(Sampler::DETUNE);
         let blend = inputs.mono(Sampler::BLEND);
         let spread = inputs.mono(Sampler::SPREAD);
+        let phase = inputs.stereo(Sampler::PHASE);
+        // A cycle of the pitch, in frames of the sample, is the same at any pitch.
+        let per_cycle = self.per_hertz * self.sample_rate;
         let [left, right] = outputs.stereo(Sampler::AUDIO);
         let Some(prepared) = self.prepared.clone() else {
             left.fill(0.0);
@@ -689,9 +695,22 @@ impl Voice for SamplerVoice {
                 let side = lane % 2;
                 let speed = f64::from(hertz[side][n]) * self.per_hertz * self.ratios[lane];
                 let speed = if speed.is_finite() { speed } else { 0.0 };
+                // Read where the phase moves it to, round the loop where it moves past either end.
+                let shift = f64::from(phase[side][n]) * per_cycle;
+                let mut at = self.positions[lane] + if shift.is_finite() { shift } else { 0.0 };
+                if let Some(looped) = &looped
+                    && shift != 0.0
+                {
+                    if at >= looped.end {
+                        at = looped.start + (at - looped.start) % looped.length();
+                    } else if at < looped.start && self.positions[lane] >= looped.start {
+                        at = looped.end - (looped.start - at) % looped.length();
+                    }
+                }
+                let at = at.clamp(0.0, frames);
                 let [l, r] = match &looped {
-                    Some(looped) => prepared.read_looped(self.positions[lane], speed, looped, likeness),
-                    None => prepared.read(self.positions[lane], speed),
+                    Some(looped) => prepared.read_looped(at, speed, looped, likeness),
+                    None => prepared.read(at, speed),
                 };
                 if self.spaced {
                     // Each channel of the middle copy, and each other lane's, partly crosses.
