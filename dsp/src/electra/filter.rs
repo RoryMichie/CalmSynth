@@ -191,24 +191,41 @@ impl Svf {
 /// with its band's level, followed over [`FOLLOW`] seconds, and the lift of its resonance over
 /// the fits' from 0.625 to 0.75 and up. Measured on a tone at the cutoff, 30 dB of levels at
 /// resonances 0.5 to 1 (work/electra sat3.py): Electra's peak grows by a few dB where a linear
-/// filter's grows by 30; the digital types and the ladder are linear.
+/// filter's grows by 30; the digital types and the ladder are linear. The limits were refitted
+/// with the rings' giving way ([`DUCKS`]) to a saw and to noise together: a saw, whose harmonics
+/// fill the resonance, quiets Electra's ring and squeezes its peak harder than noise does, and
+/// each type takes the place between the noise's fit and the saw's that misses both least
+/// (work/electra blendfit.py).
 const SATURATION: [(f32, f32); 15] = [
-    (1.00, 1.5), // LP 12dB
-    (0.50, 6.0), // LP 18dB
-    (0.25, 3.0), // LP 24dB
-    (0.00, 0.0), // LP Digital
-    (1.00, 6.0), // HP 12dB
-    (0.50, 6.0), // HP 18dB
-    (0.25, 6.0), // HP 24dB
-    (0.00, 0.0), // HP Digital
-    (1.00, 6.0), // BP 12dB
-    (0.50, 6.0), // BP 18dB
-    (0.20, 6.0), // BP 24dB
-    (0.00, 0.0), // BP Digital
-    (0.00, 0.0), // LP Ladder
-    (1.00, 0.0), // LP Butterworth
-    (0.15, 6.0), // LP Tone2
+    (1.682, 1.5), // LP 12dB
+    (0.707, 6.0), // LP 18dB
+    (0.250, 3.0), // LP 24dB
+    (0.000, 0.0), // LP Digital
+    (4.757, 6.0), // HP 12dB
+    (2.000, 6.0), // HP 18dB
+    (0.707, 6.0), // HP 24dB
+    (0.000, 0.0), // HP Digital
+    (2.828, 6.0), // BP 12dB
+    (1.414, 6.0), // BP 18dB
+    (0.566, 6.0), // BP 24dB
+    (0.000, 0.0), // BP Digital
+    (0.000, 0.0), // LP Ladder
+    (4.000, 0.0), // LP Butterworth
+    (0.150, 6.0), // LP Tone2
 ];
+
+/// How far each type's ring gives way to its band's level, as in [`TYPES`]: the ring times
+/// r / (r + d env), r its level and env the band followed (fitted with the limits above to a saw
+/// through each at cutoffs 0.3 to 0.7, resonances 0.8 and 1, and two levels, and to noise;
+/// work/electra duckfit.py, satfit2.py, blendfit.py).
+const DUCKS: [f32; 15] = [25.0, 7.5, 100.0, 0.0, 75.0, 30.0, 75.0, 0.0, 50.0, 22.5, 50.0, 0.0, 0.0, 100.0, 15.0];
+
+/// How long the band's steadiness is followed over, in seconds, and the spread over its mean at
+/// which it counts as wholly unsteady.
+const STEADY: f32 = 0.06;
+const UNSTEADY: f32 = 0.3;
+/// The band's amplitude smoothed over this, in seconds, before its steadiness is taken.
+const SMOOTH: f32 = 0.01;
 
 /// The resonance limit's follower, in seconds.
 const FOLLOW: f32 = 0.005;
@@ -216,6 +233,11 @@ const FOLLOW: f32 = 0.005;
 /// Type `t`'s resonance limit.
 fn sat(t: usize) -> (f32, f32) {
     SATURATION[t]
+}
+
+/// How far each type's ring gives way to the band's level.
+fn duck(t: usize) -> f32 {
+    DUCKS[t]
 }
 
 /// One voice's filter.
@@ -230,11 +252,14 @@ pub struct ElectraFilter {
     phase: f32,
     /// The resonant section's band, followed.
     env: f32,
+    /// The resonant section's amplitude (band and low pass together, steady for a tone at the
+    /// cutoff), followed, and its square, for how steady it is.
+    amp: [f32; 3],
 }
 
 impl ElectraFilter {
     pub fn new(rate: f64) -> Self {
-        Self { rate: rate as f32, a: Svf::default(), b: Svf::default(), pole: 0.0, ladder: [0.0; 4], phase: 0.0, env: 0.0 }
+        Self { rate: rate as f32, a: Svf::default(), b: Svf::default(), pole: 0.0, ladder: [0.0; 4], phase: 0.0, env: 0.0, amp: [0.0; 3] }
     }
 
     pub fn reset(&mut self) {
@@ -307,14 +332,35 @@ impl ElectraFilter {
                 u * keep
             }
         };
-        if k > 0.0 {
+        if k > 0.0 || n.ring > 0.0 {
             let band = if TYPES[t].2 == Shape::Ladder { self.ladder[3] } else { self.a.s1 };
             self.env += (band.abs() - self.env) * (1.0 - libm::expf(-1.0 / (FOLLOW * self.rate)));
         }
         let ring = if n.ring > 0.0 {
             self.phase += (hertz * n.ring_pitch / self.rate).min(0.5);
             self.phase -= libm::floorf(self.phase);
-            n.ring * libm::sinf(core::f32::consts::TAU * self.phase)
+            // The ring gives way to what passes the resonance: Electra's filter rings at its
+            // limit, which the sound going through fills.
+            // A tone fills it; noise, whose band comes and goes, much less: the giving way goes
+            // by how steady the band is, its spread over its mean, which is about a half for
+            // noise.
+            let duck = duck(t);
+            let ring = if duck > 0.0 {
+                // Smoothed first, so that a chord's or a saw's harmonics beating in the band, at
+                // the note's rate, count as steady, while noise's band wanders more slowly.
+                let raw = libm::sqrtf(self.a.s1 * self.a.s1 + self.a.s2 * self.a.s2);
+                self.amp[2] += (1.0 - libm::expf(-1.0 / (SMOOTH * self.rate))) * (raw - self.amp[2]);
+                let a = self.amp[2];
+                let k = 1.0 - libm::expf(-1.0 / (STEADY * self.rate));
+                self.amp[0] += k * (a - self.amp[0]);
+                self.amp[1] += k * (a * a - self.amp[1]);
+                let spread = libm::sqrtf((self.amp[1] - self.amp[0] * self.amp[0]).max(0.0)) / self.amp[0].max(1e-9);
+                let steady = (1.0 - spread / UNSTEADY).clamp(0.0, 1.0);
+                n.ring * n.ring / (n.ring + steady * duck * self.env)
+            } else {
+                n.ring
+            };
+            ring * libm::sinf(core::f32::consts::TAU * self.phase)
         } else {
             0.0
         };

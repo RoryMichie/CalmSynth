@@ -9,6 +9,13 @@
 //!   small values a little quieter. The curves are those of a sine peaking at 0.69, joined beyond
 //!   that to those of one peaking at 1.34.
 //!
+//! - Soft Clip (53), Hard Clip (54), and Rectify (55): the first control a drive into a clip whose
+//!   threshold falls fast with it to about 0.13, a tanh for the soft clip and Rectify and a hard
+//!   stop for the hard, with a tenth of the sound beside it ([`CLIPS`]). Fitted to sines through
+//!   them by their output's quantiles (Electra's oscillator starts anywhere, so the sound cannot be
+//!   lined up with a dry copy; work/electra clipfit2.py): within 5 percent for the clips, and
+//!   within 16 for Rectify, which folds more than this as it is driven hard.
+//!
 //! Tested below and in testing/tests/electra.rs.
 
 pub const STEP: f32 = 0.05;
@@ -40,6 +47,39 @@ pub fn shape(drive: f32, x: f32) -> f32 {
     if x < 0.0 { -y } else { y }
 }
 
+/// The curves: Electra's Saturate, and its Soft Clip, Hard Clip, and Rectify.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Default)]
+pub enum Curve {
+    #[default]
+    Saturate,
+    Soft,
+    Hard,
+    Rectify,
+}
+
+/// Soft Clip's, Hard Clip's, and Rectify's numbers: the threshold's floor a0, its rise c (0.15 /
+/// drive)^n below, the drive's gain 1 + gs (drive - p0) above p0, the share b of the sound beside
+/// the clip (full from a drive of 0.2), and whether the clip is a tanh.
+pub const CLIPS: [(f32, f32, f32, f32, f32, f32, bool); 3] = [
+    (0.1313, 0.1089, 3.66, 2.941, 0.0793, 0.126, true),
+    (0.1304, 0.1132, 4.98, 3.819, 0.0882, 0.269, false),
+    (0.0283, 0.9325, 1.00, 2.163, -0.0031, 0.385, true),
+];
+
+/// A clip's curve at `x` by the drive, 0 to 1.
+pub fn clip(curve: Curve, drive: f32, x: f32) -> f32 {
+    let (a0, c, n, gs, b, p0, soft) = CLIPS[match curve {
+        Curve::Soft | Curve::Saturate => 0,
+        Curve::Hard => 1,
+        Curve::Rectify => 2,
+    }];
+    let v = drive.clamp(0.0, 1.0);
+    let a = a0 + c * libm::powf(0.15 / v.max(1e-3), n);
+    let g = 1.0 + gs * (v - p0).max(0.0);
+    let clipped = if soft { a * libm::tanhf(g * x / a) } else { (g * x).clamp(-a, a) };
+    clipped + b * x * (v / 0.2).min(1.0)
+}
+
 /// Electra's Saturate, stereo.
 #[derive(Clone, Debug, Default)]
 pub struct Saturate {
@@ -62,7 +102,15 @@ impl Saturate {
     }
 
     pub fn next(&mut self, x: [f32; 2], drive: f32, mix: f32) -> [f32; 2] {
+        self.next_curve(Curve::Saturate, x, drive, mix)
+    }
+
+    /// The next sample by a curve; the clips' wet sound is not late.
+    pub fn next_curve(&mut self, curve: Curve, x: [f32; 2], drive: f32, mix: f32) -> [f32; 2] {
         let m = mix.clamp(0.0, 1.0);
+        if curve != Curve::Saturate {
+            return core::array::from_fn(|c| (1.0 - m) * x[c] + m * clip(curve, drive, x[c]));
+        }
         let mut out = [0.0; 2];
         for c in 0..2 {
             let wet = self.late[c][self.at];
@@ -86,5 +134,18 @@ mod tests {
         let mut s = Saturate::new(48_000.0);
         let y: Vec<f32> = (0..6).map(|n| s.next([if n == 0 { 1.0 } else { 0.0 }; 2], 0.5, 1.0)[0]).collect();
         assert!(y[..4].iter().all(|v| *v == 0.0) && (y[4] - 0.422).abs() < 0.01);
+    }
+
+    #[test]
+    fn the_clips_pass_a_sound_undriven_and_flatten_it_driven() {
+        for curve in [Curve::Soft, Curve::Hard, Curve::Rectify] {
+            // Measured: at no drive a sine peaking at 0.46 comes through within 3 percent.
+            assert!((clip(curve, 0.0, 0.46) - 0.46).abs() < 0.015, "{curve:?}");
+            assert!((clip(curve, 0.0, -0.2) + 0.2).abs() < 0.01, "{curve:?}");
+        }
+        // Measured at full drive: the peak of a sine at 0.46 comes out about 0.176, and a tenth of
+        // its peak about 0.127.
+        assert!((clip(Curve::Hard, 1.0, 0.46) - 0.176).abs() < 0.02);
+        assert!((clip(Curve::Soft, 1.0, 0.046) - 0.127).abs() < 0.03);
     }
 }

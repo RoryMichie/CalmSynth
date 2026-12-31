@@ -4136,14 +4136,14 @@ static ABOUT: &[About] = &[
     },
     About {
         name: "saturate (Electra X)",
-        text: "It's Tone2 Electra X's Saturate, measured from Electra: the sound rounded off as it gets loud, harder as the drive rises, which thickens it and holds its peaks down.\n\nElectra presets brought in with calmsynth import use it for their Saturate.",
+        text: "It's Tone2 Electra X's Saturate, measured from Electra: the sound rounded off as it gets loud, harder as the drive rises, which thickens it and holds its peaks down. Its other types are Electra's Soft Clip, Hard Clip, and Rectify, which drive the sound into a ceiling that comes down quickly as the drive rises, until it is nearly a square.\n\nElectra presets brought in with calmsynth import use it for their Saturate and their clips.",
         inputs: &[
             ("audio", "The sound to be saturated."),
             ("drive", "How hard the sound is rounded off, from 0, not at all, to 1."),
             ("mix", MIX),
         ],
         outputs: &[("audio", "The saturated sound.")],
-        settings: &[],
+        settings: &[("type", "Saturate, Soft Clip, Hard Clip, or Rectify, as Electra has them.")],
     },
     About {
         name: "tremolo (Electra X)",
@@ -5044,7 +5044,7 @@ static ABOUT: &[About] = &[
             ),
             (
                 "chord counts",
-                "Whether the chord's numbers are semitones, or steps of the C major scale. In steps, 0 2 4 on D plays D, F, and A. A key off the scale takes the shape of the scale note above it.",
+                "Whether the chord's numbers are semitones, steps of the C major scale, or steps of Electra's triads. In steps of the scale, 0 2 4 on D plays D, F, and A, and a key off the scale takes the shape of the scale note above it. Electra's triads are the same on the white keys but for B, whose fifth is perfect; the black keys get minor chords, but B flat a major one, so 0 2 4 on B flat plays B flat, D, and F.",
             ),
             (
                 "pattern repeats",

@@ -78,9 +78,15 @@ const MODE_NAMES: &[&str] = &[
     "lowest",
 ];
 
-/// How a chord's numbers count: in semitones, or in steps of the major scale of C, a key off
-/// the scale taken as the one above it on it for its chord's shape.
-const CHORD_COUNTS: &[&str] = &["semitones", "steps of the major scale"];
+/// How a chord's numbers count: in semitones; in steps of the major scale of C, a key off the
+/// scale taken as the one above it on it for its chord's shape; or in steps of Tone2 Electra X's
+/// triads, as the major scale's but for each key its own third and the fifth always perfect
+/// ([`ELECTRA_THIRDS`]).
+const CHORD_COUNTS: &[&str] = &["semitones", "steps of the major scale", "steps of Electra's triads"];
+
+/// Electra X's chords' third above each key, C to B, in semitones, measured: the major scale's on
+/// the white keys, minor on C sharp, D sharp, F sharp, and G sharp, and major on B flat.
+pub const ELECTRA_THIRDS: [i32; 12] = [4, 3, 3, 3, 3, 4, 3, 4, 3, 3, 4, 3];
 /// The most notes in a chord.
 pub const CHORD_NOTES: usize = 8;
 
@@ -110,11 +116,22 @@ impl Chord {
         self.notes[..self.count].iter().map(|n| n.to_string()).collect::<Vec<_>>().join(" ")
     }
 
-    /// The key `n` of the chord's numbers away from `key`, counting semitones or, `scale`,
-    /// steps of the major scale.
-    pub fn key(key: u8, n: i8, scale: bool) -> i32 {
-        if !scale {
+    /// The key `n` of the chord's numbers away from `key`, counting as [`CHORD_COUNTS`] has it
+    /// by `counts`: semitones, steps of the major scale, or of Electra's triads.
+    pub fn key(key: u8, n: i8, counts: usize) -> i32 {
+        if counts == 0 {
             return i32::from(key) + i32::from(n);
+        }
+        if counts == 2 {
+            // The root, the key's own third, and the perfect fifth, each octave seven steps; the
+            // steps between as the major scale has them above the root.
+            let (octave, step) = (i32::from(n).div_euclid(7), i32::from(n).rem_euclid(7));
+            let within = match step {
+                2 => ELECTRA_THIRDS[usize::from(key % 12)],
+                4 => 7,
+                _ => [0, 2, 4, 5, 7, 9, 11][step as usize],
+            };
+            return i32::from(key) + 12 * octave + within;
         }
         const MAJOR: [i32; 7] = [0, 2, 4, 5, 7, 9, 11];
         let class = i32::from(key % 12);
@@ -144,9 +161,9 @@ pub struct Arpeggiator {
     /// How many notes it carries at once: its channels.
     pub channels: usize,
     /// A chord played from the newest key held in place of the keys held, if it has notes,
-    /// counting semitones or, `chord_in_scale`, steps of the major scale.
+    /// counting as `chord_counts` says ([`CHORD_COUNTS`]).
     pub chord: Chord,
-    pub chord_in_scale: bool,
+    pub chord_counts: usize,
     /// Whether its pattern begins again after its last step, or, off, is played once each time
     /// it starts, as Electra X's arpeggiator plays up to its End mark.
     pub repeats: bool,
@@ -160,7 +177,7 @@ impl Default for Arpeggiator {
             until_played: false,
             channels: 8,
             chord: Chord::default(),
-            chord_in_scale: false,
+            chord_counts: 0,
             repeats: true,
         }
     }
@@ -266,7 +283,7 @@ impl ModuleSpec for Arpeggiator {
             Setting {
                 category: "",
                 name: "chord counts",
-                value: SettingValue::Choice { chosen: usize::from(self.chord_in_scale), options: CHORD_COUNTS },
+                value: SettingValue::Choice { chosen: self.chord_counts, options: CHORD_COUNTS },
             },
             Setting { category: "", name: "pattern repeats", value: SettingValue::Switch(self.repeats) },
         ];
@@ -281,7 +298,7 @@ impl ModuleSpec for Arpeggiator {
             "keys sound until played" => changed.until_played = change.switch()?,
             "notes at once" => changed.channels = change.whole(1, MOST_ARPEGGIATED as i64)? as usize,
             "chord" => changed.chord = Chord::parse(change.text()?).ok_or(EditError::OutOfRange)?,
-            "chord counts" => changed.chord_in_scale = change.choice(CHORD_COUNTS)? == 1,
+            "chord counts" => changed.chord_counts = change.choice(CHORD_COUNTS)?,
             "pattern repeats" => changed.repeats = change.switch()?,
             _ => return Err(EditError::NoSuchSetting),
         }
@@ -654,7 +671,7 @@ impl ArpModule {
                 let newest = *keys[..count].iter().max_by_key(|&&(.., number)| number).expect("a key");
                 count = 0;
                 for &n in &chord.notes[..chord.count] {
-                    let key = Chord::key(newest.0, n, self.spec.chord_in_scale);
+                    let key = Chord::key(newest.0, n, self.spec.chord_counts);
                     if (0..=127).contains(&key) && !keys[..count].iter().any(|k| i32::from(k.0) == key) {
                         keys[count] = (key as u8, newest.1, newest.2);
                         count += 1;

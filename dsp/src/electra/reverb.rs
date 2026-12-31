@@ -101,6 +101,16 @@ const DIFFUSERS: [usize; 4] = [142, 107, 379, 277];
 const SIGNS_LEFT: [f32; LINES] = [1.0, -1.0, 1.0, -1.0, 1.0, -1.0, 1.0, -1.0];
 const SIGNS_RIGHT: [f32; LINES] = [1.0, 1.0, -1.0, -1.0, 1.0, 1.0, -1.0, -1.0];
 const SIGNS_IN: [f32; LINES] = [1.0, 1.0, 1.0, 1.0, -1.0, -1.0, -1.0, -1.0];
+/// How far each line's length wanders, in samples at 48 kHz, and how fast, in hertz, so that the
+/// tail's modes move and smear as Electra's do rather than ringing on as fixed tones: 30 takes A
+/// Space Worm MF's 30 second tail to Electra's flatness, 0.006 to 0.011 from 300 Hz to 3 kHz,
+/// where fixed lines left it nearer 0.0001 (work/electra wand.py).
+const WANDER: f32 = 30.0;
+const WANDER_HZ: [f32; LINES] = [0.31, 0.47, 0.59, 0.73, 0.37, 0.53, 0.67, 0.83];
+
+fn wander() -> f32 {
+    WANDER
+}
 
 #[derive(Clone, Debug)]
 struct Line {
@@ -111,6 +121,14 @@ struct Line {
 impl Line {
     fn new(length: usize) -> Self {
         Self { samples: vec![0.0; length.max(1)], at: 0 }
+    }
+
+    /// The sound `back` ago, between samples.
+    fn read_between(&self, back: f32) -> f32 {
+        let whole = back.floor();
+        let f = back - whole;
+        let w = whole as usize;
+        self.read(w) * (1.0 - f) + self.read(w + 1) * f
     }
 
     /// The sample `back` ago (1 to the length).
@@ -146,6 +164,9 @@ pub struct ElectraReverb {
     input: f32,
     /// The wet sound's low pass and low cut, each side.
     tone: [[f32; 2]; 2],
+    /// Each line's wander, in turns, and its depth in samples.
+    phases: [f32; LINES],
+    depth: f32,
 }
 
 impl ElectraReverb {
@@ -156,7 +177,7 @@ impl ElectraReverb {
         Self {
             rate,
             lengths,
-            lines: lengths.iter().map(|&n| Line::new(n)).collect(),
+            lines: lengths.iter().map(|&n| Line::new(n + (wander() * scale) as usize + 4)).collect(),
             diffusers: DIFFUSERS.iter().map(|&n| ((n as f32 * scale) as usize).max(2)).map(|n| (Line::new(n), n)).collect(),
             predelay: Line::new((rate * longest) as usize + 2),
             lows: [0.0; LINES],
@@ -165,6 +186,8 @@ impl ElectraReverb {
             gains: [[0.0; 3]; LINES],
             input: 0.0,
             tone: [[0.0; 2]; 2],
+            phases: core::array::from_fn(|i| i as f32 / LINES as f32),
+            depth: wander() * scale,
         }
     }
 
@@ -173,7 +196,7 @@ impl ElectraReverb {
         let scale = rate / 48_000.0;
         let samples = |n: usize| ((n as f32 * scale) as usize).max(2).max(1) * 4;
         LINES * core::mem::size_of::<Line>()
-            + LENGTHS.iter().map(|&n| samples(n)).sum::<usize>()
+            + LENGTHS.iter().map(|&n| samples(n) + ((wander() * scale) as usize + 4) * 4).sum::<usize>()
             + DIFFUSERS.len() * core::mem::size_of::<(Line, usize)>()
             + DIFFUSERS.iter().map(|&n| samples(n)).sum::<usize>()
             + ((rate * longest) as usize + 2) * 4
@@ -186,6 +209,7 @@ impl ElectraReverb {
         self.lows = [0.0; LINES];
         self.mids = [0.0; LINES];
         self.tone = [[0.0; 2]; 2];
+        self.phases = core::array::from_fn(|i| i as f32 / LINES as f32);
     }
 
     fn work_out(&mut self, low: f32, mid: f32, high: f32, level: f32) {
@@ -232,7 +256,10 @@ impl ElectraReverb {
         let mut outs = [0.0f32; LINES];
         let mut sum = 0.0;
         for i in 0..LINES {
-            let y = self.lines[i].read(self.lengths[i]);
+            self.phases[i] += WANDER_HZ[i] / self.rate;
+            self.phases[i] -= libm::floorf(self.phases[i]);
+            let swing = 0.5 + 0.5 * libm::sinf(core::f32::consts::TAU * self.phases[i]);
+            let y = self.lines[i].read_between(self.lengths[i] as f32 + self.depth * swing);
             // Split into three bands, each losing its own share.
             self.lows[i] += k_low * (y - self.lows[i]);
             self.mids[i] += k_mid * (y - self.mids[i]);

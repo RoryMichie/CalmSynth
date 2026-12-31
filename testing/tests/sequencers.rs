@@ -628,11 +628,20 @@ fn the_arpeggiator_walks_the_keys_as_pressed_in_each_of_its_modes() {
     // A chord on the newest key, in semitones or in steps of C major.
     let chord = |text: &str, scale| Arpeggiator {
         chord: calmsynth_engine::modules::Chord::parse(text).unwrap(),
-        chord_in_scale: scale,
+        chord_counts: usize::from(scale),
         ..Arpeggiator::default()
     };
     assert_eq!(arpeggiated(chord("0 3 7", false), 1.0, None, &keys, 4), [67.0, 70.0, 74.0, 67.0]);
     assert_eq!(arpeggiated(chord("0 2 4", true), 1.0, None, &[62], 4), [62.0, 65.0, 69.0, 62.0]);
+    // Electra's triads: B flat major, F sharp minor, B with a perfect fifth.
+    let electra = |text: &str| Arpeggiator {
+        chord: calmsynth_engine::modules::Chord::parse(text).unwrap(),
+        chord_counts: 2,
+        ..Arpeggiator::default()
+    };
+    assert_eq!(arpeggiated(electra("0 2 4 7"), 1.0, None, &[70], 4), [70.0, 74.0, 77.0, 82.0]);
+    assert_eq!(arpeggiated(electra("0 2 4"), 1.0, None, &[66], 3), [66.0, 69.0, 73.0]);
+    assert_eq!(arpeggiated(electra("0 2 4"), 1.0, None, &[71], 3), [71.0, 74.0, 78.0]);
     assert_eq!(arpeggiated(chord("0 2 4", true), 1.0, None, &[61], 3), [61.0, 64.0, 68.0]);
     assert_eq!(arpeggiated(chord("0 7", true), 2.0, None, &[64], 4), [64.0, 76.0, 76.0, 88.0]);
     // With a pattern, a step whose place is off plays nothing; the next goes on from the last.

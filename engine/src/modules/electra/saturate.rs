@@ -5,14 +5,17 @@
 
 use std::sync::Arc;
 
-use calmsynth_dsp::electra::saturate::Saturate;
+use calmsynth_dsp::electra::saturate::{Curve, Saturate};
 
 use crate::document::EditError;
 use crate::module::{
     Combines, Each, EngineConfig, Input, Module, ModuleSpec, Note, Numbering, Output, Voice, VoiceInputs, VoiceOutputs,
     Voicing,
 };
-use crate::settings::{Setting, SettingChange};
+use crate::settings::{Setting, SettingChange, SettingValue};
+
+/// Its types: Electra's Saturate (52), Soft Clip (53), Hard Clip (54), and Rectify (55).
+const TYPE_OPTIONS: &[&str] = &["saturate", "soft clip", "hard clip", "rectify"];
 
 
 /// Electra X's Saturate.
@@ -20,6 +23,7 @@ use crate::settings::{Setting, SettingChange};
 pub struct ElectraSaturateModule {
     pub drive: f32,
     pub mix: f32,
+    pub kind: usize,
 }
 
 impl ElectraSaturateModule {
@@ -30,12 +34,13 @@ impl ElectraSaturateModule {
 
 impl Default for ElectraSaturateModule {
     fn default() -> Self {
-        Self { drive: 0.5, mix: 1.0 }
+        Self { drive: 0.5, mix: 1.0, kind: 0 }
     }
 }
 
 struct SaturateVoice {
     fx: Saturate,
+    curve: Curve,
 }
 
 impl ModuleSpec for ElectraSaturateModule {
@@ -44,11 +49,16 @@ impl ModuleSpec for ElectraSaturateModule {
     }
 
     fn settings(&self) -> Vec<Setting> {
-        Vec::new()
+        vec![Setting { category: "", name: "type", value: SettingValue::Choice { chosen: self.kind, options: TYPE_OPTIONS } }]
     }
 
-    fn with_setting(&self, _: &str, _: &SettingChange) -> Result<Arc<dyn ModuleSpec>, EditError> {
-        Err(EditError::NoSuchSetting)
+    fn with_setting(&self, name: &str, change: &SettingChange) -> Result<Arc<dyn ModuleSpec>, EditError> {
+        let mut changed = *self;
+        match name {
+            "type" => changed.kind = change.choice(TYPE_OPTIONS)?,
+            _ => return Err(EditError::NoSuchSetting),
+        }
+        Ok(Arc::new(changed))
     }
 
     fn own_inputs(&self) -> Vec<Input> {
@@ -77,7 +87,8 @@ impl ModuleSpec for ElectraSaturateModule {
 
     fn build(&self, config: &EngineConfig, numbering: Numbering) -> Box<dyn Module> {
         let rate = config.sample_rate as f32;
-        Each::build(numbering.count, move || SaturateVoice { fx: Saturate::new(rate) })
+        let curve = [Curve::Saturate, Curve::Soft, Curve::Hard, Curve::Rectify][self.kind.min(3)];
+        Each::build(numbering.count, move || SaturateVoice { fx: Saturate::new(rate), curve })
     }
 }
 
@@ -90,7 +101,7 @@ impl Voice for SaturateVoice {
         let [left, right] = outputs.stereo(0);
         for at in 0..left.len() {
             let x = [in_left[at], in_right[at]];
-            let [l, r] = self.fx.next(x, drive[at], mix[at]);
+            let [l, r] = self.fx.next_curve(self.curve, x, drive[at], mix[at]);
             left[at] = l;
             right[at] = r;
         }

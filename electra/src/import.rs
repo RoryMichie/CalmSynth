@@ -509,6 +509,9 @@ struct Builder<'a> {
     later: Vec<(usize, Source, f64, usize)>,
     /// The layer's slots that are not made though they move something in Electra.
     unmade: Vec<usize>,
+    /// How the layer's insert effect's inputs move with its mix and controls (0 the mix, 1 to 4
+    /// the controls): the input, and its change for a whole unit of the control.
+    fx_slopes: Vec<(usize, String, &'static str, f64)>,
     /// Each sample oscillator's length in seconds.
     sample_lengths: Vec<(String, f64)>,
     /// The distortions made.
@@ -684,6 +687,13 @@ impl Builder<'_> {
         // A flow's layers go out summed to the global mix of the layers; the patch's own, to the
         // voice sum, which goes there too.
         let out = if self.flow.is_some() { LAYERS } else { "voice sum" };
+        self.fx_slopes.clear();
+        let moved = (1..=10).any(|s| {
+            pick(self.p(layer, &format!("MatSrc{s}"))) != 0 && (88..=92).contains(&pick(self.p(layer, &format!("MatDst{s}"))))
+        });
+        if moved {
+            self.fx_slopes = self.effect_slopes(&format!("L{l} insert effect"), values);
+        }
         match self.effect(&format!("L{l} insert effect"), values) {
             Some(fx) => {
                 self.m.connect(&amp, "audio", &fx, "audio");
@@ -698,6 +708,9 @@ impl Builder<'_> {
         let mut filter_in: [String; 2] = [String::new(), String::new()];
         let mut uses_filter_env = false;
         let ring = f64::from(self.p(layer, "Ringmod"));
+        let ring_moved = (1..=10).any(|s| {
+            pick(self.p(layer, &format!("MatSrc{s}"))) != 0 && pick(self.p(layer, &format!("MatDst{s}"))) == 43
+        });
         let mut taps: [String; 2] = [String::new(), String::new()];
         for f in 0..2 {
             let n = f + 1;
@@ -716,7 +729,7 @@ impl Builder<'_> {
             // without one.
             let dist = calmsynth_dsp::electra::drive::Kind::of(pick(self.p(layer, &format!("DisType{n}"))));
             let mut into = vol.clone();
-            if ring > 1e-3 || serial {
+            if ring > 1e-3 || ring_moved || serial {
                 // The ring modulator and, in series, filter 2 hear each filter's output before
                 // its volume: a gain of 1 to hear it at.
                 let tap = format!("L{l} filter {n} out");
@@ -800,7 +813,7 @@ impl Builder<'_> {
                 }
             }
         }
-        if ring > 1e-3 {
+        if ring > 1e-3 || ring_moved {
             // Measured: the two filters' outputs multiplied, RING_DEPTH ring^2 of it, into the amp
             // in the middle, whatever the filters' volumes and pans. In series, filter 2 hears
             // filter 1, so the product has filter 1 times itself too.
@@ -813,7 +826,21 @@ impl Builder<'_> {
             self.m.set(&name, "amplitude", 1.0);
             self.m.connect(&taps[0], "audio", &name, "audio");
             let again = squared(self.p(layer, "LayerVol")) / squared(0.5);
-            let depth = RING_DEPTH * ring * ring * again * if serial { RING_SERIES } else { 1.0 };
+            // Where the matrix moves the ring control, it goes by a function of it, squared, not
+            // stopped at its ends (measured: 1.4 is 5.8 dB over 1).
+            let share = if ring_moved { 1.0 } else { ring * ring };
+            let depth = RING_DEPTH * share * again * if serial { RING_SERIES } else { 1.0 };
+            if ring_moved {
+                let f = format!("L{l} ring amount");
+                self.function(&f, "x ^ 2");
+                // Its range any; it declares 0 to 1, x^2's ends over -1 to 1, which pass as they
+                // are, and goes on past them.
+                self.m.setting(&f, "range", "any");
+                self.rest(&f, "x", ring);
+                let m = self.m.fresh(&format!("{f} out"));
+                self.m.modulate(&f, "out", &name, "amplitude", 0.0, 1.0, &m);
+                self.m.combines(&m, true);
+            }
             let m = self.m.fresh(&format!("{name} by filter 2"));
             self.m.modulate(&taps[1], "audio", &name, "amplitude", -depth, depth, &m);
             self.m.combines(&m, true);
@@ -1371,6 +1398,33 @@ impl Builder<'_> {
                     }
                 }
             }
+            43 => targets.push((format!("L{l} ring amount"), "x", 1.0)),
+            84..=86 => {
+                if osc(dst - 84).is_some() {
+                    targets.push((format!("L{l} osc {} mix", dst - 83), "x", 1.0));
+                }
+            }
+            // The insert effect's mix (88) and controls (89 to 92), each input it moves by its
+            // change for the control's unit. Measured: Electra's insert effect is the layer's,
+            // and a slot moves it only while a note sounds, so a steady one here goes by the
+            // note's gate.
+            88..=92 => {
+                let slopes: Vec<_> = self.fx_slopes.iter().filter(|(k, ..)| *k == dst - 88).cloned().collect();
+                if slopes.is_empty() {
+                    return;
+                }
+                let source = match source {
+                    Source::Static => Source::Output { module: self.note.clone(), output: "gate", lo: 0.0, hi: 1.0 },
+                    other => other,
+                };
+                for (_, module, input, slope) in slopes {
+                    let name = self.m.fresh(&format!("L{l} matrix {n} to {module} {input}"));
+                    if let Source::Output { module: from, output, lo, hi } = &source {
+                        self.m.modulate(from, output, &module, input, lo * amount * slope, hi * amount * slope, &name);
+                    }
+                }
+                return;
+            }
             // Measured: the start moves by the source times the amount, a whole cycle a unit.
             81..=83 => targets.extend(osc(dst - 81).map(|o| (o, "start offset", 1.0))),
             // Electra's unnamed destinations, which move nothing there either (measured for 31,
@@ -1676,7 +1730,28 @@ impl Builder<'_> {
         }
         // FiltMix sends it to filter 1 at 0 and filter 2 at 1, a crossfade between.
         let mix = f64::from(self.p(layer, &format!("FiltMix{n}")));
-        if mix <= 1e-3 {
+        let mix_moved = (1..=10).any(|s| {
+            pick(self.p(layer, &format!("MatSrc{s}"))) != 0 && pick(self.p(layer, &format!("MatDst{s}"))) == 83 + n
+        });
+        if mix_moved {
+            // The matrix moves the mix: a function of it sets both sends, not stopped at its ends
+            // (measured: at 1.3, filter 1 hears 0.3 of it turned over and filter 2 1.3).
+            let f = format!("L{l} osc {n} mix");
+            self.function(&f, "x");
+            // Its range any, it declares -1 to 1: filter 1 hears 1 - x, filter 2 x.
+            self.m.setting(&f, "range", "any");
+            self.rest(&f, "x", mix);
+            for (fi, a, b) in [(0, 2.0, 0.0), (1, -1.0, 1.0)] {
+                let send = format!("L{l} osc {n} to filter {}", fi + 1);
+                self.add("gain", &send);
+                self.m.set(&send, "amplitude", 0.0);
+                self.m.connect(&gain, "audio", &send, "audio");
+                self.m.connect(&send, "audio", &filter_in[fi], "audio");
+                let m = self.m.fresh(&format!("{f} to filter {}", fi + 1));
+                self.m.modulate(&f, "out", &send, "amplitude", a, b, &m);
+                self.m.combines(&m, false);
+            }
+        } else if mix <= 1e-3 {
             self.m.connect(&gain, "audio", &filter_in[0], "audio");
         } else if mix >= 1.0 - 1e-3 {
             self.m.connect(&gain, "audio", &filter_in[1], "audio");
@@ -1778,6 +1853,39 @@ impl Builder<'_> {
 
     /// An effect of Electra's, by its type, mix, and four controls, named `name`: the module made,
     /// or none where it is off or not made.
+    /// How an effect's inputs move with its mix and each control, found by making it on the
+    /// side with each nudged and seeing what its inputs are set to: for each that moves, the
+    /// control (0 the mix, 1 to 4 the controls), the input, and its change for a whole unit.
+    fn effect_slopes(&mut self, name: &str, values: [f32; 6]) -> Vec<(usize, String, &'static str, f64)> {
+        let mut sets = |values: [f32; 6]| -> Vec<(String, f64)> {
+            let saved = std::mem::take(&mut self.m);
+            self.effect(name, values);
+            let made = std::mem::replace(&mut self.m, saved);
+            made.steps
+                .into_iter()
+                .filter_map(|step| match step {
+                    Step::Set { module, input, value } if module == name => Some((input, value)),
+                    _ => None,
+                })
+                .collect()
+        };
+        let at = sets(values);
+        let mut slopes = Vec::new();
+        for k in 1..6 {
+            let step = if values[k] > 0.9 { -0.05 } else { 0.05 };
+            let mut nudged = values;
+            nudged[k] += step;
+            for (input, value) in sets(nudged) {
+                let Some(was) = at.iter().find(|(i, _)| *i == input).map(|(_, v)| *v) else { continue };
+                if (value - was).abs() > 1e-9 {
+                    let input: &'static str = Box::leak(input.into_boxed_str());
+                    slopes.push((k - 1, name.to_string(), input, (value - was) / f64::from(step)));
+                }
+            }
+        }
+        slopes
+    }
+
     fn effect(&mut self, name: &str, [kind, mix, p1, p2, p3, p4]: [f32; 6]) -> Option<String> {
         use calmsynth_dsp::electra::delay;
         let index = pick(kind);
@@ -1943,6 +2051,16 @@ impl Builder<'_> {
             }
             self.m.set(name, "mix", f64::from(mix));
             self.m.say(format!("The {name}: Electra's Tremolo."));
+            return Some(name.to_string());
+        }
+        if (53..=55).contains(&index) {
+            // Measured: their second to fourth controls do nothing.
+            let (kind, shown) = [("soft clip", "Soft Clip"), ("hard clip", "Hard Clip"), ("rectify", "Rectify")][index - 53];
+            self.add("saturate (Electra X)", name);
+            self.m.setting(name, "type", kind);
+            self.m.set(name, "drive", f64::from(p1));
+            self.m.set(name, "mix", f64::from(mix));
+            self.m.say(format!("The {name}: Electra's {shown}."));
             return Some(name.to_string());
         }
         if index == 52 {
@@ -2262,12 +2380,14 @@ impl Builder<'_> {
         if slides {
             notes.push("Arpeggiator: Electra's slides slide.".into());
         }
-        // Measured: a chord is built on the newest key, in steps of C major but for Minor and
-        // Major, which count semitones; the arpeggiator walks it as it walks keys.
+        // Measured: a chord is built on the newest key, in steps of Electra's triads (the third
+        // of C major on the white keys, minor on C sharp, D sharp, F sharp, and G sharp, major on
+        // B flat, and the fifth always perfect) but for Minor and Major, which count semitones;
+        // the arpeggiator walks it as it walks keys.
         if let Some((text, scale, name)) = arp_chord(pick(self.p(layer, "ArpChord"))) {
             self.m.setting(arp, "chord", text);
             if scale {
-                self.m.setting(arp, "chord counts", "steps of the major scale");
+                self.m.setting(arp, "chord counts", "steps of Electra's triads");
             }
             notes.push(format!("Arpeggiator: Electra's chord {name}, from the newest key."));
         }
@@ -2300,7 +2420,7 @@ const LAYERS: &str = "Layers";
 
 /// The steps that make `preset`, with their report.
 pub fn import(preset: &Preset, places: &Places) -> Import {
-    let mut b = Builder { preset, places, m: Maker::default(), flow: None, note: "note".into(), volume_slots: 0, amps: Vec::new(), limits: Vec::new(), written: 0, kinds: Vec::new(), hypersaws: Vec::new(), pitch_offsets: Vec::new(), levels: Vec::new(), tones: Vec::new(), fm_carriers: Vec::new(), distortions: Vec::new(), sample_lengths: Vec::new(), resolved: Vec::new(), later: Vec::new(), unmade: Vec::new(), rests: Vec::new() };
+    let mut b = Builder { preset, places, m: Maker::default(), flow: None, note: "note".into(), volume_slots: 0, amps: Vec::new(), limits: Vec::new(), written: 0, kinds: Vec::new(), hypersaws: Vec::new(), pitch_offsets: Vec::new(), levels: Vec::new(), tones: Vec::new(), fm_carriers: Vec::new(), distortions: Vec::new(), sample_lengths: Vec::new(), resolved: Vec::new(), later: Vec::new(), unmade: Vec::new(), fx_slopes: Vec::new(), rests: Vec::new() };
     let name = preset.name.trim().to_string();
     b.m.step(Step::Name(if name.is_empty() { "Electra X preset".into() } else { name.clone() }));
     b.m.step(Step::Author("from Electra X".into()));

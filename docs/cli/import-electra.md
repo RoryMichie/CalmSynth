@@ -25,7 +25,7 @@ Said in the report wherever a preset uses one:
 * The filters' analog control (FilAnalo) changes Electra's other types' harmonics by 1 to 3 dB, more as the sound is louder; only Phys Str and Phys Flu hear it here.
 * LFO wave 11, band-limited random, by smooth random.
 * Filter types 37 (a fourth FractalL) and 42 (Vocal AM) are not made yet, and the sound passes them unfiltered. Five presets use one.
-* Effect 16, shown in Electra as a dash, passes the sound untouched, so it is left out. Effects 10, 21, 40, 48, 49, 53 to 55, and 57 to 61 are not made yet; a handful of the factory presets use one.
+* Effect 16, shown in Electra as a dash, passes the sound untouched, so it is left out. Effects 21, 40, 48, 49, and 57 to 61 are not made yet; one factory preset uses one (49). Effect 10 is a dash too. Soft Clip, Hard Clip, and Rectify are fitted to Electra's curves within 5 percent, Rectify within 16 when driven hard.
 * Matrix slots whose destination nothing in the layer has, and slots moved by a slot that is not made, are left out.
 
 ## 4. Measured
@@ -51,6 +51,14 @@ With Retrigger on, a key starts the arpeggiator's pattern at step 1; with it off
 The ring modulator's product goes through a DC blocker, as in Electra, and is as loud in series as in parallel but 0.75 dB. Electra multiplies after the layer's volume and its volume envelope, so the product goes as the square of both; the import scales it by the layer's volume squared and by the envelope.
 
 The matrix's oscillator octave and semitone slots move pitch in whole octaves and semitones, as Electra's do: the amount times the source is added to the control's place, and the control's steps are taken from there, stopping at its ends. A slot from a modulator goes through a function that takes those steps. An oscillator's volume stops at 0 and 100 however far the matrix moves it; a filter's does not.
+
+Electra's arpeggiator chords count steps of its own triads: on the white keys those of C major, but for B, whose fifth is perfect; on C sharp, D sharp, F sharp, and G sharp a minor triad, and on B flat a major one. The arpeggiator's "steps of Electra's triads" does the same.
+
+A matrix slot onto the ring modulator, an oscillator's filter mix, or the insert effect's mix and controls moves them as Electra does, the first two going past their ends as Electra's do (a mix of 1.3 sends 0.3 of the sound to filter 1 turned over). Electra's insert effect is the layer's, and a slot moves it only while a note sounds, so a steady slot there goes by the note's gate.
+
+Electra's resonant filters ring at their limit, and the sound passing the resonance fills it: the ring gives way to the band's level, where it had been added at a steady level and a loud chord through a resonant filter came out up to 8 dB too loud.
+
+Electra's reverbs' lines wander a little, so that a long tail's modes move and smear; the network's lines wander by 0.6 ms at their own slow rates, which takes a 30 second tail from ringing on as fixed tones to Electra's spread.
 
 Electra's reverbs are darker than the network on its own, and most are thinner: each type's wet sound goes through a low pass, whose corner its damping moves from about 6 kHz down to 300 Hz, and a low cut, both fitted with its level to Electra's on noise band by band (dsp/src/electra/reverb_tones.rs). Across the twelve types and three settings of their controls, the wet sound comes within 2 dB of Electra's in most octave bands from 63 Hz to 16 kHz, and within 6 dB in all.
 
