@@ -1184,6 +1184,8 @@ pub struct Note {
     /// their tails among them, plus one.
     pub held_order: f32,
     pub sounding_order: f32,
+    /// How many keys are held now, as the group hears them before every span.
+    pub keys_held: f32,
     /// The channel of its source the note came by, the key for MIDI notes, and its number there
     /// (docs/ideas.md, section 2.2), counted from 1 over all the source's channels; 0 where it
     /// is none.
@@ -1213,6 +1215,7 @@ impl Note {
         random_2: 0.0,
         held_order: 1.0,
         sounding_order: 1.0,
+        keys_held: 0.0,
         lane: 0,
         number: 0,
         held: false,

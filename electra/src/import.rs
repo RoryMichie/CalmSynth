@@ -507,6 +507,8 @@ struct Builder<'a> {
     resolved: Vec<(usize, Source, Vec<(String, &'static str, f64)>)>,
     /// The slots that move another slot: number, source, amount, and the slot.
     later: Vec<(usize, Source, f64, usize)>,
+    /// The layer's slots that are not made though they move something in Electra.
+    unmade: Vec<usize>,
     /// Each sample oscillator's length in seconds.
     sample_lengths: Vec<(String, f64)>,
     /// The distortions made.
@@ -900,6 +902,7 @@ impl Builder<'_> {
         self.sync(layer, &oscs);
         self.resolved.clear();
         self.later.clear();
+        self.unmade.clear();
         let numbered: Vec<(usize, usize, usize, f64)> = (0..10)
             .filter_map(|k| {
                 let n = k + 1;
@@ -923,7 +926,11 @@ impl Builder<'_> {
                         self.m.say(format!("Layer {l} matrix {n}: its move of matrix {k} is not made for these sources."));
                     }
                 }
-                None => self.m.say(format!("Layer {l} matrix {n}: matrix {k}, which it moves, is not made, so neither is it.")),
+                None if self.unmade.contains(&k) => {
+                    self.m.say(format!("Layer {l} matrix {n}: matrix {k}, which it moves, is not made, so neither is it."))
+                }
+                // The slot it moves moves nothing, in Electra as here.
+                None => {}
             }
         }
         for (module, input, v) in std::mem::take(&mut self.rests) {
@@ -949,7 +956,16 @@ impl Builder<'_> {
             10 => out(format!("L{l} aux 2 envelope"), "level", 0.0, 1.0),
             12 => Some(Source::Static),
             13 => out(self.note.clone(), "random", 0.0, 1.0),
-            17 => out(self.note.clone(), "key", -64.0 / 128.0, 63.0 / 128.0),
+            // Measured: (key - 64) / 64, so that key 84 bends twice what (key - 64) / 128 does.
+            17 => out(self.note.clone(), "key", -1.0, 63.0 / 64.0),
+            // Measured to within 0.01: tanh(3 (key - 64) / 64).
+            22 => out(format!("L{l} keysat"), "out", -1.0, 1.0),
+            // Measured: a sixth for each, the voice's place among the keys held and how many are
+            // held now, the second changing as keys go down and up.
+            33 => out(self.note.clone(), "order", 1.0 / 6.0, 8.0 / 6.0),
+            34 => out(self.note.clone(), "keys held", 0.0, 16.0 / 6.0),
+            // Measured: the step LFO from -1 to 1.
+            6 => out(format!("L{l} step LFO"), "level", -1.0, 1.0),
             18 => out(self.note.clone(), "velocity", 0.0, 127.0 / 128.0),
             19 => out(self.note.clone(), "mod wheel", 0.0, 1.0),
             20 => out(self.note.clone(), "pitch bend", -1.0, 1.0),
@@ -976,7 +992,13 @@ impl Builder<'_> {
             self.add("round robin", &name);
             self.m.setting(&name, "steps", "2");
         }
-        if used(5) {
+        if used(22) {
+            let name = format!("L{l} keysat");
+            self.function(&name, "(1 + tanh(3 * (x * 127 - 64) / 64)) / 2");
+            let link = self.m.fresh(&format!("{name} in"));
+            self.m.modulate(&self.note.clone(), "key", &name, "x", 0.0, 1.0, &link);
+        }
+        if used(5) || used(6) {
             use calmsynth_dsp::electra::steps;
             let name = format!("L{l} step LFO");
             self.add("step LFO (Electra X)", &name);
@@ -1202,8 +1224,13 @@ impl Builder<'_> {
         amp: &str,
     ) {
         let l = layer + 1;
+        if matches!(src, 0 | 1 | 11) {
+            // Off, or blank in Electra's list: the slot moves nothing.
+            return;
+        }
         let Some(source) = self.source(layer, src) else {
             self.m.say(format!("Layer {l} matrix {n}: its source ({src}) is not made yet."));
+            self.unmade.push(n);
             return;
         };
         if (49..=58).contains(&dst) {
@@ -1229,28 +1256,41 @@ impl Builder<'_> {
         }
         let osc = |k: usize| oscs.iter().find(|(o, _)| *o == k).map(|(_, name)| name.clone());
         let all = || oscs.iter().map(|(_, name)| name.clone()).collect::<Vec<_>>();
-        if (5..=7).contains(&dst) || (11..=13).contains(&dst) {
-            // An oscillator's octave (5 to 7) or semitone (11 to 13). Measured: the slot adds to
-            // the control's place, 0 to 1, and the control keeps its steps, floor(place x steps)
-            // within its ends, so the pitch moves by whole octaves or semitones and stops where
-            // the control does.
-            let (k, steps, size, control) = if dst <= 7 { (dst - 5, 9.0, 12.0, "Oct") } else { (dst - 11, 13.0, 1.0, "Semi") };
+        if (5..=13).contains(&dst) {
+            // An oscillator's octave (5 to 7), interval (8 to 10), or semitone (11 to 13).
+            // Measured: the slot adds to the control's place, 0 to 1, and the control keeps its
+            // steps, floor(place x steps) within its ends, so the pitch moves by whole steps and
+            // stops where the control does.
+            let (k, control) = match dst {
+                5..=7 => (dst - 5, "Oct"),
+                8..=10 => (dst - 8, "Interv"),
+                _ => (dst - 11, "Semi"),
+            };
+            let sizes: Vec<f64> = match control {
+                "Oct" => (0..9).map(|i| 12.0 * f64::from(i)).collect(),
+                "Interv" => INTERVALS.iter().map(|r| 12.0 * r.log2()).collect(),
+                _ => (0..13).map(f64::from).collect(),
+            };
+            let steps = sizes.len() as f64;
             let Some(target) = osc(k) else { return };
             let v = f64::from(self.p(layer, &format!("{control}{}", k + 1)));
-            let step = |place: f64| (place.clamp(0.0, 1.0) * steps).floor().min(steps - 1.0);
-            let at = |x: f64| size * (step(v + amount * x) - step(v));
+            let step = |place: f64| (place.clamp(0.0, 1.0) * steps).floor().min(steps - 1.0) as usize;
+            let at = |x: f64| sizes[step(v + amount * x)] - sizes[step(v)];
             match source {
                 Source::Static => self.add_to_rest(&target, "pitch", at(1.0)),
                 Source::Output { module, output, lo, hi } => {
                     let f = format!("L{l} matrix {n} steps");
-                    let formula = format!(
-                        "{} * (min(floor(clamp({} + {} * x, 0, 1) * {steps}), {}) - {})",
-                        figures(size),
+                    let place = format!(
+                        "min(floor(clamp({} + {} * x, 0, 1) * {steps}), {})",
                         figures(v + amount * lo),
                         figures(amount * (hi - lo)),
-                        steps - 1.0,
-                        step(v)
+                        steps - 1.0
                     );
+                    // Each step's pitch less the control's own: a sum of a rise at each step.
+                    let mut formula = figures(sizes[0] - sizes[step(v)]);
+                    for i in 1..sizes.len() {
+                        formula += &format!(" + {} * if({place} >= {i}, 1, 0)", figures(sizes[i] - sizes[i - 1]));
+                    }
                     self.function(&f, &formula);
                     let (a, b) = (at(lo), at(hi));
                     if a == b {
@@ -1338,6 +1378,7 @@ impl Builder<'_> {
             1 | 4 | 31 | 44 | 48 | 59 | 76 | 79 | 87 | 93 | 95.. => return,
             _ => {
                 self.m.say(format!("Layer {l} matrix {n}: its destination ({dst}) is not made yet."));
+                self.unmade.push(n);
                 return;
             }
         }
@@ -2259,7 +2300,7 @@ const LAYERS: &str = "Layers";
 
 /// The steps that make `preset`, with their report.
 pub fn import(preset: &Preset, places: &Places) -> Import {
-    let mut b = Builder { preset, places, m: Maker::default(), flow: None, note: "note".into(), volume_slots: 0, amps: Vec::new(), limits: Vec::new(), written: 0, kinds: Vec::new(), hypersaws: Vec::new(), pitch_offsets: Vec::new(), levels: Vec::new(), tones: Vec::new(), fm_carriers: Vec::new(), distortions: Vec::new(), sample_lengths: Vec::new(), resolved: Vec::new(), later: Vec::new(), rests: Vec::new() };
+    let mut b = Builder { preset, places, m: Maker::default(), flow: None, note: "note".into(), volume_slots: 0, amps: Vec::new(), limits: Vec::new(), written: 0, kinds: Vec::new(), hypersaws: Vec::new(), pitch_offsets: Vec::new(), levels: Vec::new(), tones: Vec::new(), fm_carriers: Vec::new(), distortions: Vec::new(), sample_lengths: Vec::new(), resolved: Vec::new(), later: Vec::new(), unmade: Vec::new(), rests: Vec::new() };
     let name = preset.name.trim().to_string();
     b.m.step(Step::Name(if name.is_empty() { "Electra X preset".into() } else { name.clone() }));
     b.m.step(Step::Author("from Electra X".into()));

@@ -5177,6 +5177,10 @@ static ABOUT: &[About] = &[
                 "order",
                 "This note's position among the notes playing when it started: 1 for a note played alone, 2 for one played while another was held, and so on. It stays fixed for the note's length. Use it to spread a chord across the stereo field, or to play each note of a chord differently.",
             ),
+            (
+                "keys held",
+                "How many keys are held right now, the same for every note, changing as keys go down and come up. A chord can grow louder or brighter as it gets bigger.",
+            ),
         ],
         settings: &[
             (

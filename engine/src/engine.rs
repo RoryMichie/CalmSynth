@@ -629,12 +629,14 @@ impl Keys {
     fn hear(&mut self, host: &Host, sources: &Sources) {
         let bent = if host.bend == 0.0 { 1.0 } else { libm::exp2(f64::from(host.bend * host.bend_range) / 12.0) };
         let (wheel, aftertouch, bend) = (host.midi[midi_place(None, 1)], host.aftertouch, host.bend);
+        let keys_held = self.count as f32;
         let heard = |note: &Note| Note {
             frequency: note.frequency * bent,
             bend,
             wheel,
             aftertouch,
             pressure: host.key_pressure[usize::from(note.key & 0x7F)],
+            keys_held,
             ..*note
         };
         for place in 0..self.count {
@@ -870,12 +872,14 @@ impl VoiceBoard {
         }
         let bent = if host.bend == 0.0 { 1.0 } else { libm::exp2(f64::from(host.bend * host.bend_range) / 12.0) };
         let (wheel, aftertouch, bend) = (host.midi[midi_place(None, 1)], host.aftertouch, host.bend);
+        let keys_held = keys.count as f32;
         let heard = |note: &Note, pressure: f32| Note {
             frequency: note.frequency * bent,
             bend,
             wheel,
             aftertouch,
             pressure,
+            keys_held,
             ..*note
         };
         for place in 0..self.count {

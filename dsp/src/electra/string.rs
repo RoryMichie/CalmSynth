@@ -99,8 +99,14 @@ pub struct PhysString {
     at: usize,
     lowpass: f32,
     was: (f32, f32, f32),
+    /// Samples until the controls are heard again: a moving cutoff is settled every
+    /// [`SETTLE_EVERY`] samples, not every sample, settling being dear.
+    wait: u32,
     settings: Settings,
 }
+
+/// How often, in samples, controls that keep moving are settled.
+const SETTLE_EVERY: u32 = 16;
 
 impl PhysString {
     pub fn new(rate: f64) -> Self {
@@ -112,6 +118,7 @@ impl PhysString {
             at: 0,
             lowpass: 0.0,
             was: (f32::NAN, f32::NAN, f32::NAN),
+            wait: 0,
             settings: Settings::default(),
         }
     }
@@ -134,6 +141,7 @@ impl PhysString {
         self.line.iter_mut().for_each(|s| *s = 0.0);
         self.lowpass = 0.0;
         self.at = 0;
+        self.wait = 0;
     }
 
     fn settle(&mut self, cut: f32, reso: f32, analog: f32) {
@@ -163,12 +171,15 @@ impl PhysString {
         let mut most: f32 = 0.0;
         for j in 1..=96 {
             let w = PI * j as f32 / 96.0;
-            let (mut re, mut im) = (0.0, 0.0);
-            for (k, v) in weights.iter().enumerate() {
-                re += v * libm::cosf(w * k as f32);
-                im += v * libm::sinf(w * k as f32);
+            // e^(i w k) by turning one step at a time, which spares a sine and cosine a tap.
+            let (c, sn) = (libm::cosf(w), libm::sinf(w));
+            let (mut re, mut im, mut turn_re, mut turn_im) = (0.0, 0.0, 1.0f32, 0.0f32);
+            for v in &weights {
+                re += v * turn_re;
+                im += v * turn_im;
+                (turn_re, turn_im) = (turn_re * c - turn_im * sn, turn_re * sn + turn_im * c);
             }
-            let lowpass = (1.0 - p) / libm::sqrtf(1.0 - 2.0 * p * libm::cosf(w) + p * p);
+            let lowpass = (1.0 - p) / libm::sqrtf(1.0 - 2.0 * p * c + p * p);
             most = most.max(gain.abs() * lowpass * libm::sqrtf(re * re + im * im));
         }
         if gain != 0.0 && most > 0.9995 {
@@ -181,9 +192,12 @@ impl PhysString {
     /// The next sample of `x` by the cutoff, resonance, and analog controls, 0 to 1.
     pub fn next(&mut self, x: f32, cut: f32, reso: f32, analog: f32) -> f32 {
         let (cut, reso, analog) = (cut.clamp(0.0, 1.0), reso.clamp(0.0, 1.0), analog.clamp(0.0, 1.0));
-        if (cut, reso, analog) != self.was {
+        if self.wait > 0 {
+            self.wait -= 1;
+        } else if (cut, reso, analog) != self.was {
             self.settle(cut, reso, analog);
             self.was = (cut, reso, analog);
+            self.wait = SETTLE_EVERY - 1;
         }
         let s = self.settings;
         let n = self.line.len();

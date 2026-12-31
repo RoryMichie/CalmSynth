@@ -114,6 +114,8 @@ impl NoteSignals {
     /// A second random value drawn when the note began, -1 to 1, apart from the first: drawn at
     /// the same place with its top bit set (`SECOND_RANDOM`).
     pub const RANDOM_2: usize = 11;
+    /// How many keys are held now, the same for every voice, changing as keys go down and up.
+    pub const KEYS_HELD: usize = 12;
 
     /// The notes in (docs/ideas.md, section 2.4): where its gate is connected from something
     /// copied for a source's notes, its group plays the notes those cables bring, and not the
@@ -278,6 +280,7 @@ impl ModuleSpec for NoteSignals {
             // A chord of up to eight, for a modulation to spread.
             OutputPort::mono("order", 1.0, 8.0).sound(),
             OutputPort::mono("random 2", -1.0, 1.0).sound(),
+            OutputPort::mono("keys held", 0.0, 16.0).sound(),
         ]
     }
 
@@ -317,6 +320,7 @@ impl Voice for NoteVoice {
         outputs.mono(NoteSignals::PITCH_BEND).fill(note.bend);
         outputs.mono(NoteSignals::RANDOM).fill(note.random);
         outputs.mono(NoteSignals::RANDOM_2).fill(note.random_2);
+        outputs.mono(NoteSignals::KEYS_HELD).fill(note.keys_held);
         let order = if self.order_sounding { note.sounding_order } else { note.held_order };
         outputs.mono(NoteSignals::ORDER).fill(order);
         let targets = [note.wheel, note.aftertouch, note.pressure];
