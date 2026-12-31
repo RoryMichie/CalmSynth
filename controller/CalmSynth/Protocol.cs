@@ -490,6 +490,8 @@ public sealed record Meta(uint Module) : Place;
 [JsonDerivedType(typeof(PreviewSample), "preview_sample")]
 [JsonDerivedType(typeof(SetPreviewGain), "set_preview_gain")]
 [JsonDerivedType(typeof(StopPreview), "stop_preview")]
+[JsonDerivedType(typeof(HoldPatch), "hold_patch")]
+[JsonDerivedType(typeof(ReleasePatch), "release_patch")]
 [JsonDerivedType(typeof(SetRest), "set_rest")]
 [JsonDerivedType(typeof(SetFolders), "set_folders")]
 [JsonDerivedType(typeof(SetSetting), "set_setting")]
@@ -714,6 +716,14 @@ public sealed record PreviewSample(double Rate, uint Channels, string Data, floa
 public sealed record SetPreviewGain(float Gain) : Command;
 /// <summary>Ends the preview being made or heard.</summary>
 public sealed record StopPreview : Command;
+/// <summary>The patch kept as it stands, with whether it is unsaved, so
+/// that files can be tried in its place, each loaded as any is; one
+/// already held stays the one held.</summary>
+public sealed record HoldPatch : Command;
+/// <summary>The patch held let go of: put back in place of whatever was
+/// loaded since, or, without <paramref name="Restore"/>, what is loaded
+/// kept.</summary>
+public sealed record ReleasePatch(bool Restore) : Command;
 public sealed record SetRest(uint Module, uint Port, float Value) : Command;
 
 /// <summary>Where the controller keeps wavetables and samples, each a
@@ -926,7 +936,7 @@ public sealed partial class ProtocolJsonContext : JsonSerializerContext
 public static class Framing
 {
     /// <summary>The protocol's version.</summary>
-    public const uint Version = 68;
+    public const uint Version = 69;
 
     /// <summary>The longest frame either side sends: a sample's audio goes
     /// in one.</summary>

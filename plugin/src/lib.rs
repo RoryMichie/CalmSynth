@@ -749,6 +749,7 @@ impl<'a> PluginAudioProcessor<'a, Instance, MainThread<'a>> for Processor<'a> {
             moved: Vec::new(),
             tables_before,
             last_roll: Vec::new(),
+            held: None,
             code_folder: None,
         });
         drop(editing);

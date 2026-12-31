@@ -131,6 +131,7 @@ internal sealed partial class PatchView
             {
                 Remember(path);
                 settings.Browsed = path;
+                settings.OpenFolder = settings.OpenCursor = null;
                 _loading = SendAndGo(new LoadPatch(path)) ? _requests : null;
             }));
         if (extension.Equals(".fxp", StringComparison.OrdinalIgnoreCase))

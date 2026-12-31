@@ -1698,12 +1698,10 @@ public sealed partial class PatchTreeTests
         ui.Expect("Can only insert into a connection.");
         ui.Press("ctrl+down");
         ui.Expect("Can only nudge a number.");
-        // Its pitch is modulated: a modulation is not a connection to insert into.
+        // On the modulation of its pitch.
         ui.Press("right");
         ui.Press("down");
         ui.Press("right");
-        ui.Press("ctrl+t");
-        ui.Expect("Can't insert into a modulation.");
         ui.Press("ctrl+e");
         ui.Expect("Can only insert beside a module.");
         ui.Press("ctrl+r");
@@ -1726,6 +1724,22 @@ public sealed partial class PatchTreeTests
         ui.Press("enter");
         ui.Press("enter");
         Assert.Equal(new Insert(new Before(6, 0), "lfo"), Assert.Single(link.Sent));
+    }
+
+    /// <summary>Insert between on a modulation goes between the modulator and
+    /// the modulation: connection 13, lfo 1 into mod 1, not 14 out of it.</summary>
+    [Fact]
+    public void InsertBetweenOnAModulationGoesAfterItsModulator()
+    {
+        var (ui, link) = Start();
+        using var _ui = ui;
+        ui.Press("right");
+        ui.Press("down");
+        ui.Press("right");
+        ui.Press("ctrl+t");
+        ui.Press("enter");
+        ui.Press("enter");
+        Assert.Equal(new Insert(new Between(13), "lfo"), Assert.Single(link.Sent));
     }
 
     [Fact]
@@ -2272,6 +2286,105 @@ public sealed partial class PatchTreeTests
         ui.Press("enter");
         ui.Wait(50);
         Assert.Equal(sent, link.Sent.Count);
+    }
+
+    /// <summary>Ctrl+T in Open patch's dialog tries the file under the
+    /// cursor in place of previewing it: the plugin holds the patch, each
+    /// file is loaded in place of the last, the newest waiting on one that
+    /// is loading, and Escape puts the patch back. The dialog opens next
+    /// where it was left, and a file chosen is kept.</summary>
+    [Fact]
+    public void TheOpenDialogTriesTheFileUnderTheCursorAndOpensWhereItWasLeft()
+    {
+        using var sandbox = new IndexSandbox();
+        var bass = sandbox.File("Bass.calmsynth", "");
+        var lead = sandbox.File("Lead.fxp", "");
+        var notes = sandbox.File("notes.txt", "");
+        Poll.Until(() => sandbox.Index.Lookup(notes) == Lightspeed.Core.PathState.File, "the index to see the files");
+        var link = new FakeLink();
+        using var ui = new ShellTestUi(CalmSynthProgram.Create(() => link, sandbox.Index));
+        ui.Spawn(CalmSynthProgram.ProgramName);
+        var settings = ui.Shell.Settings.Get("calmsynth", CalmSynthJsonContext.Default.CalmSynthSettings);
+        settings.PatchFolder = sandbox.Root;
+        settings.Browsed = settings.OpenFolder = settings.OpenCursor = null;
+        settings.TryPatches = false;
+        settings.PreviewLevel = 0;
+        link.Heard.Enqueue(new LinkEvent.Arrived(1,
+            new Hello(Framing.Version, "CalmSynth", "0.1.0", "a", "Bass", [new Kind("lfo", "LFO", ["modulators"], "An LFO.")])));
+        link.Heard.Enqueue(new LinkEvent.Patched(1, new PatchMessage(0, ThePatch())));
+        ui.Wait(50);
+        ui.Press("tab");
+        ui.Press("ctrl+o");
+        Assert.Empty(link.Sent);
+        ui.Press("ctrl+t");
+        ui.Expect("Try on");
+        Assert.Equal([new HoldPatch(), new LoadPatch(bass)], link.Sent);
+        // Moved on while it loads: the newest waits for it.
+        ui.Press("down");
+        Assert.Equal(2, link.Sent.Count);
+        link.Heard.Enqueue(new LinkEvent.Replied(1, new Reply(2, 1, null, null)));
+        ui.Wait(50);
+        Assert.Equal(new ImportSerum(lead), link.Sent[^1]);
+        Assert.Equal(3, link.Sent.Count);
+        link.Heard.Enqueue(new LinkEvent.Replied(1, new Reply(3, 2, null, null)));
+        ui.Wait(50);
+        // A file that does not open: what was tried stays.
+        ui.Press("down");
+        Assert.Equal(3, link.Sent.Count);
+        ui.Press("escape");
+        ui.Wait(50);
+        Assert.Equal(new ReleasePatch(true), link.Sent[^1]);
+        Assert.Equal(4, link.Sent.Count);
+        Assert.True(settings.TryPatches);
+        Assert.Equal(notes, settings.OpenCursor, ignoreCase: true);
+
+        // Opened again, the cursor is where it was left; a file chosen while it loads is kept.
+        ui.Press("ctrl+o");
+        Assert.Equal(4, link.Sent.Count);
+        ui.Press("up");
+        Assert.Equal([new HoldPatch(), new ImportSerum(lead)], link.Sent.Skip(4));
+        ui.Press("enter");
+        ui.Wait(50);
+        Assert.Equal([new ReleasePatch(false), new ImportSerum(lead)], link.Sent.Skip(6));
+        Assert.Equal(lead, settings.OpenCursor, ignoreCase: true);
+    }
+
+    /// <summary>Try turned off in the dialog puts the patch back at once,
+    /// after a tried file that is still loading, and previews again.</summary>
+    [Fact]
+    public void TryTurnedOffPutsThePatchBackAndPreviewsAgain()
+    {
+        using var sandbox = new IndexSandbox();
+        var bass = sandbox.File("Bass.calmsynth", "");
+        Poll.Until(() => sandbox.Index.Lookup(bass) == Lightspeed.Core.PathState.File, "the index to see the file");
+        var link = new FakeLink();
+        using var ui = new ShellTestUi(CalmSynthProgram.Create(() => link, sandbox.Index));
+        ui.Spawn(CalmSynthProgram.ProgramName);
+        var settings = ui.Shell.Settings.Get("calmsynth", CalmSynthJsonContext.Default.CalmSynthSettings);
+        settings.PatchFolder = sandbox.Root;
+        settings.Browsed = settings.OpenFolder = settings.OpenCursor = null;
+        settings.TryPatches = true;
+        settings.PreviewLevel = 1;
+        link.Heard.Enqueue(new LinkEvent.Arrived(1,
+            new Hello(Framing.Version, "CalmSynth", "0.1.0", "a", "Bass", [new Kind("lfo", "LFO", ["modulators"], "An LFO.")])));
+        link.Heard.Enqueue(new LinkEvent.Patched(1, new PatchMessage(0, ThePatch())));
+        ui.Wait(50);
+        ui.Press("tab");
+        ui.Press("ctrl+o");
+        // On as it was left: tried as the dialog opens, and not previewed.
+        Assert.Equal([new HoldPatch(), new LoadPatch(bass)], link.Sent);
+        ui.Press("ctrl+t");
+        ui.Expect("Try off");
+        // The file still loads: the patch is put back after it, and the file previewed meanwhile.
+        Assert.Equal(new Preview(bass, 1, 48, 0.0631f), link.Sent[^1]);
+        Assert.Equal(3, link.Sent.Count);
+        link.Heard.Enqueue(new LinkEvent.Replied(1, new Reply(2, 1, null, null)));
+        ui.Wait(50);
+        Assert.Equal(new ReleasePatch(true), link.Sent[^1]);
+        ui.Press("escape");
+        ui.Wait(50);
+        Assert.Equal(new StopPreview(), link.Sent[^1]);
+        Assert.Equal(5, link.Sent.Count);
     }
 
     private static (ShellTestUi, FakeLink, string) Imported(params string[] presets)
@@ -4847,6 +4960,38 @@ public sealed class SampleTests
         ui.Until(() => link.Sent.Count(m => m is Request { Command: PreviewSample }) == first + 1, "the next previewed");
         ui.Press("escape");
         Assert.Equal(new StopPreview(), link.Sent.OfType<Request>().Last().Command);
+    }
+
+    /// <summary>Import sample to model's dialog opens where Escape left
+    /// it, in the same folder and on the same file.</summary>
+    [Fact]
+    public void ImportSampleToModelOpensWhereItWasLeft()
+    {
+        using var sandbox = new IndexSandbox();
+        sandbox.File(Path.Combine("deeper", "a.wav"), "x");
+        var second = sandbox.File(Path.Combine("deeper", "b.wav"), "x");
+        var (ui, _) = OnTheSample(sandbox, _ => new Srui.Audio.DecodedAudio([0.25f], 1, 44_100));
+        using var _ui = ui;
+        var settings = ui.Shell.Settings.Get("calmsynth", CalmSynthJsonContext.Default.CalmSynthSettings);
+        settings.ImitateFolder = Path.GetDirectoryName(second);
+        settings.ImitateCursor = null;
+        void Open()
+        {
+            ui.Press("ctrl+shift+p");
+            ui.Type("import sample to model");
+            ui.Press("enter");
+            ui.Wait(50);
+        }
+        Open();
+        ui.Press("down");
+        ui.Press("escape");
+        ui.Wait(50);
+        Assert.Equal(second, settings.ImitateCursor);
+        Open();
+        ui.Press("escape");
+        ui.Wait(50);
+        Assert.Equal(second, settings.ImitateCursor);
+        Assert.Equal(Path.GetDirectoryName(second), settings.ImitateFolder);
     }
 
     /// <summary>A sample's root key, where its file does not say it and

@@ -35,7 +35,22 @@
 //! a sine at -20 dB as its own carrier is heard under a gate of -30 dB, quieter than with none,
 //! and silent to the bit under one of -10 dB.
 //!
-//! Open: a width of its own, so that many bands could stay broad.
+//! The width, from 0.25 to 32, is how wide each band is against the spacing: a band's -3 dB edges are
+//! width / 2 steps either side of its centre, so 1 / Q = step^(width / 2) - step^(-width / 2). At 1
+//! it is the vocoder as before, to the bit. Over 1 the bands overlap, each rings for less, and what
+//! they add up to, about width times too much, is taken out, so many bands may stay broad: 192
+//! bands at a width of 4 ring as 48 do. Under 1 they are narrower than their spacing, with gaps.
+//!
+//! The steepness, a setting from 1 to 4, is how many of the filters each band is, one after
+//! another: 6 dB an octave either side for each, so 4 is 24, about what the vocoders of the
+//! seventies had, and what lets as few as 16 bands tell vowels apart. Each filter is widened by
+//! 1 / sqrt(2^(1 / n) - 1) so the n together still meet their neighbours at -3 dB. Neighbours at
+//! their meeting are 2 n atan(sqrt(2^(1 / n) - 1)) apart, 90 degrees at 1 but 131 at 2, 162 at 3 and
+//! 188 at 4, nearer opposite than alike: past 1 every other band is turned over, as those vocoders'
+//! were.
+//!
+//! The hold, at a half or over, keeps every band's level where it is: the vowel frozen, to be
+//! played as a pad.
 
 use std::sync::Arc;
 
@@ -62,6 +77,9 @@ pub struct Vocoder {
     /// In dB; at [`Vocoder::NO_GATE`], none.
     pub gate: f32,
     pub depth: f32,
+    pub width: f32,
+    pub hold: f32,
+    pub steepness: usize,
 }
 
 impl Vocoder {
@@ -73,6 +91,9 @@ impl Vocoder {
     pub const RELEASE: usize = 5;
     pub const GATE: usize = 6;
     pub const DEPTH: usize = 7;
+    pub const WIDTH: usize = 8;
+    pub const HOLD: usize = 9;
+    pub const STEEPEST: usize = 4;
     pub const MOST_BANDS: usize = 1024;
     /// The gate's lowest, in dB, at which nothing is gated.
     pub const NO_GATE: f32 = -120.0;
@@ -82,12 +103,13 @@ impl Vocoder {
 
 impl Default for Vocoder {
     fn default() -> Self {
-        Self { bands: 16, low: 100.0, high: 8000.0, attack: 0.0015, release: 0.015, gate: Self::NO_GATE, depth: 1.0 }
+        Self { bands: 16, low: 100.0, high: 8000.0, attack: 0.0015, release: 0.015, gate: Self::NO_GATE, depth: 1.0, width: 1.0, hold: 0.0, steepness: 1 }
     }
 }
 
 struct VocoderVoice {
     bands: usize,
+    steepness: usize,
     /// Each band's modulator filter, its carrier filters, a channel each, and its level.
     each: Box<[VocoderBand]>,
     period: f32,
@@ -96,8 +118,8 @@ struct VocoderVoice {
 
 #[derive(Clone, Copy, Default)]
 struct VocoderBand {
-    modulator: Svf,
-    carriers: [Svf; 2],
+    modulator: [Svf; Vocoder::STEEPEST],
+    carriers: [[Svf; Vocoder::STEEPEST]; 2],
     level: f32,
 }
 
@@ -107,16 +129,24 @@ impl ModuleSpec for Vocoder {
     }
 
     fn settings(&self) -> Vec<Setting> {
-        vec![Setting {
-            category: "",
-            name: "bands",
-            value: SettingValue::Whole { value: self.bands as i64, least: 4, most: Self::MOST_BANDS as i64 },
-        }]
+        vec![
+            Setting {
+                category: "",
+                name: "bands",
+                value: SettingValue::Whole { value: self.bands as i64, least: 4, most: Self::MOST_BANDS as i64 },
+            },
+            Setting {
+                category: "",
+                name: "steepness",
+                value: SettingValue::Whole { value: self.steepness as i64, least: 1, most: Self::STEEPEST as i64 },
+            },
+        ]
     }
 
     fn with_setting(&self, name: &str, change: &SettingChange) -> Result<Arc<dyn ModuleSpec>, EditError> {
         match name {
             "bands" => Ok(Arc::new(Self { bands: change.whole(4, Self::MOST_BANDS as i64)? as usize, ..*self })),
+            "steepness" => Ok(Arc::new(Self { steepness: change.whole(1, Self::STEEPEST as i64)? as usize, ..*self })),
             _ => Err(EditError::NoSuchSetting),
         }
     }
@@ -134,6 +164,8 @@ impl ModuleSpec for Vocoder {
             seconds("release", self.release),
             Input::decibels("gate", self.gate).range(Self::NO_GATE, 0.0),
             Input::parameter("depth", self.depth, Combines::Adds).range(0.0, 2.0).depth(0.0, 1.0).nudged_by(0.05),
+            Input::parameter("width", self.width, Combines::Adds).range(0.25, 32.0).depth(0.0, 1.0).nudged_by(0.25),
+            Input::parameter("hold", self.hold, Combines::Adds).range(0.0, 1.0).depth(0.0, 1.0).nudged_by(1.0),
         ]
     }
 
@@ -156,6 +188,7 @@ impl ModuleSpec for Vocoder {
     fn build(&self, config: &EngineConfig, numbering: Numbering) -> Box<dyn Module> {
         Each::build(numbering.count, || VocoderVoice {
             bands: self.bands,
+            steepness: self.steepness,
             each: vec![VocoderBand::default(); self.bands].into_boxed_slice(),
             period: (1.0 / config.sample_rate) as f32,
             rate: config.sample_rate as f32,
@@ -169,7 +202,14 @@ impl Voice for VocoderVoice {
         let [ml, mr] = inputs.stereo(Vocoder::MODULATOR);
         let [low, high, attack, release] =
             [Vocoder::LOW, Vocoder::HIGH, Vocoder::ATTACK, Vocoder::RELEASE].map(|port| inputs.mono(port));
-        let [gate, depth] = [Vocoder::GATE, Vocoder::DEPTH].map(|port| inputs.mono(port));
+        let [gate, depth, width] = [Vocoder::GATE, Vocoder::DEPTH, Vocoder::WIDTH].map(|port| inputs.mono(port));
+        let hold = inputs.mono(Vocoder::HOLD);
+        let stages = self.steepness.clamp(1, Vocoder::STEEPEST);
+        // What widens each of the stages so that together they are -3 dB where one was.
+        let widen = if stages == 1 { 1.0 } else { 1.0 / (libm::powf(2.0, 1.0 / stages as f32) - 1.0).sqrt() };
+        // Past one stage neighbours meet more opposite than alike, 131 degrees apart at two and
+        // 188 at four: every other band is turned over.
+        let turns = stages > 1;
         let [left, right] = outputs.stereo(0);
         let bands = self.bands;
         // Each band's level is a mean size, about 2 / pi of its peak: brought back up.
@@ -180,7 +220,18 @@ impl Voice for VocoderVoice {
             // The bands' spacing, as a ratio: band b's centre is lo * step^b.
             let step = libm::powf(hi / lo, 1.0 / (bands - 1) as f32);
             // 1 / Q of a band as wide as the spacing: its -3 dB edges half a step either side.
-            let k = step.sqrt() - 1.0 / step.sqrt();
+            // Wider or narrower than that by the width; at 1, and where it is not a number, as it was.
+            let wide = if width[at].is_finite() { width[at].clamp(0.25, 32.0) } else { 1.0 };
+            let (k, even) = if wide == 1.0 {
+                (step.sqrt() - 1.0 / step.sqrt(), 1.0)
+            } else {
+                let half = libm::powf(step, 0.5 * wide);
+                // Bands that overlap add up to about the width times the sound.
+                (half - 1.0 / half, if wide > 1.0 { 1.0 / wide } else { 1.0 })
+            };
+            let k = k * widen;
+            let held = hold[at] >= 0.5;
+            let mut sign = 1.0f32;
             let (rise, fall) = (left_each(attack[at]), left_each(release[at]));
             let modulator = 0.5 * (ml[at] + mr[at]);
             // The depth not a number is 1; the gate not one, none.
@@ -191,11 +242,16 @@ impl Voice for VocoderVoice {
             for band in self.each.iter_mut() {
                 // g = tan(pi f / rate), f held under half the rate.
                 let g = fast_tan(std::f32::consts::PI * (hertz * self.period).clamp(0.0, 0.499));
-                let (v1, _) = band.modulator.tick(modulator, g, k);
-                let size = (k * v1).abs();
+                let mut heard = modulator;
+                for stage in band.modulator[..stages].iter_mut() {
+                    heard = k * stage.tick(heard, g, k).0;
+                }
+                let size = heard.abs();
                 let level = &mut band.level;
-                let left = if size > *level { rise } else { fall };
-                *level = size + (*level - size) * left;
+                if !held {
+                    let left = if size > *level { rise } else { fall };
+                    *level = size + (*level - size) * left;
+                }
                 // What the sum is scaled by at the end is taken out of every gain but the level's own.
                 let peak = *level * scale;
                 let gain = if peak < threshold {
@@ -210,13 +266,19 @@ impl Voice for VocoderVoice {
                     libm::powf(peak.max(0.0), power) / scale
                 };
                 for (channel, out) in out.iter_mut().enumerate() {
-                    let (c1, _) = band.carriers[channel].tick(carrier[channel][at], g, k);
-                    *out += k * c1 * gain;
+                    let mut through = carrier[channel][at];
+                    for stage in band.carriers[channel][..stages].iter_mut() {
+                        through = k * stage.tick(through, g, k).0;
+                    }
+                    *out += through * gain * sign;
+                }
+                if turns {
+                    sign = -sign;
                 }
                 hertz *= step;
             }
-            left[at] = out[0] * scale;
-            right[at] = out[1] * scale;
+            left[at] = out[0] * scale * even;
+            right[at] = out[1] * scale * even;
         }
     }
 

@@ -112,8 +112,8 @@ fn take_up(document: &mut Document, from: End, to: End, side: Side) -> Result<()
     document.set_rest(to, 0.0)
 }
 
-/// The connections of a module's sound: those arriving at its inputs for sound, and those
-/// leaving its outputs of sound.
+/// The connections of a module's sound: those arriving at its inputs for sound, or at the input it
+/// shapes but for a modulation's, and those leaving its outputs of sound.
 fn sound_through(
     document: &Document,
     module: ModuleId,
@@ -123,7 +123,11 @@ fn sound_through(
     let arriving = document
         .connections()
         .map(|(_, connection)| connection)
-        .filter(|connection| connection.to.module == module && inputs[connection.to.port].audio)
+        .filter(|connection| {
+            connection.to.module == module
+                && (inputs[connection.to.port].audio
+                    || (spec.shapes() == Some(connection.to.port) && !through_modulation(document, connection)))
+        })
         .collect();
     let leaving = document
         .connections()
@@ -206,6 +210,7 @@ pub fn remove_module(document: &mut Document, module: ModuleId) -> Result<(), Ed
     if spec.is_modulation() {
         return remove_modulation(document, module);
     }
+    let shaped = spec.shapes().is_some();
     let (arriving, leaving) = sound_through(document, module)?;
     let per_voice = document.per_voice();
     let joins: Vec<_> =
@@ -227,6 +232,10 @@ pub fn remove_module(document: &mut Document, module: ModuleId) -> Result<(), Ed
     document.remove(module)?;
     for (from, onward) in joins {
         join(document, from, &onward);
+        // Past a shape taken away, a modulation hears the signal as it was before it.
+        if shaped {
+            rerange_from(document, from)?;
+        }
     }
     for neighbour in neighbours {
         if is_idle_modulation(document, neighbour) {
@@ -491,6 +500,21 @@ pub fn insert(document: &mut Document, how: Insert, new: Arc<dyn ModuleSpec>) ->
         },
         _ => (new, false),
     };
+    // What a module will hear there says how some are made: a formula's range.
+    let heard: Vec<End> = match how {
+        Insert::Between(connection) => document.connection(connection).map(|c| c.from).into_iter().collect(),
+        Insert::Before(end) if !parameter => {
+            document.connections().filter(|(_, c)| c.to == end).map(|(_, c)| c.from).collect()
+        }
+        Insert::Leaving(end) => vec![end],
+        _ => Vec::new(),
+    };
+    let ends = heard.into_iter().filter_map(|from| document.output_range(from));
+    let new = match ends.reduce(|a, b| (a.0.min(b.0), a.1.max(b.1))) {
+        Some((lowest, highest)) => new.hearing(lowest, highest).unwrap_or(new),
+        None => new,
+    };
+    let shapes = new.shapes().is_some();
     // Everything is checked before the module is added, so that a refusal leaves the patch as
     // it was.
     let input = main_input(&*new);
@@ -615,6 +639,11 @@ pub fn insert(document: &mut Document, how: Insert, new: Arc<dyn ModuleSpec>) ->
             }
         }
         Insert::Free => {}
+    }
+    // A modulation now fed by a shape spans what the shape reaches. One fed by a gain keeps the
+    // ends of what goes through it: an envelope's 0 to 1, not the -1 to 1 a sound declares.
+    if shapes {
+        rerange_from(document, added.port(0))?;
     }
     Ok(added)
 }
@@ -1089,10 +1118,10 @@ fn through_modulation(document: &Document, connection: &crate::Connection) -> bo
         .any(|module| document.module(module).is_some_and(|spec| spec.is_modulation()))
 }
 
-/// A module's sound in, the input a swap or a move carries what came into it by: its first input
-/// for sound that it listens to.
-fn sound_in(spec: &dyn ModuleSpec) -> Option<usize> {
-    spec.inputs().iter().position(|input| input.audio && input.used)
+/// A module's sound in, the input an insert, a swap, or a move carries what came into it by: its
+/// first input for sound that it listens to, or else the one it shapes ([`ModuleSpec::shapes`]).
+pub fn sound_in(spec: &dyn ModuleSpec) -> Option<usize> {
+    spec.inputs().iter().position(|input| input.audio && input.used).or_else(|| spec.shapes())
 }
 
 /// A module's sound out: its first output of sound.
@@ -1360,6 +1389,20 @@ fn rerange(document: &mut Document, modulation: ModuleId) -> Result<(), EditErro
     let minimum = document.rest(modulation.port(crate::modules::Modulation::MINIMUM)).unwrap_or(0.0);
     let maximum = document.rest(modulation.port(crate::modules::Modulation::MAXIMUM)).unwrap_or(0.0);
     document.replace(modulation, Arc::new(crate::modules::Modulation { lowest, highest, minimum, maximum }))
+}
+
+/// Has every modulation an output feeds read it afresh, as [`rerange`] does.
+fn rerange_from(document: &mut Document, from: End) -> Result<(), EditError> {
+    let fed: Vec<ModuleId> = document
+        .connections()
+        .filter(|(_, c)| c.from == from && c.to.port == crate::modules::Modulation::SIGNAL)
+        .map(|(_, c)| c.to.module)
+        .filter(|&module| document.module(module).is_some_and(|spec| spec.is_modulation()))
+        .collect();
+    for modulation in fed {
+        rerange(document, modulation)?;
+    }
+    Ok(())
 }
 
 /// Moves one end of a connection as the tree shows it (Rory, 5 November 2026), keeping what it

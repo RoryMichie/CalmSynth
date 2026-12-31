@@ -995,6 +995,8 @@ fn requests() {
     );
     check("request-set-preview-gain", request(13, Command::SetPreviewGain { gain: 0.25 }));
     check("request-stop-preview", request(14, Command::StopPreview));
+    check("request-hold-patch", request(15, Command::HoldPatch));
+    check("request-release-patch", request(16, Command::ReleasePatch { restore: true }));
     check("request-set-combines", request(10, Command::SetCombines { connection: 0, combines: Combines::Multiplies }));
     check("request-set-delayed", request(11, Command::SetDelayed { connection: 0, delayed: true }));
     check("request-set-voicing", request(12, Command::SetVoicing { module: 1, voicing: Voicing::Global }));

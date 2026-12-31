@@ -808,6 +808,79 @@ fn a_vocoder_has_a_depth_and_a_gate() {
     assert!(shut.iter().all(|&s| s == 0.0));
 }
 
+/// The vocoder's width. Noise through 64 bands at a depth of 0, the carrier through the bands as it
+/// is: as loud within 3 dB at a width of 4, the bands overlapping fourfold and what they add up to
+/// taken out, as at 1. Under a 1 kHz sine at a depth of 1, wider bands spread the sine's place
+/// further: less louder about 1 kHz than about 6 kHz than at a width of 1.
+#[test]
+fn a_vocoder_has_a_width() {
+    let noise_under_a_sine = |depth: f32, width: f32| {
+        let mut patch = Document::new();
+        let noise = patch.add(Noise { colour: NoiseColour::White, stereo: false });
+        let sine = patch.add(Oscillator::hertz(1000.0).shaped(Shape::Sine));
+        let vocoder = patch.add(Vocoder { bands: 64, depth, width, ..Vocoder::default() });
+        let output = patch.output();
+        patch.connect(noise.port(0), vocoder.port(Vocoder::CARRIER)).unwrap();
+        patch.connect(sine.port(0), vocoder.port(Vocoder::MODULATOR)).unwrap();
+        patch.connect(vocoder.port(0), output.port(0)).unwrap();
+        render(&patch, CONFIG, &[24_000], &[pressed(0)]).left
+    };
+    let rms = |played: &[f32]| (played[4800..].iter().map(|s| f64::from(*s).powi(2)).sum::<f64>() / 19_200.0).sqrt();
+    let about = |played: &[f32], hertz: f64| {
+        let power: f64 =
+            (0..40).map(|bin| 10f64.powf(level_at(played, hertz + 10.0 * f64::from(bin), 9600) / 10.0)).sum();
+        10.0 * (power / 40.0).log10()
+    };
+    let (narrow, wide) = (noise_under_a_sine(0.0, 1.0), noise_under_a_sine(0.0, 4.0));
+    assert!(wide.iter().all(|s| s.is_finite()));
+    let louder = 20.0 * (rms(&wide) / rms(&narrow)).log10();
+    println!("width 4 against 1, the carrier through: {louder} dB");
+    assert!(louder.abs() < 3.0, "{louder} dB");
+    let (narrow, wide) = (noise_under_a_sine(1.0, 1.0), noise_under_a_sine(1.0, 4.0));
+    let tilt = |played: &[f32]| about(played, 900.0) - about(played, 6000.0);
+    println!("tilt at a width of 1: {} dB, at 4: {} dB", tilt(&narrow), tilt(&wide));
+    assert!(tilt(&wide) < tilt(&narrow) - 3.0, "{} {}", tilt(&wide), tilt(&narrow));
+}
+
+/// The vocoder's steepness and hold. Noise through 16 bands at a depth of 0 is as loud within 3 dB,
+/// from 300 Hz to 3 kHz, at every steepness as at 1. Under a 1 kHz sine at a depth of 1, 16 bands at a steepness of 4
+/// are far further down about 6 kHz than at 1. Held from the start, no band's level rises: silence.
+#[test]
+fn a_vocoder_has_a_steepness_and_a_hold() {
+    let noise_under_a_sine = |depth: f32, steepness: usize, hold: f32| {
+        let mut patch = Document::new();
+        let noise = patch.add(Noise { colour: NoiseColour::White, stereo: false });
+        let sine = patch.add(Oscillator::hertz(1000.0).shaped(Shape::Sine));
+        let vocoder = patch.add(Vocoder { depth, steepness, hold, ..Vocoder::default() });
+        let output = patch.output();
+        patch.connect(noise.port(0), vocoder.port(Vocoder::CARRIER)).unwrap();
+        patch.connect(sine.port(0), vocoder.port(Vocoder::MODULATOR)).unwrap();
+        patch.connect(vocoder.port(0), output.port(0)).unwrap();
+        render(&patch, CONFIG, &[24_000], &[pressed(0)]).left
+    };
+    let about = |played: &[f32], hertz: f64| {
+        let power: f64 =
+            (0..40).map(|bin| 10f64.powf(level_at(played, hertz + 10.0 * f64::from(bin), 9600) / 10.0)).sum();
+        10.0 * (power / 40.0).log10()
+    };
+    let one = noise_under_a_sine(0.0, 1, 0.0);
+    for steepness in 2..=4 {
+        let steep = noise_under_a_sine(0.0, steepness, 0.0);
+        assert!(steep.iter().all(|s| s.is_finite()));
+        // Within the bands, 300 Hz to 3 kHz: outside them the steeper bands rightly pass less.
+        let within = |played: &[f32]| (0..7).map(|at| about(played, 300.0 + 400.0 * f64::from(at))).sum::<f64>() / 7.0;
+        let louder = within(&steep) - within(&one);
+        println!("steepness {steepness} against 1, the carrier through: {louder} dB");
+        assert!(louder.abs() < 3.0, "{steepness}: {louder} dB");
+    }
+    let tilt = |played: &[f32]| about(played, 900.0) - about(played, 6000.0);
+    let (gentle, steep) = (noise_under_a_sine(1.0, 1, 0.0), noise_under_a_sine(1.0, 4, 0.0));
+    println!("tilt at a steepness of 1: {} dB, at 4: {} dB", tilt(&gentle), tilt(&steep));
+    assert!(tilt(&steep) > tilt(&gentle) + 20.0, "{} {}", tilt(&steep), tilt(&gentle));
+    let held = noise_under_a_sine(1.0, 1, 1.0);
+    assert!(held.iter().all(|&s| s == 0.0));
+}
+
 /// What of a 3700 Hz sine through a distortion driven four times over folds back: all its energy
 /// over the second half second but that of its harmonics and offset, by Parseval. 3700 Hz, as no
 /// harmonic of it falls within the halfbands' transition band, 23 to 25 kHz, where a little

@@ -17,9 +17,10 @@
 //! formula's box (controller/CalmSynth/snippets.json, the `function` list).
 //!
 //! Its output declares the formula's lowest and highest over its range, so that a modulation made
-//! from it knows its ends. A formula changed keeps the ends of the modulations made from it, so
-//! the change is heard through them; a range changed moves them (docs/engine/modulation.md,
-//! section 3).
+//! from it knows its ends. A formula or a range changed moves the ends of the modulations made
+//! from it, so that a curve always spans their minimum to their maximum (docs/engine/modulation.md,
+//! section 3). Inserted into a path of sound or before a modulation, it takes the signal up by x,
+//! over -1 to 1 where that goes below 0 (`ModuleSpec::shapes`, `ModuleSpec::hearing`).
 //!
 //! Tested in testing/tests/modulators.rs: the formula of x held to its range, its declared ends, any
 //! range, the memories and their resets as the reference in any blocks, a steady x settling to the
@@ -304,13 +305,15 @@ impl ModuleSpec for Function {
         vec![Output::stereo("out", lowest, highest).sound()]
     }
 
-    /// A formula changed keeps the ends of the modulations made from the function, so that the
-    /// new formula is heard through them; a range changed moves them, as what `x` runs over has.
-    fn keeps_modulation_ends(&self, before: &dyn ModuleSpec) -> bool {
-        let range = |spec: &dyn ModuleSpec| {
-            spec.settings().into_iter().find(|setting| setting.name == "range").map(|setting| setting.value)
-        };
-        before.name() == self.name() && range(before) == range(self)
+    /// Put into a path of sound or before a modulation, x is what takes the signal up.
+    fn shapes(&self) -> Option<usize> {
+        Some(Self::X)
+    }
+
+    /// Over 0 to 1, the lower half of anything that goes below 0 is held at 0.
+    fn hearing(&self, lowest: f32, _: f32) -> Option<Arc<dyn ModuleSpec>> {
+        (lowest < 0.0 && self.range == FunctionRange::Unipolar)
+            .then(|| Arc::new(Self { range: FunctionRange::Bipolar, ..self.clone() }) as Arc<dyn ModuleSpec>)
     }
 
     /// Without memory, and with a formula that does not hear it, each sample is the formula of

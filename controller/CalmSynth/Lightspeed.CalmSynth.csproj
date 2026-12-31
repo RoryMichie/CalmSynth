@@ -30,7 +30,7 @@
   <PropertyGroup>
     <ProgramKey>calmsynth</ProgramKey>
     <ProgramDisplayName>CalmSynth</ProgramDisplayName>
-    <Version>1.0.0</Version>
+    <Version>1.1.0</Version>
     <Description>The interface to CalmSynth, a patch tree for every instance that connects</Description>
     <ProgramPublisher>CalmComputers</ProgramPublisher>
   </PropertyGroup>

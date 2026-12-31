@@ -2581,6 +2581,22 @@ pub trait ModuleSpec: Debug + Send + Sync {
         None
     }
 
+    /// The input whose signal it makes another signal of, though the input is not for sound: a
+    /// formula's x. Inserted into a path, between, before, or before an output, it takes up what
+    /// went there by this input, as another module does by its input for sound, and deleted, its
+    /// path is joined again. What it declares its output reaches is worked out from the shape and
+    /// not only a sound's -1 to 1, so a modulation it is put before takes its ends.
+    fn shapes(&self) -> Option<usize> {
+        None
+    }
+
+    /// As it is made when inserted where it hears signals from `lowest` to `highest`, where that
+    /// differs: a formula's range is -1 to 1 before anything that goes below 0.
+    fn hearing(&self, lowest: f32, highest: f32) -> Option<std::sync::Arc<dyn ModuleSpec>> {
+        let _ = (lowest, highest);
+        None
+    }
+
     /// Whether its outputs of sound are one sound in parts, which add up to it: the band
     /// splitter's bands. Inserted into a path of sound, between or before, such a module gives
     /// the sound on from every one of them and not its first alone (Rory, 2 December 2026), so
@@ -2731,7 +2747,7 @@ pub trait ModuleSpec: Debug + Send + Sync {
 
     /// Whether the modulations made from this module keep their ends when it replaces `before`,
     /// though its outputs' ranges move: where the change is to what the signal is, not to what it
-    /// means, as a function's formula is, so that the change is heard through them rather than
+    /// means, as a DSP code module's code is, so that the change is heard through them rather than
     /// mapped back onto the same minimum and maximum
     /// ([`Document::replace`](crate::Document::replace)).
     fn keeps_modulation_ends(&self, before: &dyn ModuleSpec) -> bool {
