@@ -10,7 +10,16 @@
 //!
 //! The fades play once over the fade's seconds, whatever the speed, from 0 to 1: fade out falls
 //! from 1 to 0, fade in rises from 0 to 1, fade in and out rises and falls back in a triangle,
-//! and fade step holds 1 and drops to 0. With no fade time each is at once where it ends.
+//! and fade step holds 1 and drops to 0, fade step 2 holds 0 and rises to 1. With no fade time
+//! each is at once where it ends.
+//!
+//! Measured through a sine's pitch (work/electra lw3.py, lw4.py): Digital is 1 or -1 by chance
+//! each cycle. Band-limited random runs in lines to values of 0.6 to 1 on alternate sides, each a
+//! quarter to half a cycle long. The squares are high, at 1, for an eighth, a quarter, a third, a
+//! half, two thirds, three quarters, or seven eighths of the cycle from its start, and low, at -1,
+//! for the rest. The stairs climb from -1 to 1 in 4 or 8 even
+//! steps, or fall from 1 to -1, or climb and fall back (-1, 0, 1, 0 or eight like it). Electra's
+//! dashes are silent.
 
 /// The waves, in the order Electra's LfoWave has them (index = round(v * 128)), with what is not
 /// made as a sine.
@@ -28,6 +37,14 @@ pub enum Wave {
     FadeIn,
     FadeInOut,
     FadeStep,
+    Digital,
+    BandlimitedRandom,
+    FadeStepUp,
+    /// High for this many 24ths of the cycle.
+    Pulse(u8),
+    StairsUp(u8),
+    StairsDown(u8),
+    StairsTriangle(u8),
 }
 
 impl Wave {
@@ -46,11 +63,22 @@ impl Wave {
             14 => Wave::FadeIn,
             15 => Wave::FadeInOut,
             16 => Wave::FadeStep,
+            1 | 7 | 12 | 18 | 26 => Wave::Off,
+            10 => Wave::Digital,
+            11 => Wave::BandlimitedRandom,
+            17 => Wave::FadeStepUp,
+            19..=25 => Wave::Pulse(PULSES[index - 19]),
+            27 => Wave::StairsUp(4),
+            28 => Wave::StairsUp(8),
+            29 => Wave::StairsDown(4),
+            30 => Wave::StairsDown(8),
+            31 => Wave::StairsTriangle(4),
+            32 => Wave::StairsTriangle(8),
             _ => Wave::Sine,
         }
     }
 
-    pub const ALL: [Wave; 12] = [
+    pub const ALL: [Wave; 28] = [
         Wave::Off,
         Wave::Sine,
         Wave::Triangle,
@@ -63,8 +91,27 @@ impl Wave {
         Wave::FadeIn,
         Wave::FadeInOut,
         Wave::FadeStep,
+        Wave::Digital,
+        Wave::BandlimitedRandom,
+        Wave::FadeStepUp,
+        Wave::Pulse(PULSES[0]),
+        Wave::Pulse(PULSES[1]),
+        Wave::Pulse(PULSES[2]),
+        Wave::Pulse(PULSES[3]),
+        Wave::Pulse(PULSES[4]),
+        Wave::Pulse(PULSES[5]),
+        Wave::Pulse(PULSES[6]),
+        Wave::StairsUp(4),
+        Wave::StairsUp(8),
+        Wave::StairsDown(4),
+        Wave::StairsDown(8),
+        Wave::StairsTriangle(4),
+        Wave::StairsTriangle(8),
     ];
 }
+
+/// The squares' widths in 24ths of the cycle, Electra's waves 19 to 25 (measured).
+pub const PULSES: [u8; 7] = [3, 6, 8, 12, 16, 18, 21];
 
 /// Electra's speed law: a control from 0 to 1 as hertz.
 pub fn hertz(control: f32) -> f32 {
@@ -110,11 +157,14 @@ pub struct ElectraLfo {
     from: f32,
     to: f32,
     faded: f32,
+    /// Band-limited random's line: how far along it, and how long, in cycles.
+    along: f32,
+    length: f32,
 }
 
 impl ElectraLfo {
     pub fn new(rate: f64, seed: u32) -> Self {
-        let mut lfo = Self { rate, phase: 0.0, seed: seed.max(1), from: 0.0, to: 0.0, faded: 0.0 };
+        let mut lfo = Self { rate, phase: 0.0, seed: seed.max(1), from: 0.0, to: 0.0, faded: 0.0, along: 0.0, length: 0.25 };
         lfo.from = lfo.random();
         lfo.to = lfo.random();
         lfo
@@ -156,6 +206,7 @@ impl ElectraLfo {
             Wave::FadeIn => return gain,
             Wave::FadeInOut => return 1.0 - (2.0 * gain - 1.0).abs(),
             Wave::FadeStep => return if gain < 1.0 { 1.0 } else { 0.0 },
+            Wave::FadeStepUp => return if gain < 1.0 { 0.0 } else { 1.0 },
             Wave::Sine => libm::sinf(core::f32::consts::TAU * p),
             Wave::Triangle => {
                 if p < 0.5 {
@@ -175,12 +226,55 @@ impl ElectraLfo {
             }
             Wave::Random => self.from,
             Wave::SmoothRandom => self.from + (self.to - self.from) * p,
+            Wave::Digital => {
+                if self.from < 0.0 {
+                    -1.0
+                } else {
+                    1.0
+                }
+            }
+            Wave::BandlimitedRandom => {
+                let y = self.from + (self.to - self.from) * (self.along / self.length);
+                self.along += hertz.max(0.0) / self.rate as f32;
+                if self.along >= self.length {
+                    self.along -= self.length;
+                    self.from = self.to;
+                    let side = if self.from > 0.0 { -1.0 } else { 1.0 };
+                    self.to = side * (0.8 + 0.2 * self.random());
+                    self.length = 0.375 + 0.125 * self.random();
+                    self.along = self.along.min(self.length);
+                }
+                y
+            }
+            Wave::Pulse(width) => {
+                if p * 24.0 < f32::from(width) {
+                    1.0
+                } else {
+                    -1.0
+                }
+            }
+            Wave::StairsUp(n) => {
+                let n = f32::from(n);
+                -1.0 + 2.0 * libm::floorf(p * n).min(n - 1.0) / (n - 1.0)
+            }
+            Wave::StairsDown(n) => {
+                let n = f32::from(n);
+                1.0 - 2.0 * libm::floorf(p * n).min(n - 1.0) / (n - 1.0)
+            }
+            Wave::StairsTriangle(n) => {
+                let n = f32::from(n);
+                let k = libm::floorf(p * n).min(n - 1.0);
+                let half = n / 2.0;
+                -1.0 + 2.0 * (half - (k - half).abs()) / half
+            }
         };
         self.phase += f64::from(hertz.max(0.0)) / self.rate;
         if self.phase >= 1.0 {
             self.phase -= self.phase.floor();
-            self.from = if wave == Wave::Random { self.random() } else { self.to };
-            self.to = self.random();
+            if wave != Wave::BandlimitedRandom {
+                self.from = if matches!(wave, Wave::Random | Wave::Digital) { self.random() } else { self.to };
+                self.to = self.random();
+            }
         }
         y * gain
     }
@@ -219,6 +313,33 @@ mod tests {
     }
 
     #[test]
+    fn the_squares_and_stairs_are_electras() {
+        let run = |wave: Wave| {
+            let mut lfo = ElectraLfo::new(800.0, 1);
+            lfo.restart(0.0);
+            (0..800).map(|_| lfo.next(wave, 1.0, 0.0)).collect::<Vec<f32>>()
+        };
+        let p = run(Wave::Pulse(PULSES[2]));
+        assert!(p[0] == 1.0 && p[265] == 1.0 && p[268] == -1.0);
+        let up = run(Wave::StairsUp(4));
+        assert!(up[0] == -1.0 && (up[250] + 1.0 / 3.0).abs() < 1e-6 && up[799] == 1.0);
+        let down = run(Wave::StairsDown(8));
+        assert!(down[0] == 1.0 && down[799] == -1.0);
+        let tri = run(Wave::StairsTriangle(8));
+        let want = [-1.0, -0.5, 0.0, 0.5, 1.0, 0.5, 0.0, -0.5];
+        for (k, w) in want.iter().enumerate() {
+            assert!((tri[k * 100 + 50] - w).abs() < 1e-6, "{k}");
+        }
+        assert!(run(Wave::Digital).iter().all(|&y| y.abs() == 1.0));
+        // Band-limited random's lines turn about, from side to side.
+        let mut lfo = ElectraLfo::new(1000.0, 3);
+        let b: Vec<f32> = (0..20000).map(|_| lfo.next(Wave::BandlimitedRandom, 4.0, 0.0)).collect();
+        assert!(b.iter().all(|y| y.abs() <= 1.0));
+        let turns = b.windows(3).filter(|w| (w[1] - w[0]) * (w[2] - w[1]) < 0.0).count();
+        assert!((140..=220).contains(&turns), "{turns}");
+    }
+
+    #[test]
     fn the_fades_play_once_over_the_fade() {
         let run = |wave: Wave| {
             let mut lfo = ElectraLfo::new(1000.0, 1);
@@ -226,6 +347,8 @@ mod tests {
             (0..1000).map(|_| lfo.next(wave, 2.0, 0.5)).collect::<Vec<f32>>()
         };
         let (out, inn, both, step) = (run(Wave::FadeOut), run(Wave::FadeIn), run(Wave::FadeInOut), run(Wave::FadeStep));
+        let up = run(Wave::FadeStepUp);
+        assert!(up[400] == 0.0 && up[600] == 1.0);
         assert!((out[249] - 0.5).abs() < 0.01 && out[600] == 0.0);
         assert!((inn[249] - 0.5).abs() < 0.01 && inn[600] == 1.0);
         assert!((both[249] - 1.0).abs() < 0.01 && both[124] > 0.45 && both[600] == 0.0);

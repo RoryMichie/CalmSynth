@@ -33,6 +33,22 @@ const WAVES: &[&str] = &[
     "fade in",
     "fade in and out",
     "fade step",
+    "digital",
+    "band-limited random",
+    "fade step 2",
+    "square 1/8",
+    "square 1/4",
+    "square 1/3",
+    "square 1/2",
+    "square 2/3",
+    "square 3/4",
+    "square 7/8",
+    "stairs 4 up",
+    "stairs 8 up",
+    "stairs 4 down",
+    "stairs 8 down",
+    "stairs 4 up and down",
+    "stairs 8 up and down",
 ];
 
 /// Electra X's LFO.

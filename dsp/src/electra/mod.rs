@@ -39,3 +39,6 @@ pub mod tube;
 pub mod vibrato;
 pub mod vocoder;
 pub mod wavetable;
+pub mod surround;
+pub mod resonator;
+pub mod gated;

@@ -3842,7 +3842,7 @@ static ABOUT: &[About] = &[
         settings: &[
             (
                 "wave",
-                "Its shape. Random holds a new value each cycle, and smooth random glides to each new value. The fades ignore the rate and play once over the fade time from each note, from 0 to 1: fade out falls from 1 to 0, fade in rises from 0 to 1, fade in and out rises and falls back, and fade step holds at 1 and then drops to 0.",
+                "Its shape. Random holds a new value each cycle, and smooth random glides to each new value. The fades ignore the rate and play once over the fade time from each note, from 0 to 1: fade out falls from 1 to 0, fade in rises from 0 to 1, fade in and out rises and falls back, and fade step holds at 1 and then drops to 0, fade step 2 the other way about. Digital is 1 or -1 by chance each cycle, and band-limited random runs in lines from side to side. The numbered squares are high for an eighth to seven eighths of each cycle, and the stairs climb, fall, or climb and fall back in 4 or 8 even steps.",
             ),
             (
                 "retrigger",
@@ -3857,7 +3857,7 @@ static ABOUT: &[About] = &[
     },
     About {
         name: "step LFO (Electra X)",
-        text: "It's Tone2 Electra X's step LFO, its shapes measured from Electra. It plays up to 16 levels in turn, each from 0 to 1, and loops. Each step is drawn by the shape: hold keeps each level for its step, the smooth shapes glide into the next level just before it, linear and cubic slide all the way from one level to the next, and the analog shapes follow the levels with a lag, slow, medium or fast, or arrive early with analog reverse. The rest draw a curve inside each step at its level: saws, a triangle, pulses, cosine bumps, decays and attacks, half waves, a sine swinging about the middle, or noise.\n\nWith tempo sync on, its rate follows the host's tempo, as Electra's step speeds do. Electra presets brought in with calmsynth import use it where their matrix uses the step LFO.",
+        text: "It's Tone2 Electra X's step LFO, its shapes measured from Electra. It plays up to 16 levels in turn, each from 0 to 1, and loops. Each step is drawn by the shape: hold keeps each level for its step, the smooth shapes glide into the next level just before it, linear and cubic slide all the way from one level to the next, and the analog shapes follow the levels with a lag, slow, medium or fast, or arrive early with analog reverse. The rest draw a curve inside each step at its level: saws, a triangle, pulses, cosine bumps, decays and attacks, half waves, a sine swinging about the middle, noise, or triangles peaking early or late. The FM shapes play a whole wave in each step whatever its level, more of them the higher the level, and diffusion blurs each step into its neighbours near where they meet.\n\nWith tempo sync on, its rate follows the host's tempo, as Electra's step speeds do. Electra presets brought in with calmsynth import use it where their matrix uses the step LFO.",
         inputs: &[("rate", "How many steps it plays each second. With tempo sync on, this is the rate at 120 beats a minute, where 8 is sixteenth notes.")],
         outputs: &[("level", "The step's level, from 0 to 1, drawn by the shape.")],
         settings: &[
@@ -4144,6 +4144,46 @@ static ABOUT: &[About] = &[
         ],
         outputs: &[("audio", "The saturated sound.")],
         settings: &[("type", "Saturate, Soft Clip, Hard Clip, or Rectify, as Electra has them.")],
+    },
+    About {
+        name: "surround (Electra X)",
+        text: "It's Tone2 Electra X's Surround, Surround 2, and Stereo Widener, measured from Electra. Surround sums the two sides and sets the sum somewhere around the speakers, including the places where one side is turned over, which sound as if they come from behind or outside them. Surround 2 does the same but keeps turning the sound around you. The widener raises the sides against the middle, from mono up to the sides alone.\n\nElectra presets brought in with calmsynth import use it for these three.",
+        inputs: &[
+            ("audio", "The sound to be placed."),
+            ("place", "For Surround, where the sound sits: 0 left with the right turned over, a quarter left, a half both, three quarters right, 1 right with the left turned over. For the widener, how wide: 0 mono, a half as it was, 1 the sides alone. Surround 2 doesn't use it."),
+            ("rate", "For Surround 2, how many turns a second. The others don't use it."),
+            ("mix", MIX),
+        ],
+        outputs: &[("audio", "The placed sound.")],
+        settings: &[("type", "Surround, turning (Surround 2), or widener (Stereo Widener).")],
+    },
+    About {
+        name: "resonator (Electra X)",
+        text: "It's Tone2 Electra X's Resonator, measured from Electra: a delay fed back into itself turned over, so that at short times it rings at a pitch and at long ones it echoes. Each pass goes through a low pass and a low cut, so the ringing darkens or thins as it dies away. Each side runs on its own, the right half a sample shorter.\n\nElectra presets brought in with calmsynth import use it for their Resonator.",
+        inputs: &[
+            ("audio", "The sound to ring."),
+            ("time", "The delay, in seconds, up to 1."),
+            ("feedback", "How much comes back each pass, from -1 to 1; the sound out is the same share. At 0 it is silent; Electra's 0 and 1 are -1 and 1 here."),
+            ("low pass", "Each pass's low pass, in hertz; from 20000 up, none."),
+            ("low cut", "Each pass's low cut, in hertz."),
+            ("mix", MIX),
+        ],
+        outputs: &[("audio", "The ringing sound.")],
+        settings: &[],
+    },
+    About {
+        name: "gated reverb (Electra X)",
+        text: "It's Tone2 Electra X's Reverb G, measured from Electra: a burst of dense echoes that starts a little after the sound, holds, and cuts off, the eighties gated drum sound. Its echoes are the same each time a preset plays.\n\nElectra presets brought in with calmsynth import use it for their Reverb G.",
+        inputs: &[
+            ("audio", "The sound to be reverberated."),
+            ("size", "How late the burst starts and how long it holds, in twelve steps, from 0, 34 ms to 118 ms, to 1, half a second to a second."),
+            ("start", "Below a quarter, how much of the burst's start is cut off; at 0 only its last third sounds."),
+            ("high cut", "The low pass on the reverb, in hertz."),
+            ("low cut", "The low cut on the reverb, in hertz."),
+            ("mix", MIX),
+        ],
+        outputs: &[("audio", "The reverberated sound.")],
+        settings: &[],
     },
     About {
         name: "tremolo (Electra X)",

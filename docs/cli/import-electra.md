@@ -23,9 +23,10 @@ Said in the report wherever a preset uses one:
 
 * Electra's second FractalF (type 39) is stood in for by EQ Peak, the nearest measured. Blank slots in Electra's list are a bypass, as in Electra.
 * The filters' analog control (FilAnalo) changes Electra's other types' harmonics by 1 to 3 dB, more as the sound is louder; only Phys Str and Phys Flu hear it here.
-* LFO wave 11, band-limited random, by smooth random.
-* Filter types 37 (a fourth FractalL) and 42 (Vocal AM) are not made yet, and the sound passes them unfiltered. Five presets use one.
-* Effect 16, shown in Electra as a dash, passes the sound untouched, so it is left out. Effects 21, 40, 48, 49, and 57 to 61 are not made yet; one factory preset uses one (49). Effect 10 is a dash too. Soft Clip, Hard Clip, and Rectify are fitted to Electra's curves within 5 percent, Rectify within 16 when driven hard.
+* The effects Electra shows as a dash (1, 5, 10, 16, 23, 31, 39, 42, 51, 62, 70, 74, and 77) pass the sound untouched, so they are left out. Effects 35, 40, 48, 56 to 61, 63, and 64 are not made yet; one factory preset uses one (56, where it all but passes the sound). Soft Clip, Hard Clip, and Rectify are fitted to Electra's curves within 5 percent, Rectify within 16 when driven hard.
+* Distortion types 9 to 15 (the shapers but Shape Sine), 17 (Selfsync), 18 (Degrade), 19 and 20 (the noises), and 21 (Scream) are not made yet; two factory presets use one (18 and 21).
+* FM onto a noise oscillator is left out: in Electra it changes nothing that can be heard (each octave band within 0.5 dB).
+* Sync onto a noise oscillator is left out too: Electra's noise synced stays as it was. FM onto a sample, and an oscillator synced to a noise (which Electra starts again at moments not yet worked out), are not made yet.
 * Matrix slots whose destination nothing in the layer has, and slots moved by a slot that is not made, are left out.
 
 ## 4. Measured
@@ -39,6 +40,12 @@ The filters' shapes were fitted to Electra's response to white noise, with the r
 Phys Str is a string: a delay line a period long, read between samples, through a one-pole low pass whose pole falls as the resonance rises, fed back at 0.999 less the analog control's square (dsp/src/electra/string.rs). Its pitch is 164.064 Hz at a cutoff of 0.5 and 8.573 octaves across the cutoff, with a table of small corrections by cutoff and resonance, and it follows the keys 1.0031 octaves an octave at full key follow. Phys Flu is the same loop half as long with its feedback turned over, so it rings at the odd harmonics, a pipe closed at one end. Both were fitted to Electra's impulse responses, deconvolved against a dry copy of the same render.
 
 The FractalL and FractalF types are a square that rings on whatever goes in, as loud as the resonance, added to the sound before none to four one-pole low passes at the square root of 2 times the cutoff's Hz. The square's period is a whole number of samples, from a table measured by the cutoff in 128ths, with Electra's jumps in it (dsp/src/electra/fractal.rs). LP FM and LP Shape are two-pole low passes with no zeros that ring on as a sine from a resonance of 0.765 and 0.24. M Shape is a high pass and a low pass that part as the resonance rises. Vocals 2 is the sound low passed with two formants, one taken away and one added. Each was fitted to Electra's impulse responses or its ring with nothing going in (dsp/src/electra/special.rs).
+
+FractalL 4 is a one-pole low pass and a peak that rises with the resonance; Vocal AM a two-pole low pass and two formants that rise and part as the resonance rises, the same shares of the cutoff at any cutoff; LP AM two two-pole low passes whose peak splits about the cutoff. Each was fitted to Electra's response to white noise (dsp/src/electra/special.rs).
+
+Surround, Surround 2, and the Stereo Widener are exact: the sides summed and set by gains, turned by a triangle, or the middle and sides scaled (dsp/src/electra/surround.rs). The Resonator is a delay fed back turned over, through a low pass, a low cut, and a smoothing tap each pass, the right side half a sample shorter, within 0.05 dB a pass (dsp/src/electra/resonator.rs). Reverb G is a burst of velvet noise whose onset and end step through twelve lengths by its first control, as measured from clicks (dsp/src/electra/gated.rs).
+
+The step LFO's FM shapes play 1 + floor(15 level) whole waves in each step whatever its level; Diffusion reads a level up to half a step away, drawn each millisecond. The LFO's squares are high for an eighth, a quarter, a third, a half, two thirds, three quarters, or seven eighths of each cycle, and its stairs climb, fall, or climb and fall back in 4 or 8 steps (dsp/src/electra/steps.rs, lfo.rs).
 
 Electra's filter distortion is followed by a DC blocker, a one-pole high pass at 14.3 Hz, which takes away the offset the lopsided Tube and Asym curves make.
 
@@ -87,6 +94,5 @@ electra/src/lib.rs: a preset reads as written; what is not an Electra preset is 
 * The trance gate's patterns at some settings of its first control (0.2, for one) differ from Electra's. As the master effect, Electra's gate does not gate, and the import leaves it out.
 * A short burst of band-pass noise into a low pass at a low cutoff, as Physical Harp MF plays it: Electra's is up to 6 dB louder than the import's.
 * The resonance limit on noise: Electra holds a resonant filter on loud noise down by about 2 dB more than on a tone of the same level.
-* LFO waves digital (10), the squares (19 to 25), and the stairs (27 to 30).
-* Matrix source 22 (key and saturation) and destinations 8, 42, 43, and 84 to 86.
-* The controller's Open patch on an Electra preset.
+* LP AM's third harmonic: Electra's resonance rings one about 3.2 times the cutoff, which the import leaves out.
+* The LFO's speed: Electra's runs up to 1.5 percent off the law its display shows, faster or slower by the speed.

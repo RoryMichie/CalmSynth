@@ -615,13 +615,27 @@ impl Builder<'_> {
             14 => ("fade in", true),
             15 => ("fade in and out", true),
             16 => ("fade step", true),
-            11 => ("smooth random", false),
+            1 | 7 | 12 | 18 | 26 => ("off", true),
+            10 => ("digital", true),
+            11 => ("band-limited random", true),
+            17 => ("fade step 2", true),
+            19 => ("square 1/8", true),
+            20 => ("square 1/4", true),
+            21 => ("square 1/3", true),
+            22 => ("square 1/2", true),
+            23 => ("square 2/3", true),
+            24 => ("square 3/4", true),
+            25 => ("square 7/8", true),
+            27 => ("stairs 4 up", true),
+            28 => ("stairs 8 up", true),
+            29 => ("stairs 4 down", true),
+            30 => ("stairs 8 down", true),
+            31 => ("stairs 4 up and down", true),
+            32 => ("stairs 8 up and down", true),
             _ => ("sine", false),
         };
         self.m.setting(name, "wave", chosen);
-        if wave == 11 {
-            self.m.say(format!("{name}: Electra's band-limited random is stood in for by smooth random, the nearest."));
-        } else if !made {
+        if !made {
             self.m.say(format!("{name}: Electra's wave {wave} is not made yet; it is a sine."));
         }
         let mode = pick(self.p(layer, &format!("LfoMode{k}")));
@@ -1791,7 +1805,13 @@ impl Builder<'_> {
             let carrier_kind = self.kinds.iter().find(|(m, _)| *m == to.1).map_or(0, |&(_, c)| c);
             let is_wave = carrier_kind != 3 && !(carrier_kind == 2 && !self.pitch_offsets.iter().any(|(m, _)| *m == to.1));
             if !is_wave {
-                self.m.say(format!("Layer {l}: FM from oscillator {k} to {} is not made on a noise or sample.", k + 1));
+                // Measured: FM onto Electra's noise changes nothing that can be heard, each
+                // octave band within 0.5 dB.
+                if carrier_kind == 2 {
+                    self.m.say(format!("Layer {l}: FM from oscillator {k} to {} is left out, as on a noise it changes nothing heard.", k + 1));
+                } else {
+                    self.m.say(format!("Layer {l}: FM from oscillator {k} to {} is not made on a sample.", k + 1));
+                }
                 continue;
             }
             let level = format!("{} level", from.1);
@@ -1816,12 +1836,21 @@ impl Builder<'_> {
                 let kind = b.kinds.iter().find(|(m, _)| m == name).map_or(3, |&(_, c)| c);
                 matches!(kind, 0 | 1 | 4 | 5) || b.pitch_offsets.iter().any(|(m, _)| m == name)
             };
+            let noise = |b: &Self, name: &str| {
+                b.kinds.iter().any(|(m, c)| m == name && *c == 2) && !b.pitch_offsets.iter().any(|(m, _)| m == name)
+            };
             match (found(k - 1), found(k)) {
+                // Measured: a noise synced to anything stays the noise it was.
+                (Some(_), Some(to)) if noise(self, &to) => {
+                    self.m.say(format!("Layer {l}: the sync of oscillator {} to {k} is left out, as a noise synced stays as it was.", k + 1));
+                }
                 (Some(from), Some(to)) if wave(self, &from) && wave(self, &to) => {
                     let name = self.m.fresh(&format!("{to} sync"));
                     self.m.modulate(&from, "sync", &to, "sync", 0.0, 1.0, &name);
                     self.m.say(format!("Layer {l}: oscillator {} is synced to oscillator {k}.", k + 1));
                 }
+                // An oscillator that is off neither syncs nor is synced.
+                _ if self.p(layer, &format!("On{k}")) < 0.5 || self.p(layer, &format!("On{}", k + 1)) < 0.5 => {}
                 _ => self.m.say(format!("Layer {l}: the sync of oscillator {} to {k} is not made.", k + 1)),
             }
         }
@@ -2195,6 +2224,57 @@ impl Builder<'_> {
             self.m.set(name, "mix", f64::from(mix));
             self.m.say(format!("The {name}: Electra's Chorus Wide."));
             return Some(name.to_string());
+        }
+        if index == 21 || index == 67 || index == 68 {
+            use calmsynth_dsp::electra::surround;
+            // Measured: only the first control does anything.
+            let (kind, shown) = match index {
+                21 => ("surround", "Surround"),
+                67 => ("turning", "Surround 2"),
+                _ => ("widener", "Stereo Widener"),
+            };
+            self.add("surround (Electra X)", name);
+            self.m.setting(name, "type", kind);
+            self.m.set(name, "place", f64::from(p1));
+            self.m.set(name, "rate", f64::from(surround::turn_rate(p1)));
+            self.m.set(name, "mix", f64::from(mix));
+            self.m.say(format!("The {name}: Electra's {shown}."));
+            return Some(name.to_string());
+        }
+        if index == 49 {
+            use calmsynth_dsp::electra::resonator;
+            self.add("resonator (Electra X)", name);
+            self.m.set(name, "time", f64::from(resonator::time(p1)));
+            self.m.set(name, "feedback", f64::from(resonator::feedback(p2)));
+            self.m.set(name, "low pass", f64::from(resonator::low_pass(p3)));
+            self.m.set(name, "low cut", f64::from(resonator::low_cut(p4)));
+            self.m.set(name, "mix", f64::from(mix));
+            self.m.say(format!("The {name}: Electra's Resonator, {:.3} s.", resonator::time(p1)));
+            return Some(name.to_string());
+        }
+        if index == 72 {
+            use calmsynth_dsp::electra::gated;
+            self.add("gated reverb (Electra X)", name);
+            self.m.set(name, "size", f64::from(p1));
+            self.m.set(name, "start", f64::from(p2));
+            self.m.set(name, "high cut", f64::from(gated::high_cut(p3)));
+            self.m.set(name, "low cut", f64::from(gated::low_cut(p4)));
+            self.m.set(name, "mix", f64::from(mix));
+            let (on, end) = gated::span(p1);
+            self.m.say(format!("The {name}: Electra's Reverb G, a burst from {on:.3} s to {end:.3} s."));
+            return Some(name.to_string());
+        }
+        // Measured: Bitcrush with its first control at a half or under all but passes the sound
+        // (work/electra bc1.py).
+        if index == 56 && p1 <= 0.5 {
+            self.m.say(format!("The {name}: Electra's Bitcrush, which at this setting all but passes the sound, so it is left out."));
+            return None;
+        }
+        // Measured: the effects Electra shows as a dash, and its empty slots, pass the sound
+        // untouched.
+        if [1, 5, 10, 16, 23, 31, 39, 42, 51, 62, 70, 74, 77, 78, 79].contains(&index) {
+            self.m.say(format!("The {name}: Electra's effect {index}, a dash, which passes the sound untouched, so it is left out."));
+            return None;
         }
         if let Some(r) = calmsynth_dsp::electra::reverb::shape(index, p1, p2, p4) {
             self.add("reverb (Electra X)", name);

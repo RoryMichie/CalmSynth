@@ -16,6 +16,12 @@
 //!   first or second half, a cosine bump (or one centred on the step's start), decays of e^(-2.8u)
 //!   and e^(-6.3u) to nothing at the end, attacks that mirror them, a half cosine, a half sine; and
 //!   Sine +- swings a whole sine about the middle, as far as the level is from it.
+//! - The second and third triangles peak a quarter and three quarters through the step.
+//! - The FM shapes are a whole wave from 0 to 1 whatever the level, starting again each step,
+//!   1 + floor(15 level) of them in the step: a sine from 0, a square high first, saws down and up
+//!   (work/electra stfm*.py).
+//! - Diffusion reads the level from a time up to half a step either side, mostly near, drawn anew
+//!   each millisecond, so that the steps blur into each other near where they meet.
 //!
 //! Tested below and in testing/tests/electra.rs.
 
@@ -44,6 +50,20 @@ pub enum Shape {
     HalfSine,
     SineSwing,
     Noise,
+    /// A triangle peaking this far through the step.
+    TriangleAt(f32),
+    /// Whole waves, 1 + floor(15 level) of them a step.
+    Fm(Wave),
+    Diffusion,
+}
+
+/// The FM shapes' waves.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub enum Wave {
+    Sine,
+    Square,
+    SawDown,
+    SawUp,
 }
 
 /// Each shape by Electra's index, its name, and the shape.
@@ -74,6 +94,13 @@ pub const SHAPES: &[(usize, &str, Shape)] = &[
     (26, "half sine", Shape::HalfSine),
     (27, "sine swing", Shape::SineSwing),
     (34, "noise", Shape::Noise),
+    (15, "triangle early", Shape::TriangleAt(0.25)),
+    (16, "triangle late", Shape::TriangleAt(0.75)),
+    (29, "FM sine", Shape::Fm(Wave::Sine)),
+    (30, "FM square", Shape::Fm(Wave::Square)),
+    (31, "FM saw down", Shape::Fm(Wave::SawDown)),
+    (32, "FM saw up", Shape::Fm(Wave::SawUp)),
+    (35, "diffusion", Shape::Diffusion),
 ];
 
 /// The shape of Electra's index, where it is made.
@@ -122,11 +149,12 @@ pub struct StepLfo {
     noise: f32,
     noise_at: i64,
     fresh: bool,
+    samples: u64,
 }
 
 impl StepLfo {
     pub fn new(rate: f32, seed: u32) -> Self {
-        Self { rate, position: 0.0, lagged: 0.0, seed: seed.max(1), noise: 0.5, noise_at: -1, fresh: true }
+        Self { rate, position: 0.0, lagged: 0.0, seed: seed.max(1), noise: 0.5, noise_at: -1, fresh: true, samples: 0 }
     }
 
     /// Back to the first step.
@@ -218,11 +246,39 @@ impl StepLfo {
                 }
                 now * self.noise
             }
+            Shape::TriangleAt(peak) => now * if u < peak { u / peak } else { (1.0 - u) / (1.0 - peak) },
+            Shape::Fm(wave) => {
+                let cycles = 1.0 + libm::floorf(15.0 * now.clamp(0.0, 1.0) + 1e-4);
+                let v = cycles * u;
+                let v = v - libm::floorf(v);
+                match wave {
+                    Wave::Sine => 0.5 * (1.0 - libm::cosf(core::f32::consts::TAU * v)),
+                    Wave::Square => {
+                        if v < 0.5 {
+                            1.0
+                        } else {
+                            0.0
+                        }
+                    }
+                    Wave::SawDown => 1.0 - v,
+                    Wave::SawUp => v,
+                }
+            }
+            Shape::Diffusion => {
+                let at = (self.samples as f64 * 1000.0 / f64::from(self.rate)) as i64;
+                if at != self.noise_at {
+                    self.noise_at = at;
+                    // Measured: mostly near the edges, now and then further in.
+                    self.noise = 0.5 * (self.random() + self.random()) - 0.5;
+                }
+                level((p + f64::from(self.noise)).floor() as i64)
+            }
         };
         if !matches!(shape, Shape::Lag(_)) {
             self.lagged = y;
         }
         self.position += step;
+        self.samples += 1;
         if once {
             self.position = self.position.min(n as f64 - 1e-9);
         } else if self.position >= 1e9 {
@@ -282,6 +338,35 @@ mod tests {
         let mut lfo = StepLfo::new(1000.0, 1);
         let got: Vec<f32> = (0..1000).map(|_| lfo.next(&levels(), 4, Shape::Linear, 1.0, false)).collect();
         assert!((got[500] - 0.5).abs() < 0.01);
+    }
+
+    #[test]
+    fn fm_shapes_make_whole_waves_by_the_level() {
+        let mut l = [0.0; 16];
+        l[1] = 0.2;
+        let mut lfo = StepLfo::new(1000.0, 1);
+        let got: Vec<f32> = (0..2000).map(|_| lfo.next(&l, 2, Shape::Fm(Wave::SawUp), 1.0, false)).collect();
+        // Level 0: one saw a step; level 0.2: four.
+        let resets = |s: &[f32]| s.windows(2).filter(|w| w[1] < w[0] - 0.5).count();
+        assert_eq!(resets(&got[1..1000]), 0);
+        assert_eq!(resets(&got[1001..2000]), 3);
+        let mut lfo = StepLfo::new(1000.0, 1);
+        let tri: Vec<f32> = (0..1000).map(|_| lfo.next(&[1.0; 16], 2, Shape::TriangleAt(0.25), 1.0, false)).collect();
+        assert!((tri[250] - 1.0).abs() < 0.01 && (tri[625] - 0.5).abs() < 0.01);
+    }
+
+    #[test]
+    fn diffusion_blurs_only_near_the_steps_edges() {
+        let mut lfo = StepLfo::new(48000.0, 7);
+        let mut l = [0.0; 16];
+        l[1] = 1.0;
+        let got: Vec<f32> = (0..192000).map(|_| lfo.next(&l, 4, Shape::Diffusion, 1.0, false)).collect();
+        let share = |a: usize, b: usize| got[a..b].iter().filter(|&&y| y == 1.0).count() as f32 / (b - a) as f32;
+        // Steps 0, 1, 2, 3 are 0, 1, 0, 0: the last quarter of step 0 is 1 about 0.29 of the time, the second half of
+        // step 2 never.
+        assert!((share(36000, 48000) - 0.29).abs() < 0.08, "{}", share(36000, 48000));
+        assert_eq!(share(120000, 144000), 0.0);
+        assert!(share(60000, 84000) > 0.93);
     }
 
     #[test]

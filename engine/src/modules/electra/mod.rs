@@ -34,6 +34,9 @@ mod reverb;
 mod steps;
 mod tone;
 mod wavetable;
+mod surround;
+mod resonator;
+mod gated;
 
 pub use delay::ElectraDelayModule;
 pub use distortion::ElectraDistortion;
@@ -66,3 +69,6 @@ pub use reverb::ElectraReverbModule;
 pub use steps::ElectraStepLfo;
 pub use tone::ElectraTone;
 pub use wavetable::ElectraWavetable;
+pub use surround::ElectraSurroundModule;
+pub use resonator::ElectraResonatorModule;
+pub use gated::ElectraGatedModule;

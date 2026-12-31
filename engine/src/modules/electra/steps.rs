@@ -19,7 +19,7 @@ use crate::module::{
 };
 use crate::settings::{Setting, SettingChange, SettingValue};
 
-const SHAPE_NAMES: [&str; 26] = [
+const SHAPE_NAMES: [&str; 33] = [
     "hold",
     "smooth 1",
     "smooth 2",
@@ -46,6 +46,13 @@ const SHAPE_NAMES: [&str; 26] = [
     "half sine",
     "sine swing",
     "noise",
+    "triangle early",
+    "triangle late",
+    "FM sine",
+    "FM square",
+    "FM saw down",
+    "FM saw up",
+    "diffusion",
 ];
 
 const LEVELS: [&str; 16] = [

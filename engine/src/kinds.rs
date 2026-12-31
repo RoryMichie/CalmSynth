@@ -1056,6 +1056,27 @@ pub fn kinds() -> &'static [Kind] {
             make: || Arc::new(crate::modules::electra::ElectraEqModule::default()),
         },
         Kind {
+            key: "surround (Electra X)",
+            title: "surround",
+            tags: &["effects", "Electra X"],
+            insertable: true,
+            make: || Arc::new(crate::modules::electra::ElectraSurroundModule::default()),
+        },
+        Kind {
+            key: "resonator (Electra X)",
+            title: "resonator",
+            tags: &["effects", "Electra X"],
+            insertable: true,
+            make: || Arc::new(crate::modules::electra::ElectraResonatorModule::default()),
+        },
+        Kind {
+            key: "gated reverb (Electra X)",
+            title: "gated reverb",
+            tags: &["effects", "Electra X"],
+            insertable: true,
+            make: || Arc::new(crate::modules::electra::ElectraGatedModule::default()),
+        },
+        Kind {
             key: "Chamberlin (Serum)",
             title: "Chamberlin",
             tags: &["filters", "Serum"],

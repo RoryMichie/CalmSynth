@@ -49,7 +49,18 @@
 //!   the high pass is under 2 kHz; above, Electra's high pass lets through a floor of 20 to 40 dB
 //!   down that these do not.
 //!
-//! Each holds to within the noise of the measurement (about 1.2 dB). r is the resonance, 0 to 1.
+//! - FractalL 4: a one-pole low pass and a peaking section, their corners shares of 50 Hz times
+//!   400 to the cutoff, and a level, by the cutoff and resonance from FRACTAL_4: the peak rises
+//!   from nothing at no resonance to 15 to 30 dB, three to four times the cutoff at low ones.
+//! - Vocal AM: a two-pole low pass and two peaking sections, the same shares of the cutoff at any
+//!   cutoff, by the resonance from VOCAL_AM: two formants at about 1.5 and 2.3 times the cutoff
+//!   that rise and part as the resonance rises.
+//! - LP AM: two two-pole low passes, their corners shares of the cutoff and their Q by the
+//!   resonance from LP_AM: at high resonance a peak split about the cutoff. Electra's resonance
+//!   also rings a third harmonic, about 3.2 times the cutoff, that these leave out.
+//!
+//! Each holds to within the noise of the measurement (about 1.2 dB), Vocal AM's sharper peaks
+//! within 2 to 3.5 dB at full resonance, LP AM's within about 5. r is the resonance, 0 to 1.
 //!
 //! Tested below and in testing/tests/electra.rs.
 
@@ -82,6 +93,9 @@ pub const SPECIAL: &[(usize, &str)] = &[
     (41, "Vocals 2"),
     (31, "LP FM"),
     (32, "LP Shape"),
+    (37, "FractalL 4"),
+    (42, "Vocal AM"),
+    (43, "LP AM"),
 ];
 
 /// BP Boobs's centre by the cutoff at 0, 1/8, ... 1, in Hz.
@@ -226,6 +240,70 @@ const VOWELS: [(f32, f32); 9] = [
     (269.5, 2291.3),
 ];
 
+/// FractalL 4 (37): its level in dB, one-pole low pass and peak as shares of 50 Hz times 400 to
+/// the cutoff, and the peak's gain in dB and Q, by the cutoff at 0, 1/8, ... 1 and the resonance
+/// at 0, 1/4, ... 1 (work/electra flfit2.py).
+#[rustfmt::skip]
+const FRACTAL_4: [[[f32; 5]; 5]; 9] = [
+    [[0.017, 0.489, 6.000, -0.273, 0.300], [-12.000, 1.642, 2.856, 29.108, 0.300], [-7.086, 0.931, 5.245, 32.000, 0.300], [-8.967, 1.498, 6.000, 32.000, 0.300], [-10.006, 2.138, 6.000, 32.000, 0.300]],
+    [[0.346, 0.473, 6.000, -0.369, 0.300], [-12.000, 1.700, 2.197, 26.193, 0.318], [-12.000, 1.701, 3.429, 31.346, 0.300], [-12.000, 2.082, 4.359, 32.000, 0.300], [-12.000, 2.574, 4.965, 32.000, 0.300]],
+    [[-0.177, 0.508, 6.000, -0.326, 0.300], [-7.470, 1.054, 1.894, 21.929, 0.359], [-9.508, 1.435, 2.685, 26.238, 0.312], [-9.972, 1.759, 3.328, 27.790, 0.306], [-8.647, 1.984, 3.966, 27.452, 0.341]],
+    [[-0.201, 0.524, 5.741, -0.528, 0.300], [-3.107, 0.690, 1.615, 18.873, 0.479], [-4.086, 0.912, 2.334, 21.976, 0.433], [-3.700, 1.167, 2.880, 22.420, 0.464], [-3.657, 1.454, 3.270, 22.870, 0.489]],
+    [[-0.305, 0.544, 4.223, -0.671, 0.300], [-1.438, 0.619, 1.334, 16.225, 0.622], [-1.672, 0.841, 1.882, 18.530, 0.609], [-1.608, 1.136, 2.294, 18.988, 0.656], [-1.516, 1.449, 2.633, 19.084, 0.698]],
+    [[0.095, 0.486, 6.000, 0.540, 2.113], [-0.126, 0.598, 1.081, 12.971, 0.738], [-0.423, 0.875, 1.538, 14.960, 0.799], [-0.297, 1.160, 1.838, 15.754, 0.850], [-0.260, 1.493, 2.096, 16.070, 0.904]],
+    [[0.081, 0.492, 5.467, 0.714, 0.300], [0.063, 0.658, 0.883, 10.090, 0.802], [-0.032, 0.912, 1.233, 12.528, 0.885], [-0.178, 1.095, 1.516, 14.002, 0.865], [-0.282, 1.311, 1.722, 14.906, 0.861]],
+    [[-0.049, 0.563, 1.609, 0.381, 0.967], [0.011, 0.748, 0.725, 7.710, 0.716], [0.007, 1.123, 0.992, 9.927, 0.865], [-0.024, 1.485, 1.205, 11.115, 0.886], [-0.112, 3.000, 1.326, 11.065, 0.897]],
+    [[0.003, 0.875, 3.091, -3.000, 0.646], [0.026, 3.000, 0.557, 4.737, 0.665], [0.079, 3.000, 0.814, 7.322, 0.759], [0.004, 3.000, 0.970, 9.619, 0.769], [-0.070, 0.882, 0.937, 12.818, 0.854]],
+];
+/// Vocal AM (42): its level in dB, its two-pole low pass's corner as a share of 50 Hz times 400
+/// to the cutoff and its Q, and two peaks', each its corner as such a share, gain in dB, and Q,
+/// by the resonance at 0, 1/4, ... 1, the same at any cutoff (work/electra flfit2.py).
+const VOCAL_AM: [[f32; 9]; 5] = [
+    [0.078, 0.415, 0.971, 2.282, -0.262, 0.500, 2.608, 0.454, 0.939],
+    [1.725, 0.474, 1.678, 1.497, 4.648, 4.623, 2.312, 12.564, 4.571],
+    [1.362, 0.553, 2.517, 1.700, 8.543, 5.526, 2.718, 18.366, 5.085],
+    [0.320, 0.643, 4.000, 1.946, 14.513, 7.639, 3.186, 24.772, 6.524],
+    [-1.399, 0.741, 4.000, 2.234, 25.926, 14.588, 3.708, 35.482, 11.749],
+];
+
+/// FractalL 4's numbers at a cutoff and resonance, going evenly between the table's.
+fn fractal_4(cut: f32, r: f32) -> [f32; 5] {
+    let v = cut.clamp(0.0, 1.0) * 8.0;
+    let i = (v as usize).min(7);
+    let f = v - i as f32;
+    let w = r.clamp(0.0, 1.0) * 4.0;
+    let j = (w as usize).min(3);
+    let g = w - j as f32;
+    let mut out = [0.0; 5];
+    for (k, o) in out.iter_mut().enumerate() {
+        let at = |row: &[[f32; 5]; 5]| row[j][k] + (row[j + 1][k] - row[j][k]) * g;
+        *o = at(&FRACTAL_4[i]) + (at(&FRACTAL_4[i + 1]) - at(&FRACTAL_4[i])) * f;
+    }
+    out
+}
+
+/// LP AM (43): its level in dB, and its two low passes', each its corner as a share of 50 Hz times
+/// 400 to the cutoff and its Q, by the resonance at 0, 1/4, ... 1 (work/electra flfit3.py).
+const LP_AM: [[f32; 5]; 5] = [
+    [0.056, 0.760, 0.726, 1.492, 0.812],
+    [-0.305, 0.772, 1.640, 1.510, 1.537],
+    [-0.743, 0.870, 4.561, 1.312, 3.048],
+    [-2.055, 0.881, 8.850, 1.213, 4.900],
+    [-3.073, 0.883, 10.515, 1.174, 5.938],
+];
+
+/// Vocal AM's numbers at a resonance, going evenly between the table's.
+fn vocal_am(r: f32) -> [f32; 9] {
+    let w = r.clamp(0.0, 1.0) * 4.0;
+    let j = (w as usize).min(3);
+    let g = w - j as f32;
+    let mut out = [0.0; 9];
+    for (k, o) in out.iter_mut().enumerate() {
+        *o = VOCAL_AM[j][k] + (VOCAL_AM[j + 1][k] - VOCAL_AM[j][k]) * g;
+    }
+    out
+}
+
 /// The longest comb, in samples, with room to read between.
 const COMB_LENGTH: usize = 328;
 
@@ -301,6 +379,12 @@ impl Coefficients {
         Self([b0 / a0, b1 / a0, b0 / a0, -2.0 * c / a0, (1.0 - alpha) / a0])
     }
 
+    /// A one-pole low pass by the bilinear transform, its corner warped.
+    fn one_pole(rate: f32, hertz: f32) -> Self {
+        let w = 2.0 * rate * libm::tanf(core::f32::consts::PI * hertz.min(0.45 * rate) / rate);
+        Self::analog(rate, [w, 0.0, 0.0], [w, 1.0, 0.0])
+    }
+
     /// Passing the sound as it is.
     const THROUGH: Self = Self([1.0, 0.0, 0.0, 0.0, 0.0]);
 
@@ -347,6 +431,7 @@ impl Biquad {
 struct Settings {
     first: Coefficients,
     second: Coefficients,
+    third: Coefficients,
     level: f32,
     /// The phaser's all-pass coefficient and stages.
     allpass: f32,
@@ -372,6 +457,7 @@ pub struct Special {
     settings: Settings,
     a: Biquad,
     b: Biquad,
+    c: Biquad,
     allpasses: [f32; 12],
     comb: [f32; COMB_LENGTH],
     at: usize,
@@ -391,6 +477,7 @@ impl Special {
             settings: Settings::default(),
             a: Biquad::default(),
             b: Biquad::default(),
+            c: Biquad::default(),
             allpasses: [0.0; 12],
             comb: [0.0; COMB_LENGTH],
             at: 0,
@@ -449,6 +536,31 @@ impl Special {
                 s.first = Coefficients::pass(rate, low.min(M_SHAPE_TOP), M_SHAPE_Q, true);
                 s.second = if high < M_SHAPE_TOP { Coefficients::pass(rate, high, M_SHAPE_Q, false) } else { Coefficients::THROUGH };
                 s.level = M_SHAPE_LEVEL;
+            }
+            37 => {
+                let hz = 50.0 * libm::powf(400.0, cut);
+                let [level, low, peak, gain, q] = fractal_4(cut, r);
+                s.first = Coefficients::one_pole(rate, low * hz);
+                s.second = Coefficients::peaking(rate, peak * hz, q, gain);
+                s.level = libm::powf(10.0, level / 20.0);
+            }
+            42 => {
+                let hz = 50.0 * libm::powf(400.0, cut);
+                let v = vocal_am(r);
+                s.first = Coefficients::pass(rate, v[1] * hz, v[2], false);
+                s.second = Coefficients::peaking(rate, v[3] * hz, v[5], v[4]);
+                s.third = Coefficients::peaking(rate, v[6] * hz, v[8], v[7]);
+                s.level = libm::powf(10.0, v[0] / 20.0);
+            }
+            43 => {
+                let hz = 50.0 * libm::powf(400.0, cut);
+                let w = r.clamp(0.0, 1.0) * 4.0;
+                let j = (w as usize).min(3);
+                let g = w - j as f32;
+                let v: [f32; 5] = core::array::from_fn(|k| LP_AM[j][k] + (LP_AM[j + 1][k] - LP_AM[j][k]) * g);
+                s.first = Coefficients::pass(rate, v[1] * hz, v[2], false);
+                s.second = Coefficients::pass(rate, v[3] * hz, v[4], false);
+                s.level = libm::powf(10.0, v[0] / 20.0);
             }
             17 | 18 => {
                 s.first = Coefficients::shelf(rate, octaves(&EQ_CORNERS, cut), 0.7 + 0.1 * r, 24.0 * r, SPECIAL[t].0 == 17);
@@ -587,9 +699,14 @@ impl Special {
                 self.low += s.pole * (x - self.low);
                 s.level * self.low + s.formants.0 * self.a.run(x, &s.first) + s.formants.1 * self.b.run(x, &s.second)
             }
-            44 | 45 => {
+            37 | 43 | 44 | 45 => {
                 let y = self.a.run(x, &s.first);
                 s.level * self.b.run(y, &s.second)
+            }
+            42 => {
+                let y = self.a.run(x, &s.first);
+                let y = self.b.run(y, &s.second);
+                s.level * self.c.run(y, &s.third)
             }
             27 => {
                 if s.step >= 1.0 {
@@ -691,6 +808,16 @@ mod tests {
             (31, 0.25, 0.0, 1000.0, -31.3),
             (31, 0.5, 0.5, 3000.0, -26.6),
             (32, 0.25, 0.0, 1000.0, -25.9),
+            // Electra's noise responses (work/electra flfit.py).
+            (37, 0.25, 0.0, 1000.0, -19.4),
+            (37, 0.5, 0.5, 1500.0, 9.6),
+            (37, 0.625, 1.0, 3500.0, 7.8),
+            (42, 0.25, 0.0, 1000.0, -41.5),
+            (42, 0.5, 0.0, 1000.0, -13.3),
+            (42, 0.5, 0.5, 500.0, 9.8),
+            (43, 0.5, 0.0, 1200.0, -8.6),
+            (43, 0.5, 0.0, 3000.0, -35.2),
+            (43, 0.25, 0.0, 1000.0, -48.9),
         ] {
             let g = gain(index, cut, reso, hertz);
             assert!((g - db).abs() < 1.5, "{index} at {cut} {reso}, {hertz} Hz: {g} against {db}");
