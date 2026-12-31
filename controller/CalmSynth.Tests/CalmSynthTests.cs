@@ -1698,12 +1698,10 @@ public sealed partial class PatchTreeTests
         ui.Expect("Can only insert into a connection.");
         ui.Press("ctrl+down");
         ui.Expect("Can only nudge a number.");
-        // Its pitch is modulated: a modulation is not a connection to insert into.
+        // On the modulation of its pitch.
         ui.Press("right");
         ui.Press("down");
         ui.Press("right");
-        ui.Press("ctrl+t");
-        ui.Expect("Can't insert into a modulation.");
         ui.Press("ctrl+e");
         ui.Expect("Can only insert beside a module.");
         ui.Press("ctrl+r");
@@ -1726,6 +1724,22 @@ public sealed partial class PatchTreeTests
         ui.Press("enter");
         ui.Press("enter");
         Assert.Equal(new Insert(new Before(6, 0), "lfo"), Assert.Single(link.Sent));
+    }
+
+    /// <summary>Insert between on a modulation goes between the modulator and
+    /// the modulation: connection 13, lfo 1 into mod 1, not 14 out of it.</summary>
+    [Fact]
+    public void InsertBetweenOnAModulationGoesAfterItsModulator()
+    {
+        var (ui, link) = Start();
+        using var _ui = ui;
+        ui.Press("right");
+        ui.Press("down");
+        ui.Press("right");
+        ui.Press("ctrl+t");
+        ui.Press("enter");
+        ui.Press("enter");
+        Assert.Equal(new Insert(new Between(13), "lfo"), Assert.Single(link.Sent));
     }
 
     [Fact]

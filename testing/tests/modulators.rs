@@ -539,11 +539,11 @@ fn a_functions_range_changed_moves_the_ends_of_the_modulations_made_from_it() {
     assert_eq!(patch.rest(made.modulation.port(calmsynth_engine::modules::Modulation::MAXIMUM)), Some(3.0));
 }
 
-/// A function's formula changed is heard through the modulations made from it: they keep their
-/// ends, so the formula `x / 2` gives half of what `x` did, where taking its new ends of 0 to 0.5
-/// would have mapped it back onto the same minimum and maximum and changed nothing heard.
+/// A function's formula changed moves the ends of the modulations made from it to what it now
+/// reaches, their minimum and maximum kept, so that a formula is a curve between the two (Viv, 31
+/// December 2026); so `x / 2`, a straight line still, is heard as `x` was.
 #[test]
-fn a_functions_formula_changed_keeps_the_ends_of_the_modulations_made_from_it() {
+fn a_functions_formula_changed_moves_the_ends_of_the_modulations_made_from_it() {
     use calmsynth_engine::settings::FormulaAbout;
     let mut patch = Document::new();
     let function = patch.add(Function::identity());
@@ -564,15 +564,75 @@ fn a_functions_formula_changed_keeps_the_ends_of_the_modulations_made_from_it() 
         patch.replace(function, changed).unwrap();
     };
     formula(&mut patch, "x / 2");
-    assert_eq!(ends(&patch), (0.0, 1.0));
-    // The range changed still moves them, as what x runs over has.
+    assert_eq!(ends(&patch), (0.0, 0.5));
     let bipolar = patch.spec(function).unwrap().with_setting("range", &SettingChange::Choice(0)).unwrap();
     patch.replace(function, bipolar).unwrap();
     assert_eq!(ends(&patch), (-0.5, 0.5));
-    // A formula that is a number is heard as that number, not as the minimum.
-    formula(&mut patch, "0.25");
-    assert_eq!(ends(&patch), (-0.5, 0.5));
+    formula(&mut patch, "x ^ 2");
+    assert_eq!(ends(&patch), (0.0, 1.0));
+    assert_eq!(patch.rest(made.modulation.port(calmsynth_engine::modules::Modulation::MINIMUM)), Some(0.0));
     assert_eq!(patch.rest(made.modulation.port(calmsynth_engine::modules::Modulation::MAXIMUM)), Some(6.0));
+}
+
+/// A function inserted after an oscillator, into its sound, before its output, or between it and
+/// a modulation, takes it up by x over -1 to 1, and the modulation spans what the function
+/// reaches; deleted, the oscillator is joined to where it went, at its own ends.
+#[test]
+fn a_function_inserted_after_an_oscillator_hears_all_of_it_and_its_modulations_follow() {
+    use calmsynth_engine::gestures::Insert;
+    use calmsynth_engine::modules::Gain;
+    let ends = |patch: &Document, modulation| {
+        let number = |setting: calmsynth_engine::settings::Setting| match setting.value {
+            SettingValue::Number { value, .. } => value as f32,
+            _ => panic!("a number"),
+        };
+        patch.module(modulation).unwrap().settings().into_iter().map(number).collect::<Vec<_>>()
+    };
+    let squared = || {
+        std::sync::Arc::new(Function::of(
+            "x ^ 2",
+            calmsynth_wavetables::function("x ^ 2").unwrap(),
+            FunctionRange::Unipolar,
+        ))
+    };
+    for between in [true, false] {
+        let mut patch = Document::new();
+        let sine = patch.add(Oscillator::hertz(480.0));
+        let gain = patch.add(Gain { amplitude: 1.0 });
+        let output = patch.output();
+        let plain = patch.connect(sine.port(0), output.port(0)).unwrap().id;
+        let made = patch.modulate(sine.port(0), gain.port(Gain::DB), -3.0, 3.0).unwrap();
+        assert_eq!(ends(&patch, made.modulation), [-1.0, 1.0]);
+        let how = if between { Insert::Between(made.from.id) } else { Insert::Leaving(sine.port(0)) };
+        let function = gestures::insert(&mut patch, how, squared()).unwrap();
+        assert_eq!(patch.output_range(function.port(0)), Some((0.0, 1.0)));
+        assert_eq!(ends(&patch, made.modulation), [0.0, 1.0]);
+        let into = patch.connections().find(|(_, c)| c.to == function.port(Function::X)).unwrap().1;
+        assert_eq!(into.from, sine.port(0));
+        // The whole cycle is squared, its lower half too: the modulation heard alone.
+        let mut alone = patch.clone();
+        let others: Vec<_> = alone.connections().filter(|(_, c)| c.to == output.port(0)).map(|(id, _)| id).collect();
+        for id in others {
+            alone.disconnect(id).unwrap();
+        }
+        let out = heard(&mut alone, made.modulation.port(0), 200, &[pressed(0, 60)]);
+        // Above 2.5 dB is |sine| above 0.957, some 9 samples about each of the cycle's two peaks.
+        let high = out[100..].iter().filter(|&&db| db > 2.5).count();
+        assert!((16..=20).contains(&high), "{high}");
+        assert!((out[125] - 3.0).abs() < 0.05 && (out[175] - 3.0).abs() < 0.05, "{} {}", out[125], out[175]);
+        // Deleted, all is as it was.
+        gestures::remove_module(&mut patch, function).unwrap();
+        assert_eq!(ends(&patch, made.modulation), [-1.0, 1.0]);
+        assert!(patch.connections().any(|(_, c)| c.from == sine.port(0) && c.to.module == made.modulation));
+        assert!(patch.connections().any(|(_, c)| c.from == sine.port(0) && c.to == output.port(0)));
+        if between {
+            // Into the plain connection, and before the input it goes to.
+            gestures::insert(&mut patch, Insert::Between(plain), squared()).unwrap();
+            let last = gestures::insert(&mut patch, Insert::Before(output.port(0)), squared()).unwrap();
+            assert_eq!(patch.connections().filter(|(_, c)| c.to == output.port(0)).count(), 1);
+            assert!(patch.connections().any(|(_, c)| c.from == last.port(0) && c.to == output.port(0)));
+        }
+    }
 }
 
 #[test]

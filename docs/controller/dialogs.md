@@ -41,7 +41,7 @@ Into a path of sound, by Insert between or Insert before an input for sound or a
 
 ### 2.1. Insert between, Ctrl+T
 
-On a connection: a to b becomes a to new to b. The new module takes the connection's sound at its first input for sound, or its first input, and gives it on from its first output, with the connection's side and how it combined. A kind with no input for sound is refused by the plugin: "The LFO has no sound input; insert it before an input, beside, or free instead." Refused in the tree: "Can only insert into a connection.", and on a modulation's line "Can't insert into a modulation."
+On a connection: a to b becomes a to new to b. The new module takes the connection's sound at its first input for sound, or its first input, and gives it on from its first output, with the connection's side and how it combined. A kind with no input for sound is refused by the plugin: "The LFO has no sound input; insert it before an input, beside, or free instead." A formula has none either, but takes the signal at its x (`ModuleSpec::shapes`), here, before an input for sound, and before an output. On a modulation's line the new module goes between the modulator and the modulation, whose minimum and maximum stay (Viv, 31 December 2026; until then "Can't insert into a modulation."): docs/engine/modulation.md, section 3. Refused in the tree: "Can only insert into a connection."
 
 ### 2.2. Insert before, Ctrl+B
 

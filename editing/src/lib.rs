@@ -782,7 +782,7 @@ fn edit_waiting(
             let through = matches!(place, protocol::Place::Between { .. });
             let made = make();
             let made = made.threaded().unwrap_or(made);
-            if through && !made.inputs().iter().any(|input| input.audio && input.used) {
+            if through && gestures::sound_in(&*made).is_none() {
                 // Titles are names now, not phrases ("basic waves"), so it is not "the" one.
                 let mut title = title.to_string();
                 if let Some(first) = title.get(..1) {

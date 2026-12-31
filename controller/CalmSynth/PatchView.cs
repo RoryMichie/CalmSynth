@@ -3637,7 +3637,12 @@ internal sealed partial class PatchView(
 
         AddInsert("Insert between", 't', node => node switch
         {
-            { Part: Part.Connection, Link.Modulation: not null } => (null, "Can't insert into a modulation."),
+            // Into a modulation goes between the modulator and it, so that what is put there
+            // shapes the modulator and the range stays the input's.
+            { Part: Part.Connection, Link.Modulation: { } modulation } =>
+                _patch?.Connections.FirstOrDefault(c => c.To.Module == modulation && c.To.Port == 0) is { } signal
+                    ? (new Between(signal.Id), "")
+                    : (null, "Can only insert into a connection."),
             _ when IsMeta(node) => (null, "Can't insert into a meta connection."),
             { Part: Part.Connection, Link: { } link } => (new Between(link.Connection), ""),
             _ => (null, "Can only insert into a connection."),
