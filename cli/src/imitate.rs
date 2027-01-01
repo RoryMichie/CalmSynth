@@ -505,7 +505,7 @@ fn with_noise(y: &[f64], noise: &[f64]) -> Vec<f64> {
 // Spectra.
 
 /// A transform in place, of a power of two.
-fn fft(re: &mut [f64], im: &mut [f64]) {
+pub(crate) fn fft(re: &mut [f64], im: &mut [f64]) {
     let n = re.len();
     let mut j = 0;
     for i in 1..n {

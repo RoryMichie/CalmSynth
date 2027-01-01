@@ -362,4 +362,69 @@ public sealed partial class PatchTreeTests
             CalmSynthProgram.TestCommandLine = null;
         }
     }
+
+    /// <summary>Pick one instrument from it first: the recording is taken
+    /// apart, each part heard as the cursor comes onto it, and the one chosen
+    /// modelled by the engine chosen.</summary>
+    [Fact]
+    public void AnInstrumentPickedFromARecordingIsModelledByItself()
+    {
+        var folder = ImitateFolderForTest() + "-parts";
+        Directory.CreateDirectory(folder);
+        PatchView.TestImitatePath = Path.Combine(folder, "jingle.wav");
+        PatchView.TestImitateFolder = folder;
+        var fake = new FakeCommandLine();
+        CalmSynthProgram.TestCommandLine = fake;
+        var link = new FakeLink();
+        using var ui = new ShellTestUi(CalmSynthProgram.Create(() => link, decode: path => new Srui.Audio.DecodedAudio([0.5f], 1, 44_100)));
+        try
+        {
+            ui.Spawn(CalmSynthProgram.ProgramName);
+            link.Heard.Enqueue(new LinkEvent.Arrived(1, new Hello(Framing.Version, "CalmSynth", "0.1.0", "a", "Bass", [new Kind("lfo", "LFO", ["modulators"], "An LFO.")])));
+            link.Heard.Enqueue(new LinkEvent.Patched(1, new PatchMessage(1, ThePatch())));
+            ui.Wait(50);
+            ui.Drain();
+            Palette(ui, "import sample to model");
+            for (var i = 0; i < 9; i++)
+                ui.Press("tab");
+            ui.Expect("Pick one instrument from it first check box not checked");
+            ui.Press("space");
+            ui.Press("enter");
+            ui.Expect("Finding the instruments in jingle.wav.", "Bass tree view lfo 1 (6)");
+            var parts = Path.Combine(folder, "Parts", "jingle");
+            Assert.Equal(["separate", PatchView.TestImitatePath, "--out", parts, "--threads"], fake.Runs[0].Take(5));
+            string Wav(string name) => Path.Combine(parts, $"jingle {name}.wav");
+            string Line(int part, string name, string said) => "Part: " + System.Text.Json.JsonSerializer.Serialize(new { part, name, said, share = 0.4, wav = Wav(name.ToLowerInvariant()) });
+            fake.Lines.Enqueue("Finding its notes.");
+            fake.Lines.Enqueue(Line(1, "Bass", "Bass, C2 to G2, 14 notes, 40 percent of the sound"));
+            fake.Lines.Enqueue(Line(2, "Lead", "Lead, C5 to C6, 16 notes, 20 percent of the sound"));
+            fake.Lines.Enqueue(Line(3, "Everything else", "Everything else, 5 percent of the sound"));
+            fake.Lines.Enqueue("2 instruments found in jingle.wav.");
+            fake.Ended = true;
+            int Plays() => link.Sent.Count(command => command is PreviewSample);
+            ui.Wait(50);
+            ui.Expect("2 instruments in jingle.wav list Bass, C2 to G2, 14 notes, 40 percent of the sound");
+            ui.Until(() => Plays() == 1, "the bass played");
+            ui.Press("down");
+            ui.Expect("Lead, C5 to C6, 16 notes, 20 percent of the sound");
+            ui.Until(() => Plays() == 2, "the lead played");
+            ui.Press("home");
+            ui.Expect("Whole recording");
+            ui.Press("down");
+            ui.Press("down");
+            fake.Ended = false;
+            ui.Press("enter");
+            ui.Until(() => fake.Runs.Count == 2, "the lead modelled");
+            Assert.Equal(["imitate", Wav("lead"), "--out", Path.Combine(folder, "jingle lead.calmsynth"), "--force", "--engine", "best"], fake.Runs[1].Take(7));
+            var settings = ui.Shell.Settings.Get("calmsynth", CalmSynthJsonContext.Default.CalmSynthSettings);
+            Assert.True(settings.ImitatePickPart);
+        }
+        finally
+        {
+            PatchView.TestImitatePath = null;
+            PatchView.TestImitateFolder = null;
+            CalmSynthProgram.TestCommandLine = null;
+            Directory.Delete(folder, recursive: true);
+        }
+    }
 }

@@ -840,6 +840,11 @@ public sealed class CalmSynthSettings
     /// while its key is held; on until said otherwise.</summary>
     public bool? ImitateNoteSustain { get; set; }
 
+    /// <summary>Whether Import sample to model first takes the recording
+    /// apart into its instruments, to model the one chosen; off until
+    /// checked.</summary>
+    public bool? ImitatePickPart { get; set; }
+
     /// <summary>The sample folder: a sample in it is saved by its path
     /// within it, so a project finds its samples on any machine where the
     /// folder holds them.</summary>

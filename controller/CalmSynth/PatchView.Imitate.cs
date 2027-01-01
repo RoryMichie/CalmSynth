@@ -183,6 +183,7 @@ internal sealed partial class PatchView
         var formants = new CheckBox(dialog, "Keep its tone colour in place at other keys", Settings.ImitateFixedFormants ?? true);
         var loop = new CheckBox(dialog, "Loop or fade on past the recording's end", Settings.ImitateLoopPastEnd ?? true);
         var room = new CheckBox(dialog, "Room reverb on the synth engines", Settings.ImitateRoom ?? true);
+        var pick = new CheckBox(dialog, "Pick one instrument from it first", Settings.ImitatePickPart ?? false);
         var reset = new Button(dialog, "Reset settings");
         var model = new Button(dialog, "Model");
         void Keep()
@@ -196,6 +197,7 @@ internal sealed partial class PatchView
             Settings.ImitateFixedFormants = formants.Checked;
             Settings.ImitateLoopPastEnd = loop.Checked;
             Settings.ImitateRoom = room.Checked;
+            Settings.ImitatePickPart = pick.Checked;
         }
         var started = false;
         void Start()
@@ -206,7 +208,10 @@ internal sealed partial class PatchView
             Keep();
             var picked = engines.SelectedIndex;
             dialog.Close();
-            Imitate(recording, picked, 1);
+            if (pick.Checked)
+                Separate(recording, picked);
+            else
+                Imitate(recording, picked, 1);
         }
         reset.Activated += () =>
         {
@@ -215,6 +220,7 @@ internal sealed partial class PatchView
             effort.SelectedIndex = 1;
             length.Number = 0;
             tone.Checked = formants.Checked = loop.Checked = room.Checked = true;
+            pick.Checked = false;
             app.Announce("Settings reset.");
         };
         engines.Activated += Start;

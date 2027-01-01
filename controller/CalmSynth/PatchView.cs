@@ -2756,6 +2756,7 @@ internal sealed partial class PatchView(
         TakeMeasure();
         TakeGuide();
         TakeImitation();
+        TakeSeparation();
     }
 
     /// <summary>With no sample folder yet, offers the chosen file's own,
