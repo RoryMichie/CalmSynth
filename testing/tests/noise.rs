@@ -123,3 +123,20 @@ fn sample_and_hold_draws_at_a_note_as_its_retrigger_says() {
     let never = held(1.0, Retrigger::Never, &played, 2000);
     assert!(changes(&never).is_empty());
 }
+
+#[test]
+fn two_electra_noises_in_a_patch_play_noise_of_their_own() {
+    use calmsynth_engine::modules::electra::ElectraNoiseModule;
+    // White, each alone and the two together: noise of their own adds 3 dB, the same noise 6.
+    let heard = |count: usize| {
+        let mut patch = Document::new();
+        let output = patch.output();
+        for _ in 0..count {
+            let noise = patch.add(ElectraNoiseModule { colour: 0, ..ElectraNoiseModule::default() });
+            patch.connect(noise.port(0), output.port(0)).unwrap();
+        }
+        root_mean_square(&render(&patch, CONFIG, &[96_000], &[pressed(0, 60)]).left)
+    };
+    let louder = 20.0 * (heard(2) / heard(1)).log10();
+    assert!((louder - 3.01).abs() < 0.3, "{louder}");
+}

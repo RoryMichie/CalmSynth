@@ -135,7 +135,7 @@ internal sealed partial class PatchView
                 _loading = SendAndGo(new LoadPatch(path)) ? _requests : null;
             }));
         if (extension.Equals(".fxp", StringComparison.OrdinalIgnoreCase))
-            options.Add(("Import Serum or Surge preset", () => ImportSerumFrom(path)));
+            options.Add(("Import Serum, Surge or Electra preset", () => ImportSerumFrom(path)));
         if (IsDx7(path))
             options.Add(("Import DX7 sysex", () => ImportDx7From(path)));
         return options;

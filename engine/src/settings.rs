@@ -213,6 +213,9 @@ pub(crate) mod options {
     pub const STAGE_SHAPES: &[&str] = &["timed", "exponential", "timed from full"];
     /// Whether a sampler plays its sample once or loops it.
     pub const SAMPLE_MODES: &[&str] = &["one-shot", "loop"];
+    /// How a sampler reads between its sample's frames: through a sinc, clean at any speed, or
+    /// in a line or a cubic between the frames about it, as simpler samplers do.
+    pub const SAMPLE_READINGS: &[&str] = &["sinc", "line", "cubic"];
     pub const MATH_OPERATORS: &[&str] = &["min", "max", "difference", "absolute value", "crossfade"];
     /// How a map looks its input up among its entries, in the order of modules::Lookup.
     pub const LOOKUPS: &[&str] = &["nearest", "step", "linear"];

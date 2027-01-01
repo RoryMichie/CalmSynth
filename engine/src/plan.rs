@@ -4075,12 +4075,13 @@ impl Planner {
                         patch: patch_voices,
                         numbers,
                         copy: ids[module].copy(),
+                        module: ids[module].number(),
                     };
                     modules.push(new.then(|| crate::zones::build(spec, half, config, factor, numbering, laid)));
                 }
                 memory += shards * crate::zones::memory(spec, half, config, factor, voices, laid);
             } else {
-                let numbering = Numbering::all(1).hearing(numbers).copied(ids[module].copy());
+                let numbering = Numbering { module: ids[module].number(), ..Numbering::all(1).hearing(numbers).copied(ids[module].copy()) };
                 main_modules.push(new.then(|| crate::zones::build(spec, half, config, factor, numbering, laid)));
                 for modules in &mut shard_modules {
                     modules.push(None);

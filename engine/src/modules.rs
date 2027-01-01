@@ -101,7 +101,7 @@ pub use modulators::{
     MidiController, NoteTimingSignal, StageShape, TimingReads,
 };
 pub use notes::{
-    ArpMode, Arpeggiator, PitchDetector, PolySequencer, Root, SequencedNote, Stack, Step, StepKind, StepSequencer,
+    ArpMode, Arpeggiator, Chord, PitchDetector, PolySequencer, Root, SequencedNote, Stack, Step, StepKind, StepSequencer,
     TransportSignals,
 };
 /// The polyphonic sequencer's and the stack's bounds, by the paths the clip import and the engine
@@ -140,6 +140,7 @@ mod oscillators;
 mod random;
 mod specials;
 mod surge;
+pub mod electra;
 
 /// Whether two runs of samples are alike in every bit.
 pub(crate) fn same(a: &[f32], b: &[f32]) -> bool {

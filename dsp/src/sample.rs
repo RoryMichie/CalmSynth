@@ -147,7 +147,8 @@ impl Loop {
         Self { start, end, crossfade }
     }
 
-    fn length(&self) -> f64 {
+    /// Its length, in frames.
+    pub fn length(&self) -> f64 {
         self.end - self.start
     }
 }
@@ -308,6 +309,56 @@ impl Prepared {
         } else {
             self.read(position, speed)
         }
+    }
+
+    /// The frame at `position` read in a line between the two frames about it, of the sample
+    /// itself at any speed, as simpler samplers read: what folds back and what is left above the
+    /// sample's band are heard, as they are there. Within `looped`, the frame after its end is
+    /// the one at its start.
+    pub fn read_line(&self, position: f64, looped: Option<&Loop>) -> [f32; 2] {
+        self.read_near(position, looped, false)
+    }
+
+    /// The frame at `position` read through a cubic between the four frames about it
+    /// (Catmull-Rom's), of the sample itself at any speed, as [`Prepared::read_line`] but with
+    /// less left above the sample's band.
+    pub fn read_cubic(&self, position: f64, looped: Option<&Loop>) -> [f32; 2] {
+        self.read_near(position, looped, true)
+    }
+
+    fn read_near(&self, position: f64, looped: Option<&Loop>, cubic: bool) -> [f32; 2] {
+        if !(position >= 0.0) {
+            return [0.0; 2];
+        }
+        let base = libm::floor(position);
+        let t = (position - base) as f32;
+        let first = base as isize;
+        // A frame past the loop's end is the one as far past its start.
+        let place = |k: isize| -> isize {
+            match looped {
+                Some(looped) if k as f64 >= looped.end && looped.length() >= 1.0 => {
+                    libm::floor(looped.start + (k as f64 - looped.start) % looped.length()) as isize
+                }
+                _ => k,
+            }
+        };
+        let copy = &self.copies[0];
+        let at = |channel: usize| {
+            let x0 = copy.frame(channel, first);
+            let x1 = copy.frame(channel, place(first + 1));
+            if !cubic {
+                return x0 + (x1 - x0) * t;
+            }
+            let xm = copy.frame(channel, first - 1);
+            let x2 = copy.frame(channel, place(first + 2));
+            let c1 = 0.5 * (x1 - xm);
+            let c2 = xm - 2.5 * x0 + 2.0 * x1 - 0.5 * x2;
+            let c3 = 0.5 * (x2 - xm) + 1.5 * (x0 - x1);
+            ((c3 * t + c2) * t + c1) * t + x0
+        };
+        let left = at(0);
+        let right = if copy.channels.len() > 1 { at(1) } else { left };
+        [left, right]
     }
 
     /// Moves `position` on by `speed` frames: round to the loop's start where it passes the
@@ -478,6 +529,32 @@ mod tests {
             .collect();
         let periods = (crossings.len() - 1) as f64;
         periods / (crossings[crossings.len() - 1] - crossings[0]) * RATE
+    }
+
+    #[test]
+    fn read_in_a_line_or_a_cubic_on_a_frame_it_is_the_frame() {
+        let source = sine(1000.0, 4800);
+        let sample = Prepared::new(&[&source], RATE);
+        for at in [10usize, 333, 4000] {
+            assert_eq!(sample.read_line(at as f64, None)[0], source[at]);
+            assert!((sample.read_cubic(at as f64, None)[0] - source[at]).abs() < 1e-6);
+        }
+        // Halfway, the line is the frames' mean; the cubic bends towards the sine.
+        let half = sample.read_line(100.5, None)[0];
+        assert!((half - 0.5 * (source[100] + source[101])).abs() < 1e-6);
+        let true_half = libm::sinf(2.0 * core::f32::consts::PI * 1000.0 * 100.5 / RATE as f32);
+        let cubic = sample.read_cubic(100.5, None)[0];
+        assert!((cubic - true_half).abs() < (half - true_half).abs(), "{cubic} {half} {true_half}");
+    }
+
+    #[test]
+    fn read_in_a_line_past_a_loops_end_it_goes_round() {
+        let source: Vec<f32> = (0..100).map(|k| k as f32).collect();
+        let sample = Prepared::new(&[&source], RATE);
+        let looped = Loop::held(20.0, 50.0, 0.0, 100.0);
+        // Between the last frame of the loop and the one at its start.
+        let x = sample.read_line(49.5, Some(&looped))[0];
+        assert!((x - 0.5 * (49.0 + 20.0)).abs() < 1e-5, "{x}");
     }
 
     #[test]

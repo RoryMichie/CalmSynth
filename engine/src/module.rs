@@ -1184,6 +1184,8 @@ pub struct Note {
     /// their tails among them, plus one.
     pub held_order: f32,
     pub sounding_order: f32,
+    /// How many keys are held now, as the group hears them before every span.
+    pub keys_held: f32,
     /// The channel of its source the note came by, the key for MIDI notes, and its number there
     /// (docs/ideas.md, section 2.2), counted from 1 over all the source's channels; 0 where it
     /// is none.
@@ -1213,6 +1215,7 @@ impl Note {
         random_2: 0.0,
         held_order: 1.0,
         sounding_order: 1.0,
+        keys_held: 0.0,
         lane: 0,
         number: 0,
         held: false,
@@ -1295,6 +1298,9 @@ pub struct Numbering {
     /// and every module not stacked: what it draws at random it draws by [`Numbering::seed`], so
     /// that the copies draw apart.
     pub copy: usize,
+    /// The number that names the module in its patch ([`crate::document::ModuleId::number`]), 0
+    /// where it has none: for a module whose voices draw apart from another's of its kind.
+    pub module: u32,
 }
 
 /// How far apart in [`Numbering::seed`] two copies of a stacked module are: more than a patch
@@ -1304,7 +1310,7 @@ const COPY_SEEDS: usize = 1 << 10;
 impl Numbering {
     /// So many voices, the patch's own, unsplit.
     pub fn all(count: usize) -> Self {
-        Self { count, first: 0, stride: 1, patch: count, numbers: 0, copy: 0 }
+        Self { count, first: 0, stride: 1, patch: count, numbers: 0, copy: 0, module: 0 }
     }
 
     /// The same, for copy `copy` of a stacked module.

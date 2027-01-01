@@ -1,0 +1,17 @@
+[package]
+name = "calmsynth-electra"
+description = "Reads Tone2 Electra X presets, and hosts Electra X to measure them."
+version.workspace = true
+edition.workspace = true
+publish.workspace = true
+license.workspace = true
+
+[dependencies]
+calmsynth-dsp.workspace = true
+calmsynth-serum = { path = "../serum" }
+calmsynth-steps = { path = "../steps" }
+hound = "3"
+
+[[bin]]
+name = "electra-host"
+path = "src/bin/electra-host.rs"

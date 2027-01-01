@@ -615,9 +615,12 @@ pub fn render_one_sample_at_a_time_with_input(
                     half,
                     &config,
                     factor,
-                    Numbering::all(here.voices)
-                        .hearing(document.numbered_inputs(ids[here.module], &settled))
-                        .copied(ids[here.module].copy()),
+                    Numbering {
+                        module: ids[here.module].number(),
+                        ..Numbering::all(here.voices)
+                            .hearing(document.numbered_inputs(ids[here.module], &settled))
+                            .copied(ids[here.module].copy())
+                    },
                     ports,
                 ),
             }
@@ -1603,6 +1606,13 @@ pub fn render_one_sample_at_a_time_with_input(
                 }
             }
 
+            // How many keys are held, as every note hears it.
+            let held = keys.sounding.len() as f32;
+            for here in &mut groups {
+                here.notes.iter_mut().chain(here.global.iter_mut()).for_each(|note| note.keys_held = held);
+            }
+            keys.notes.iter_mut().for_each(|note| note.keys_held = held);
+            keys.global.keys_held = held;
             root.fill(keys.global);
             // Each stack's channels carrying notes, rising, each with its source's note, its lane its
             // block.
