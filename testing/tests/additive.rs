@@ -2924,3 +2924,34 @@ fn a_wavetable_s_timbre_tracking_lets_its_higher_partials_die_sooner_above_its_r
         assert!((first / 0.5 - 1.0).abs() < 0.08, "timbre {timbre} at key {key}: the first at {first}");
     }
 }
+
+#[test]
+fn a_wavetable_s_register_turns_its_harmonics_by_the_key_and_is_not_played_as_time() {
+    // One frame of time, harmonics 1 and 2 at 0.5, then three register frames: three octaves
+    // below the root, at it, and three above, all 1 but the second harmonic's 0.5 three octaves
+    // up. At the root both are 0.5; an octave and a half up, halfway in dB, the second is 0.5
+    // times 0.5 ^ 0.5; the register's frames are never heard as time, though the scan is through.
+    use calmsynth_engine::settings::SettingChange;
+    let f = hertz_of(45);
+    let table = Wavetable::from_harmonics(4, |frame, h| match (frame, h) {
+        (0, 1 | 2) => 0.5,
+        (0, _) => 0.0,
+        (3, 2) => 0.5,
+        _ => 1.0,
+    });
+    let mut patch = rooted(table, f, false);
+    let source = patch.modules().find(|(_, spec)| spec.name() == "wavetable (additive)").unwrap().0;
+    let spec = patch.module(source).unwrap().with_setting("register frames", &SettingChange::Whole(3)).unwrap();
+    patch.replace(source, spec).unwrap();
+    patch.set_rest(source.port(WavetablePartials::SCAN), 0.1).unwrap();
+    patch.set_rest(source.port(WavetablePartials::FORMANTS), 0.0).unwrap();
+    for (key, wanted) in [(45u8, 0.5f64), (63, 0.5 * 0.5f64.sqrt())] {
+        let made = render(&patch, CONFIG, &[24_000], &[pressed(0, key)]);
+        let played = f * 2f64.powf((f64::from(key) - 45.0) / 12.0);
+        let tail = &made.left[(0.3 * RATE) as usize..(0.4 * RATE) as usize];
+        let (first, second, third) = (level(tail, played), level(tail, 2.0 * played), level(tail, 3.0 * played));
+        assert!((first / 0.5 - 1.0).abs() < 0.08, "key {key}: the first at {first}");
+        assert!((second / wanted - 1.0).abs() < 0.08, "key {key}: the second at {second}, not {wanted}");
+        assert!(third < 0.01, "key {key}: the third at {third}, a register frame played as time");
+    }
+}

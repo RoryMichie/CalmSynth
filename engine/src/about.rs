@@ -951,6 +951,10 @@ static ABOUT: &[About] = &[
                 "On: once the scan has started it plays to the last frame even after you let go. Off: it stays on the frame it reached when you let go.",
             ),
             ("ratio formula", "Where harmonic n sits, as a multiple of the pitch. n keeps the harmonic series."),
+            (
+                "register frames",
+                "How many of the table's last frames are a register instead of time. Each register frame is a gain for every harmonic, spread evenly from three octaves below the root to three above, so the harmonics change as the note is played higher or lower. 0 for none.",
+            ),
         ],
     },
     About {

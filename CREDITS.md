@@ -206,3 +206,9 @@ The library, every Airwindows effect as it is, is airwin2rack (github.com/baconp
 * `dsp/src/airwindows/voice_of_the_starship.rs`: Voice Of The Starship (VoiceOfTheStarship.h, VoiceOfTheStarship.cpp, VoiceOfTheStarshipProc.cpp).
 * `dsp/src/airwindows/y_filters.rs`: YLowpass, YBandpass, YHighpass, and YNotch (YLowpass.h, YLowpass.cpp, YLowpassProc.cpp; YBandpass.h, YBandpass.cpp, YBandpassProc.cpp; YHighpass.h, YHighpass.cpp, YHighpassProc.cpp; YNotch.h, YNotch.cpp, YNotchProc.cpp).
 * `dsp/src/airwindows/z_filters.rs`: ZLowpass, ZBandpass, ZHighpass, and ZNotch (ZLowpass2.h, ZLowpass2.cpp, ZLowpass2Proc.cpp; ZBandpass2.h, ZBandpass2.cpp, ZBandpass2Proc.cpp; ZHighpass2.h, ZHighpass2.cpp, ZHighpass2Proc.cpp; ZNotch2.h, ZNotch2.cpp, ZNotch2Proc.cpp).
+
+# 8. The NSynth dataset
+
+The NSynth dataset, by Jesse Engel, Cinjon Resnick, Adam Roberts, Sander Dieleman, Douglas Eck, Karen Simonyan, and Mohammad Norouzi (Google, 2017; magenta.tensorflow.org/datasets/nsynth), is licensed under the Creative Commons Attribution 4.0 International licence (creativecommons.org/licenses/by/4.0).
+
+* `cli/data/nsynth-register.bin`: measurements made from its training notes, no audio of it: for each of 944 instruments at one velocity, the levels of the first 30 harmonics of each harmonic note a quarter to one second in, and how far the instrument falls by its fourth second. `cli/src/imitate/register.rs` reads it, to say how an imitated note's harmonics change as it is played higher or lower. Measured 1 January 2027.

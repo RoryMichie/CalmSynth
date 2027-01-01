@@ -57,6 +57,7 @@ pub const MOST_SECONDS: f64 = 12.0;
 mod design;
 mod glides;
 mod notes;
+mod register;
 mod track;
 
 const FITTED_SECONDS: f64 = 3.0;
@@ -113,11 +114,14 @@ pub struct Tune {
     pub loop_past_end: bool,
     /// Whether a synthesizer's imitation is heard in a room, as most found shots are.
     pub room: bool,
+    /// Whether an additive imitation of a harmonic sound changes its harmonics across the keys
+    /// as the real instruments most like it do (register.rs), or keeps them as recorded.
+    pub register: bool,
 }
 
 impl Default for Tune {
     fn default() -> Self {
-        Self { length_follows_pitch: 0.0, tone_match: true, fixed_formants: true, loop_past_end: true, room: true }
+        Self { length_follows_pitch: 0.0, tone_match: true, fixed_formants: true, loop_past_end: true, room: true, register: true }
     }
 }
 
@@ -3881,6 +3885,7 @@ fn imitate_prepared(
     if heard_apart(&model, &x, &noise, rate)? > before {
         model.gain_db = gain_db;
     }
+    with_register(&mut model);
     keep_headroom(&mut model, rate, std::env::var_os("CALMSYNTH_IMITATE_DEBUG").is_some())?;
     // How alike: heard apart over the whole sound, as `fit` reports.
     let document = model.document(Heard::All)?;
@@ -4134,6 +4139,12 @@ struct Synth {
     attack_table: Option<Arc<Wavetable>>,
     attack_hertz: Vec<f64>,
     attack_seconds: f64,
+    /// How its harmonics change as it is played higher or lower, learnt from real instruments
+    /// like it: each harmonic's change in dB every three semitones from three octaves below its
+    /// root to three above (register.rs); empty for none. Put in the table's last frames once
+    /// the fit is done, the register frames setting saying how many.
+    register: Vec<[f32; register::HARMONICS]>,
+    register_frames: usize,
     /// The table's pitch through time, frame by frame, in octaves from the root, where it
     /// follows a pitch that moves; empty where it does not.
     bends: Vec<f64>,
@@ -4378,6 +4389,7 @@ impl Model {
                         "root": self.lowest,
                         "pitch track": !s.bends.is_empty(),
                         "one shot": self.once,
+                        "register frames": s.register_frames,
                     }),
                     json!({
                         "pitch": self.pitch, "level": 1.0, "frame": 0.0, "scan": s.scan, "formants": s.formants,
@@ -4696,6 +4708,41 @@ fn loudest_across_keys(model: &Model, rate: f64) -> Result<Vec<(u8, f64)>, Strin
 /// through the keys between. A band lifted at the recording's key lifts whatever moves into it
 /// at another, and a physical model may ring far louder an octave away: turned down only
 /// where it is too loud, the rest of the keyboard keeps its level.
+/// The register put in the table's last frames, where there is one: each frame a harmonic's
+/// gain, every harmonic past the register's last taking its last's.
+fn with_register(model: &mut Model) {
+    use calmsynth_dsp::wavetable::{BINS, FRAME};
+    let Some(s) = model.synth.as_mut() else { return };
+    let Some(table) = s.table.as_ref() else { return };
+    if s.register.is_empty() || s.register_frames > 0 {
+        return;
+    }
+    // A table has at most so many frames: a long sound's frames of time are thinned to leave
+    // the register room, each the nearest of the old, the scan going through them as before.
+    let room = calmsynth_dsp::files::MOST_FRAMES - s.register.len();
+    let (had, kept) = (table.frames(), table.frames().min(room));
+    let mut spectra: Vec<Vec<calmsynth_dsp::fft::Complex>> = (0..kept)
+        .map(|f| {
+            let from = if kept < 2 { 0 } else { (f as f64 * (had - 1) as f64 / (kept - 1) as f64).round() as usize };
+            table.spectrum(from).to_vec()
+        })
+        .collect();
+    if kept < had && !s.bends.is_empty() {
+        s.bends = (0..kept).map(|f| s.bends[(f as f64 * (had - 1) as f64 / (kept - 1).max(1) as f64).round() as usize]).collect();
+    }
+    for frame in &s.register {
+        let mut bins = vec![calmsynth_dsp::fft::Complex::ZERO; BINS];
+        for (h, bin) in bins.iter_mut().enumerate().skip(1) {
+            let db = frame[(h - 1).min(register::HARMONICS - 1)];
+            // A sine of amplitude a is the bin -i a N / 2.
+            *bin = calmsynth_dsp::fft::Complex::new(0.0, -10f32.powf(db / 20.0) * FRAME as f32 / 2.0);
+        }
+        spectra.push(bins);
+    }
+    s.table = Some(Arc::new(Wavetable::from_spectra(&spectra)));
+    s.register_frames = s.register.len();
+}
+
 fn keep_headroom(model: &mut Model, rate: f64, debug: bool) -> Result<(), String> {
     model.key_level.clear();
     let each = loudest_across_keys(model, rate)?;
@@ -4742,6 +4789,8 @@ fn bare_synth(engine: Engine, shape: &'static str, p: Vec<f64>) -> Synth {
         attack_table: None,
         attack_hertz: Vec::new(),
         attack_seconds: 0.0,
+        register: Vec::new(),
+        register_frames: 0,
         looped: None,
         tail: 0.0,
     }
@@ -5316,7 +5365,7 @@ fn synthesize(
     }
     p[at::ROOM_DECAY] = 1.5;
     p[at::ROOM_MIX] = 0.1;
-    model.synth = Some(Synth { engine, shape: "saw", p, vibrato_hertz, vibrato_cents, partials: Vec::new(), table: None, scan: 0.0, formants: 0.0, noise_table: None, noise_hertz: Vec::new(), bends: Vec::new(), time_tracking: 0.0, timbre_tracking: 0.0, attack_table: None, attack_hertz: Vec::new(), attack_seconds: 0.0, looped: None, tail: 0.0 });
+    model.synth = Some(Synth { engine, shape: "saw", p, vibrato_hertz, vibrato_cents, partials: Vec::new(), table: None, scan: 0.0, formants: 0.0, noise_table: None, noise_hertz: Vec::new(), bends: Vec::new(), time_tracking: 0.0, timbre_tracking: 0.0, attack_table: None, attack_hertz: Vec::new(), attack_seconds: 0.0, register: Vec::new(), register_frames: 0, looped: None, tail: 0.0 });
     // Its loudness through time, as an attack, decay, sustain, and release: read off it.
     {
         let hop = ((HOP_SECONDS * rate) as usize).max(1);
@@ -7214,6 +7263,18 @@ fn additive(
         None => Vec::new(),
     };
     let table = Arc::new(table_bent(&levels, &phases, &bends));
+    // A struck or plucked harmonic sound's register, from the real instruments most like it.
+    // Tried on real notes a few semitones to an octave away (work/imitate ptest.py), bells came
+    // 2.4 dB nearer at 9 to 11 semitones, but a clarinet 1 dB and a flute 0.3 dB further: held
+    // winds keep their body three quarters instead, as NSynth's reeds, brass, and voices did best.
+    let register = if formants > 0.0 && !held && model.tune.register {
+        let ratios: Vec<f64> = hertz.iter().map(|h| h / model.lowest).collect();
+        let (own, decay) = register::measured(&ratios, &levels, hold);
+        register::register(&own, decay, 69.0 + 12.0 * (model.lowest / 440.0).log2()).unwrap_or_default()
+    } else {
+        Vec::new()
+    };
+    let formants = if register.is_empty() { formants } else { 0.0 };
     model.synth = Some(Synth {
         engine: Engine::Additive,
         shape: "saw",
@@ -7237,6 +7298,8 @@ fn additive(
         attack_table: None,
         attack_hertz: Vec::new(),
         attack_seconds: 0.0,
+        register,
+        register_frames: 0,
         looped: None,
         tail: 0.0,
     });

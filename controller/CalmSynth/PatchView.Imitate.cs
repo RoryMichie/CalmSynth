@@ -184,6 +184,7 @@ internal sealed partial class PatchView
         var loop = new CheckBox(dialog, "Loop or fade on past the recording's end", Settings.ImitateLoopPastEnd ?? true);
         var room = new CheckBox(dialog, "Room reverb on the synth engines", Settings.ImitateRoom ?? true);
         var pick = new CheckBox(dialog, "Pick one instrument from it first", Settings.ImitatePickPart ?? false);
+        var register = new CheckBox(dialog, "Use NSynth table for timbre accuracy", Settings.ImitateRegister ?? true);
         var reset = new Button(dialog, "Reset settings");
         var model = new Button(dialog, "Model");
         void Keep()
@@ -198,6 +199,7 @@ internal sealed partial class PatchView
             Settings.ImitateLoopPastEnd = loop.Checked;
             Settings.ImitateRoom = room.Checked;
             Settings.ImitatePickPart = pick.Checked;
+            Settings.ImitateRegister = register.Checked;
         }
         var started = false;
         void Start()
@@ -221,6 +223,7 @@ internal sealed partial class PatchView
             length.Number = 0;
             tone.Checked = formants.Checked = loop.Checked = room.Checked = true;
             pick.Checked = false;
+            register.Checked = true;
             app.Announce("Settings reset.");
         };
         engines.Activated += Start;
@@ -286,6 +289,8 @@ internal sealed partial class PatchView
             arguments.Add("--no-loop");
         if (Settings.ImitateRoom == false)
             arguments.Add("--no-room");
+        if (Settings.ImitateRegister == false)
+            arguments.Add("--no-register");
         return arguments;
     }
 

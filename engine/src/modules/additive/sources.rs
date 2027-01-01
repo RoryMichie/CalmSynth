@@ -104,6 +104,13 @@
 //! theirs at the balance's, and none louder than at the scan's frame. Below its root it plays as
 //! without it: read slower, the balance came out further from real notes below.
 //!
+//! **The register.** With register frames above 0, that many of the table's last frames are not
+//! played as time but say how its harmonics change across the keyboard: frame i is the gain of
+//! each harmonic, a partial between two taking the nearest's, at i / (frames - 1) of the way from three octaves below the root to three above,
+//! taken in a line in dB between the two nearest frames and held past the furthest. A real
+//! instrument's upper harmonics grow or fade as it plays higher or lower, as one recorded note
+//! cannot show; the register says how, and the scan, the loop, and frame 1 are the frames before it.
+//!
 //! Both number partial n as n.
 
 use std::sync::Arc;
@@ -134,6 +141,9 @@ pub struct WavetablePartials {
     pub pitch_track: bool,
     /// Whether the scan goes on to the last frame once the key is up, where it holds otherwise.
     pub one_shot: bool,
+    /// How many of the table's last frames are its register, not its time: each harmonic's gain
+    /// at keys spread evenly from three octaves below the root to three above.
+    pub register: usize,
     /// The table's frames as amplitudes and phases, worked out once and shared by every voice.
     frames: Arc<std::sync::OnceLock<Arc<Frames>>>,
 }
@@ -147,6 +157,7 @@ impl PartialEq for WavetablePartials {
             && self.root == other.root
             && self.pitch_track == other.pitch_track
             && self.one_shot == other.one_shot
+            && self.register == other.register
     }
 }
 
@@ -165,20 +176,27 @@ impl WavetablePartials {
     pub const TIMBRE_HELD: usize = 3;
     /// The share of the loop the crossfade over its seam takes, at most.
     const SEAM: f32 = 0.25;
+    /// The most register frames a table may have.
+    pub const MOST_REGISTER: usize = 64;
+    /// How far the register reaches either side of the root, in semitones.
+    pub const REGISTER_REACH: f32 = 36.0;
 
     pub fn new(table: Arc<Wavetable>, name: &str) -> Self {
-        Self { table, table_name: name.to_string(), partials: 256, ratios: None, root: 0.0, pitch_track: false, one_shot: false, frames: Arc::default() }
+        Self { table, table_name: name.to_string(), partials: 256, ratios: None, root: 0.0, pitch_track: false, one_shot: false, register: 0, frames: Arc::default() }
     }
 
     fn frames(&self) -> Arc<Frames> {
-        Arc::clone(self.frames.get_or_init(|| Frames::shared(&self.table)))
+        Arc::clone(self.frames.get_or_init(|| Frames::shared(&self.table, self.register)))
     }
 }
 
 /// Every frame's harmonics as amplitudes and phases, frame after frame.
 #[derive(Debug)]
 struct Frames {
+    /// The frames of time, the table's less its register's.
     count: usize,
+    /// The register's frames, after the frames of time.
+    register: usize,
     amplitude: Box<[f32]>,
     phase: Box<[f32]>,
     /// Each frame's mean, its offset, which a table with a pitch track says its pitch with, in
@@ -189,12 +207,12 @@ struct Frames {
 impl Frames {
     /// The frames of a table, worked out once for as long as anything plays it: a patch rebuilt
     /// with the same table, as a fit rebuilds one for every try, finds them made.
-    fn shared(table: &Arc<Wavetable>) -> Arc<Self> {
+    fn shared(table: &Arc<Wavetable>, register: usize) -> Arc<Self> {
         use std::collections::HashMap;
         use std::sync::{Mutex, Weak};
         // Kept while the table lives, and let go with it.
-        static MADE: Mutex<Option<HashMap<usize, (Weak<Wavetable>, Arc<Frames>)>>> = Mutex::new(None);
-        let key = Arc::as_ptr(table) as usize;
+        static MADE: Mutex<Option<HashMap<(usize, usize), (Weak<Wavetable>, Arc<Frames>)>>> = Mutex::new(None);
+        let key = (Arc::as_ptr(table) as usize, register);
         let mut made = MADE.lock().unwrap_or_else(std::sync::PoisonError::into_inner);
         let made = made.get_or_insert_with(HashMap::new);
         made.retain(|_, (t, _)| t.strong_count() > 0);
@@ -203,13 +221,15 @@ impl Frames {
                 return Arc::clone(frames);
             }
         }
-        let frames = Arc::new(Self::of(table));
+        let frames = Arc::new(Self::of(table, register));
         made.insert(key, (Arc::downgrade(table), Arc::clone(&frames)));
         frames
     }
 
-    fn of(table: &Wavetable) -> Self {
+    fn of(table: &Wavetable, register: usize) -> Self {
         let count = table.frames();
+        // A table all register has no time: its first frame is played, and no register.
+        let register = if register < count { register } else { 0 };
         let mut amplitude = vec![0.0; count * TABLE_HARMONICS].into_boxed_slice();
         let mut phase = vec![0.0; count * TABLE_HARMONICS].into_boxed_slice();
         let mut bend = vec![0.0; count].into_boxed_slice();
@@ -224,7 +244,24 @@ impl Frames {
                         as f32;
             }
         }
-        Self { count, amplitude, phase, bend }
+        Self { count: count - register, register, amplitude, phase, bend }
+    }
+
+    /// Harmonic `at` + 1's gain from the register `semitones` from the root: in a line in dB
+    /// between the two nearest of its frames, held past the furthest; 1 with no register.
+    #[inline]
+    fn register_gain(&self, semitones: f32, at: usize) -> f32 {
+        if self.register == 0 {
+            return 1.0;
+        }
+        let reach = WavetablePartials::REGISTER_REACH;
+        let along = ((semitones + reach) / (2.0 * reach)).clamp(0.0, 1.0) * (self.register - 1) as f32;
+        let below = (along as usize).min(self.register - 1);
+        let above = (below + 1).min(self.register - 1);
+        let share = along - below as f32;
+        let row = |frame: usize| self.amplitude[(self.count + frame) * TABLE_HARMONICS + at].max(1e-6);
+        let (a, b) = (row(below), row(above));
+        if share <= 0.0 { a } else { a * (b / a).powf(share) }
     }
 
     fn memory(frames: usize) -> usize {
@@ -296,6 +333,8 @@ struct WavetableUnit {
     /// The first run's levels in dB, and its envelope, for the formants.
     decibels: Box<[f32]>,
     envelope: Box<[f32]>,
+    /// Each partial's gain from the register at the frame.
+    gains: Box<[f32]>,
 }
 
 impl ModuleSpec for WavetablePartials {
@@ -338,6 +377,15 @@ impl ModuleSpec for WavetablePartials {
                     about: crate::settings::FormulaAbout::ModeRatio,
                 },
             },
+            Setting {
+                category: "",
+                name: "register frames",
+                value: SettingValue::Whole {
+                    value: self.register as i64,
+                    least: 0,
+                    most: WavetablePartials::MOST_REGISTER as i64,
+                },
+            },
         ]
     }
 
@@ -360,6 +408,10 @@ impl ModuleSpec for WavetablePartials {
             ("root", change) => changed.root = change.number()?.clamp(0.0, 20_000.0) as f32,
             ("pitch track", change) => changed.pitch_track = change.switch()?,
             ("one shot", change) => changed.one_shot = change.switch()?,
+            ("register frames", change) => {
+                changed.register = change.whole(0, WavetablePartials::MOST_REGISTER as i64)? as usize;
+                changed.frames = Arc::default();
+            }
             ("ratio formula", _) => return Err(EditError::WrongKindOfValue),
             _ => return Err(EditError::NoSuchSetting),
         }
@@ -442,6 +494,7 @@ impl ModuleSpec for WavetablePartials {
             one_shot: self.one_shot,
             decibels: vec![0.0; TABLE_HARMONICS].into_boxed_slice(),
             envelope: vec![0.0; TABLE_HARMONICS].into_boxed_slice(),
+            gains: vec![1.0; TABLE_HARMONICS].into_boxed_slice(),
         }))
     }
 
@@ -449,7 +502,7 @@ impl ModuleSpec for WavetablePartials {
         std::mem::size_of::<WavetableUnit>()
             + std::mem::size_of::<Frames>()
             + 2 * std::mem::size_of::<usize>()
-            + 9 * TABLE_HARMONICS * std::mem::size_of::<f32>()
+            + 10 * TABLE_HARMONICS * std::mem::size_of::<f32>()
             + TABLE_HARMONICS * 2 * std::mem::size_of::<u32>()
             + Frames::memory(self.table.frames())
     }
@@ -597,6 +650,15 @@ impl Unit for WavetableUnit {
         if first > 0 {
             self.envelope_of(first);
         }
+        // The register: each harmonic turned as the same sort of instrument's is played so far
+        // from where it was measured.
+        let semitones = if self.root > 0.0 && hertz > 0.0 { 12.0 * (hertz / self.root).log2() } else { 0.0 };
+        let register = &mut self.gains;
+        let highest = self.ratios[..count].iter().copied().fold(0.0f32, f32::max).round().clamp(1.0, TABLE_HARMONICS as f32) as usize;
+        for (at, gain) in register.iter_mut().enumerate().take(highest) {
+            *gain = self.frames.register_gain(semitones, at);
+        }
+        let register = &self.gains;
         for at in 0..count {
             let ratio = self.ratios[at];
             let amplitude = if ratio <= 0.0 {
@@ -615,7 +677,9 @@ impl Unit for WavetableUnit {
             } else {
                 place
             };
-            out.amplitude[at] = amplitude * level;
+            // The register is by harmonic: a partial between two takes the nearest's.
+            let harmonic = (ratio.round().max(1.0) as usize).min(TABLE_HARMONICS) - 1;
+            out.amplitude[at] = amplitude * level * register[harmonic];
             out.pan[at] = 0.0;
             out.number[at] = (at + 1) as f32;
         }

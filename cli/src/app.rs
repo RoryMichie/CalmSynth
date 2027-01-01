@@ -163,6 +163,10 @@ pub(crate) enum Action {
         /// Leaves out the room a synthesizer's imitation is heard in.
         #[arg(long)]
         no_room: bool,
+        /// Keeps an additive imitation's harmonics as recorded at every key, rather than
+        /// changing them as the real instruments most like it do.
+        #[arg(long)]
+        no_register: bool,
     },
     /// Takes a recording that plays several instruments apart, as a jingle's bass, lead, chords,
     /// and drums, each written to a WAV file of its own in the folder `out`, to be modelled by
@@ -1111,6 +1115,7 @@ fn run(cli: Cli) -> Result<(), String> {
             formants_move,
             no_loop,
             no_room,
+            no_register,
         } => {
             fit::THREADS.store(threads, std::sync::atomic::Ordering::Relaxed);
             let tune = crate::imitate::Tune {
@@ -1119,6 +1124,7 @@ fn run(cli: Cli) -> Result<(), String> {
                 fixed_formants: !formants_move,
                 loop_past_end: !no_loop,
                 room: !no_room,
+                register: !no_register,
             };
             imitate_command(&recording, &out, force, modes, budget, kind.as_deref(), &engine, seed, name, listen.as_deref(), auditions.as_deref(), tuned, sustain, tune)
         }

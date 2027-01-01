@@ -224,6 +224,41 @@ public sealed partial class PatchTreeTests
         }
     }
 
+    /// <summary>The last modelling setting, unchecked, keeps a struck
+    /// sound's harmonics as recorded at every key, and is remembered.</summary>
+    [Fact]
+    public void TheRegisterCanBeLeftOut()
+    {
+        var folder = ImitateFolderForTest() + "-register";
+        Directory.CreateDirectory(folder);
+        PatchView.TestImitatePath = Path.Combine(folder, "bell.wav");
+        PatchView.TestImitateFolder = folder;
+        var fake = new FakeCommandLine();
+        CalmSynthProgram.TestCommandLine = fake;
+        var (ui, _) = Start();
+        try
+        {
+            using var _ui = ui;
+            Palette(ui, "import sample to model");
+            for (var i = 0; i < 10; i++)
+                ui.Press("tab");
+            ui.Expect("Use NSynth table for timbre accuracy check box checked");
+            ui.Press("space");
+            ui.Press("enter");
+            ui.Expect("Modelling bell.wav.", "Bass tree view osc 1 (6)");
+            Assert.Equal(["--no-register"], fake.Runs[0].Skip(11).SkipLast(2));
+            var settings = ui.Shell.Settings.Get("calmsynth", CalmSynthJsonContext.Default.CalmSynthSettings);
+            Assert.False(settings.ImitateRegister);
+        }
+        finally
+        {
+            PatchView.TestImitatePath = null;
+            PatchView.TestImitateFolder = null;
+            CalmSynthProgram.TestCommandLine = null;
+            Directory.Delete(folder, recursive: true);
+        }
+    }
+
     /// <summary>What each engine made is heard as the cursor comes onto it,
     /// from the file the command line kept, with nothing loaded; Space plays
     /// it again, and Enter opens the one chosen.</summary>
