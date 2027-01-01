@@ -224,6 +224,98 @@ public sealed partial class PatchTreeTests
         }
     }
 
+    /// <summary>Only the settings of the engine under the cursor are tabbed
+    /// to: FM passes over the additive ones, and additive over tone
+    /// matching and the room.</summary>
+    [Fact]
+    public void OnlyTheChosenEnginesSettingsAreShown()
+    {
+        var folder = ImitateFolderForTest() + "-shown";
+        Directory.CreateDirectory(folder);
+        PatchView.TestImitatePath = Path.Combine(folder, "bell.wav");
+        PatchView.TestImitateFolder = folder;
+        var fake = new FakeCommandLine();
+        CalmSynthProgram.TestCommandLine = fake;
+        var (ui, _) = Start();
+        try
+        {
+            using var _ui = ui;
+            Palette(ui, "import sample to model");
+            ui.Press("down");
+            ui.Press("down");
+            ui.Press("down");
+            ui.Expect("FM: the classic FM kit");
+            for (var i = 0; i < 4; i++)
+                ui.Press("tab");
+            ui.Expect("Match its tone through time, all but additive check box checked");
+            ui.Press("tab");
+            ui.Expect("Room reverb on the synth engines check box checked");
+            ui.Press("tab");
+            ui.Expect("Pick one instrument from it first check box not checked");
+            ui.Press("tab");
+            ui.Expect("Reset settings button");
+            ui.Press("shift+tab");
+            ui.Press("shift+tab");
+            ui.Press("shift+tab");
+            ui.Press("shift+tab");
+            ui.Press("shift+tab");
+            ui.Press("shift+tab");
+            ui.Press("shift+tab");
+            ui.Press("up");
+            ui.Press("up");
+            ui.Expect("Additive: its own partials, each following its level and pitch through time");
+            for (var i = 0; i < 5; i++)
+                ui.Press("tab");
+            ui.Expect("Keep its tone colour in place at other keys check box checked");
+            ui.Press("tab");
+            ui.Expect("Loop or fade on past the recording's end check box checked");
+            ui.Press("tab");
+            ui.Expect("Pick one instrument from it first check box not checked");
+        }
+        finally
+        {
+            PatchView.TestImitatePath = null;
+            PatchView.TestImitateFolder = null;
+            CalmSynthProgram.TestCommandLine = null;
+            Directory.Delete(folder, recursive: true);
+        }
+    }
+
+    /// <summary>The last modelling setting, unchecked, keeps a struck
+    /// sound's harmonics as recorded at every key, and is remembered.</summary>
+    [Fact]
+    public void TheRegisterCanBeLeftOut()
+    {
+        var folder = ImitateFolderForTest() + "-register";
+        Directory.CreateDirectory(folder);
+        PatchView.TestImitatePath = Path.Combine(folder, "bell.wav");
+        PatchView.TestImitateFolder = folder;
+        var fake = new FakeCommandLine();
+        CalmSynthProgram.TestCommandLine = fake;
+        var (ui, _) = Start();
+        try
+        {
+            using var _ui = ui;
+            Palette(ui, "import sample to model");
+            for (var i = 0; i < 10; i++)
+                ui.Press("tab");
+            ui.Expect("Use NSynth table for timbre accuracy check box checked");
+            ui.Press("space");
+            ui.Press("enter");
+            ui.Expect("Modelling bell.wav.", "Bass tree view osc 1 (6)");
+            Assert.Equal(["--no-register"], fake.Runs[0].Skip(11).SkipLast(2));
+            var settings = ui.Shell.Settings.Get("calmsynth", CalmSynthJsonContext.Default.CalmSynthSettings);
+            Assert.False(settings.ImitateRegister);
+        }
+        finally
+        {
+            PatchView.TestImitatePath = null;
+            PatchView.TestImitateFolder = null;
+            CalmSynthProgram.TestCommandLine = null;
+            Directory.Delete(folder, recursive: true);
+        }
+    }
+
     /// <summary>What each engine made is heard as the cursor comes onto it,
     /// from the file the command line kept, with nothing loaded; Space plays
     /// it again, and Enter opens the one chosen.</summary>
@@ -360,6 +452,71 @@ public sealed partial class PatchTreeTests
         {
             PatchView.TestImitatePath = null;
             CalmSynthProgram.TestCommandLine = null;
+        }
+    }
+
+    /// <summary>Pick one instrument from it first: the recording is taken
+    /// apart, each part heard as the cursor comes onto it, and the one chosen
+    /// modelled by the engine chosen.</summary>
+    [Fact]
+    public void AnInstrumentPickedFromARecordingIsModelledByItself()
+    {
+        var folder = ImitateFolderForTest() + "-parts";
+        Directory.CreateDirectory(folder);
+        PatchView.TestImitatePath = Path.Combine(folder, "jingle.wav");
+        PatchView.TestImitateFolder = folder;
+        var fake = new FakeCommandLine();
+        CalmSynthProgram.TestCommandLine = fake;
+        var link = new FakeLink();
+        using var ui = new ShellTestUi(CalmSynthProgram.Create(() => link, decode: path => new Srui.Audio.DecodedAudio([0.5f], 1, 44_100)));
+        try
+        {
+            ui.Spawn(CalmSynthProgram.ProgramName);
+            link.Heard.Enqueue(new LinkEvent.Arrived(1, new Hello(Framing.Version, "CalmSynth", "0.1.0", "a", "Bass", [new Kind("lfo", "LFO", ["modulators"], "An LFO.")])));
+            link.Heard.Enqueue(new LinkEvent.Patched(1, new PatchMessage(1, ThePatch())));
+            ui.Wait(50);
+            ui.Drain();
+            Palette(ui, "import sample to model");
+            for (var i = 0; i < 9; i++)
+                ui.Press("tab");
+            ui.Expect("Pick one instrument from it first check box not checked");
+            ui.Press("space");
+            ui.Press("enter");
+            ui.Expect("Finding the instruments in jingle.wav.", "Bass tree view lfo 1 (6)");
+            var parts = Path.Combine(folder, "Parts", "jingle");
+            Assert.Equal(["separate", PatchView.TestImitatePath, "--out", parts, "--threads"], fake.Runs[0].Take(5));
+            string Wav(string name) => Path.Combine(parts, $"jingle {name}.wav");
+            string Line(int part, string name, string said) => "Part: " + System.Text.Json.JsonSerializer.Serialize(new { part, name, said, share = 0.4, wav = Wav(name.ToLowerInvariant()) });
+            fake.Lines.Enqueue("Finding its notes.");
+            fake.Lines.Enqueue(Line(1, "Bass", "Bass, C2 to G2, 14 notes, 40 percent of the sound"));
+            fake.Lines.Enqueue(Line(2, "Lead", "Lead, C5 to C6, 16 notes, 20 percent of the sound"));
+            fake.Lines.Enqueue(Line(3, "Everything else", "Everything else, 5 percent of the sound"));
+            fake.Lines.Enqueue("2 instruments found in jingle.wav.");
+            fake.Ended = true;
+            int Plays() => link.Sent.Count(command => command is PreviewSample);
+            ui.Wait(50);
+            ui.Expect("2 instruments in jingle.wav list Bass, C2 to G2, 14 notes, 40 percent of the sound");
+            ui.Until(() => Plays() == 1, "the bass played");
+            ui.Press("down");
+            ui.Expect("Lead, C5 to C6, 16 notes, 20 percent of the sound");
+            ui.Until(() => Plays() == 2, "the lead played");
+            ui.Press("home");
+            ui.Expect("Whole recording");
+            ui.Press("down");
+            ui.Press("down");
+            fake.Ended = false;
+            ui.Press("enter");
+            ui.Until(() => fake.Runs.Count == 2, "the lead modelled");
+            Assert.Equal(["imitate", Wav("lead"), "--out", Path.Combine(folder, "jingle lead.calmsynth"), "--force", "--engine", "best"], fake.Runs[1].Take(7));
+            var settings = ui.Shell.Settings.Get("calmsynth", CalmSynthJsonContext.Default.CalmSynthSettings);
+            Assert.True(settings.ImitatePickPart);
+        }
+        finally
+        {
+            PatchView.TestImitatePath = null;
+            PatchView.TestImitateFolder = null;
+            CalmSynthProgram.TestCommandLine = null;
+            Directory.Delete(folder, recursive: true);
         }
     }
 }

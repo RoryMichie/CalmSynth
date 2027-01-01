@@ -163,6 +163,23 @@ pub(crate) enum Action {
         /// Leaves out the room a synthesizer's imitation is heard in.
         #[arg(long)]
         no_room: bool,
+        /// Keeps an additive imitation's harmonics as recorded at every key, rather than
+        /// changing them as the real instruments most like it do.
+        #[arg(long)]
+        no_register: bool,
+    },
+    /// Takes a recording that plays several instruments apart, as a jingle's bass, lead, chords,
+    /// and drums, each written to a WAV file of its own in the folder `out`, to be modelled by
+    /// itself with `imitate` (docs/cli/separate.md). Nothing is learnt: each is found from what
+    /// its partials do. A line in JSON, begun "Part: ", says each, the most of the sound first;
+    /// together they add up to the recording.
+    Separate {
+        recording: PathBuf,
+        #[arg(short, long)]
+        out: PathBuf,
+        /// The most threads it works on, or 0 for as many as the machine has.
+        #[arg(long, default_value_t = 0)]
+        threads: usize,
     },
     /// Brings patch files saved by an earlier CalmSynth to the format this one writes. Each is
     /// a file, or a folder, whose .calmsynth files are all brought over. A file as it was is
@@ -1098,6 +1115,7 @@ fn run(cli: Cli) -> Result<(), String> {
             formants_move,
             no_loop,
             no_room,
+            no_register,
         } => {
             fit::THREADS.store(threads, std::sync::atomic::Ordering::Relaxed);
             let tune = crate::imitate::Tune {
@@ -1106,8 +1124,13 @@ fn run(cli: Cli) -> Result<(), String> {
                 fixed_formants: !formants_move,
                 loop_past_end: !no_loop,
                 room: !no_room,
+                register: !no_register,
             };
             imitate_command(&recording, &out, force, modes, budget, kind.as_deref(), &engine, seed, name, listen.as_deref(), auditions.as_deref(), tuned, sustain, tune)
+        }
+        Action::Separate { recording, out, threads } => {
+            fit::THREADS.store(threads, std::sync::atomic::Ordering::Relaxed);
+            separate_command(&recording, &out)
         }
         Action::Kinds { tags, list_tags, describe, json } => {
             if json {
@@ -1479,6 +1502,27 @@ fn write_auditions(folder: &Path, out: &Path, rate: u32, imitation: &crate::imit
             serde_json::json!({ "engine": engine, "db": (each.heard_db * 100.0).round() / 100.0, "key": key, "patch": patch, "wav": wav, "said": each.said })
         );
     }
+    Ok(())
+}
+
+/// The instruments of a recording, each a WAV file in `folder` by the recording's name and a line
+/// said of it (docs/cli/separate.md).
+fn separate_command(recording: &Path, folder: &Path) -> Result<(), String> {
+    let sound = analysis::Sound::read(recording)?;
+    let parts = crate::separate::separate(&sound.left, &sound.right, sound.rate, &mut |step| println!("{step}"))?;
+    std::fs::create_dir_all(folder).map_err(|error| format!("could not make {}: {error}", folder.display()))?;
+    let stem = recording.file_stem().map_or_else(|| "Recording".into(), |s| s.to_string_lossy().into_owned());
+    let tones = parts.iter().filter(|p| p.role != crate::separate::Role::Rest).count();
+    for (n, part) in parts.iter().enumerate() {
+        let wav = folder.join(format!("{stem} {}.wav", part.name.to_lowercase()));
+        calmsynth_render::wav::write(&wav, sound.rate, &part.left, &part.right)
+            .map_err(|error| format!("could not write {}: {error}", wav.display()))?;
+        println!(
+            "Part: {}",
+            serde_json::json!({ "part": n + 1, "name": part.name, "said": part.said(), "share": (part.share * 1000.0).round() / 1000.0, "wav": wav })
+        );
+    }
+    println!("{tones} instrument{} found in {}.", if tones == 1 { "" } else { "s" }, recording.display());
     Ok(())
 }
 
@@ -1987,6 +2031,7 @@ fn batch_lines(text: &str) -> Result<Vec<(usize, String, Action)>, String> {
                 | Action::Migrate { .. }
                 | Action::Import { .. }
                 | Action::Imitate { .. }
+                | Action::Separate { .. }
         ) {
             return Err(format!("line {number}: not inside a batch"));
         }

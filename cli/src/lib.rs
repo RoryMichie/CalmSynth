@@ -21,6 +21,7 @@ mod picture;
 mod play;
 mod regions;
 mod said;
+mod separate;
 mod session;
 mod show;
 mod sweep;

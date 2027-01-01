@@ -183,6 +183,8 @@ internal sealed partial class PatchView
         var formants = new CheckBox(dialog, "Keep its tone colour in place at other keys", Settings.ImitateFixedFormants ?? true);
         var loop = new CheckBox(dialog, "Loop or fade on past the recording's end", Settings.ImitateLoopPastEnd ?? true);
         var room = new CheckBox(dialog, "Room reverb on the synth engines", Settings.ImitateRoom ?? true);
+        var pick = new CheckBox(dialog, "Pick one instrument from it first", Settings.ImitatePickPart ?? false);
+        var register = new CheckBox(dialog, "Use NSynth table for timbre accuracy", Settings.ImitateRegister ?? true);
         var reset = new Button(dialog, "Reset settings");
         var model = new Button(dialog, "Model");
         void Keep()
@@ -196,6 +198,8 @@ internal sealed partial class PatchView
             Settings.ImitateFixedFormants = formants.Checked;
             Settings.ImitateLoopPastEnd = loop.Checked;
             Settings.ImitateRoom = room.Checked;
+            Settings.ImitatePickPart = pick.Checked;
+            Settings.ImitateRegister = register.Checked;
         }
         var started = false;
         void Start()
@@ -206,7 +210,10 @@ internal sealed partial class PatchView
             Keep();
             var picked = engines.SelectedIndex;
             dialog.Close();
-            Imitate(recording, picked, 1);
+            if (pick.Checked)
+                Separate(recording, picked);
+            else
+                Imitate(recording, picked, 1);
         }
         reset.Activated += () =>
         {
@@ -215,8 +222,23 @@ internal sealed partial class PatchView
             effort.SelectedIndex = 1;
             length.Number = 0;
             tone.Checked = formants.Checked = loop.Checked = room.Checked = true;
+            pick.Checked = false;
+            register.Checked = true;
             app.Announce("Settings reset.");
         };
+        // Only the settings the engine under the cursor uses are in the tab
+        // ring; the rest are kept as they are, hidden.
+        void ShowFor()
+        {
+            var engine = ImitateEngines[Math.Clamp(engines.SelectedIndex, 0, ImitateEngines.Length - 1)].Engine;
+            var additive = engine is "best" or "additive" or "layers";
+            kind.Hidden = engine == "sequence";
+            length.Hidden = formants.Hidden = loop.Hidden = register.Hidden = !additive;
+            tone.Hidden = engine is not ("best" or "physical" or "fm" or "analog" or "wavetable" or "kit");
+            room.Hidden = engine is "additive" or "sequence";
+        }
+        ShowFor();
+        engines.Changed += ShowFor;
         engines.Activated += Start;
         model.Activated += Start;
         dialog.Closed += () =>
@@ -280,6 +302,8 @@ internal sealed partial class PatchView
             arguments.Add("--no-loop");
         if (Settings.ImitateRoom == false)
             arguments.Add("--no-room");
+        if (Settings.ImitateRegister == false)
+            arguments.Add("--no-register");
         return arguments;
     }
 

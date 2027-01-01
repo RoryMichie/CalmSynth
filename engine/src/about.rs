@@ -932,6 +932,10 @@ static ABOUT: &[About] = &[
                 "tail decay",
                 "With no loop, the seconds the sound takes to fall 60 dB once the scan has passed the last frame and you are still holding the key. At 0 it holds the last frame as it is.",
             ),
+            (
+                "timbre tracking",
+                "Played above the root, how much sooner the higher partials die away against the lowest, as a smaller bar's or bell's higher modes do, while the note lasts as long. At 1, an octave up reads the partials' balance at twice the pace; at 0, the balance is the table's at every key.",
+            ),
         ],
         outputs: &[("partials", "The frame's harmonics.")],
         settings: &[
@@ -947,6 +951,10 @@ static ABOUT: &[About] = &[
                 "On: once the scan has started it plays to the last frame even after you let go. Off: it stays on the frame it reached when you let go.",
             ),
             ("ratio formula", "Where harmonic n sits, as a multiple of the pitch. n keeps the harmonic series."),
+            (
+                "register frames",
+                "How many of the table's last frames are a register instead of time. Each register frame is a gain for every harmonic, spread evenly from three octaves below the root to three above, so the harmonics change as the note is played higher or lower. 0 for none.",
+            ),
         ],
     },
     About {
