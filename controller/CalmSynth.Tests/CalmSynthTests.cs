@@ -551,6 +551,7 @@ public sealed class ControllerTests
 
 /// <summary>The patch tree: the staircase, the Shift gesture, Delete,
 /// Enter, and the palette's commands, with the plugin played by the test.</summary>
+[Collection("Import dialog paths")]
 public sealed partial class PatchTreeTests
 {
     /// <summary>Each test begins with nothing from patches, and no
@@ -4784,7 +4785,10 @@ public sealed class ReadingTests
 
 /// <summary>Samples: a missing one is found and sent, or said missing once;
 /// a decoded file goes as its channels in turn; the sample folder gives
-/// paths within it; a WAV's smpl chunk gives its root and loop.</summary>
+/// paths within it; a WAV's smpl chunk gives its root and loop. Run apart
+/// from the patch tree's tests, which set the import dialog's test paths
+/// these expect unset.</summary>
+[Collection("Import dialog paths")]
 public sealed class SampleTests
 {
     private sealed class FakeLink : ILink

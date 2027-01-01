@@ -224,6 +224,63 @@ public sealed partial class PatchTreeTests
         }
     }
 
+    /// <summary>Only the settings of the engine under the cursor are tabbed
+    /// to: FM passes over the additive ones, and additive over tone
+    /// matching and the room.</summary>
+    [Fact]
+    public void OnlyTheChosenEnginesSettingsAreShown()
+    {
+        var folder = ImitateFolderForTest() + "-shown";
+        Directory.CreateDirectory(folder);
+        PatchView.TestImitatePath = Path.Combine(folder, "bell.wav");
+        PatchView.TestImitateFolder = folder;
+        var fake = new FakeCommandLine();
+        CalmSynthProgram.TestCommandLine = fake;
+        var (ui, _) = Start();
+        try
+        {
+            using var _ui = ui;
+            Palette(ui, "import sample to model");
+            ui.Press("down");
+            ui.Press("down");
+            ui.Press("down");
+            ui.Expect("FM: the classic FM kit");
+            for (var i = 0; i < 4; i++)
+                ui.Press("tab");
+            ui.Expect("Match its tone through time, all but additive check box checked");
+            ui.Press("tab");
+            ui.Expect("Room reverb on the synth engines check box checked");
+            ui.Press("tab");
+            ui.Expect("Pick one instrument from it first check box not checked");
+            ui.Press("tab");
+            ui.Expect("Reset settings button");
+            ui.Press("shift+tab");
+            ui.Press("shift+tab");
+            ui.Press("shift+tab");
+            ui.Press("shift+tab");
+            ui.Press("shift+tab");
+            ui.Press("shift+tab");
+            ui.Press("shift+tab");
+            ui.Press("up");
+            ui.Press("up");
+            ui.Expect("Additive: its own partials, each following its level and pitch through time");
+            for (var i = 0; i < 5; i++)
+                ui.Press("tab");
+            ui.Expect("Keep its tone colour in place at other keys check box checked");
+            ui.Press("tab");
+            ui.Expect("Loop or fade on past the recording's end check box checked");
+            ui.Press("tab");
+            ui.Expect("Pick one instrument from it first check box not checked");
+        }
+        finally
+        {
+            PatchView.TestImitatePath = null;
+            PatchView.TestImitateFolder = null;
+            CalmSynthProgram.TestCommandLine = null;
+            Directory.Delete(folder, recursive: true);
+        }
+    }
+
     /// <summary>The last modelling setting, unchecked, keeps a struck
     /// sound's harmonics as recorded at every key, and is remembered.</summary>
     [Fact]

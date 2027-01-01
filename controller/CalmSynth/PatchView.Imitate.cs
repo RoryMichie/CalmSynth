@@ -226,6 +226,19 @@ internal sealed partial class PatchView
             register.Checked = true;
             app.Announce("Settings reset.");
         };
+        // Only the settings the engine under the cursor uses are in the tab
+        // ring; the rest are kept as they are, hidden.
+        void ShowFor()
+        {
+            var engine = ImitateEngines[Math.Clamp(engines.SelectedIndex, 0, ImitateEngines.Length - 1)].Engine;
+            var additive = engine is "best" or "additive" or "layers";
+            kind.Hidden = engine == "sequence";
+            length.Hidden = formants.Hidden = loop.Hidden = register.Hidden = !additive;
+            tone.Hidden = engine is not ("best" or "physical" or "fm" or "analog" or "wavetable" or "kit");
+            room.Hidden = engine is "additive" or "sequence";
+        }
+        ShowFor();
+        engines.Changed += ShowFor;
         engines.Activated += Start;
         model.Activated += Start;
         dialog.Closed += () =>
